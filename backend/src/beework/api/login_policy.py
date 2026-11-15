@@ -9,6 +9,7 @@ from beework import login_security
 from beework.api.conventions import ApiError, check_row_version
 from beework.auth import require_csrf
 from beework.db import get_db
+from beework.entitlements import ensure_entitlement
 from beework.models import AuditEvent, Membership, utc_now
 from beework.models.login_policy import TenantLoginPolicy
 from beework.rbac import require_tenant_permission
@@ -49,6 +50,7 @@ def save_policy(
     if row is not None and payload.row_version is not None:
         check_row_version(row, payload.row_version, db)
     if payload.enforce_sso:
+        ensure_entitlement(db, membership.tenant_id, "sso")  # T-170: the plan is checked first, so a standard tenant is told to upgrade
         # Turning it on with no identity provider would lock every member out; SSO arrives with T-091.
         raise ApiError(409, "login_policy.sso_unavailable", "尚未配置单点登录（SSO）身份提供方，不能开启强制 SSO")
     allowlist = service.normalize_cidrs(payload.ip_allowlist)

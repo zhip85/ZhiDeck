@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from beework import events, notification_catalog, notify_rules, sms
 from beework.config import settings
-from beework.model_secrets import decrypt_model_api_key
+from beework.model_secrets import decrypt_secret
 from beework.models import Membership, User
 from beework.models.channels import TenantApiKey
 from beework.models.jobs import Job
@@ -100,7 +100,7 @@ class Setup(Base_):
         out = []
         with self.session_factory() as db:
             for job in db.scalars(select(Job).where(Job.kind == "mail.send")):
-                sealed = json.loads(decrypt_model_api_key(job.payload["sealed"]))
+                sealed = json.loads(decrypt_secret(db, job.payload["sealed"]))
                 out.append((sealed["to"], sealed["context"]))
         return sorted(out, key=lambda item: item[0])
 
@@ -143,7 +143,7 @@ class RuleApiTests(Setup):
         with self.session_factory() as db:
             stored = db.get(NotificationRule, UUID(rule["id"])).recipients
             self.assertNotIn("abcdefgh", json.dumps(stored))  # encrypted at rest
-            self.assertEqual(decrypt_model_api_key(stored["url_sealed"]), SLACK)
+            self.assertEqual(decrypt_secret(db, stored["url_sealed"]), SLACK)
         kept = self.client.put(f"/api/v1/notification-rules/{rule['id']}", json={"event": "key.expiring", "channel": "slack", "recipients": {}, "frequency": "daily", "row_version": rule["row_version"]}, headers=self.admin)
         self.assertEqual((kept.status_code, kept.json()["recipients"]["url_mask"], kept.json()["event"]), (200, "hooks.slack.com/••••1234", "key.expiring"))  # blank keeps the stored address
 

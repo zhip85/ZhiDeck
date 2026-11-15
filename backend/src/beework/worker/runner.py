@@ -31,6 +31,7 @@ from beework import (
 from beework import (
     gateway_sync as _gateway_sync,  # noqa: F401  (registers the gateway.* jobs)
 )
+from beework import key_rotation as _key_rotation  # noqa: F401  (registers the kms.* jobs)
 from beework import knowledge as _knowledge  # noqa: F401  (registers knowledge.* jobs)
 from beework import mail as _mail  # noqa: F401  (registers the mail.send job)
 from beework import (

@@ -26,7 +26,7 @@ from beework.channel_types import TYPE_CODES, get_type, list_types, plan_include
 from beework.config import settings
 from beework.db import get_db
 from beework.entitlements import environments_for
-from beework.model_secrets import decrypt_model_api_key, encrypt_model_api_key
+from beework.model_secrets import decrypt_secret, encrypt_secret
 from beework.models import AuditEvent, Membership, Tenant, User, utc_now
 from beework.models.channels import ChannelInstance, ChannelSnapshot, ChannelType
 from beework.models.components import TenantComponent
@@ -48,12 +48,12 @@ router = APIRouter()
 ALPHABET = string.ascii_lowercase + string.digits
 
 
-def _encrypt(new: dict[str, str], old: dict[str, str]) -> dict[str, str]:
+def _encrypt(db: Session, tenant_id: UUID, new: dict[str, str], old: dict[str, str]) -> dict[str, str]:
     """Blank or missing keeps the stored secret; a value replaces it. Secrets are Fernet-encrypted and never returned."""
     merged = dict(old)
     for key, value in new.items():
         if value:
-            merged[key] = encrypt_model_api_key(value)
+            merged[key] = encrypt_secret(db, value, tenant_id)
     return merged
 
 
@@ -70,11 +70,11 @@ def _mask(value: str) -> str:
     return f"••••{value[-4:]}" if len(value) > 4 else "••••"
 
 
-def _secret_masks(channel: ChannelInstance) -> dict[str, str]:
+def _secret_masks(db: Session, channel: ChannelInstance) -> dict[str, str]:
     masks: dict[str, str] = {}
     for key, token in (channel.secret_config or {}).items():
         try:
-            masks[key] = _mask(decrypt_model_api_key(token))
+            masks[key] = _mask(decrypt_secret(db, token))
         except Exception:  # noqa: BLE001 — an unreadable value is shown as set, never as its text
             masks[key] = "••••"
     return masks
@@ -95,7 +95,7 @@ def _response(db: Session, request: Request, channel: ChannelInstance) -> Channe
     published = bool(channel.published_snapshot)
     return ChannelResponse(
         id=channel.id, type=channel.type, type_name=kind.name if kind else channel.type, type_enabled=bool(kind and kind.enabled),
-        config=dict(channel.config or {}), secret_masks=_secret_masks(channel),
+        config=dict(channel.config or {}), secret_masks=_secret_masks(db, channel),
         component_ids=[UUID(c) for c in channel.component_ids or []],
         published_components=[{k: c[k] for k in ("id", "name_zh", "trigger_tag", "version", "mode")} for c in (channel.published_snapshot or {}).get("components", [])], health_error=channel.health_error,
         health_checked_at=channel.health_checked_at, name=channel.name, assistant_id=channel.assistant_id,
@@ -274,7 +274,7 @@ def create_channel(
         tenant_id=membership.tenant_id, type=payload.type, name=payload.name, assistant_id=payload.assistant_id,
         environment=payload.environment, allowed_origins=payload.allowed_origins,
         experience=experience_rules.validate_layer(payload.type, payload.experience.model_dump(), allow=("assistant_name",)), site_key=_site_key(), created_by=str(membership.user_id),
-        config=payload.config, secret_config=_encrypt(payload.secrets, {}), component_ids=[str(c) for c in dict.fromkeys(payload.component_ids)],
+        config=payload.config, secret_config=_encrypt(db, membership.tenant_id, payload.secrets, {}), component_ids=[str(c) for c in dict.fromkeys(payload.component_ids)],
     )
     db.add(channel)
     db.flush()
@@ -313,7 +313,7 @@ def update_channel(
     channel.allowed_origins = payload.allowed_origins
     channel.config = payload.config
     channel.component_ids = [str(c) for c in dict.fromkeys(payload.component_ids)]
-    channel.secret_config = _encrypt(payload.secrets, channel.secret_config or {})
+    channel.secret_config = _encrypt(db, membership.tenant_id, payload.secrets, channel.secret_config or {})
     channel.experience = experience_rules.validate_layer(payload.type, payload.experience.model_dump(), allow=("assistant_name",))
     channel.row_version += 1
     channel.updated_at = utc_now()

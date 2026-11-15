@@ -14,7 +14,7 @@ from beework.auth import ACCESS_COOKIE
 from beework.config import settings
 from beework.db import get_db
 from beework.main import app
-from beework.model_secrets import decrypt_model_api_key
+from beework.model_secrets import decrypt_secret
 from beework.models import (
     AuditEvent,
     Base,
@@ -500,7 +500,7 @@ class TenantAuthTests(unittest.TestCase):
             self.assertIsNotNone(stored)
             self.assertNotEqual(stored.encrypted_api_key, payload["api_key"])
             encrypted_key = stored.encrypted_api_key
-            self.assertEqual(decrypt_model_api_key(encrypted_key), payload["api_key"])
+            self.assertEqual(decrypt_secret(db, encrypted_key), payload["api_key"])
 
         updated_payload = {key: value for key, value in payload.items() if key != "api_key"}
         updated_payload["status"] = "disabled"
@@ -514,7 +514,7 @@ class TenantAuthTests(unittest.TestCase):
         with self.session_factory() as db:
             stored = db.get(PlatformModel, UUID(model_id))
             self.assertEqual(stored.encrypted_api_key, encrypted_key)
-            self.assertEqual(decrypt_model_api_key(stored.encrypted_api_key), payload["api_key"])
+            self.assertEqual(decrypt_secret(db, stored.encrypted_api_key), payload["api_key"])
         self.assertEqual(
             self.client.get(
                 "/api/v1/platform/models",

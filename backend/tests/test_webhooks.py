@@ -138,8 +138,8 @@ class Helpers(Base_):
         secret = webhooks.new_secret()
         with self.session_factory.begin() as db:
             row = WebhookEndpoint(tenant_id=self.ids[code], url=URL, events=list(events_), enabled=enabled, secret_encrypted="", secret_last4="")
-            webhooks.seal_secret(row, secret)
             db.add(row)
+            webhooks.seal_secret(row, secret)
             db.flush()
             return row.id, secret
 

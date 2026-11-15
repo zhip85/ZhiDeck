@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS, MountItem
-from beework.model_secrets import decrypt_model_api_key
+from beework.model_secrets import unseal
 from beework.models.flow_connections import DifyConversation, FlowConnection
 from beework.models.runtime import Run
 from beework.tools.executor import PROVIDERS, ToolContext, ToolError, ToolOutput, ToolSpec
@@ -76,7 +76,7 @@ def state_of(db: Session, conn: FlowConnection) -> tuple[str, str | None]:
 
 
 def _headers(conn: FlowConnection, ctx: ToolContext | None) -> dict[str, str]:
-    key = decrypt_model_api_key(conn.credential_encrypted) if conn.credential_encrypted else ""
+    key = unseal(conn, conn.credential_encrypted) if conn.credential_encrypted else ""
     if not key:
         raise ToolError("tool.auth_required", "尚未配置 Dify API Key")
     if ctx is not None:

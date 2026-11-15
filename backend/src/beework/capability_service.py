@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS, MountItem
 from beework.config import settings
-from beework.model_secrets import decrypt_model_api_key, encrypt_model_api_key
+from beework.model_secrets import seal, unseal
 from beework.models.capabilities import Capability, McpConnection
 from beework.tools import mcp_client
 from beework.tools.executor import PROVIDERS, ToolContext, ToolError, ToolOutput, ToolSpec
@@ -23,12 +23,12 @@ TOKEN_REFRESH_MARGIN = timedelta(seconds=60)
 UNHEALTHY_AFTER = 3  # consecutive failed health checks before the connection is flagged
 
 
-def encrypt(value: str) -> str:
-    return encrypt_model_api_key(value)
+def encrypt(owner: object, value: str) -> str:
+    return seal(owner, value)
 
 
-def decrypt(value: str | None) -> str | None:
-    return decrypt_model_api_key(value) if value else None
+def decrypt(owner: object, value: str | None) -> str | None:
+    return unseal(owner, value) if value else None
 
 
 def mask(last4: str | None) -> str | None:
@@ -76,7 +76,7 @@ def authorize_url(conn: McpConnection, state: str, challenge: str) -> str:
 
 
 def _token_request(conn: McpConnection, form: dict[str, str]) -> dict:
-    secret = decrypt(conn.oauth_client_secret_encrypted)
+    secret = decrypt(conn, conn.oauth_client_secret_encrypted)
     body = {**form, "client_id": conn.oauth_client_id, **({"client_secret": secret} if secret else {})}
     try:
         result = safe_request(
@@ -97,9 +97,9 @@ def _token_request(conn: McpConnection, form: dict[str, str]) -> dict:
 
 
 def _store_tokens(conn: McpConnection, data: dict) -> None:
-    conn.oauth_access_encrypted = encrypt(str(data["access_token"]))
+    conn.oauth_access_encrypted = encrypt(conn, str(data["access_token"]))
     if data.get("refresh_token"):
-        conn.oauth_refresh_encrypted = encrypt(str(data["refresh_token"]))
+        conn.oauth_refresh_encrypted = encrypt(conn, str(data["refresh_token"]))
     expires_in = data.get("expires_in")
     conn.oauth_expires_at = datetime.now(UTC) + timedelta(seconds=int(expires_in)) if isinstance(expires_in, (int, float)) else None
 
@@ -113,12 +113,12 @@ def exchange_code(conn: McpConnection, code: str, verifier: str) -> None:
 
 def access_token(conn: McpConnection) -> str:
     """A usable access token; one that expires within a minute is refreshed first (the refresh token is kept)."""
-    token = decrypt(conn.oauth_access_encrypted)
+    token = decrypt(conn, conn.oauth_access_encrypted)
     if token is None:
         raise McpError("mcp.auth_required", "尚未授权，请先完成 OAuth 授权")
     expires = conn.oauth_expires_at
     if expires is not None and expires.replace(tzinfo=expires.tzinfo or UTC) - datetime.now(UTC) < TOKEN_REFRESH_MARGIN:
-        refresh = decrypt(conn.oauth_refresh_encrypted)
+        refresh = decrypt(conn, conn.oauth_refresh_encrypted)
         if refresh is None:
             raise McpError("mcp.auth_required", "授权已过期，请重新授权")
         data = _token_request(conn, {"grant_type": "refresh_token", "refresh_token": refresh})
@@ -129,7 +129,7 @@ def access_token(conn: McpConnection) -> str:
 
 def auth_headers(conn: McpConnection, ctx: ToolContext | None = None) -> dict[str, str]:
     if conn.auth_type == "bearer":
-        token = decrypt(conn.secret_encrypted)
+        token = decrypt(conn, conn.secret_encrypted)
         if not token:
             raise McpError("mcp.auth_required", "尚未配置访问令牌")
     elif conn.auth_type == "oauth":

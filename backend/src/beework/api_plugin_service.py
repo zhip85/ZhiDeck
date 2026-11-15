@@ -64,7 +64,7 @@ def _tool(plugin: ApiPlugin, name: str) -> dict[str, Any] | None:
 
 
 def _client_credentials_token(plugin: ApiPlugin, ctx: ToolContext | None) -> str:
-    secret = decrypt(plugin.oauth_client_secret_encrypted)
+    secret = decrypt(plugin, plugin.oauth_client_secret_encrypted)
     form = {"grant_type": "client_credentials", "client_id": plugin.oauth_client_id}
     if secret:
         form["client_secret"] = secret
@@ -88,14 +88,14 @@ def _client_credentials_token(plugin: ApiPlugin, ctx: ToolContext | None) -> str
         raise ToolError("tool.auth_failed", "授权服务没有返回 access_token") from exc
     expires_in = data.get("expires_in")
     ttl = int(expires_in) if isinstance(expires_in, (int, float)) else DEFAULT_TOKEN_TTL
-    plugin.oauth_access_encrypted = encrypt(token)
+    plugin.oauth_access_encrypted = encrypt(plugin, token)
     plugin.oauth_expires_at = datetime.now(UTC) + timedelta(seconds=ttl)
     return token
 
 
 def auth_headers(plugin: ApiPlugin, ctx: ToolContext | None = None) -> dict[str, str]:
     """The credential header of the plugin; every secret is registered so it is scrubbed from results and errors."""
-    secret = decrypt(plugin.secret_encrypted)
+    secret = decrypt(plugin, plugin.secret_encrypted)
     if plugin.auth_type == "api_key":
         if not secret or not plugin.api_key_header:
             raise ToolError("tool.auth_required", "尚未配置 API Key")
@@ -105,7 +105,7 @@ def auth_headers(plugin: ApiPlugin, ctx: ToolContext | None = None) -> dict[str,
             raise ToolError("tool.auth_required", "尚未配置访问令牌")
         headers = {"Authorization": f"Bearer {secret}"}
     elif plugin.auth_type == "oauth_cc":
-        token = decrypt(plugin.oauth_access_encrypted)
+        token = decrypt(plugin, plugin.oauth_access_encrypted)
         expires = plugin.oauth_expires_at
         stale = expires is None or expires.replace(tzinfo=expires.tzinfo or UTC) - datetime.now(UTC) < TOKEN_REFRESH_MARGIN
         if token is None or stale:

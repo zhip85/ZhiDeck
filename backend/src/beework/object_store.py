@@ -171,7 +171,7 @@ def make_token(key: str, expires_at: int, filename: str) -> str:
 def read_token(token: str) -> tuple[str, str] | None:
     """Return (key, filename) for a valid, unexpired token, else None."""
     body, _, signature = token.partition(".")
-    if not body or not hmac.compare_digest(signature, _sign(body)):
+    if not body or not hmac.compare_digest(signature.encode(), _sign(body).encode()):
         return None
     try:
         key, expires_at, filename = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode().split("\n", 2)

@@ -19,7 +19,7 @@ from beework import sms
 from beework.config import settings
 from beework.events import subscribe
 from beework.mail import MailRateLimited, normalize_locale, send_mail
-from beework.model_secrets import decrypt_model_api_key
+from beework.model_secrets import decrypt_secret
 from beework.models import Membership, User
 from beework.models.notification_rules import NotificationQueueItem, NotificationRule
 from beework.models.webhooks import DomainEvent, WebhookEndpoint
@@ -83,7 +83,7 @@ def send_message(db: Session, rule: NotificationRule, build: Callable[[str], tup
                 logger.info("Notification mail to one recipient skipped: rate limit")
         return count
     if rule.channel == "slack":
-        url = decrypt_model_api_key(people["url_sealed"])
+        url = decrypt_secret(db, people["url_sealed"])
         text = f"*{title}*\n{body}" + (f"\n{full_link}" if full_link else "")
         result = safe_request("POST", url, json={"text": text}, timeout=10.0, max_bytes=16 * 1024, transport=transport, resolver=resolver)
         if not 200 <= result.status < 300:

@@ -461,7 +461,7 @@ def _apply_mcp_fields(conn: McpConnection, payload: McpWriteRequest, *, creating
     if payload.auth_type == "bearer":
         token = (payload.token or "").strip()
         if token:
-            conn.secret_encrypted, conn.secret_last4, changed = svc.encrypt(token), token[-4:], True
+            conn.secret_encrypted, conn.secret_last4, changed = svc.encrypt(conn, token), token[-4:], True
         elif not conn.secret_encrypted:
             raise ApiError(422, "capability.token_required", "请填写访问令牌")
         elif not same_host:
@@ -479,7 +479,7 @@ def _apply_mcp_fields(conn: McpConnection, payload: McpWriteRequest, *, creating
         conn.oauth_authorize_url, conn.oauth_token_url, conn.oauth_client_id, conn.oauth_scopes = authorize, token_url, client_id, payload.oauth_scopes.strip()
         secret = (payload.oauth_client_secret or "").strip()
         if secret:
-            conn.oauth_client_secret_encrypted, conn.oauth_client_secret_last4, changed = svc.encrypt(secret), secret[-4:], True
+            conn.oauth_client_secret_encrypted, conn.oauth_client_secret_last4, changed = svc.encrypt(conn, secret), secret[-4:], True
         elif conn.oauth_client_secret_encrypted and not creating and svc.host_of(token_url) != old_token_host:
             raise ApiError(422, "capability.credential_reentry", "更换了令牌地址的主机，请重新填写客户端密钥（已保存的密钥不会发往新主机）")
     else:
@@ -880,7 +880,7 @@ def _apply_api_fields(plugin: ApiPlugin, payload: ApiPluginWrite, *, creating: b
         else:
             plugin.api_key_header = ""
         if secret:
-            plugin.secret_encrypted, plugin.secret_last4, changed = svc.encrypt(secret), secret[-4:], True
+            plugin.secret_encrypted, plugin.secret_last4, changed = svc.encrypt(plugin, secret), secret[-4:], True
         elif not (same_auth and plugin.secret_encrypted):
             raise ApiError(422, "capability.token_required", "请填写 API Key" if payload.auth_type == "api_key" else "请填写访问令牌")
         elif not same_host:
@@ -897,7 +897,7 @@ def _apply_api_fields(plugin: ApiPlugin, payload: ApiPluginWrite, *, creating: b
         plugin.oauth_token_url, plugin.oauth_client_id, plugin.oauth_scope = token_url, client_id, payload.oauth_scope.strip()
         client_secret = (payload.oauth_client_secret or "").strip()
         if client_secret:
-            plugin.oauth_client_secret_encrypted, plugin.oauth_client_secret_last4, changed = svc.encrypt(client_secret), client_secret[-4:], True
+            plugin.oauth_client_secret_encrypted, plugin.oauth_client_secret_last4, changed = svc.encrypt(plugin, client_secret), client_secret[-4:], True
         elif not (same_auth and plugin.oauth_client_secret_encrypted):
             raise ApiError(422, "capability.oauth_secret_required", "请填写 OAuth 客户端密钥")
         elif not same_token_host:

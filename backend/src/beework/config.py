@@ -82,6 +82,14 @@ class Settings(BaseSettings):
     file_storage_dir: str = "/data/uploads"
     # Object store (T-121): "local" keeps files under file_storage_dir; "s3" uses any S3-compatible service
     # (Aliyun OSS, Tencent COS, AWS S3 ...). The secret key is read from the environment only.
+    # Envelope encryption (T-120): "local" wraps data keys with master keys from the environment (development, small
+    # installs); "vault_transit" asks a HashiCorp Vault / OpenBao Transit engine. KMS_LOCAL_KEYS is "version:secret"
+    # pairs, newest wins ("2:new-secret,1:old-secret"); empty = version 1 derived from MODEL_CREDENTIALS_SECRET.
+    kms_provider: str = "local"
+    kms_local_keys: str = ""
+    vault_addr: str = ""
+    vault_token: str = ""
+    vault_transit_key: str = "beework"
     object_store: str = "local"
     s3_endpoint_url: str = ""
     s3_bucket: str = ""

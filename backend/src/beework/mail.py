@@ -24,7 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from beework.config import settings
-from beework.model_secrets import decrypt_model_api_key, encrypt_model_api_key
+from beework.model_secrets import decrypt_secret, encrypt_secret
 from beework.models.mail import MailDelivery
 from beework.worker.queue import PermanentJobError, enqueue, job_handler
 
@@ -245,7 +245,7 @@ def send_mail(
     # The recipient and the context (invitation links, tokens) travel in the job payload **encrypted**: the jobs table and the platform
     # jobs API never hold a usable token, and nothing reaches logs, the delivery record or audit events. Bodies are rendered at
     # delivery time and never persisted.
-    sealed = encrypt_model_api_key(json.dumps({"to": recipient, "context": context}, ensure_ascii=False, default=str))
+    sealed = encrypt_secret(db, json.dumps({"to": recipient, "context": context}, ensure_ascii=False, default=str), tenant_id)
     job = enqueue(
         db, "mail.send",
         {"delivery_id": str(delivery.id), "sealed": sealed},
@@ -281,7 +281,7 @@ def deliver_mail(db: Session, payload: dict) -> None:
         raise ValueError("Mail delivery record is missing; cannot deliver")
     if delivery.status == "sent":
         return
-    sealed = json.loads(decrypt_model_api_key(str(payload["sealed"])))
+    sealed = json.loads(decrypt_secret(db, str(payload["sealed"])))
     recipient = str(sealed["to"])
     delivery.attempts += 1
     delivery.status = "queued"

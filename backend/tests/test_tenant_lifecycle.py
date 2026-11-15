@@ -13,7 +13,7 @@ from beework import gateway_sync
 from beework.db import get_db
 from beework.integrations.litellm import GatewayError
 from beework.main import app
-from beework.model_secrets import decrypt_model_api_key, encrypt_model_api_key
+from beework.model_secrets import decrypt_secret, seal
 from beework.models import (
     AuditEvent,
     AuthSession,
@@ -433,7 +433,7 @@ class TenantLifecycleTests(unittest.TestCase):
         config = self.enable_model(tenant_id)
         with self.session_factory.begin() as db:
             row = db.get(TenantModelEnvironment, config.id)
-            row.gateway_key_encrypted = encrypt_model_api_key("sk-virtual-key")
+            row.gateway_key_encrypted = seal(row, "sk-virtual-key")
             row.gateway_sync_status = "synced"
         return tenant_id
 
@@ -504,7 +504,8 @@ class TenantLifecycleTests(unittest.TestCase):
         self.assertEqual([c[0] for c in FakeLiteLLM.calls], ["ensure_team", "generate_key", "block"])
         row = self.env(tenant_id)
         self.assertTrue(row.gateway_key_blocked)
-        self.assertEqual(decrypt_model_api_key(row.gateway_key_encrypted), "sk-virtual-key")
+        with self.session_factory() as db:
+            self.assertEqual(decrypt_secret(db, row.gateway_key_encrypted), "sk-virtual-key")
 
     def test_platform_lifecycle_actions_use_the_same_transition(self) -> None:
         self.gateway()

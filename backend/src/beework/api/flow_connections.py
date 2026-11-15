@@ -20,7 +20,7 @@ from beework.auth import require_csrf
 from beework.capability_catalog import references_to
 from beework.db import get_db
 from beework.entitlements import ensure_entitlement
-from beework.model_secrets import encrypt_model_api_key
+from beework.model_secrets import seal
 from beework.models import AuditEvent, Membership
 from beework.models.flow_connections import FlowConnection
 from beework.rbac import require_tenant_permission
@@ -121,7 +121,7 @@ def _apply(db: Session, membership: Membership, conn: FlowConnection, payload: F
     conn.base_url = new_url
     conn.app_id = app_id
     if secret:
-        conn.credential_encrypted = encrypt_model_api_key(secret)
+        conn.credential_encrypted = seal(conn, secret)
         conn.credential_last4 = secret[-4:]
     conn.input_mapping = _mapping(payload.input_mapping, "输入映射", keys_are_identifiers=True)
     conn.output_mapping = _mapping(payload.output_mapping, "输出映射", keys_are_identifiers=False)
@@ -188,8 +188,8 @@ def create_connection(
         tenant_id=membership.tenant_id, kind=payload.kind, status="enabled", created_by=actor, updated_by=actor,
         name=_unique_name(db, membership.tenant_id, payload.kind, payload.name), description=payload.description.strip(),
     )
-    _apply(db, membership, conn, payload, creating=True)
     db.add(conn)
+    _apply(db, membership, conn, payload, creating=True)
     db.flush()
     _audit(db, membership, "flow_connection.created", conn)
     db.commit()

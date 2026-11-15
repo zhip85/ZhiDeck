@@ -180,7 +180,28 @@
     "componentsHint": "从租户组件库中选择，仅显示兼容当前渠道类型的组件。",
     "componentsNone": "暂无兼容组件，可在“组件库”页签中复制 SaaS 模板。",
     "componentsOff": "该智能体的“组件编排”目前是关闭的，这里选的组件不会生效。",
-    "componentsOffLink": "去开启"
+    "componentsOffLink": "去开启",
+    "more": {
+      "title": "更多体验设置",
+      "hint": "每项默认继承智能体、租户和平台的设置，只有在这里选了才会覆盖。",
+      "inherit": "继承默认",
+      "on": "开启",
+      "off": "关闭",
+      "themes": {
+        "light": "浅色",
+        "dark": "深色",
+        "auto": "跟随系统"
+      },
+      "entries": {
+        "bottom-right": "右下角悬浮",
+        "bottom-left": "左下角悬浮",
+        "fullscreen": "全屏",
+        "drawer": "抽屉",
+        "conversation": "会话",
+        "official-account": "公众号",
+        "endpoint": "接口"
+      }
+    }
   },
   "preview": {
     "title": "实时预览 · {{type}}",
@@ -245,15 +266,23 @@
         "official-account": "公众号",
         "endpoint": "接口"
       }
-    },
-    "openFromSettings": "体验配置（欢迎语、快捷问题…）"
+    }
   },
   "settings": "设置",
   "trial": {
     "action": "体验",
     "hint": "直接和这个渠道对应的智能体对话",
     "title": "体验 · {{name}}",
-    "note": "在控制台里和渠道对应的智能体对话，感受使用效果。渠道的欢迎语、快捷问题等外观在“设置”里改，最终样式以发布后的页面为准。",
-    "loadFailed": "无法加载智能体"
+    "note": "体验就是像用户一样使用这个渠道：用渠道的名称、颜色和欢迎语，运行渠道所在环境对应的版本。对话不会保存为测试用例；批量验证请到智能体的“测试用例”。最终样式以发布后的页面为准。",
+    "loadFailed": "无法加载智能体版本",
+    "runsPublished": "运行已发布版本",
+    "runsDraft": "运行最新草稿",
+    "notPublished": "这个智能体还没有发布，生产环境的渠道暂时没有可体验的版本。",
+    "failed": "回答失败，请稍后重试",
+    "restart": "重新开始",
+    "thinking": "正在思考…",
+    "inputLabel": "输入消息",
+    "placeholder": "输入消息…",
+    "send": "发送"
   }
 }

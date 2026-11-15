@@ -195,7 +195,6 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
           channel={editing === 'new' ? null : editing}
           environments={environments}
           onClose={() => setEditing(null)}
-          onOpenExperience={editing !== 'new' ? () => { const channel = editing; setEditing(null); setExperience({ level: 'instance', type: channel.type, channelId: channel.id }) } : undefined}
           onSaved={() => { setEditing(null); setNotice({ text: t('saved') }); refresh() }}
           presetAssistantId={assistantId}
           tenantId={tenantId}

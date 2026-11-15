@@ -180,7 +180,28 @@
     "componentsHint": "Pick from the tenant library; only components compatible with this channel type are listed.",
     "componentsNone": "No compatible components. Copy a SaaS template in the Components tab.",
     "componentsOff": "Component orchestration is off for this agent, so the components chosen here will not be used.",
-    "componentsOffLink": "Turn it on"
+    "componentsOffLink": "Turn it on",
+    "more": {
+      "title": "More experience settings",
+      "hint": "Each one inherits from the agent, tenant and platform; choosing a value here overrides it for this channel only.",
+      "inherit": "Inherit",
+      "on": "On",
+      "off": "Off",
+      "themes": {
+        "light": "Light",
+        "dark": "Dark",
+        "auto": "Follow system"
+      },
+      "entries": {
+        "bottom-right": "Floating, bottom right",
+        "bottom-left": "Floating, bottom left",
+        "fullscreen": "Fullscreen",
+        "drawer": "Drawer",
+        "conversation": "Conversation",
+        "official-account": "Official account",
+        "endpoint": "Endpoint"
+      }
+    }
   },
   "preview": {
     "title": "Live preview · {{type}}",
@@ -245,15 +266,23 @@
         "official-account": "Official account",
         "endpoint": "Endpoint"
       }
-    },
-    "openFromSettings": "Experience settings (welcome text, quick questions…)"
+    }
   },
   "settings": "Settings",
   "trial": {
     "action": "Try it",
     "hint": "Chat with the agent behind this channel",
     "title": "Try it · {{name}}",
-    "note": "Chat with the channel's agent right here. Welcome text, quick questions and other looks are edited under Settings; the published page is the final word on how it renders.",
-    "loadFailed": "Could not load the agent"
+    "note": "Try the channel the way a user would: with the channel's name, colour and welcome text, running the version of its environment. Nothing is saved as a test case; use the agent's Test cases for bulk checks. The published page is the final word on how it looks.",
+    "loadFailed": "Could not load the agent versions",
+    "runsPublished": "runs the published version",
+    "runsDraft": "runs the latest draft",
+    "notPublished": "This agent is not published yet, so there is no version to try in a production channel.",
+    "failed": "The answer failed, please try again",
+    "restart": "Start over",
+    "thinking": "Thinking…",
+    "inputLabel": "Message",
+    "placeholder": "Type a message…",
+    "send": "Send"
   }
 }

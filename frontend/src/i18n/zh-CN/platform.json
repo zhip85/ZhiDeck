@@ -286,5 +286,6 @@
     },
     "statusAttention": "需要关注（失败 / 排队 / 执行中）",
     "emptyAttention": "没有需要关注的任务，一切正常。"
-  }
+  },
+  "opsAudit": "运维与审计"
 }

@@ -286,5 +286,6 @@
     },
     "statusAttention": "Needs attention (failed / queued / running)",
     "emptyAttention": "Nothing needs attention. All good."
-  }
+  },
+  "opsAudit": "Operations and audit"
 }

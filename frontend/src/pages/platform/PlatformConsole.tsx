@@ -87,12 +87,6 @@ export function PlatformConsole({
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('tenants') : undefined} to="/platform/tenants">
           <Building2 size={18} strokeWidth={1.8} /><span>{t('tenants')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('jobs') : undefined} to="/platform/jobs">
-          <ListRestart size={18} strokeWidth={1.8} /><span>{t('jobs')}</span>
-        </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('mail') : undefined} to="/platform/mail">
-          <Mail size={18} strokeWidth={1.8} /><span>{t('mail')}</span>
-        </NavLink>
         <div className="nav-caption">{t('definitions')}</div>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('models') : undefined} to="/platform/models">
           <Boxes size={18} strokeWidth={1.8} /><span>{t('models')}</span>
@@ -118,10 +112,13 @@ export function PlatformConsole({
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('baseline') : undefined} to="/platform/baseline">
           <ShieldAlert size={18} strokeWidth={1.8} /><span>{t('baseline')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('profile') : undefined} to="/platform/profile">
-          <ShieldCheck size={18} strokeWidth={1.8} /><span>{t('profile')}</span>
+        <div className="nav-caption">{t('opsAudit')}</div>
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('jobs') : undefined} to="/platform/jobs">
+          <ListRestart size={18} strokeWidth={1.8} /><span>{t('jobs')}</span>
         </NavLink>
-        <div className="nav-caption">{t('auditSection')}</div>
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('mail') : undefined} to="/platform/mail">
+          <Mail size={18} strokeWidth={1.8} /><span>{t('mail')}</span>
+        </NavLink>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('auditPage') : undefined} to="/platform/audit">
           <FileText size={18} strokeWidth={1.8} /><span>{t('auditPage')}</span>
         </NavLink>

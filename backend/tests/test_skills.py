@@ -162,6 +162,29 @@ class SkillTests(test_assistants.AssistantTests):
         self.assertEqual(after["meta"], "安全检查通过 · SKILL.md")
         self.assertIn("退货助手", self.candidates())
 
+    def test_an_infected_package_is_quarantined_before_any_check_opens_it(self) -> None:
+        from unittest import mock
+
+        from test_object_store import EICAR, _FakeClamd
+
+        server = _FakeClamd()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        for patch in (mock.patch.object(settings, "malware_scanner", "clamav"), mock.patch.object(settings, "clamd_host", "127.0.0.1"), mock.patch.object(settings, "clamd_port", server.port)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        cap = self.upload((SKILL_MD + "\n" + EICAR.decode()).encode()).json()  # raw bytes: the fake scanner does not unpack zips
+        self.drain()
+        after = self.get(cap["id"])
+        self.assertEqual((after["status"], after["skill"]["security_status"]), ("draft", "failed"))
+        self.assertIn("病毒", after["skill"]["checks"][0]["issues"][0]["reason"])
+        with self.session_factory() as db:
+            skill = db.get(Skill, UUID(cap["id"]))
+            self.assertEqual((skill.scan_status, skill.scan_signature), ("infected", "Eicar-Test-Signature"))
+        clean = self.upload(SKILL_MD.encode(), name="clean-one").json()
+        self.drain()
+        self.assertEqual(self.get(clean["id"])["status"], "available")
+
     def test_given_name_and_description_win_over_the_frontmatter(self) -> None:
         cap = self.upload(SKILL_MD.encode(), name="自定义名", description="自定义描述").json()
         self.assertEqual((cap["name"], cap["description"]), ("自定义名", "自定义描述"))
@@ -376,7 +399,7 @@ class SkillTests(test_assistants.AssistantTests):
         self.builtins()  # built-in skills are created the first time the list is opened
         with self.session_factory() as db:
             skill = db.get(Skill, UUID(cap_id))
-            self.assertTrue(skill.package_key.startswith(f"skills/{self.ids['tenant']}/{cap_id}/"))
+            self.assertTrue(skill.package_key.startswith(f"tenants/{self.ids['tenant']}/skills/{cap_id}/"))
             self.assertEqual(len(db.scalars(select(PlatformSkill)).all()), 3)
 
 

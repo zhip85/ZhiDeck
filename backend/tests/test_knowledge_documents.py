@@ -135,7 +135,7 @@ class DocumentTests(_DocumentHarness):
         self.assertEqual(self.upload(headers, kb_id, "C:\\\\Windows\\\\evil.txt", b"hello").json()["name"], "evil.txt")
         with self.session_factory() as db:
             keys = [d.file_key for d in db.scalars(select(KnowledgeDocument))]
-        self.assertTrue(all(key.count("/") == 2 and ".." not in key for key in keys))
+        self.assertTrue(all(key.startswith("tenants/") and key.count("/") == 4 and ".." not in key for key in keys))
 
     def test_same_name_asks_then_overwrites_or_keeps_both(self) -> None:
         headers = self.login("admin@example.com")
@@ -297,6 +297,7 @@ class DocumentTests(_DocumentHarness):
         headers = self.login("admin@example.com")
         kb_id = self.kb(headers)
         document = self.upload(headers, kb_id, "页面.html", b"<script>alert(1)</script>").json()
+        self.drain()  # the scan (skipped here: no scanner) must finish before a file can be downloaded
         response = self.client.get(f"/api/v1/knowledge-bases/{kb_id}/documents/{document['id']}/download", headers=headers)
         self.assertEqual(response.content, b"<script>alert(1)</script>")
         self.assertEqual(response.headers["content-type"], "application/octet-stream")

@@ -11,9 +11,10 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from beework import file_store, skill_package
+from beework import file_store, malware, skill_package
 from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS, MountItem
 from beework.models.capabilities import Capability, PlatformSkill, Skill
+from beework.object_store import tenant_key
 from beework.tools.executor import PROVIDERS, ToolContext, ToolError, ToolOutput, ToolSpec
 from beework.worker.queue import enqueue, job_handler
 
@@ -73,7 +74,7 @@ def is_usable(db: Session, cap: Capability, skill: Skill) -> bool:
 
 
 def package_key(tenant_id: UUID, capability_id: UUID, version: int) -> str:
-    return f"skills/{tenant_id}/{capability_id}/v{version}"
+    return tenant_key(tenant_id, "skills", capability_id, f"v{version}")
 
 
 def store_package(skill: Skill, filename: str, data: bytes, package: skill_package.Package) -> None:
@@ -84,6 +85,7 @@ def store_package(skill: Skill, filename: str, data: bytes, package: skill_packa
     skill.package_key, skill.filename, skill.size_bytes = key, filename[:200], len(data)
     skill.manifest, skill.has_scripts = package.manifest[:300], package.has_scripts
     skill.security_status, skill.checks, skill.checked_at = "pending", skill_package.pending_checks(), None
+    skill.scan_status, skill.scan_signature = "scanning", None
 
 
 def queue_check(db: Session, skill: Skill) -> None:
@@ -107,6 +109,19 @@ def security_check_job(db: Session, payload: dict) -> None:
     cap = db.get(Capability, skill.capability_id)
     if cap is None or cap.deleted_at is not None:
         return
+    if skill.scan_status in ("scanning", "infected"):
+        # T-121: the package is scanned before any check opens it. Unreachable scanner + "block" raises (job retry).
+        result = malware.scan(file_store.read(skill.package_key)) if skill.scan_status == "scanning" else None
+        if result is not None:
+            skill.scan_status, skill.scan_signature = result.status, result.signature
+        if skill.scan_status == "infected":
+            skill.checks = [{"key": "structure", "status": "failed", "issues": [{"path": skill.filename, "reason": "文件检出病毒，已隔离"}]}] + skill_package.pending_checks()[1:]
+            skill.security_status, skill.checked_at = "failed", datetime.now(UTC)
+            if cap.status == "available":
+                cap.status = "draft"
+            db.commit()
+            return
+        db.commit()
     try:
         package = skill_package.load(skill.filename, file_store.read(skill.package_key))
     except (skill_package.PackageError, FileNotFoundError) as exc:

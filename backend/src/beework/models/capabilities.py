@@ -155,6 +155,9 @@ class Skill(Base):
     manifest: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # [{path, size}]
     has_scripts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     security_status: Mapped[str] = mapped_column(String(10), nullable=False, default="pending")  # pending | running | passed | failed
+    # Malware scan of the package file (T-121): scanning | clean | infected | skipped.
+    scan_status: Mapped[str] = mapped_column(String(10), nullable=False, default="clean", server_default="skipped")
+    scan_signature: Mapped[str | None] = mapped_column(String(100))
     checks: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # [{key, status, issues: [{path, reason}]}]
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     uploaded_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))  # files the enable request once checks pass

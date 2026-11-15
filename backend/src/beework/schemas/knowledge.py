@@ -87,6 +87,7 @@ class DocumentResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     can_download: bool
+    scan_status: str = "clean"  # scanning | clean | infected | skipped (T-121)
 
 
 class DocumentPage(BaseModel):

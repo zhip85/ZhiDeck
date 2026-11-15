@@ -574,3 +574,8 @@
 - 新迁移的 revision ID 不超过 32 个字符（`alembic_version.version_num` 是 `varchar(32)`）。
 - 加租户行锁使用 `api.common.lock_tenant`（`FOR NO KEY UPDATE`），不要再用裸 `with_for_update()` 锁 `tenants`。
 - 每次修改前先看 `git status --short`；未经用户要求不提交。
+
+### T-121 对象存储适配与上传病毒扫描（已完成，待验收）
+
+- **迁移 `0064_upload_scan`**；新增依赖 boto3。`ObjectStore` 接口（本地 / S3 兼容），键 `tenants/{tenant}/{domain}/…`（旧键仍可读），租户绑定的签名下载链接；`MalwareScanner` + clamd 实现，被感染的知识库文件与 Skill 包隔离（不可下载、不交给知识引擎、不进安全检查），扫描器不可用时按配置阻塞或跳过；可选 `clamav` compose profile；文件类型校验集中到 `file_types.py`。
+- 验证：ruff；`test_object_store`（含 EICAR、跨租户链接、离线真实 boto3 客户端）与 `test_skills` 一项。**S3 与 ClamAV 没有连过真实服务；旧文件没有补扫描；按规则的过期清理没做。**

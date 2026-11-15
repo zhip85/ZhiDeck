@@ -11,4 +11,17 @@
 
 ## 验收标准
 
-- [ ] 演练记录与 Runbook 提交到 `docs/ops/`；重建任务有测试。
+- [x] 演练记录与 Runbook 提交到 `docs/ops/`；重建任务有测试。
+
+## 完成记录
+
+- **选型**：WAL-G v3.0.9（单二进制、原生 S3 兼容、libsodium 加密）；镜像 `ops/backup/Dockerfile`（Debian 的 `postgres` + WAL-G，二进制由 `fetch-walg.sh` 下载并校验和后复制进去，构建不联网）。基础备份 `backup.sh`（含 30 天保留），时间点恢复 `restore.sh`，整套演练 `drill.sh`。
+- **文档**：`docs/ops/backup-restore.md`（范围、选型、启用、Runbook、第三方引擎重建、季度演练、已知限制），`docs/ops/drill-template.md`，`docs/ops/drills/2026-11-15-local-docker.md`。
+- **重建任务**：`backend/src/beework/recovery.py`（Worker 任务 `recovery.rebuild_external`）+ `scripts/dr_admin.py plan|rebuild [租户]`。检查网关团队 / 密钥与知识引擎数据集是否还在，只为缺的排队重建（`LiteLLMClient.team_exists / key_works` 为新增）。`test_recovery.py` 12 项（健康系统不拆、丢团队、丢密钥、封禁的密钥保留、无法解密的密钥、引擎丢数据集、只丢一个、dry run、单租户、网关不可达重试、未配置跳过）。
+- **演练结果（本机 Docker，postgres:16，本地文件存储）**：时间点恢复与恢复到最新都通过，迁移在 head，应用冒烟通过，备份加密通过，**实测 RPO 120 秒**（`archive_timeout` 300 秒）；恢复 7 秒但数据量只有 388 MB。
+- **没有验证的（务必留意）**：
+  1. **RTO ≤ 4 小时未证明**——需要生产数据量和真实对象存储再演练。
+  2. **S3 / 境内对象存储路径没有连过真实存储**。
+  3. 演练用的是 PostgreSQL 16，生产镜像默认 17（拉取失败），17 上的演练待补。
+  4. `dr_admin.py` 没有对真实 LiteLLM / Dify 演练，只有假网关与假引擎的测试。
+  5. 日常调度、告警、`env_file` 接入依赖 T-124（部署）。

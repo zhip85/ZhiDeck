@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -200,3 +200,44 @@ def retry_job(db: Session, job: Job, *, now: datetime | None = None) -> Job:
 @job_handler("noop.echo")
 def noop_echo(_db: Session, _payload: dict[str, Any]) -> None:
     return None
+
+
+PRUNE_BATCH = 1000
+
+
+def prune_finished_jobs(
+    db: Session,
+    *,
+    succeeded_days: int | None = None,
+    dead_days: int | None = None,
+    now: datetime | None = None,
+) -> dict[str, int]:
+    """Delete old finished jobs so the queue table does not grow without bound.
+
+    Completed jobs are kept ``jobs_keep_succeeded_days`` (default 3), failed ones ``jobs_keep_dead_days`` (default 30).
+    Queued and running jobs are never touched. Deletes in batches, one commit each, so a large backlog never holds a
+    long transaction. Mail deliveries that point at a pruned job keep their row (the link is set to null).
+    """
+    from beework.config import settings
+
+    current = now or datetime.now(UTC)
+    rules = {
+        "succeeded": current - timedelta(days=succeeded_days if succeeded_days is not None else settings.jobs_keep_succeeded_days),
+        "dead": current - timedelta(days=dead_days if dead_days is not None else settings.jobs_keep_dead_days),
+    }
+    removed = {"succeeded": 0, "dead": 0}
+    for state, cutoff in rules.items():
+        while True:
+            ids = list(
+                db.scalars(
+                    select(Job.id)
+                    .where(Job.status == state, Job.finished_at.is_not(None), Job.finished_at < cutoff)
+                    .limit(PRUNE_BATCH)
+                )
+            )
+            if not ids:
+                break
+            db.execute(delete(Job).where(Job.id.in_(ids)))
+            db.commit()
+            removed[state] += len(ids)
+    return removed

@@ -8,6 +8,7 @@ type JobPage = { items: PlatformJob[]; total: number; limit: number; offset: num
 
 const PAGE_SIZE = 50
 const STATUSES = ['queued', 'running', 'succeeded', 'dead'] as const
+const ATTENTION = 'queued,running,dead'
 const RETRYABLE = ['dead', 'failed', 'succeeded']
 const KINDS = [
   'approvals.apply', 'approvals.sweep', 'audit.retention', 'auth.release_locks', 'capabilities.mcp_health', 'channels.health',
@@ -27,7 +28,7 @@ export function PlatformJobsPage() {
   const [jobs, setJobs] = useState<PlatformJob[]>([])
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState(ATTENTION)
   const [kind, setKind] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -76,6 +77,7 @@ export function PlatformJobsPage() {
     <div className="filter-row">
       <label>{t('jobsPage.status')}
         <select value={status} onChange={(event) => changeFilter(() => setStatus(event.target.value))}>
+          <option value={ATTENTION}>{t('jobsPage.statusAttention')}</option>
           <option value="">{t('jobsPage.statusAll')}</option>
           {STATUSES.map((value) => <option key={value} value={value}>{t(`jobsPage.statuses.${value}`)}</option>)}
         </select>
@@ -96,7 +98,7 @@ export function PlatformJobsPage() {
             <th>{t('jobsPage.columns.runAfter')}</th><th>{t('jobsPage.columns.finishedAt')}</th><th>{t('jobsPage.columns.error')}</th><th />
           </tr></thead>
           <tbody>
-            {jobs.length === 0 ? <tr><td colSpan={7}>{t('jobsPage.empty')}</td></tr> : jobs.map((job) => (
+            {jobs.length === 0 ? <tr><td colSpan={7}>{status === ATTENTION ? t('jobsPage.emptyAttention') : t('jobsPage.empty')}</td></tr> : jobs.map((job) => (
               <tr key={job.id}>
                 <td><strong>{kindName(job.kind)}</strong><br /><small className="wizard-muted">{job.kind}</small></td>
                 <td><span className={`job-status ${job.status}`}>{(STATUSES as readonly string[]).includes(job.status) ? t(`jobsPage.statuses.${job.status}`) : job.status}</span></td>

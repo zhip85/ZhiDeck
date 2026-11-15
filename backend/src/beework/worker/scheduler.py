@@ -5,12 +5,17 @@ from sqlalchemy.orm import Session
 from beework.audit_maintenance import prune_expired_audit_events
 from beework.conversations import end_inactive_conversations, purge_expired_conversations
 from beework.login_security import release_expired_locks
-from beework.worker.queue import enqueue, job_handler
+from beework.worker.queue import enqueue, job_handler, prune_finished_jobs
 
 
 @job_handler("audit.retention")
 def audit_retention(db: Session, _payload: dict) -> None:
     prune_expired_audit_events(db)
+
+
+@job_handler("jobs.retention")
+def jobs_retention(db: Session, _payload: dict) -> None:
+    prune_finished_jobs(db)
 
 
 @job_handler("conversations.end_inactive")
@@ -68,6 +73,7 @@ def enqueue_scheduled_jobs(db: Session, *, now: datetime | None = None) -> None:
     window = current_time.date().isoformat()
     enqueue(db, "audit.retention", {}, idempotency_key=f"audit.retention:{window}")
     enqueue(db, "traces.retention", {}, idempotency_key=f"traces.retention:{window}")
+    enqueue(db, "jobs.retention", {}, idempotency_key=f"jobs.retention:{window}")
     enqueue(db, "conversations.retention", {}, idempotency_key=f"conversations.retention:{window}")
     enqueue(db, "memory.retention", {}, idempotency_key=f"memory.retention:{window}")
     enqueue(db, "portal.reclaim_idle_seats", {}, idempotency_key=f"portal.reclaim_idle_seats:{window}")

@@ -31,15 +31,16 @@ router = APIRouter(tags=["jobs"])
 
 @router.get("/platform/jobs", response_model=Page[JobResponse])
 def list_jobs(
-    status: str | None = Query(default=None, max_length=16),
+    status: str | None = Query(default=None, max_length=64, description="One status, or several separated by commas"),
     kind: str | None = Query(default=None, max_length=120),
     pagination: Pagination = Depends(get_pagination),
     _user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ) -> Page[JobResponse]:
     statement = select(Job)
-    if status:
-        statement = statement.where(Job.status == status)
+    statuses = [value for value in (status or "").split(",") if value]
+    if statuses:
+        statement = statement.where(Job.status.in_(statuses))
     if kind:
         statement = statement.where(Job.kind == kind)
     items, total = paginate(db, statement.order_by(Job.created_at.desc(), Job.id), pagination)

@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     scan_unavailable: str = "skip"
     # The region this deployment serves; stamped on health probes (T-123) and later on regional views (T-131).
     region: str = "cn-beijing"
+    # How long finished background jobs stay in the queue table before the daily cleanup removes them.
+    jobs_keep_succeeded_days: int = 3
+    jobs_keep_dead_days: int = 30
     # Observability (T-123). Logs are JSON by default; "text" is easier to read in a terminal.
     log_format: str = "json"
     log_level: str = "INFO"

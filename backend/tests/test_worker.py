@@ -13,10 +13,12 @@ from beework.models.jobs import Job
 from beework.worker.events import publish_run_event, run_event_tenant_id, stream_run_events
 from beework.worker.queue import (
     HANDLERS,
+    PRUNE_BATCH,
     claim_jobs,
     enqueue,
     execute_job,
     job_handler,
+    prune_finished_jobs,
     reclaim_expired_jobs,
     retry_delay,
 )
@@ -205,15 +207,43 @@ class WorkerQueueTests(unittest.TestCase):
     def test_worker_loop_step_runs_jobs_and_schedules_once_per_day(self):
         with self.sessions.begin() as db:
             enqueue(db, "noop.echo", {"message": "hello"}, tenant_id=self.tenant_id)
-        self.assertEqual(run_once("worker-1", self.sessions, batch_size=30), 21)  # noop.echo + the 20 scheduled jobs
+        self.assertEqual(run_once("worker-1", self.sessions, batch_size=30), 22)  # noop.echo + the 21 scheduled jobs
         self.assertEqual(run_once("worker-2", self.sessions), 0)  # nothing new, no duplicate schedule
         with self.sessions() as db:
             jobs = list(db.scalars(select(Job)))
             self.assertEqual(
                 sorted(job.kind for job in jobs),
-                ["approvals.sweep", "audit.retention", "auth.release_locks", "capabilities.mcp_health", "channels.health", "conversations.end_inactive", "conversations.retention", "gateway.reconcile_access", "keys.expiry_notice", "knowledge.expire_faqs", "knowledge.reconcile", "knowledge.sweep_documents", "memory.retention", "noop.echo", "notifications.digest", "portal.reclaim_idle_seats", "probe.run", "tenants.auto_lifecycle", "traces.retention", "usage.month_rollover", "usage.sync"],
+                ["approvals.sweep", "audit.retention", "auth.release_locks", "capabilities.mcp_health", "channels.health", "conversations.end_inactive", "conversations.retention", "gateway.reconcile_access", "jobs.retention", "keys.expiry_notice", "knowledge.expire_faqs", "knowledge.reconcile", "knowledge.sweep_documents", "memory.retention", "noop.echo", "notifications.digest", "portal.reclaim_idle_seats", "probe.run", "tenants.auto_lifecycle", "traces.retention", "usage.month_rollover", "usage.sync"],
             )
             self.assertTrue(all(job.status == "succeeded" for job in jobs), [(j.kind, j.status, j.last_error) for j in jobs])
+
+    def test_old_finished_jobs_are_pruned_but_queued_and_running_never(self):
+        now = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
+
+        def job(status: str, age_days: int, kind: str = "noop.echo") -> Job:
+            finished = now - timedelta(days=age_days) if status in ("succeeded", "dead") else None
+            return Job(kind=kind, payload={}, status=status, finished_at=finished, created_at=now - timedelta(days=age_days))
+
+        with self.sessions.begin() as db:
+            db.add_all([
+                job("succeeded", 4), job("succeeded", 2),      # past / inside the 3-day window
+                job("dead", 31), job("dead", 29),               # past / inside the 30-day window
+                job("queued", 90), job("running", 90),          # old but unfinished: must stay
+            ])
+        with self.sessions() as db:  # the function commits by itself, as it does inside a real job
+            self.assertEqual(prune_finished_jobs(db, now=now), {"succeeded": 1, "dead": 1})
+        with self.sessions() as db:
+            left = sorted((j.status, (now - j.created_at.replace(tzinfo=UTC)).days) for j in db.scalars(select(Job)))
+        self.assertEqual(left, [("dead", 29), ("queued", 90), ("running", 90), ("succeeded", 2)])
+        with self.sessions() as db:
+            self.assertEqual(prune_finished_jobs(db, now=now), {"succeeded": 0, "dead": 0})  # nothing more to do
+
+    def test_pruning_works_through_more_than_one_batch(self):
+        now = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
+        with self.sessions.begin() as db:
+            db.add_all([Job(kind="noop.echo", payload={}, status="succeeded", finished_at=now - timedelta(days=10)) for _ in range(PRUNE_BATCH + 5)])
+        with self.sessions() as db:
+            self.assertEqual(prune_finished_jobs(db, now=now)["succeeded"], PRUNE_BATCH + 5)
 
     def test_scheduler_is_idempotent_within_a_day_and_runs_again_next_day(self):
         day = datetime(2026, 10, 22, 8, 0, tzinfo=UTC)
@@ -243,6 +273,8 @@ class WorkerQueueTests(unittest.TestCase):
                 "conversations.retention:2026-10-23",
                 "gateway.reconcile_access:2026-10-22T08",
                 "gateway.reconcile_access:2026-10-23T08",
+                "jobs.retention:2026-10-22",
+                "jobs.retention:2026-10-23",
                 "keys.expiry_notice:2026-10-22",
                 "keys.expiry_notice:2026-10-23",
                 "knowledge.expire_faqs:2026-10-22T08",

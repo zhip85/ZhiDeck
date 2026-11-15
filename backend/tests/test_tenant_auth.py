@@ -260,6 +260,8 @@ class TenantAuthTests(unittest.TestCase):
         listed = self.client.get("/api/v1/platform/jobs")
         self.assertEqual(listed.status_code, 200, listed.text)
         self.assertEqual(listed.json()["total"], 1)
+        self.assertEqual(self.client.get("/api/v1/platform/jobs?status=queued,dead").json()["total"], 1)  # several statuses at once
+        self.assertEqual(self.client.get("/api/v1/platform/jobs?status=queued,running").json()["total"], 0)
         retried = self.client.post(
             f"/api/v1/platform/jobs/{job_id}/retry", headers=self.csrf_headers()
         )

@@ -4707,3 +4707,17 @@ tr.selected { background: var(--brand-soft); }
 .job-error { max-width: 340px; font-size: var(--fs-xs); }
 .job-error summary { cursor: pointer; overflow-wrap: anywhere; }
 .job-error pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Platform > mail server settings */
+.mail-settings { display: grid; gap: 12px; margin-bottom: 28px; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.mail-settings h2, .mail-deliveries-title { margin: 0; font-size: var(--fs-lg); }
+.mail-source { margin: 0; color: #5d6c65; font-size: var(--fs-sm); }
+.mail-source.saved { color: #1f6b46; }
+.mail-settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; }
+.mail-settings-grid label { display: grid; gap: 4px; font-size: var(--fs-sm); min-width: 0; }
+.mail-settings-grid input, .mail-settings-grid select { width: 100%; min-width: 0; }
+.mail-clear { display: flex !important; align-items: center; gap: 8px; align-self: end; }
+.mail-clear input { width: auto; }
+.mail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mail-actions input { min-width: 220px; flex: 1 1 220px; max-width: 320px; }
+.mail-deliveries-title { margin-bottom: 8px; }

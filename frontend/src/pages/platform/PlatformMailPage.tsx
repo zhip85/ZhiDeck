@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
+import { MailSettingsPanel } from './MailSettingsPanel'
 
 type MailDelivery = {
   id: string
@@ -58,6 +59,8 @@ export function PlatformMailPage() {
 
   return <section className="settings-page">
     <div className="page-heading"><div><p className="section-kicker">{t('mailPage.kicker')}</p><h1>{t('mailPage.title')}</h1><p>{t('mailPage.intro')}</p></div><button className="secondary-button" type="button" onClick={() => void load(statusFilter)}><RefreshCw size={15} />{t('mailPage.refresh')}</button></div>
+    <MailSettingsPanel />
+    <h2 className="mail-deliveries-title">{t('mailPage.deliveriesTitle')}</h2>
     <div className="filter-row">
       <label>{t('mailPage.status')}<select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); void load(event.target.value) }}><option value="">{t('mailPage.statusAll')}</option>{STATUSES.map((value) => <option key={value} value={value}>{t(`mailPage.statuses.${value}`)}</option>)}</select></label>
       {total > deliveries.length && <span className="wizard-muted">{t('mailPage.truncated', { shown: deliveries.length, total })}</span>}

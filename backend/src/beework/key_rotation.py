@@ -23,6 +23,7 @@ from beework.models.channels import ChannelInstance
 from beework.models.flow_connections import FlowConnection
 from beework.models.kms import DataKey
 from beework.models.login_policy import UserMfa
+from beework.models.mail import MailSetting
 from beework.models.notification_rules import NotificationRule
 from beework.models.webhooks import WebhookEndpoint
 from beework.worker.queue import enqueue, job_handler
@@ -47,6 +48,7 @@ COLUMNS = (
     Column(FlowConnection, ("credential_encrypted",)),
     Column(UserMfa, ("secret_encrypted",)),
     Column(WebhookEndpoint, ("secret_encrypted",)),
+    Column(MailSetting, ("password_encrypted",)),
 )
 
 

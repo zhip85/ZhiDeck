@@ -8,7 +8,7 @@
   "opsData": "Operations",
   "tenants": "Tenants",
   "jobs": "Background jobs",
-  "mail": "Mail deliveries",
+  "mail": "Mail",
   "definitions": "Platform definitions",
   "models": "Model catalog",
   "auditSection": "Audit",
@@ -111,7 +111,7 @@
   "skills": "Built-in skills",
   "mailPage": {
     "kicker": "Operations",
-    "title": "Mail deliveries",
+    "title": "Mail server and deliveries",
     "intro": "Delivery status of the invitation and notification mails the system sends; recipients are shown masked. A failed job backs off and retries on its own; once retries are used up, retry it on the Background jobs page.",
     "refresh": "Refresh",
     "status": "Status",
@@ -140,7 +140,47 @@
       "smtp_auth_failed": "Mail service authentication failed",
       "smtp_unreachable": "Cannot reach the mail service",
       "invalid_message": "Invalid message (not retried)"
-    }
+    },
+    "settings": {
+      "title": "Mail server",
+      "sourceDatabase": "Using the settings saved on this page (changed by {{who}} on {{when}}).",
+      "sourceEnvironment": "Using the environment variables from deployment; nothing has been saved on this page yet. Once you save here, this page takes over.",
+      "consoleWarning": "The \"console\" transport only writes to the log; no mail is really sent. Switch to SMTP to send real mail.",
+      "transport": "Transport",
+      "transports": {
+        "smtp": "SMTP server",
+        "console": "Console (log only, nothing is sent)"
+      },
+      "from": "Sender",
+      "host": "Server address",
+      "security": "Encryption",
+      "securities": {
+        "starttls": "STARTTLS (usually port 587)",
+        "ssl": "SSL / TLS (usually port 465)",
+        "none": "None (usually port 25, internal testing only)"
+      },
+      "port": "Port",
+      "username": "Username",
+      "usernameHint": "Leave empty if the server needs no login",
+      "password": "Password",
+      "passwordKept": "Saved; leave empty to keep it",
+      "clearPassword": "Remove the saved password",
+      "plainWarning": "A username without encryption would send the password in plain text, so saving is refused. Choose STARTTLS or SSL.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Mail server saved. It applies from the next mail.",
+      "saveFailed": "Could not save",
+      "loadFailed": "Could not load the mail server settings",
+      "testTo": "Test mail recipient",
+      "testToPlaceholder": "Recipient; empty sends to me",
+      "test": "Send test mail",
+      "testing": "Sending…",
+      "testFailed": "Could not send the test mail",
+      "testDraftHint": "You have unsaved changes: the test uses what is on the page and does not save it.",
+      "testOk": "Test mail sent to {{to}}. Check the inbox to confirm.",
+      "testError": "Sending failed: {{reason}}"
+    },
+    "deliveriesTitle": "Deliveries"
   },
   "channelTypes": {
     "nav": "Channel types",

@@ -12,6 +12,7 @@ import json
 import logging
 import smtplib
 import ssl
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
@@ -24,8 +25,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from beework.config import settings
-from beework.model_secrets import decrypt_secret, encrypt_secret
-from beework.models.mail import MailDelivery
+from beework.model_secrets import decrypt_secret, encrypt_secret, unseal
+from beework.models.mail import MailDelivery, MailSetting
 from beework.worker.queue import PermanentJobError, enqueue, job_handler
 
 logger = logging.getLogger(__name__)
@@ -114,26 +115,77 @@ class SmtpTransport:
             smtp.send_message(message)
 
 
+@dataclass(frozen=True)
+class MailConfig:
+    """The mail server in force. ``source`` says where it came from: ``database`` (saved in the console) or ``environment``."""
+
+    transport: str
+    host: str
+    port: int
+    username: str
+    password: str
+    use_tls: bool
+    use_ssl: bool
+    mail_from: str
+    source: str
+
+
+def environment_config() -> MailConfig:
+    return MailConfig(
+        transport=settings.mail_transport, host=settings.smtp_host, port=settings.smtp_port, username=settings.smtp_user,
+        password=settings.smtp_password, use_tls=settings.smtp_use_tls, use_ssl=settings.smtp_use_ssl,
+        mail_from=settings.mail_from, source="environment",
+    )
+
+
+def effective_config(db: Session) -> MailConfig:
+    """What the next mail will use: the settings saved in the console if there are any, otherwise the environment."""
+    row = db.get(MailSetting, "platform")
+    if row is None:
+        return environment_config()
+    return MailConfig(
+        transport=row.transport, host=row.host, port=row.port, username=row.username,
+        password=unseal(row, row.password_encrypted) if row.password_encrypted else "",
+        use_tls=row.use_tls, use_ssl=row.use_ssl, mail_from=row.mail_from, source="database",
+    )
+
+
+def validate_config(*, transport: str, host: str, port: int, username: str, use_tls: bool, use_ssl: bool, mail_from: str) -> str | None:
+    """A human-readable problem with a mail server configuration, or None when it is usable."""
+    if transport not in ("smtp", "console"):
+        return "发送方式只能是 SMTP 或控制台"
+    if not parseaddr(mail_from)[1] or "@" not in parseaddr(mail_from)[1]:
+        return "发件人需要包含有效的邮箱地址，例如 BeeWork <no-reply@example.com>"
+    if transport == "console":
+        return None
+    if not host.strip():
+        return "请填写 SMTP 服务器地址"
+    if not 1 <= port <= 65535:
+        return "端口需在 1–65535 之间"
+    if use_tls and use_ssl:
+        return "STARTTLS 与 SSL 只能选一种"
+    if username and not (use_tls or use_ssl):
+        return "填写了账号时必须开启 STARTTLS 或 SSL，否则密码会以明文发送"
+    return None
+
+
+def build_transport(config: MailConfig) -> MailTransport:
+    if config.transport == "smtp":
+        return SmtpTransport(
+            host=config.host, port=config.port, username=config.username, password=config.password,
+            use_tls=config.use_tls, use_ssl=config.use_ssl,
+        )
+    if config.transport == "console":
+        return ConsoleTransport()
+    raise ValueError(f"Unknown MAIL_TRANSPORT: {config.transport}")
+
+
 _transport: MailTransport | None = None
 
 
 def get_transport() -> MailTransport:
-    global _transport
-    if _transport is None:
-        if settings.mail_transport == "smtp":
-            _transport = SmtpTransport(
-                host=settings.smtp_host,
-                port=settings.smtp_port,
-                username=settings.smtp_user,
-                password=settings.smtp_password,
-                use_tls=settings.smtp_use_tls,
-                use_ssl=settings.smtp_use_ssl,
-            )
-        elif settings.mail_transport == "console":
-            _transport = ConsoleTransport()
-        else:
-            raise ValueError(f"Unknown MAIL_TRANSPORT: {settings.mail_transport}")
-    return _transport
+    """The transport for the environment configuration (kept for callers without a database session)."""
+    return _transport or build_transport(environment_config())
 
 
 def set_transport(transport: MailTransport | None) -> None:
@@ -287,8 +339,9 @@ def deliver_mail(db: Session, payload: dict) -> None:
     delivery.status = "queued"
     try:
         subject, body_text, body_html = render_mail(delivery.template, delivery.locale, sealed.get("context") or {})
-        get_transport().send(
-            from_addr=settings.mail_from,
+        config = effective_config(db)
+        (_transport or build_transport(config)).send(
+            from_addr=config.mail_from,
             to_addr=recipient,
             subject=subject,
             body_text=body_text,

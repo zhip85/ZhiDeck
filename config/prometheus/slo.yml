@@ -1,0 +1,32 @@
+# Availability SLOs (T-123). A request is "good" unless it is a 5xx. The SLO per plan: 99.5 / 99.9 / 99.95 %.
+# Error budget over 30 days = 1 - SLO (0.5% / 0.1% / 0.05%). Alerts use the multi-window burn-rate method:
+# a burn rate of 14.4 over 1h (and 5m) spends 2% of a 30-day budget in an hour; 6 over 6h spends 5%.
+groups:
+  - name: beework-slo-recording
+    rules:
+      - record: beework:http_error_ratio:rate5m
+        expr: sum(rate(beework_http_requests_total{status_class="5xx"}[5m])) / clamp_min(sum(rate(beework_http_requests_total[5m])), 1)
+      - record: beework:http_error_ratio:rate1h
+        expr: sum(rate(beework_http_requests_total{status_class="5xx"}[1h])) / clamp_min(sum(rate(beework_http_requests_total[1h])), 1)
+      - record: beework:http_error_ratio:rate6h
+        expr: sum(rate(beework_http_requests_total{status_class="5xx"}[6h])) / clamp_min(sum(rate(beework_http_requests_total[6h])), 1)
+      - record: beework:http_error_ratio:rate30d
+        expr: sum(rate(beework_http_requests_total{status_class="5xx"}[30d])) / clamp_min(sum(rate(beework_http_requests_total[30d])), 1)
+      - record: beework:availability:30d
+        expr: 1 - beework:http_error_ratio:rate30d
+
+  # One alert pair per SLO tier. Prometheus has no per-tenant plan, so run the tier your deployment promises.
+  - name: beework-slo-burn
+    rules:
+      - alert: BeeWorkErrorBudgetFastBurn
+        expr: beework:http_error_ratio:rate1h > (14.4 * 0.001) and beework:http_error_ratio:rate5m > (14.4 * 0.001)
+        for: 2m
+        labels: { severity: critical, slo: "99.9" }
+        annotations:
+          summary: "Burning the 99.9% error budget 14x too fast (about 2% of a month's budget per hour)"
+      - alert: BeeWorkErrorBudgetSlowBurn
+        expr: beework:http_error_ratio:rate6h > (6 * 0.001) and beework:http_error_ratio:rate30d > 0.001
+        for: 15m
+        labels: { severity: warning, slo: "99.9" }
+        annotations:
+          summary: "Burning the 99.9% error budget 6x too fast, and the 30-day figure is already below target"

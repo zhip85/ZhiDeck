@@ -6,6 +6,7 @@ Langfuse LangGraph callback handler); BeeWork only verifies the configuration.
 
 import httpx
 
+from beework import metrics
 from beework.config import settings
 
 
@@ -27,7 +28,7 @@ def check_langfuse(transport: httpx.BaseTransport | None = None) -> bool:
             base_url=settings.langfuse_host.rstrip("/"),
             auth=(settings.langfuse_public_key, settings.langfuse_secret_key),
             timeout=settings.integration_timeout_seconds,
-            transport=transport,
+            transport=metrics.metered("langfuse", transport),
         ) as client:
             response = client.get("/api/public/projects")
     except httpx.HTTPError as exc:
@@ -58,7 +59,7 @@ def _client(transport: httpx.BaseTransport | None) -> httpx.Client:
         base_url=settings.langfuse_host.rstrip("/"),
         auth=(settings.langfuse_public_key, settings.langfuse_secret_key),
         timeout=settings.integration_timeout_seconds,
-        transport=transport,
+        transport=metrics.metered("langfuse", transport),
     )
 
 

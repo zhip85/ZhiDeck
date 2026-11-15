@@ -1,8 +1,10 @@
 import logging
 import os
 import socket
+import threading
 import time
 from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from sqlalchemy.orm import Session
 
@@ -31,8 +33,10 @@ from beework import (
 from beework import (
     gateway_sync as _gateway_sync,  # noqa: F401  (registers the gateway.* jobs)
 )
+from beework import health_probe as _health_probe  # noqa: F401  (registers probe.run)
 from beework import key_rotation as _key_rotation  # noqa: F401  (registers the kms.* jobs)
 from beework import knowledge as _knowledge  # noqa: F401  (registers knowledge.* jobs)
+from beework import logging_setup, metrics
 from beework import mail as _mail  # noqa: F401  (registers the mail.send job)
 from beework import (
     memory_jobs as _memory_jobs,  # noqa: F401  (registers memory.* jobs and the conversation-ended hook)
@@ -51,6 +55,7 @@ from beework import usage as _usage  # noqa: F401  (registers usage.sync and usa
 from beework import (
     webhooks as _webhooks,  # noqa: F401  (registers webhooks.deliver and the Webhook subscriber)
 )
+from beework.config import settings
 from beework.db import SessionLocal
 from beework.governance import (
     tenant as _tenant_pii,  # noqa: F401  (registers the tenant.pii_rules approval action)
@@ -88,8 +93,40 @@ def run_once(
     return len(job_ids)
 
 
+class _MetricsHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802 - http.server API
+        if self.path != "/metrics" or not settings.metrics_enabled:
+            self.send_response(404)
+            self.end_headers()
+            return
+        if settings.metrics_token and self.headers.get("Authorization") != f"Bearer {settings.metrics_token}":
+            self.send_response(401)
+            self.end_headers()
+            return
+        body = metrics.render().encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; version=0.0.4")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args: object) -> None:  # scrapes are not worth a log line
+        return
+
+
+def start_metrics_server(port: int) -> ThreadingHTTPServer | None:
+    """Serve /metrics for the Worker process on a background thread (0 disables it)."""
+    if port <= 0 or not settings.metrics_enabled:
+        return None
+    server = ThreadingHTTPServer(("0.0.0.0", port), _MetricsHandler)  # noqa: S104 - bind inside the container; publish deliberately
+    threading.Thread(target=server.serve_forever, name="metrics", daemon=True).start()
+    return server
+
+
 def main() -> None:
-    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+    logging_setup.configure_logging(os.getenv("LOG_LEVEL"))
+    metrics.BUILD_INFO.set(time.time(), service="worker")
+    start_metrics_server(settings.worker_metrics_port)
     worker_id = os.getenv("WORKER_ID", f"{socket.gethostname()}-{os.getpid()}")
     poll_seconds = float(os.getenv("WORKER_POLL_SECONDS", "1"))
     last_schedule = float("-inf")

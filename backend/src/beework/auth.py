@@ -7,7 +7,7 @@ from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from beework import login_policy, login_security
+from beework import logging_setup, login_policy, login_security
 from beework.config import settings
 from beework.db import get_db
 from beework.errors import ApiError
@@ -112,6 +112,8 @@ def _resolve_tenant_membership(
     if len(memberships) > 1:
         raise HTTPException(status_code=400, detail="请先选择一个企业工作区")
     membership = memberships[0]
+    request.state.tenant_id = membership.tenant_id  # read by the request-metrics middleware
+    logging_setup.bind(tenant_id=membership.tenant_id)
     policy = login_policy.get_policy(db, membership.tenant_id)
     ip = request.client.host if request.client else None
     if not login_policy.ip_allowed(policy.ip_allowlist, ip):

@@ -104,6 +104,17 @@ class Settings(BaseSettings):
     clamd_host: str = "clamav"
     clamd_port: int = 3310
     scan_unavailable: str = "skip"
+    # The region this deployment serves; stamped on health probes (T-123) and later on regional views (T-131).
+    region: str = "cn-beijing"
+    # Observability (T-123). Logs are JSON by default; "text" is easier to read in a terminal.
+    log_format: str = "json"
+    log_level: str = "INFO"
+    # /metrics is served by the API; the Worker serves its own on worker_metrics_port (0 = off). Keep both on an
+    # internal network, or set metrics_token so a scraper must send "Authorization: Bearer <token>".
+    metrics_enabled: bool = True
+    metrics_token: str = ""
+    metrics_tenant_label_limit: int = 50
+    worker_metrics_port: int = 9101
     integration_timeout_seconds: float = 10.0
     model_call_timeout_seconds: float = 60.0
 

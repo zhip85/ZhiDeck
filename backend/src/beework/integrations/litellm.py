@@ -12,6 +12,7 @@ from uuid import UUID
 
 import httpx
 
+from beework import metrics
 from beework.config import settings
 
 PROVIDER_PREFIXES = {
@@ -62,7 +63,7 @@ class LiteLLMClient:
             base_url=base_url.rstrip("/"),
             headers={"Authorization": f"Bearer {master_key}"},
             timeout=settings.integration_timeout_seconds,
-            transport=transport,
+            transport=metrics.metered("litellm", transport),
         )
 
     def close(self) -> None:

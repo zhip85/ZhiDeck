@@ -16,7 +16,7 @@ import beework.agent_teams  # noqa: F401  (registers the leaf-agent tool provide
 import beework.capability_registry  # noqa: F401  (keeps the unified capability entries derived from their sources)
 import beework.capability_service  # noqa: F401  (registers the MCP tool provider and the mcp mount resolver)
 import beework.skill_service  # noqa: F401  (registers the skill load tool and the skill mount resolver)
-from beework import model_catalog
+from beework import logging_setup, metrics, model_catalog
 from beework.compliance import get_policy
 from beework.conversations import append_message, history_for_run
 from beework.events import emit_event
@@ -326,8 +326,13 @@ class _TokenBuffer:
         self.parts: list[str] = []
         self.size = 0
         self.last_flush = time.monotonic()
+        self.started = self.last_flush
+        self.first_token_seen = False
 
     def add(self, text: str) -> None:
+        if not self.first_token_seen:
+            self.first_token_seen = True
+            metrics.FIRST_TOKEN.observe(time.monotonic() - self.started)
         self.parts.append(text)
         self.size += len(text)
         if self.size >= TOKEN_FLUSH_CHARS or time.monotonic() - self.last_flush >= TOKEN_FLUSH_SECONDS:
@@ -431,6 +436,7 @@ def _execute_run(
     run.status = "running"
     run.started_at = datetime.now(UTC)
     db.commit()
+    logging_setup.bind(run_id=run.id, tenant_id=run.tenant_id)
     publish_run_event(db, run.id, "running", {}, tenant_id=run.tenant_id)
 
     buffer = _TokenBuffer(db, run)
@@ -509,6 +515,7 @@ def _execute_run(
         short_term = dsl.oc.memory.short_term  # OC-020: the window in rounds (a round is a question and its answer) and its token budget
         history = history_for_run(db, run, short_term.window_rounds * 2, max_tokens=short_term.max_tokens) if short_term.enabled and dsl.limits.history_messages > 0 else []  # history_messages=0 still switches history off
         with trace_run(run.id, metadata=run_metadata(run), redact=redact, redactor=make_redactor(pii_rules)) as trace:
+            logging_setup.bind(trace_id=trace.trace_id)
             trace_url = trace.trace_url
             traces.append(trace)
             tool_runtime = None

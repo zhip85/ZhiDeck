@@ -816,6 +816,7 @@ from beework.models import (  # noqa: E402,F401
     flow_connections,
     glossary,
     governance,
+    health,
     jobs,
     kms,
     knowledge,

@@ -123,6 +123,7 @@ export type PlatformTenant = {
   admin_invitation_status: 'pending' | 'expired' | null
   admin_invitation_email: string | null
   admin_invitation_name: string | null
+  admin_shared_with: string[]
   admin_invitation_expires_at: string | null
   trial_ends_at: string | null
   status_note: string | null

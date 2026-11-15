@@ -315,31 +315,54 @@ def update_tenant(
         if tenant.seat_limit != old_seats:
             changes["seat_limit"] = f"{old_seats} → {tenant.seat_limit}"
     if payload.admin_name or payload.admin_email or payload.admin_password:
-        admin = db.scalar(
-            select(User)
+        found = db.execute(
+            select(User, Membership)
             .join(Membership, Membership.user_id == User.id)
             .where(Membership.tenant_id == tenant.id, Membership.role == "tenant_admin", User.is_active.is_(True))
             .order_by(Membership.created_at)
             .limit(1)
-        )
-        if admin is None:
+        ).first()
+        if found is None:
             raise HTTPException(status_code=409, detail="该企业还没有企业管理员（开通邀请尚未被接受），接受邀请后才能编辑管理员信息")
-        if payload.admin_name and payload.admin_name != admin.display_name:
-            changes["admin_name"] = f"{admin.display_name} → {payload.admin_name}"
-            admin.display_name = payload.admin_name
-        if payload.admin_email:
-            email = str(payload.admin_email).strip().lower()
-            if email != admin.email:
-                if db.scalar(select(User.id).where(User.email == email, User.id != admin.id)):
-                    raise HTTPException(status_code=409, detail="企业管理员邮箱已注册，请使用其他邮箱")
-                changes["admin_email"] = f"{admin.email} → {email}"
-                admin.email = email
-        if payload.admin_password:
-            admin.password_hash = hash_password(payload.admin_password)
-            db.query(AuthSession).filter(AuthSession.user_id == admin.id, AuthSession.revoked_at.is_(None)).update(
-                {"revoked_at": datetime.now(UTC)}, synchronize_session=False
+        admin, admin_membership = found
+        new_email = str(payload.admin_email).strip().lower() if payload.admin_email else None
+        email_changes = bool(new_email) and new_email != admin.email
+        name_changes = bool(payload.admin_name) and payload.admin_name != admin.display_name
+        shared_with = _shared_with(db, admin.id, tenant.id)
+        if shared_with and (email_changes or name_changes or payload.admin_password):
+            # One person can administer several workspaces with one account. Editing "this workspace's administrator"
+            # must not silently rename or re-password that account for the others: give this workspace its own account.
+            if not (email_changes and payload.admin_password):
+                raise ApiError(
+                    409, "tenant.admin_shared",
+                    f"管理员账号「{admin.email}」同时也是 {'、'.join(shared_with)} 的成员，直接修改会影响这些企业。"
+                    "请同时填写新的邮箱和新密码，为本企业创建独立的管理员账号。",
+                )
+            if db.scalar(select(User.id).where(User.email == new_email)):
+                raise HTTPException(status_code=409, detail="企业管理员邮箱已注册，请使用其他邮箱")
+            own = User(
+                email=new_email, display_name=payload.admin_name or admin.display_name,
+                password_hash=hash_password(payload.admin_password), is_platform_admin=False,
             )
-            changes["admin_password"] = "已重置"
+            db.add(own)
+            db.flush()
+            admin_membership.user_id = own.id  # this workspace's administrator is now the new account; the shared one is untouched
+            changes["admin_account"] = f"从共享账号 {admin.email} 拆分为本企业独立账号 {new_email}"
+        else:
+            if name_changes:
+                changes["admin_name"] = f"{admin.display_name} → {payload.admin_name}"
+                admin.display_name = payload.admin_name
+            if email_changes:
+                if db.scalar(select(User.id).where(User.email == new_email, User.id != admin.id)):
+                    raise HTTPException(status_code=409, detail="企业管理员邮箱已注册，请使用其他邮箱")
+                changes["admin_email"] = f"{admin.email} → {new_email}"
+                admin.email = new_email
+            if payload.admin_password:
+                admin.password_hash = hash_password(payload.admin_password)
+                db.query(AuthSession).filter(AuthSession.user_id == admin.id, AuthSession.revoked_at.is_(None)).update(
+                    {"revoked_at": datetime.now(UTC)}, synchronize_session=False
+                )
+                changes["admin_password"] = "已重置"
     if changes:
         record_lifecycle_audit(db, actor_id=user.id, tenant=tenant, action="tenant.updated", details=changes)
     db.commit()
@@ -459,6 +482,16 @@ def get_platform_overview(
     )
 
 
+def _shared_with(db: Session, user_id: UUID, tenant_id: UUID) -> list[str]:
+    """Names of the other workspaces this account also belongs to (empty when the account is only used here)."""
+    return list(db.scalars(
+        select(Tenant.name)
+        .join(Membership, Membership.tenant_id == Tenant.id)
+        .where(Membership.user_id == user_id, Membership.status == "active", Membership.tenant_id != tenant_id)
+        .order_by(Tenant.name)
+    ))
+
+
 def _tenant_response(
     db: Session, tenant: Tenant, admin_invitations: dict[UUID, MemberInvitation] | None = None
 ) -> PlatformTenantResponse:
@@ -473,7 +506,7 @@ def _tenant_response(
         select(func.count()).select_from(Membership).where(Membership.tenant_id == tenant.id)
     ) or 0
     admin = db.execute(
-        select(User.email, User.display_name)
+        select(User.email, User.display_name, User.id)
         .join(Membership, Membership.user_id == User.id)
         .where(
             Membership.tenant_id == tenant.id,
@@ -499,6 +532,7 @@ def _tenant_response(
         portal_overage=grant.overage,
         admin_email=admin.email if admin else None,
         admin_name=admin.display_name if admin else None,
+        admin_shared_with=_shared_with(db, admin.id, tenant.id) if admin else [],
         admin_invitation_id=pending_invitation.id if pending_invitation else None,
         admin_invitation_status=state if pending_invitation else None,
         admin_invitation_email=pending_invitation.email if pending_invitation else None,

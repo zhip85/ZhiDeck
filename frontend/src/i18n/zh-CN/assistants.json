@@ -236,7 +236,10 @@
     "unknown": "（已失效）",
     "emptyGeneric": "暂无可挂载的资源",
     "rulesWarning": "以下优先规则指向将被移除的能力，保存后它们会显示“目标失效”并在运行时被跳过：{{rules}}",
-    "saveAnyway": "仍然保存"
+    "saveAnyway": "仍然保存",
+    "inlineHint": "先选类型，再勾选要挂载的内容，保存后写入草稿，发布更新后生效。",
+    "unsaved": "有未保存的挂载变更",
+    "revert": "撤销修改"
   },
   "dependencies": {
     "title": "依赖 {{count}}",

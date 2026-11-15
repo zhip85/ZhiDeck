@@ -4721,3 +4721,16 @@ tr.selected { background: var(--brand-soft); }
 .mail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .mail-actions input { min-width: 220px; flex: 1 1 220px; max-width: 320px; }
 .mail-deliveries-title { margin-bottom: 8px; }
+
+/* Assistant > capabilities: the picker is part of the page, not a dialog */
+.mount-panel { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: #fbfcfb; }
+.mount-panel-head { display: grid; gap: 2px; }
+.mount-panel-head h3 { margin: 0; font-size: var(--fs-md); }
+.mount-panel-head small { color: #7d8983; }
+.mount-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mount-panel-actions span { margin-right: auto; color: #9a6a1d; font-size: var(--fs-sm); }
+.capability-list ul { max-height: 280px; }
+
+/* The prompt box fills the card: it sits in a plain block, so it needs its own width (a textarea defaults to ~20 columns). */
+.assistants-prompt-field { display: grid; gap: 6px; min-width: 0; }
+.assistants-prompt-field textarea { box-sizing: border-box; width: 100%; min-height: 260px; resize: vertical; line-height: 1.6; }

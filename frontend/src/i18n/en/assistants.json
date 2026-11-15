@@ -236,7 +236,10 @@
     "unknown": "(no longer available)",
     "emptyGeneric": "Nothing to mount yet",
     "rulesWarning": "These priority rules point at a capability being removed; after saving they show as invalid and are skipped at run time: {{rules}}",
-    "saveAnyway": "Save anyway"
+    "saveAnyway": "Save anyway",
+    "inlineHint": "Pick a type, tick what to mount, then save. Changes go to the draft and apply once you publish.",
+    "unsaved": "You have unsaved mount changes",
+    "revert": "Revert"
   },
   "dependencies": {
     "title": "Dependencies {{count}}",

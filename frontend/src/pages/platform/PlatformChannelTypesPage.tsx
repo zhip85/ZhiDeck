@@ -41,14 +41,25 @@ export function PlatformChannelTypesPage() {
       <div className="channel-type-grid">
         {types.map((item) => (
           <article className={`channel-type-card${item.enabled ? '' : ' unavailable'}`} key={item.code}>
-            <header><strong>{item.name}</strong><small>{item.code}</small></header>
-            <p>{t('channelTypes.params', { params: item.connection_params.map((param) => param.label).join(' · ') })}</p>
-            <p className="channel-tags">{item.capabilities.map((tag) => <span key={tag}>{tag}</span>)}</p>
-            <label>{t('channelTypes.version')}
-              <input maxLength={16} onChange={(event) => setVersions({ ...versions, [item.code]: event.target.value })} value={versions[item.code] ?? ''} />
-            </label>
-            <div className="confirm-actions">
+            <header>
+              <div className="channel-type-title"><strong>{item.name}</strong><code>{item.code}</code></div>
+              <span className={`channel-type-status${item.enabled ? ' on' : ''}`}>{item.enabled ? t('channelTypes.statusOn') : t('channelTypes.statusOff')}</span>
+            </header>
+            <div className="channel-type-section">
+              <span className="channel-type-label">{t('channelTypes.paramsLabel')}</span>
+              <p className="channel-tags">{item.connection_params.map((param) => <span key={param.label}>{param.label}</span>)}</p>
+            </div>
+            <div className="channel-type-section">
+              <span className="channel-type-label">{t('channelTypes.capabilitiesLabel')}</span>
+              <p className="channel-tags">{item.capabilities.map((tag) => <span key={tag}>{tag}</span>)}</p>
+            </div>
+            <div className="channel-type-version">
+              <label>{t('channelTypes.version')}
+                <input maxLength={16} onChange={(event) => setVersions({ ...versions, [item.code]: event.target.value })} value={versions[item.code] ?? ''} />
+              </label>
               <button className="secondary-button" disabled={!versions[item.code] || versions[item.code] === item.version} onClick={() => void save(item.code, { version: versions[item.code] })} type="button">{t('channelTypes.saveVersion')}</button>
+            </div>
+            <div className="channel-type-actions">
               <button className="secondary-button" onClick={() => setEditing(item.code)} type="button">{t('channelTypes.editDefault')}</button>
               <button className={item.enabled ? 'danger-button' : 'primary-button'} onClick={() => void save(item.code, { enabled: !item.enabled })} type="button">{item.enabled ? t('channelTypes.disable') : t('channelTypes.enable')}</button>
             </div>

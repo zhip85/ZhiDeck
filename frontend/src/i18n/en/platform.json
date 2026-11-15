@@ -155,8 +155,14 @@
     "disabledHint": "Disabled: tenants cannot create this type.",
     "saved": "Channel type saved",
     "failed": "Save failed",
-    "editDefault": "Edit platform default"
+    "editDefault": "Edit platform default",
+    "paramsLabel": "Connection parameters",
+    "capabilitiesLabel": "Capabilities",
+    "statusOn": "Enabled",
+    "statusOff": "Disabled"
   },
   "widgetTemplates": "Widget templates",
-  "profile": "Profile and two-step"
+  "profile": "Profile and two-step",
+  "collapseSidebar": "Collapse menu",
+  "expandSidebar": "Expand menu"
 }

@@ -155,8 +155,14 @@
     "disabledHint": "已停用：租户不能新建该类型。",
     "saved": "渠道类型已保存",
     "failed": "保存失败",
-    "editDefault": "编辑平台默认"
+    "editDefault": "编辑平台默认",
+    "paramsLabel": "连接参数",
+    "capabilitiesLabel": "支持的能力",
+    "statusOn": "已启用",
+    "statusOff": "已停用"
   },
   "widgetTemplates": "Widget 模板",
-  "profile": "个人资料与两步验证"
+  "profile": "个人资料与两步验证",
+  "collapseSidebar": "收起菜单",
+  "expandSidebar": "展开菜单"
 }

@@ -37,5 +37,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # The wrapped data keys live only in this table; dropping it would make every bw1.* secret unreadable.
+    if op.get_bind().execute(sa.text("SELECT 1 FROM data_keys LIMIT 1")).first() is not None:
+        raise RuntimeError(
+            "data_keys is not empty: secrets are encrypted under these keys. "
+            "Re-encrypt them to the legacy format first, or restore from backup instead of downgrading."
+        )
     op.drop_index("uq_data_keys_one_active", table_name="data_keys")
     op.drop_table("data_keys")

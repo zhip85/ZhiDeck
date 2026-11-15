@@ -106,6 +106,7 @@ class LocalStoreTests(_StoreHarness):
         self.assertIsNotNone(object_store.read_token(forged))  # a valid token for ANOTHER key is still just that key
         self.assertIsNone(object_store.read_token(object_store.make_token(key, int(time.time()) - 1, "x")))  # expired
         self.assertIsNone(object_store.read_token("garbage"))
+        self.assertIsNone(object_store.read_token("abc.é"))  # non-ASCII signature must not raise
 
 
 class S3StoreTests(_StoreHarness):

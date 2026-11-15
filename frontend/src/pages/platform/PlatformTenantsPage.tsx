@@ -55,19 +55,23 @@ const EMPTY_FORM: TenantForm = {
 }
 
 /** The tenant fields shared by the create form and the edit dialog (the edit dialog leaves the password optional). */
-function TenantFields({ form, onChange, mode, status, memberCount, industries }: {
+function TenantFields({ form, onChange, mode, status, memberCount, industries, adminSharedWith = [] }: {
   industries: { code: string; name_zh: string }[]
   form: TenantForm
   onChange: (patch: Partial<TenantForm>) => void
   mode: 'create' | 'edit'
   status?: string
   memberCount?: number
+  adminSharedWith?: string[]
 }) {
   const editing = mode === 'edit'
   return (
     <>
       <label>企业名称<input maxLength={160} minLength={2} onChange={(event) => onChange({ name: event.target.value })} placeholder="例如：Acme 科技" required value={form.name} /></label>
       <label>工作区标识<input maxLength={80} minLength={3} onChange={(event) => onChange({ slug: event.target.value.toLowerCase() })} pattern="[a-z0-9][a-z0-9-]{1,78}[a-z0-9]" placeholder="例如：acme-tech" required value={form.slug} /><small>小写字母、数字和连字符；用于识别工作区。</small></label>
+      {editing && adminSharedWith.length > 0 && (
+        <p className="assistants-notice" role="note">该管理员账号同时也是「{adminSharedWith.join('、')}」的成员，直接改邮箱或密码会影响这些企业。要给本企业换一个管理员账号，请<strong>同时填写新邮箱和新密码</strong>，系统会为本企业创建独立账号，其他企业不受影响。</p>
+      )}
       <label>企业管理员姓名<input maxLength={120} onChange={(event) => onChange({ adminName: event.target.value })} placeholder="例如：Alex Chen" required={!editing} value={form.adminName} /></label>
       <label>企业管理员邮箱<input autoComplete="off" onChange={(event) => onChange({ adminEmail: event.target.value })} placeholder="admin@company.com" required={!editing} type="email" value={form.adminEmail} /></label>
       <label>{editing ? '重置管理员密码' : '初始登录密码'}<input autoComplete="new-password" minLength={12} disabled={form.sendAdminInvitation} onChange={(event) => onChange({ adminPassword: event.target.value })} required={!editing && !form.sendAdminInvitation} type="password" value={form.adminPassword} /><small>{editing ? '留空则不修改；设置后该管理员的现有登录会话会失效，请通过安全渠道交付新密码。' : form.sendAdminInvitation ? '已改为发送开通邀请邮件：管理员将自行设置密码。' : '至少 12 位，请通过安全渠道交付给企业管理员。'}</small></label>
@@ -409,7 +413,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
             <button className="modal-close" type="button" aria-label="关闭" onClick={() => setEditing(null)}><X size={18} /></button>
             <div className="section-kicker">编辑企业</div>
             <h2 id="tenant-edit-title">{editing.name}</h2>
-            <TenantFields form={editForm} industries={industries} memberCount={editing.member_count} mode="edit" onChange={(patch) => setEditForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} status={editing.status} />
+            <TenantFields adminSharedWith={editing.admin_shared_with} form={editForm} industries={industries} memberCount={editing.member_count} mode="edit" onChange={(patch) => setEditForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} status={editing.status} />
             {editError && <p className="members-error" role="alert">{editError}</p>}
             <button className="primary-button" disabled={editSubmitting} type="submit">{editSubmitting ? '保存中…' : '保存'}</button>
           </form>

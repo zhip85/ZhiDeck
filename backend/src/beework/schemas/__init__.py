@@ -151,6 +151,8 @@ class PlatformTenantResponse(BaseModel):
     portal_overage: str | None = None
     admin_email: EmailStr | None = None
     admin_name: str | None = None
+    # Other workspaces the administrator's account also belongs to: editing its email or password would change them too.
+    admin_shared_with: list[str] = Field(default_factory=list)
     # PLT-022 / T-008b: while the first admin has not accepted, the platform sees the pending
     # or expired invitation so it can resend it. "expired" is derived from expires_at.
     admin_invitation_id: UUID | None = None

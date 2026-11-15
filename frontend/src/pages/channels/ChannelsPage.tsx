@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Code2, Globe, Plus, Rocket, RotateCw, Trash2, X } from 'lucide-react'
+import { Globe, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { ApiRequestError, apiRequest } from '../../api'
@@ -174,12 +174,19 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
                   <td className="row-actions">
                     {channel.assistant_id && <button className="text-button" onClick={() => setTrying(channel)} title={t('trial.hint')} type="button">{t('trial.action')}</button>}
                     {can('channels:edit') && <button className="text-button" onClick={() => setEditing(channel)} type="button">{t('settings')}</button>}
-                    {can('channels:publish') && <button aria-label={t('publish.action')} className="icon-button" onClick={() => setPublishing(channel)} title={t('publish.action')} type="button"><Rocket size={14} /></button>}
-                    {channel.integration && <button aria-label={t('embed.action')} className="icon-button" onClick={() => setEmbedFor(channel)} title={t('embed.action')} type="button"><Code2 size={14} /></button>}
-                    {can('channels:publish') && channel.status === 'active' && <button className="text-button" onClick={() => void action(channel, 'disable', 'disabledToast')} type="button">{t('disable')}</button>}
-                    {can('channels:publish') && channel.status === 'disabled' && <button className="text-button" onClick={() => void action(channel, 'enable', 'enabledToast')} type="button">{t('enable')}</button>}
-                    {can('channels:edit') && channel.type !== 'open-api' && <button aria-label={t('rotate.action')} className="icon-button" onClick={() => setRotating(channel)} title={t('rotate.action')} type="button"><RotateCw size={14} /></button>}
-                    {can('channels:delete') && <button aria-label={t('delete')} className="icon-button" onClick={() => setDeleting(channel)} title={t('delete')} type="button"><Trash2 size={14} /></button>}
+                    {can('channels:publish') && <button className="text-button" onClick={() => setPublishing(channel)} type="button">{t('publish.action')}</button>}
+                    {channel.integration && <button className="text-button" onClick={() => setEmbedFor(channel)} type="button">{t('embed.short')}</button>}
+                    {(can('channels:publish') || can('channels:edit') || can('channels:delete')) && (
+                      <details className="row-more">
+                        <summary>{t('more')}</summary>
+                        <ul onClick={(event) => { (event.currentTarget.closest('details') as HTMLDetailsElement).open = false }}>
+                          {can('channels:publish') && channel.status === 'active' && <li><button onClick={() => void action(channel, 'disable', 'disabledToast')} type="button">{t('disable')}</button></li>}
+                          {can('channels:publish') && channel.status === 'disabled' && <li><button onClick={() => void action(channel, 'enable', 'enabledToast')} type="button">{t('enable')}</button></li>}
+                          {can('channels:edit') && channel.type !== 'open-api' && <li><button onClick={() => setRotating(channel)} type="button">{t('rotate.action')}</button></li>}
+                          {can('channels:delete') && <li><button className="danger" onClick={() => setDeleting(channel)} type="button">{t('delete')}</button></li>}
+                        </ul>
+                      </details>
+                    )}
                   </td>
                 </tr>
               ))}

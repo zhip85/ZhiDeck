@@ -99,4 +99,10 @@ signed_in = httpx.post(
     headers={"Origin": ORIGIN}, timeout=30,
 )
 check("the admin can sign in with the password set from the mail", signed_in.status_code == 200, signed_in.text[:200])
+# Remove the throwaway tenant again (suspend, schedule deletion, delete) so repeated runs do not pile up in the platform list.
+for action in ("suspend", "schedule_deletion", "delete_permanently"):
+    step = client.post(f"/api/v1/platform/tenants/{tenant_id}/lifecycle", json={"action": action})
+    if step.status_code != 200:
+        print(f"[WARN] could not {action} the throwaway tenant {SLUG}: {step.status_code} {step.text[:120]}")
+        break
 print("T-008 mail e2e passed (real SMTP via Mailpit).")

@@ -108,7 +108,8 @@
     "qrHint": "用手机扫码即可打开。",
     "keyNote": "SDK Key 在创建渠道时自动生成，已经包含在上面的代码里，不需要另外创建。需要更换时，用列表里的“重置 SDK Key”。",
     "apiKeyHint": "这个渠道用租户的 API 密钥鉴权，渠道本身没有单独的密钥。",
-    "createApiKey": "去创建 API 密钥"
+    "createApiKey": "去创建 API 密钥",
+    "short": "接入代码"
   },
   "rotate": {
     "action": "重置 SDK Key",
@@ -287,5 +288,6 @@
     "inputLabel": "输入消息",
     "placeholder": "输入消息…",
     "send": "发送"
-  }
+  },
+  "more": "更多"
 }

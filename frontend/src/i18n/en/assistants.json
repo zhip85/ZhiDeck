@@ -219,7 +219,6 @@
       "maxOutputRange": "Max output tokens must be between 16 and 8192"
     },
     "createHint": "Fill in these few fields to create. Prompt, capabilities, orchestration and channels are set on the agent page afterwards.",
-    "glossaryHint": "Industry terms come from the industries {{tenant}} picked under Settings → Glossary and are shared by all agents. You can adjust them per agent on the Glossary stage after creating.",
     "questions": {
       "title": "Suggested questions",
       "hint": "Shown as tappable questions when someone first opens the chat; a tap sends it. Up to 4, in the user's own words. They reach the website widget and H5 pages once the channel is published, and are hidden when the channel's quick replies are switched off.",

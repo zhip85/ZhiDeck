@@ -4818,3 +4818,41 @@ tr.selected { background: var(--brand-soft); }
 .model-catalog-table .member-actions-cell .text-action + .text-action { margin-left: 0; }
 
 .notice-warn { margin: 0; padding: 10px 14px; border: 1px solid #ecd9a8; border-radius: var(--radius-md); background: #fdf6e3; color: #7a5a14; font-size: var(--fs-sm); }
+
+/* Workbench home: real data, so it needs empty states and a clickable top list */
+.dashboard-empty { margin: 0; padding: 18px 4px; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.7; }
+.assistant-row { text-decoration: none; color: inherit; }
+.attention-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.attention-list a { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); color: inherit; text-decoration: none; font-size: var(--fs-sm); }
+.attention-list a:hover { background: #f6f8f6; }
+
+/* A short window: the menu scrolls, and a soft fade at the bottom says there is more below */
+.sidebar-scroll[data-more='true'] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); }
+
+/* Channel row: named actions, the rarer ones behind "more" */
+.row-actions { white-space: nowrap; }
+.row-more { position: relative; display: inline-block; }
+.row-more summary { padding: 4px 8px; border-radius: 6px; color: #3d4b45; font-size: var(--fs-sm); cursor: pointer; list-style: none; }
+.row-more summary::-webkit-details-marker { display: none; }
+.row-more summary::after { content: ' ▾'; font-size: var(--fs-2xs); }
+.row-more summary:hover, .row-more[open] summary { background: #eef1ee; }
+.row-more ul { position: absolute; right: 0; z-index: 5; min-width: 140px; margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-md); background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
+.row-more li button { width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.row-more li button:hover { background: #f3f5f3; }
+.row-more li button.danger { color: #9b2c2c; }
+
+/* Phone width (last, so it wins over the desktop rules above): the sidebar is a top bar whose menu scrolls sideways, and wide content scrolls inside itself */
+@media (max-width: 760px) {
+  .sidebar-scroll, .sidebar-footer { display: contents; }
+  .sidebar-scroll[data-more='true'] { -webkit-mask-image: none; mask-image: none; }
+  .sidebar .primary-nav, .platform-sidebar .primary-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .sidebar .primary-nav::-webkit-scrollbar { display: none; }
+  .main-area, .platform-main, .page-content { min-width: 0; }
+  .settings-tabs { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .table-wrap { overflow-x: auto; }
+  .sidebar, .platform-sidebar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .sidebar-toggle { display: none; }
+  .page-heading { flex-wrap: wrap; gap: 12px; }
+  .settings-page > *, .usage-page > *, .privacy-page > * { min-width: 0; }  /* a grid item as wide as its table would stretch the whole page */
+  .assistants-table-wrap { overflow-x: auto; }
+}

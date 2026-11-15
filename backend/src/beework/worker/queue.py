@@ -214,7 +214,7 @@ def prune_finished_jobs(
 ) -> dict[str, int]:
     """Delete old finished jobs so the queue table does not grow without bound.
 
-    Completed jobs are kept ``jobs_keep_succeeded_days`` (default 7), failed ones ``jobs_keep_dead_days`` (default 30).
+    Completed jobs are kept ``jobs_keep_succeeded_days`` (default 3), failed ones ``jobs_keep_dead_days`` (default 30).
     Queued and running jobs are never touched. Deletes in batches, one commit each, so a large backlog never holds a
     long transaction. Mail deliveries that point at a pruned job keep their row (the link is set to null).
     """

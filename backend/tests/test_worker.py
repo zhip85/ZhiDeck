@@ -226,7 +226,7 @@ class WorkerQueueTests(unittest.TestCase):
 
         with self.sessions.begin() as db:
             db.add_all([
-                job("succeeded", 8), job("succeeded", 6),      # past / inside the 7-day window
+                job("succeeded", 4), job("succeeded", 2),      # past / inside the 3-day window
                 job("dead", 31), job("dead", 29),               # past / inside the 30-day window
                 job("queued", 90), job("running", 90),          # old but unfinished: must stay
             ])
@@ -234,7 +234,7 @@ class WorkerQueueTests(unittest.TestCase):
             self.assertEqual(prune_finished_jobs(db, now=now), {"succeeded": 1, "dead": 1})
         with self.sessions() as db:
             left = sorted((j.status, (now - j.created_at.replace(tzinfo=UTC)).days) for j in db.scalars(select(Job)))
-        self.assertEqual(left, [("dead", 29), ("queued", 90), ("running", 90), ("succeeded", 6)])
+        self.assertEqual(left, [("dead", 29), ("queued", 90), ("running", 90), ("succeeded", 2)])
         with self.sessions() as db:
             self.assertEqual(prune_finished_jobs(db, now=now), {"succeeded": 0, "dead": 0})  # nothing more to do
 

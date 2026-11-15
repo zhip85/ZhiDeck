@@ -168,7 +168,7 @@
   "jobsPage": {
     "kicker": "Operations",
     "title": "Background jobs",
-    "intro": "The platform's job queue: emails, knowledge processing, scheduled cleanups and usage sync all run here. Failed jobs retry automatically; once retries run out they become \"Failed\" and can be retried by hand. Completed jobs are kept for 7 days and failed ones for 30, then removed automatically.",
+    "intro": "The platform's job queue: emails, knowledge processing, scheduled cleanups and usage sync all run here. Failed jobs retry automatically; once retries run out they become \"Failed\" and can be retried by hand. Completed jobs are kept for 3 days and failed ones for 30, then removed automatically.",
     "refresh": "Refresh",
     "status": "Status",
     "statusAll": "All statuses",

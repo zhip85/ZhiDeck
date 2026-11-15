@@ -178,7 +178,7 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
                     {channel.integration && <button aria-label={t('embed.action')} className="icon-button" onClick={() => setEmbedFor(channel)} title={t('embed.action')} type="button"><Code2 size={14} /></button>}
                     {can('channels:publish') && channel.status === 'active' && <button className="text-button" onClick={() => void action(channel, 'disable', 'disabledToast')} type="button">{t('disable')}</button>}
                     {can('channels:publish') && channel.status === 'disabled' && <button className="text-button" onClick={() => void action(channel, 'enable', 'enabledToast')} type="button">{t('enable')}</button>}
-                    {can('channels:edit') && <button aria-label={t('rotate.action')} className="icon-button" onClick={() => setRotating(channel)} title={t('rotate.action')} type="button"><RotateCw size={14} /></button>}
+                    {can('channels:edit') && channel.type !== 'open-api' && <button aria-label={t('rotate.action')} className="icon-button" onClick={() => setRotating(channel)} title={t('rotate.action')} type="button"><RotateCw size={14} /></button>}
                     {can('channels:delete') && <button aria-label={t('delete')} className="icon-button" onClick={() => setDeleting(channel)} title={t('delete')} type="button"><Trash2 size={14} /></button>}
                   </td>
                 </tr>
@@ -207,6 +207,9 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
             <h2>{t('embed.title')}</h2>
             <p>{t(`embed.body.${embedFor.integration.kind}`)}</p>
             <textarea aria-label={t('embed.title')} className="embed-code" onFocus={(event) => event.target.select()} readOnly rows={4} value={embedFor.integration.code} />
+            {embedFor.integration.kind === 'curl'
+              ? <p className="wizard-muted">{t('embed.apiKeyHint')} <Link onClick={() => setEmbedFor(null)} to="/settings/api">{t('embed.createApiKey')}</Link></p>
+              : <p className="wizard-muted">{t('embed.keyNote')}</p>}
             {embedFor.integration.kind === 'link' && (
               <div className="qr-box">
                 <QrCode label={t('embed.qr')} text={embedFor.integration.code} />

@@ -4786,3 +4786,13 @@ tr.selected { background: var(--brand-soft); }
 .channel-more summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; }
 .channel-more-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 14px; margin-top: 8px; }
 .channel-more-grid label { display: grid; gap: 4px; font-size: var(--fs-sm); }
+
+/* Channel create / edit: the connection fields use the whole width of their column */
+.channel-wizard { width: min(940px, 96vw); }
+.channel-wizard-body { grid-template-columns: minmax(0, 1fr) 200px; }
+.channel-connection { min-width: 0; }
+.channel-wizard-form label { min-width: 0; }
+.channel-wizard-form input:not([type='checkbox']):not([type='radio']):not([type='color']),
+.channel-wizard-form select,
+.channel-wizard-form textarea { box-sizing: border-box; width: 100%; min-width: 0; }
+.channel-connection .wizard-muted { overflow-wrap: anywhere; }

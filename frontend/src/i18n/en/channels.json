@@ -105,10 +105,13 @@
     "iframe": "To put it inside another page, use an iframe:",
     "framedBy": "Only these sites may embed it: {{origins}}",
     "qr": "QR code of the link",
-    "qrHint": "Scan it with a phone to open the page."
+    "qrHint": "Scan it with a phone to open the page.",
+    "keyNote": "The SDK key is generated when the channel is created and is already part of the code above; there is nothing to create separately. To replace it, use \"Reset SDK key\" in the list.",
+    "apiKeyHint": "This channel authenticates with the workspace API keys; the channel has no key of its own.",
+    "createApiKey": "Create an API key"
   },
   "rotate": {
-    "action": "Reset key",
+    "action": "Reset SDK key",
     "body": "After resetting the SDK key of “{{name}}”, pages with the old embed code stop working until you update them. Continue?",
     "done": "SDK key reset; update the embed code on your pages"
   },

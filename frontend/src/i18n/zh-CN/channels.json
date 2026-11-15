@@ -105,10 +105,13 @@
     "iframe": "要嵌入到别的网页里，可以用 iframe：",
     "framedBy": "只有这些网站可以嵌入：{{origins}}",
     "qr": "访问链接的二维码",
-    "qrHint": "用手机扫码即可打开。"
+    "qrHint": "用手机扫码即可打开。",
+    "keyNote": "SDK Key 在创建渠道时自动生成，已经包含在上面的代码里，不需要另外创建。需要更换时，用列表里的“重置 SDK Key”。",
+    "apiKeyHint": "这个渠道用租户的 API 密钥鉴权，渠道本身没有单独的密钥。",
+    "createApiKey": "去创建 API 密钥"
   },
   "rotate": {
-    "action": "重置 Key",
+    "action": "重置 SDK Key",
     "body": "重置“{{name}}”的 SDK Key 后，已嵌入旧代码的页面将停止服务，需要换成新的接入代码。继续？",
     "done": "SDK Key 已重置，请更新网页上的接入代码"
   },

@@ -1,7 +1,10 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { useSidebarCollapsed } from './useSidebarCollapsed'
 import {
   Activity,
   MessagesSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   ArrowRight,
   BookOpen,
   Bot,
@@ -124,6 +127,7 @@ function App() {
     setEnvironmentChoice(updated)
     try { localStorage.setItem('beework.environments', JSON.stringify(updated)) } catch { /* private mode */ }
   }
+  const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed()
   const [pendingApprovals, setPendingApprovals] = useState(0)
   const [approvalsInvolved, setApprovalsInvolved] = useState(false)
   const [approvalsTick, setApprovalsTick] = useState(0)
@@ -348,21 +352,12 @@ function App() {
     return <Navigate to="/platform" replace />
   }
 
-  if (user.is_platform_admin && location.pathname === '/platform/profile') {
-    return (
-      <div className="restricted-shell">
-        <header className="restricted-bar"><Link className="brand-word" to="/platform">BeeWork</Link><button className="secondary-button" onClick={handleLogout} type="button">{t('common:logout')}</button></header>
-        <ProfilePage onChanged={refreshUser} user={user} />
-      </div>
-    )
-  }
-
   if (user.is_platform_admin && location.pathname.startsWith('/platform')) {
-    return <PlatformConsole user={user} onLogout={handleLogout} />
+    return <PlatformConsole user={user} onLogout={handleLogout} onUserChanged={refreshUser} />
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       <aside className="sidebar">
         <Link className="brand" to="/" aria-label={t('nav:brandHome')}>
           <span className="brand-mark">
@@ -373,6 +368,7 @@ function App() {
           <span className="brand-edition">TAP</span>
         </Link>
 
+        <div className="sidebar-scroll">
         <label className="workspace-switch">
           <span className="workspace-avatar">{activeTenant?.name.slice(0, 1) ?? 'A'}</span>
           <span className="workspace-copy">
@@ -398,6 +394,7 @@ function App() {
             <NavLink
               className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
               end={end}
+              title={sidebarCollapsed ? t(`nav:${labelKey}`) : undefined}
               to={to}
             >
               <Icon size={18} strokeWidth={1.8} />
@@ -410,7 +407,7 @@ function App() {
 
         <div className="nav-caption nav-caption-lower">{t('nav:manage')}</div>
         {canViewOperations && (
-          <NavLink className="nav-link" to="/operations">
+          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:operations') : undefined} to="/operations">
             <Activity size={18} strokeWidth={1.8} />
             <span>{t('nav:operations')}</span>
           </NavLink>
@@ -422,31 +419,31 @@ function App() {
           </NavLink>
         )}
         {hasPermission('conversations:view') && (
-          <NavLink className="nav-link" to="/conversations">
+          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:conversations') : undefined} to="/conversations">
             <MessagesSquare size={18} strokeWidth={1.8} />
             <span>{t('nav:conversations')}</span>
           </NavLink>
         )}
         {hasPermission('traces:view') && (
-          <NavLink className="nav-link" to="/traces">
+          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:traces') : undefined} to="/traces">
             <Activity size={18} strokeWidth={1.8} />
             <span>{t('nav:traces')}</span>
           </NavLink>
         )}
         {hasPermission('audit:view') && (
-          <NavLink className="nav-link" to="/audit">
+          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:audit') : undefined} to="/audit">
             <FileText size={18} strokeWidth={1.8} />
             <span>{t('nav:audit')}</span>
           </NavLink>
         )}
         {isTenantAdmin && (
-          <NavLink className="nav-link" to="/members">
+          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:members') : undefined} to="/members">
             <ShieldCheck size={18} strokeWidth={1.8} />
             <span>{t('nav:members')}</span>
           </NavLink>
         )}
         {user.is_platform_admin && (
-          <NavLink className="nav-link" to="/platform">
+          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:platform') : undefined} to="/platform">
             <Boxes size={18} strokeWidth={1.8} />
             <span>{t('nav:platform')}</span>
           </NavLink>
@@ -461,12 +458,25 @@ function App() {
             {t('nav:viewCapabilities')} <ArrowRight size={14} />
           </Link>
         </div>
+        </div>
+        <div className="sidebar-footer">
+        <button
+          aria-label={sidebarCollapsed ? t('nav:expandSidebar') : t('nav:collapseSidebar')}
+          className="sidebar-toggle"
+          onClick={toggleSidebar}
+          title={sidebarCollapsed ? t('nav:expandSidebar') : t('nav:collapseSidebar')}
+          type="button"
+        >
+          {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          <span>{t('nav:collapseSidebar')}</span>
+        </button>
         <div className="profile-row">
           <Link className="profile-button" title={t('nav:profile')} to="/profile">
             <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
             <span className="profile-copy"><strong>{user.display_name}</strong><small>{roleLabel(activeTenant?.role ?? '', activeTenant?.custom_role_name)}</small></span>
           </Link>
           <button aria-label={t('common:logout')} className="icon-button" type="button" onClick={handleLogout} title={t('common:logout')}><LogOut size={15} /></button>
+        </div>
         </div>
       </aside>
 

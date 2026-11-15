@@ -91,7 +91,7 @@
     "rejectReason": "驳回原因"
   },
   "baseline": {
-    "title": "安全基线",
+    "title": "平台安全规则",
     "subtitle": "按套餐、区域和行业下发给租户的平台规则；草稿不下发。",
     "new": "新增基线规则",
     "editTitle": "编辑基线规则",
@@ -155,11 +155,11 @@
   "tenant": {
     "kicker": "设置 · 规则库",
     "title": "租户 PII 规则",
-    "subtitle": "在平台安全基线之上维护本租户的 PII 规则；对本租户所有引用全局规则的智能体生效。",
+    "subtitle": "在平台安全规则之上维护本租户的 PII 规则；对本租户所有引用全局规则的智能体生效。",
     "new": "新增租户规则",
     "editTitle": "编辑规则",
     "chainLabel": "继承链",
-    "chainPlatform": "平台安全基线 · 只读",
+    "chainPlatform": "平台安全规则 · 只读",
     "chainPlatformCounts": "{{total}} 条 PII 规则 · {{enforced}} 条强制",
     "chainTenant": "{{name}} 租户规则库",
     "chainTenantCounts": "{{inherited}} 条继承 · {{own}} 条租户级 · 共 {{total}} 条 · {{effective}} 条生效",
@@ -186,7 +186,7 @@
   },
   "assistant": {
     "chainLabel": "继承链",
-    "chainPlatform": "SaaS 平台安全基线 · 只读",
+    "chainPlatform": "SaaS 平台安全规则 · 只读",
     "chainPlatformCounts": "{{total}} 条 PII 规则 · {{enforced}} 条强制",
     "chainTenant": "租户规则库",
     "chainTenantCounts": "{{inherited}} 条继承 · {{own}} 条租户级",

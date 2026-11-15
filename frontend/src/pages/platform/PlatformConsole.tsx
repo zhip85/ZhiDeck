@@ -5,6 +5,8 @@ import {
   Puzzle,
   FileText,
   Hexagon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -32,17 +34,23 @@ import { PlatformSkillsPage } from './PlatformSkillsPage'
 import { PlatformGlossaryPage } from './glossary/PlatformGlossaryPage'
 import { PlatformBaselinePage } from './governance/PlatformBaselinePage'
 import { PlatformPiiRulesPage } from './governance/PlatformPiiRulesPage'
+import { ProfilePage } from '../account/ProfilePage'
 import type { CurrentUser } from '../../types'
+import { useSidebarCollapsed } from '../../useSidebarCollapsed'
 
 export function PlatformConsole({
   user,
   onLogout,
+  onUserChanged,
 }: {
   user: CurrentUser
   onLogout: () => Promise<void>
+  onUserChanged: () => Promise<void>
 }) {
   const { t } = useTranslation('platform')
   const location = useLocation()
+  const [collapsed, toggleSidebar] = useSidebarCollapsed()
+  const isProfilePage = location.pathname === '/platform/profile'
   const isTenantPage = location.pathname === '/platform/tenants'
   const isAuditPage = location.pathname === '/platform/audit'
   const isModelPage = location.pathname === '/platform/models'
@@ -57,86 +65,100 @@ export function PlatformConsole({
   const isWidgetTemplatesPage = location.pathname === '/platform/widget-templates'
 
   return (
-    <div className="platform-shell">
+    <div className={`platform-shell${collapsed ? ' sidebar-collapsed' : ''}`}>
       <aside className="platform-sidebar">
         <Link className="brand" to="/platform" aria-label={t('brandHome')}>
           <span className="brand-mark"><Hexagon size={22} strokeWidth={2.2} /><span /></span>
           <span className="brand-word">BeeWork</span>
           <span className="brand-edition">PLATFORM</span>
         </Link>
-        <div className="platform-identity">
+        <div className="sidebar-scroll">
+        <div className="platform-identity" title={t('boundaryBody')}>
           <span className="platform-identity-icon"><ShieldCheck size={18} /></span>
           <span><strong>{t('identityTitle')}</strong><small>{t('identitySub')}</small></span>
         </div>
         <div className="nav-caption">{t('overview')}</div>
         <nav className="primary-nav" aria-label={t('navLabel')}>
-          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} end to="/platform">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} end title={collapsed ? t('overviewPage') : undefined} to="/platform">
             <LayoutDashboard size={18} strokeWidth={1.8} /><span>{t('overviewPage')}</span>
           </NavLink>
         </nav>
         <div className="nav-caption nav-caption-lower">{t('opsData')}</div>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/tenants">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('tenants') : undefined} to="/platform/tenants">
           <Building2 size={18} strokeWidth={1.8} /><span>{t('tenants')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/jobs">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('jobs') : undefined} to="/platform/jobs">
           <ListRestart size={18} strokeWidth={1.8} /><span>{t('jobs')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/mail">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('mail') : undefined} to="/platform/mail">
           <Mail size={18} strokeWidth={1.8} /><span>{t('mail')}</span>
         </NavLink>
         <div className="nav-caption">{t('definitions')}</div>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/models">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('models') : undefined} to="/platform/models">
           <Boxes size={18} strokeWidth={1.8} /><span>{t('models')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/plans">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('plans.nav') : undefined} to="/platform/plans">
           <Layers size={18} strokeWidth={1.8} /><span>{t('plans.nav')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/channel-types">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('channelTypes.nav') : undefined} to="/platform/channel-types">
           <Radio size={18} strokeWidth={1.8} /><span>{t('channelTypes.nav')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/widget-templates">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('widgetTemplates') : undefined} to="/platform/widget-templates">
           <Puzzle size={18} strokeWidth={1.8} /><span>{t('widgetTemplates')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/glossaries">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('glossaries') : undefined} to="/platform/glossaries">
           <BookText size={18} strokeWidth={1.8} /><span>{t('glossaries')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/pii-rules">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('piiRules') : undefined} to="/platform/pii-rules">
           <ScanEye size={18} strokeWidth={1.8} /><span>{t('piiRules')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/skills">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('skills') : undefined} to="/platform/skills">
           <Sparkles size={18} strokeWidth={1.8} /><span>{t('skills')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/baseline">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('baseline') : undefined} to="/platform/baseline">
           <ShieldAlert size={18} strokeWidth={1.8} /><span>{t('baseline')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/profile">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('profile') : undefined} to="/platform/profile">
           <ShieldCheck size={18} strokeWidth={1.8} /><span>{t('profile')}</span>
         </NavLink>
         <div className="nav-caption">{t('auditSection')}</div>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/audit">
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('auditPage') : undefined} to="/platform/audit">
           <FileText size={18} strokeWidth={1.8} /><span>{t('auditPage')}</span>
         </NavLink>
-        <div className="platform-sidebar-note">
-          <div className="section-kicker">{t('boundaryKicker')}</div>
-          <p>{t('boundaryBody')}</p>
-        </div>
         <div className="sidebar-spacer" />
-        <button className="profile-button" onClick={() => void onLogout()} title={t('logoutTitle')} type="button">
-          <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
-          <span className="profile-copy"><strong>{user.display_name}</strong><small>{t('adminRole')}</small></span>
-          <LogOut size={15} />
+        </div>
+        <div className="sidebar-footer">
+        <button
+          aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
+          className="sidebar-toggle"
+          onClick={toggleSidebar}
+          title={collapsed ? t('expandSidebar') : t('collapseSidebar')}
+          type="button"
+        >
+          {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          <span>{t('collapseSidebar')}</span>
         </button>
+        <div className="profile-row">
+          <Link className="profile-button" title={t('profile')} to="/platform/profile">
+            <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
+            <span className="profile-copy"><strong>{user.display_name}</strong><small>{t('adminRole')}</small></span>
+          </Link>
+          <button aria-label={t('logoutTitle')} className="icon-button" onClick={() => void onLogout()} title={t('logoutTitle')} type="button"><LogOut size={15} /></button>
+        </div>
+        </div>
       </aside>
       <main className="main-area platform-main">
         <header className="topbar">
-          <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : t('overviewPage')}</strong></div>
+          <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isProfilePage ? t('profile') : isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : t('overviewPage')}</strong></div>
           <div className="topbar-actions">
             <LanguageSwitch persist /><span className="platform-admin-badge"><i />{t('adminBadge')}</span>
-            {user.memberships.length > 0 && <Link className="platform-tenant-link" to="/">{t('enterWorkspace')}</Link>}
+            {user.memberships.length > 0 && <Link className="platform-tenant-link" title={t('boundaryBody')} to="/">{t('enterWorkspace')}</Link>}
           </div>
         </header>
         <div className="page-content platform-content">
-          {isAuditPage
+          {isProfilePage
+            ? <ProfilePage onChanged={onUserChanged} user={user} />
+            : isAuditPage
             ? <AuditLogPage key="platform-audit" canExport platformMode />
             : isModelPage
               ? <PlatformModelsPage />

@@ -31,5 +31,7 @@
   "aiPortal": "AI Portal",
   "traces": "Call traces",
   "profile": "Profile",
-  "conversations": "Live conversations"
+  "conversations": "Live conversations",
+  "collapseSidebar": "Collapse menu",
+  "expandSidebar": "Expand menu"
 }

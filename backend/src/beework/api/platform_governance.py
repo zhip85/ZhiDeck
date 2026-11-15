@@ -204,7 +204,7 @@ def _baseline_fields(db: Session, payload: BaselineRuleWrite) -> dict:
 def _load_baseline(db: Session, rule_id: UUID) -> SecurityBaselineRule:
     rule = db.scalar(select(SecurityBaselineRule).where(SecurityBaselineRule.id == rule_id).with_for_update())
     if rule is None:
-        raise ApiError(404, "not_found", "未找到安全基线规则")
+        raise ApiError(404, "not_found", "未找到平台安全规则")
     return rule
 
 

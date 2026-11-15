@@ -194,7 +194,7 @@
       "suggestedHint": "向用户展示 AI 生成的开场问题",
       "feedback": "赞踩反馈",
       "feedbackHint": "收集单条回复的质量反馈",
-      "ready": "将创建继承 {{tenant}} 安全基线的草稿。"
+      "ready": "将创建继承 {{tenant}} 平台安全规则的草稿。"
     },
     "language": {
       "zh-CN": "简体中文",
@@ -209,7 +209,8 @@
       "temperatureRange": "温度需在 0 到 2 之间",
       "maxOutputRange": "最大输出 token 需在 16 到 8192 之间"
     },
-    "createHint": "先填写这几项即可创建，提示词、能力、编排和渠道创建后在智能体页里继续配置。"
+    "createHint": "先填写这几项即可创建，提示词、能力、编排和渠道创建后在智能体页里继续配置。",
+    "glossaryHint": "行业术语来自「{{tenant}}」在「设置 → 术语表」里选择的行业，所有智能体共用；创建后可在编排的术语表页再做调整。"
   },
   "picker": {
     "title": "挂载能力",

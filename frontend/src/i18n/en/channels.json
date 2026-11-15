@@ -243,6 +243,15 @@
         "official-account": "Official account",
         "endpoint": "Endpoint"
       }
-    }
+    },
+    "openFromSettings": "Experience settings (welcome text, quick questions…)"
+  },
+  "settings": "Settings",
+  "trial": {
+    "action": "Try it",
+    "hint": "Chat with the agent behind this channel",
+    "title": "Try it · {{name}}",
+    "note": "Chat with the channel's agent right here. Welcome text, quick questions and other looks are edited under Settings; the published page is the final word on how it renders.",
+    "loadFailed": "Could not load the agent"
   }
 }

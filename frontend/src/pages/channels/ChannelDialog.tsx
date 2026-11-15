@@ -60,6 +60,7 @@ export function ChannelDialog({
   tenantId,
   onClose,
   onSaved,
+  onOpenExperience,
 }: {
   channel: Channel | null
   assistants: AssistantOption[]
@@ -68,6 +69,7 @@ export function ChannelDialog({
   tenantId: string
   onClose: () => void
   onSaved: () => void
+  onOpenExperience?: () => void
 }) {
   const { t } = useTranslation('channels')
   const [types, setTypes] = useState<ChannelType[]>([])
@@ -262,6 +264,7 @@ export function ChannelDialog({
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="confirm-actions">
+          {onOpenExperience && <button className="text-button" onClick={onOpenExperience} type="button">{t('experience.openFromSettings')}</button>}
           <button className="secondary-button" onClick={onClose} type="button">{t('cancel')}</button>
           {step === 2 && <button className="secondary-button" onClick={() => setStep(1)} type="button">{t('wizard.back')}</button>}
           {step === 1

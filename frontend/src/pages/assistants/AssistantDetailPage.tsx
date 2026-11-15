@@ -265,9 +265,10 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
               </ul>
             </div>
           ))}
-          <p className="wizard-muted">{t('capabilities.draftNote')}</p>
+          {/* The picker above already says changes go to the draft; the "coming soon" line only applies when nothing can be mounted yet. */}
+          {!(can('assistants:edit') && assistant.can_edit && (mounts?.mountable_kinds.length ?? 0) > 0) && <p className="wizard-muted">{t('capabilities.draftNote')}</p>}
           {(mounts?.groups ?? []).some((group) => group.kind === 'kb') && <p className="wizard-muted">{t('capabilities.faqNote')}</p>}
-          <p className="wizard-muted">{t('capabilities.soonHint')}</p>
+          {(mounts?.mountable_kinds.length ?? 0) === 0 && <p className="wizard-muted">{t('capabilities.soonHint')}</p>}
         </div>
       )}
 

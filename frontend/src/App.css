@@ -4808,3 +4808,11 @@ tr.selected { background: var(--brand-soft); }
 .trial-suggest { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .trial-suggest button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 16px; background: #fff; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .trial-suggest button:hover:not(:disabled) { background: #f0f2f0; }
+
+/* QA findings: wide filter bars and tables stay inside their page instead of pushing it sideways */
+.audit-page, .audit-page > * { min-width: 0; }
+.audit-filters { flex-wrap: wrap; }
+.audit-table-card { overflow-x: auto; }
+.model-catalog-panel { overflow-x: auto; }
+.model-catalog-table .member-actions-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 190px; white-space: normal; }
+.model-catalog-table .member-actions-cell .text-action + .text-action { margin-left: 0; }

@@ -272,8 +272,8 @@
     }
   },
   "mountSettings": {
-    "title": "Usage settings",
-    "tools": "Tools it may use",
+    "title": "Call settings",
+    "tools": "Allowed tools",
     "loading": "Loading…",
     "noTools": "The administrator has not ticked any tools on this connection",
     "write": "(changes data)",
@@ -285,6 +285,39 @@
     "hasDelegate": "has usage note",
     "failed": "Saving failed. Please retry.",
     "delegateRequired": "When to delegate (required)",
-    "delegateMissing": "missing usage note"
+    "delegateMissing": "missing usage note",
+    "tickAll": "Select all",
+    "clearAll": "Clear all",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "has": {
+      "skill": "When to use: set",
+      "mcp": "When to use: set",
+      "agent": "Delegation note: set"
+    },
+    "none": {
+      "skill": "No usage note",
+      "mcp": "No usage note",
+      "default": "Not set"
+    },
+    "label": {
+      "skill": "When to use it",
+      "mcp": "When to use it (optional)",
+      "agent": "Delegation note (required)",
+      "default": "When to use it"
+    },
+    "explain": {
+      "skill": "Tell the agent when this skill applies. The more specific, the fewer wrong or missed uses.",
+      "mcp": "Tell the agent when to call this service's tools; leave empty to let the agent decide.",
+      "agent": "Tell the main agent which questions to hand to this sub-agent.",
+      "default": "Tell the agent when to use it."
+    },
+    "example": {
+      "skill": "e.g. use when the user uploads a policy and asks to check its terms or coverage",
+      "mcp": "e.g. use when the user asks about order status or delivery",
+      "agent": "e.g. hand over questions about the return policy or refund progress",
+      "default": "e.g. use when the user asks about …"
+    }
   }
 }

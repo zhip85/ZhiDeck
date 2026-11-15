@@ -4,7 +4,7 @@
   "loadFailed": "Could not load the agent",
   "subtitle": "{{org}} · v{{version}}",
   "tabsLabel": "Agent tabs",
-  "test": "Test",
+  "test": "Try it",
   "publish": "Publish update",
   "published": "Published v{{version}}",
   "close": "Close",
@@ -45,8 +45,8 @@
     "ocHint": "Guardrails, routing, delegation",
     "channels": "Channels",
     "channelsHint": "Web, app, IM, API",
-    "tests": "Testing",
-    "testsHint": "Run cases before publishing",
+    "tests": "Test cases",
+    "testsHint": "Check answer quality in bulk before publishing",
     "publish": "Approval and publishing",
     "publishHint": "Create a version and publish"
   },
@@ -114,13 +114,14 @@
     "oc": "Orchestration",
     "channels": "Channels",
     "channelsHint": "Web, app, IM, API",
-    "tests": "Tests",
-    "testsHint": "Run cases before publishing",
+    "tests": "Test cases",
+    "testsHint": "Check answer quality in bulk before publishing",
     "versions": "Publish & versions",
     "versionsHint": "Approval, publish, roll back",
     "more": "More",
     "conversations": "Conversations",
     "dependencies": "Dependencies",
     "ocHint": "PII, memory, glossary, rewrite, routing"
-  }
+  },
+  "testHint": "Chat with the agent on the right of the overview to try it out"
 }

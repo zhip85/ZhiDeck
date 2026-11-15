@@ -169,7 +169,7 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
           <p>{t('subtitle', { org: assistant.organization_name, version: assistant.draft_version })}</p>
         </div>
         <div className="detail-actions">
-          <button className="secondary-button" onClick={() => setTab('tests')} type="button">{t('test')}</button>
+          <button className="secondary-button" onClick={() => setTab('overview')} title={t('testHint')} type="button">{t('test')}</button>
           {editable && can('assistants:publish') && assistant.status !== 'disabled' && <button className="primary-button" onClick={() => setPublishing(true)} type="button">{t('publish')}</button>}
           {menu.length > 0 && (
             <span className="assistant-menu">

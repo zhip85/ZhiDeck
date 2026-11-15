@@ -63,39 +63,68 @@ export function MountSettings({ assistant, item, tenantId, canEdit, onSaved }: {
     }
   }
 
-  const summary = [
+  const chips = [
     hasTools ? (current?.tools?.length ? t('mountSettings.someTools', { count: current.tools.length }) : t('mountSettings.allTools')) : null,
-    current?.delegate ? t('mountSettings.hasDelegate') : delegateRequired ? t('mountSettings.delegateMissing') : null,
-  ].filter(Boolean).join(' · ')
+    current?.delegate ? t(`mountSettings.has.${item.kind}`) : delegateRequired ? t('mountSettings.delegateMissing') : null,
+  ].filter(Boolean) as string[]
+  const missing = delegateRequired && !current?.delegate
+  const allTicked = tools !== null && tools.length > 0 && tools.every((tool) => allowed.has(tool.name))
+  const blocked = saving || (hasTools && tools !== null && tools.length > 0 && allowed.size === 0) || (delegateRequired && !delegate.trim())
+
+  function cancel() {
+    setOpen(false)
+    setDelegate(current?.delegate ?? '')
+    setAllowed(new Set(tools && !current?.tools?.length ? tools.map((tool) => tool.name) : current?.tools ?? []))
+    setError('')
+  }
 
   return (
     <div className="mount-settings">
-      <button className="text-button" onClick={() => void toggle()} type="button">{t('mountSettings.title')}{summary && <small> · {summary}</small>}</button>
+      <div className="mount-settings-bar">
+        <button aria-expanded={open} className="secondary-button mount-settings-toggle" onClick={() => void toggle()} type="button">{t('mountSettings.title')}</button>
+        {chips.map((chip) => <span className={`mount-chip${missing && chip === t('mountSettings.delegateMissing') ? ' warn' : ''}`} key={chip}>{chip}</span>)}
+        {!current?.delegate && !delegateRequired && <span className="mount-chip muted">{t(`mountSettings.none.${item.kind}`, { defaultValue: t('mountSettings.none.default') })}</span>}
+      </div>
       {open && (
         <div className="mount-settings-body">
           {hasTools && (
             <fieldset disabled={!canEdit}>
-              <legend>{t('mountSettings.tools')}</legend>
+              <legend>
+                {t('mountSettings.tools')}
+                {tools && tools.length > 1 && (
+                  <button className="text-button" onClick={() => setAllowed(allTicked ? new Set() : new Set(tools.map((tool) => tool.name)))} type="button">{allTicked ? t('mountSettings.clearAll') : t('mountSettings.tickAll')}</button>
+                )}
+              </legend>
               {tools === null && !error && <small>{t('mountSettings.loading')}</small>}
               {tools?.length === 0 && <small>{t('mountSettings.noTools')}</small>}
-              {tools?.map((tool) => (
-                <label className="wizard-radio" key={tool.name}>
-                  <input
-                    checked={allowed.has(tool.name)}
-                    onChange={(event) => setAllowed((previous) => { const next = new Set(previous); if (event.target.checked) next.add(tool.name); else next.delete(tool.name); return next })}
-                    type="checkbox"
-                  />
-                  <span>{tool.name}{!tool.read_only && <em className="mount-write"> {t('mountSettings.write')}</em>}<small> {tool.description}</small></span>
-                </label>
-              ))}
+              <div className="mount-tool-list">
+                {tools?.map((tool) => (
+                  <label className="mount-tool" key={tool.name}>
+                    <input
+                      checked={allowed.has(tool.name)}
+                      onChange={(event) => setAllowed((previous) => { const next = new Set(previous); if (event.target.checked) next.add(tool.name); else next.delete(tool.name); return next })}
+                      type="checkbox"
+                    />
+                    <span><strong>{tool.name}</strong>{!tool.read_only && <em className="mount-write">{t('mountSettings.write')}</em>}<small>{tool.description}</small></span>
+                  </label>
+                ))}
+              </div>
               {tools && tools.length > 0 && allowed.size === 0 && <small className="form-error">{t('mountSettings.noneTicked')}</small>}
             </fieldset>
           )}
-          <label>{t(delegateRequired ? 'mountSettings.delegateRequired' : 'mountSettings.delegate')}
-            <textarea disabled={!canEdit} maxLength={500} onChange={(event) => setDelegate(event.target.value)} placeholder={t('mountSettings.delegateHint')} rows={2} value={delegate} />
+          <label className="mount-when">
+            <strong>{t(`mountSettings.label.${item.kind}`, { defaultValue: t('mountSettings.label.default') })}</strong>
+            <small>{t(`mountSettings.explain.${item.kind}`, { defaultValue: t('mountSettings.explain.default') })}</small>
+            <textarea disabled={!canEdit} maxLength={500} onChange={(event) => setDelegate(event.target.value)} placeholder={t(`mountSettings.example.${item.kind}`, { defaultValue: t('mountSettings.example.default') })} rows={3} value={delegate} />
+            <small className="mount-count">{delegate.length}/500</small>
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
-          {canEdit && <button className="primary-button" disabled={saving || (hasTools && tools !== null && tools.length > 0 && allowed.size === 0) || (delegateRequired && !delegate.trim())} onClick={() => void save()} type="button">{saving ? t('picker.saving') : t('picker.save')}</button>}
+          {canEdit && (
+            <div className="mount-settings-actions">
+              <button className="text-button" onClick={cancel} type="button">{t('mountSettings.cancel')}</button>
+              <button className="primary-button" disabled={blocked} onClick={() => void save()} type="button">{saving ? t('mountSettings.saving') : t('mountSettings.save')}</button>
+            </div>
+          )}
         </div>
       )}
     </div>

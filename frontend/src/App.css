@@ -4735,3 +4735,24 @@ tr.selected { background: var(--brand-soft); }
 .assistants-prompt-field { display: grid; gap: 6px; min-width: 0; }
 .assistants-prompt-field textarea { box-sizing: border-box; width: 100%; min-height: 260px; resize: vertical; line-height: 1.6; }
 .assistant-tags .assistant-tag-org { background: #eef3fb; color: #35598f; }
+
+/* Assistant > capabilities: mounted items and their call settings */
+.mount-group li { flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; }
+.mount-group li > span:first-child { font-weight: 600; }
+.mount-settings-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mount-settings-toggle { height: 30px; padding: 0 12px; font-size: var(--fs-xs); }
+.mount-chip { padding: 2px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--ok); font-size: var(--fs-xs); }
+.mount-chip.muted { background: #eef0ee; color: #6a7771; }
+.mount-chip.warn { background: #fdf0dc; color: #9a6a1d; }
+.mount-settings-body { gap: 14px; padding: 14px 16px; background: #fbfcfb; }
+.mount-settings-body fieldset { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.mount-settings-body legend { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0; font-size: var(--fs-sm); font-weight: 600; }
+.mount-tool-list { display: grid; gap: 6px; max-height: 240px; overflow-y: auto; }
+.mount-tool { display: flex !important; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.mount-tool > span { display: grid; gap: 2px; min-width: 0; }
+.mount-tool small { color: #7d8983; overflow-wrap: anywhere; }
+.mount-tool .mount-write { margin-left: 8px; }
+.mount-when textarea { box-sizing: border-box; width: 100%; resize: vertical; line-height: 1.6; }
+.mount-when small { color: #7d8983; }
+.mount-count { justify-self: end; }
+.mount-settings-actions { display: flex; justify-content: flex-end; gap: 10px; }

@@ -5,3 +5,6 @@ __pycache__/
 .ruff_cache/
 *.py[cod]
 .DS_Store
+
+# Local-only files (QA test accounts etc.)
+.local/

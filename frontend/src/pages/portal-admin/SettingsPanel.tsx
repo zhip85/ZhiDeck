@@ -8,6 +8,7 @@ type Settings = {
   input_placeholder: string
   default_audience: 'all' | 'orgs' | 'admins'
   answer_style: 'concise' | 'balanced' | 'detailed'
+  default_assistant_id: string | null
   nav_search: boolean
   nav_projects: boolean
   nav_app_library: boolean
@@ -20,7 +21,7 @@ type Settings = {
   task_notifications: boolean
   delisted_history: 'readonly' | 'hidden'
 }
-type Loaded = Settings & { row_version: number; can_edit: boolean }
+type Loaded = Settings & { row_version: number; can_edit: boolean; assistant_options: { id: string; name: string }[] }
 
 const GROUPS: { key: string; switches: (keyof Settings)[] }[] = [
   { key: 'nav', switches: ['nav_search', 'nav_projects', 'nav_app_library', 'nav_recent', 'nav_pinned'] },
@@ -99,6 +100,14 @@ export function SettingsPanel({ tenant }: { tenant: TenantMembership }) {
               <option value="orgs">{t('audience.orgs')}</option>
               <option value="admins">{t('audience.admins')}</option>
             </select>
+          </label>
+          <label className="kb-field">
+            <span>{t('settings.brand.defaultAgent')}</span>
+            <select onChange={(event) => change('default_assistant_id', event.target.value || null)} value={form.default_assistant_id ?? ''}>
+              <option value="">{t('settings.brand.defaultAgentNone')}</option>
+              {(loaded?.assistant_options ?? []).map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+            </select>
+            <small>{t('settings.brand.defaultAgentHint')}</small>
           </label>
           <label className="kb-field">
             <span>{t('settings.brand.style')}</span>

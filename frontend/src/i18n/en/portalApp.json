@@ -144,5 +144,7 @@
     "featured": "Recommended",
     "empty": "Your administrator has not listed any apps yet. They will appear here once they do.",
     "noMatch": "No apps match."
-  }
+  },
+  "defaultAgent": "General Q&A",
+  "appPickerOptional": "App (optional)"
 }

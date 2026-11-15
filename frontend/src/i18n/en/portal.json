@@ -98,7 +98,10 @@
       "placeholder": "Input hint",
       "placeholderDefault": "Search conversations, projects and AI apps.",
       "audience": "Default visibility of new apps",
-      "style": "Default answer style"
+      "style": "Default answer style",
+      "defaultAgent": "Default agent",
+      "defaultAgentNone": "None (employees must choose an app)",
+      "defaultAgentHint": "Answers when an employee just asks without choosing an app; only published agents can be chosen. Once set, choosing an app is optional."
     },
     "style": {
       "concise": "Concise",

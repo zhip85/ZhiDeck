@@ -178,7 +178,9 @@
     "components": "组件",
     "componentsTitle": "组件 · 已选 {{selected}} / 可选 {{total}}",
     "componentsHint": "从租户组件库中选择，仅显示兼容当前渠道类型的组件。",
-    "componentsNone": "暂无兼容组件，可在“组件库”页签中复制 SaaS 模板。"
+    "componentsNone": "暂无兼容组件，可在“组件库”页签中复制 SaaS 模板。",
+    "componentsOff": "该智能体的“组件编排”目前是关闭的，这里选的组件不会生效。",
+    "componentsOffLink": "去开启"
   },
   "preview": {
     "title": "实时预览 · {{type}}",

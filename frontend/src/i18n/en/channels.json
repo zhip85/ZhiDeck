@@ -178,7 +178,9 @@
     "components": "Components",
     "componentsTitle": "Components · {{selected}} of {{total}} selected",
     "componentsHint": "Pick from the tenant library; only components compatible with this channel type are listed.",
-    "componentsNone": "No compatible components. Copy a SaaS template in the Components tab."
+    "componentsNone": "No compatible components. Copy a SaaS template in the Components tab.",
+    "componentsOff": "Component orchestration is off for this agent, so the components chosen here will not be used.",
+    "componentsOffLink": "Turn it on"
   },
   "preview": {
     "title": "Live preview · {{type}}",

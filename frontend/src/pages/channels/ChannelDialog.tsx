@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Check, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
 import type { TenantEnvironmentName } from '../../types'
@@ -86,6 +87,7 @@ export function ChannelDialog({
   const [welcome, setWelcome] = useState(String(channel?.experience.welcome ?? ''))
   const [picks, setPicks] = useState<PickItem[]>([])
   const [picked, setPicked] = useState<string[] | null>(channel ? channel.component_ids : null)
+  const [componentsOff, setComponentsOff] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const locked = channel !== null && channel.status !== 'draft' ? true : (channel?.published_version ?? '—') !== '—'
@@ -109,6 +111,16 @@ export function ChannelDialog({
       .catch(() => active && setPicks([]))
     return () => { active = false }
   }, [tenantId, type])
+
+  // Components only reach the model when the agent's component orchestration is on: say so instead of letting the choice do nothing.
+  useEffect(() => {
+    if (!assistantId || (picked ?? []).length === 0) return
+    let active = true
+    apiRequest<{ oc: { components?: { enabled?: boolean } } }>(`/api/v1/assistants/${assistantId}/oc`, {}, tenantId, true)
+      .then((result) => { if (active) setComponentsOff(!(result.oc.components?.enabled ?? false)) })
+      .catch(() => { if (active) setComponentsOff(false) })
+    return () => { active = false }
+  }, [assistantId, picked, tenantId])
 
   const current = types.find((item) => item.code === type)
   const params = current?.connection_params ?? []
@@ -228,6 +240,7 @@ export function ChannelDialog({
                   <h3>{t('wizard.componentsTitle', { selected: (picked ?? []).length, total: picks.length })}</h3>
                   <p className="wizard-muted">{t('wizard.componentsHint')}</p>
                   {picks.length === 0 && <p className="wizard-muted">{t('wizard.componentsNone')}</p>}
+                  {componentsOff && (picked ?? []).length > 0 && <p className="assistants-notice" role="note">{t('wizard.componentsOff')} <Link to={`/assistants/${assistantId}/oc/components`}>{t('wizard.componentsOffLink')}</Link></p>}
                   <div className="component-pick">
                     {picks.map((item) => (
                       <label key={item.id}>

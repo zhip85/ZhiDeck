@@ -96,6 +96,7 @@ class PortalSettingsBody(BaseModel):
     input_placeholder: str = Field(default="", max_length=100)
     default_audience: Audience = "all"
     answer_style: AnswerStyle = "balanced"
+    default_assistant_id: UUID | None = None  # answers when an employee asks without choosing an app
     nav_search: bool = True
     nav_projects: bool = True
     nav_app_library: bool = True
@@ -109,11 +110,17 @@ class PortalSettingsBody(BaseModel):
     delisted_history: DelistedHistory = "readonly"
 
 
+class AssistantOption(BaseModel):
+    id: UUID
+    name: str
+
+
 class PortalSettingsUpdate(PortalSettingsBody):
     row_version: int | None = None  # 0 / absent only while the tenant has never saved settings
 
 
 class PortalSettingsResponse(PortalSettingsBody):
+    assistant_options: list[AssistantOption] = Field(default_factory=list)  # the published agents that can be the default
     row_version: int = 0
     updated_at: datetime | None = None
     updated_by: str | None = None
@@ -137,6 +144,7 @@ class PortalMeConfig(BaseModel):
     personal_memory: bool
     task_notifications: bool
     delisted_history: DelistedHistory
+    has_default_agent: bool = False  # employees may just ask: an agent answers when no app is chosen
     has_console: bool  # whether “返回管理端” is offered
 
 

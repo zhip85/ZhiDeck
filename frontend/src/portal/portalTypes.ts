@@ -13,6 +13,7 @@ export type PortalConfig = {
   personal_memory: boolean
   task_notifications: boolean
   delisted_history: 'readonly' | 'hidden'
+  has_default_agent: boolean
   has_console: boolean
 }
 

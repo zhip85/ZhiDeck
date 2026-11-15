@@ -25,6 +25,7 @@ from beework.channel_chat import (
 from beework.db import get_db
 from beework.errors import ApiError
 from beework.models import AuditEvent, Membership, Tenant
+from beework.models.assistants import Assistant
 from beework.models.conversations import Conversation, EndUser, Message
 from beework.models.portal import PortalApp
 from beework.models.portal_chat import PortalProject
@@ -273,6 +274,19 @@ def _unavailable() -> ApiError:
     return ApiError(410, "portal.app_unavailable", "该应用已下架或暂时不可用，不能继续发送消息")
 
 
+def _default_agent(db: Session, membership: Membership) -> UUID:
+    """The published agent the administrator chose for plain questions; without one, an app has to be chosen."""
+    settings_, _row = portal_service.load_settings(db, membership.tenant_id)
+    assistant_id = settings_.default_assistant_id
+    usable = assistant_id is not None and db.scalar(
+        select(Assistant.id).where(Assistant.id == assistant_id, Assistant.tenant_id == membership.tenant_id,
+                                   Assistant.deleted_at.is_(None), Assistant.status == "published")
+    ) is not None
+    if not usable:
+        raise ApiError(422, "portal.no_default_agent", "请选择一个应用后再提问")
+    return assistant_id  # type: ignore[return-value]
+
+
 def _app_for_chat(db: Session, membership: Membership, app_id: UUID) -> PortalApp:
     app = db.get(PortalApp, app_id)
     if app is None or app.deleted_at is not None or app.tenant_id != membership.tenant_id or app.status == "draft":
@@ -291,21 +305,30 @@ def chat(
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ):
-    app = _app_for_chat(db, membership, payload.app_id)
-    if payload.conversation_id is not None:
-        existing = _conversation(db, membership, payload.conversation_id)
-        if existing.portal_app_id != app.id:
+    existing = _conversation(db, membership, payload.conversation_id) if payload.conversation_id is not None else None
+    app_id = payload.app_id
+    if app_id is None and existing is not None:
+        app_id = existing.portal_app_id  # continuing a conversation: it keeps the app it began with (none: the default agent)
+    if app_id is not None:
+        app = _app_for_chat(db, membership, app_id)
+        if existing is not None and existing.portal_app_id != app.id:
             raise ApiError(404, *NOT_FOUND)
+        source_id = app.source_id
+    else:
+        # Just asking: no app chosen, so the portal's default agent answers.
+        if existing is not None and existing.portal_app_id is not None:
+            raise ApiError(404, *NOT_FOUND)
+        app, source_id = None, _default_agent(db, membership)
     project = None
     if payload.project_id is not None and payload.conversation_id is None:
         _feature(db, membership, "projects")
         project = _project(db, membership, payload.project_id)
     tenant = db.get(Tenant, membership.tenant_id)
-    target = resolve_target(db, tenant, app.source_id, "production", payload.message)  # the frozen live version
+    target = resolve_target(db, tenant, source_id, "production", payload.message)  # the frozen live version
     title = " ".join(payload.message.split())[:TITLE_MAX]
 
     def prepare(conversation: Conversation) -> None:
-        conversation.title, conversation.portal_app_id = title, app.id
+        conversation.title, conversation.portal_app_id = title, app.id if app is not None else None
         conversation.project_id = project.id if project is not None else None
 
     from beework.models import User

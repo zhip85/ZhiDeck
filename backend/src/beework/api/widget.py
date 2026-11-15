@@ -27,6 +27,7 @@ from beework.channel_chat import (
 )
 from beework.channel_publish import normalize_origin
 from beework.config import settings
+from beework.conversations import set_feedback
 from beework.db import get_db
 from beework.errors import ApiError
 from beework.models import Tenant
@@ -38,7 +39,13 @@ from beework.schemas.channels import (
     WidgetSession,
     WidgetSessionRequest,
 )
-from beework.schemas.open_api import ChatResponse, MessageOut, MessagesResponse
+from beework.schemas.open_api import (
+    ChatResponse,
+    FeedbackRequest,
+    FeedbackResponse,
+    MessageOut,
+    MessagesResponse,
+)
 
 router = APIRouter(prefix="/v1", tags=["widget"])
 
@@ -192,8 +199,35 @@ def widget_chat(
         )
     reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=timeout)
     return ChatResponse(
-        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], widgets=reply["widgets"]
+        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], widgets=reply["widgets"], message_id=reply["message_id"]
     )
+
+
+@router.post("/widget/messages/{message_id}/feedback", response_model=FeedbackResponse, summary="对回复点赞或点踩")
+def widget_feedback(
+    message_id: UUID,
+    payload: FeedbackRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None),
+) -> FeedbackResponse:
+    """A visitor rates one reply of *their own* conversation on *this* channel (AST-023). Someone else's reply looks exactly like a missing one."""
+    channel, tenant, visitor_id = _visitor_context(db, request, authorization)
+    found = db.execute(
+        select(Message, Conversation)
+        .join(Conversation, (Conversation.id == Message.conversation_id) & (Conversation.tenant_id == Message.tenant_id))
+        .join(EndUser, EndUser.id == Conversation.end_user_id)
+        .where(
+            Message.id == message_id, Message.tenant_id == tenant.id, Conversation.channel_instance_id == channel.id,
+            EndUser.external_id == visitor_id, EndUser.channel_type == channel.type,
+        )
+    ).first()
+    if found is None:
+        raise ApiError(404, "message_not_found", "未找到指定消息")
+    message, conversation = found
+    csat = set_feedback(db, conversation, message, payload.value)
+    db.commit()
+    return FeedbackResponse(message_id=message.id, value=payload.value, csat=float(csat) if csat is not None else None)
 
 
 @router.get("/widget/conversations/{conversation_id}/messages", response_model=MessagesResponse, summary="读取本访客的会话消息")

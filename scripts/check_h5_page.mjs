@@ -54,7 +54,7 @@ assert.ok(panel.classList.contains('open') && panel.classList.contains('h5-full'
 assert.equal(h5.root.querySelector('.bw-fab').style.display, 'none', 'no launcher on an H5 page')
 assert.equal(panel.style.borderRadius, '0px', 'a full-screen page has no rounded corners')
 assert.equal(h5.root.querySelector('.bw-msg.bot').textContent, '您好')
-assert.equal(h5.window.BeeWorkWidget.version, 3)
+assert.equal(h5.window.BeeWorkWidget.version, 4)
 
 // 2. bottom drawer, dark theme, tables off: the table becomes lines, nothing is shown until the whole reply is there when streaming is off
 h5 = await page({ entry: 'drawer', theme: 'dark', radius: 8, tables: false, streaming: false })

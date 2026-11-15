@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -34,6 +35,7 @@ from beework.models import (
     utc_now,
 )
 from beework.models.assistants import Assistant, AssistantVisibleOrganization
+from beework.models.conversations import Conversation
 from beework.rbac import organization_subtree, require_tenant_permission
 from beework.schemas.assistants import (
     MOUNT_KINDS,
@@ -429,6 +431,20 @@ def _fill_default_model(db: Session, membership: Membership, config: AssistantDr
 # ---------------------------------------------------------------------------
 
 
+def _monthly_conversations(db: Session, membership: Membership) -> int:
+    """T-080: conversations of real traffic that started this calendar month, in the agents the caller may see (test and portal ones do not count)."""
+    start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    statement = (
+        select(func.count(Conversation.id))
+        .join(Assistant, (Assistant.id == Conversation.assistant_id) & (Assistant.tenant_id == Conversation.tenant_id))
+        .where(
+            Conversation.tenant_id == membership.tenant_id, Assistant.deleted_at.is_(None), Conversation.started_at >= start,
+            Conversation.source.not_in(("debug", "test", "eval", "portal")),
+        )
+    )
+    return db.scalar(_visible_statement(statement, membership, db)) or 0
+
+
 @router.get("/assistants/summary", response_model=AssistantSummaryResponse)
 def assistants_summary(
     membership: Membership = Depends(require_tenant_permission("assistants:view")),
@@ -451,7 +467,7 @@ def assistants_summary(
         published=counts.get("published", 0),
         draft=counts.get("draft", 0),
         disabled=counts.get("disabled", 0),
-        monthly_conversations=None,
+        monthly_conversations=_monthly_conversations(db, membership),
         quota=AssistantQuotaResponse(
             used=_count_assistants(db, membership.tenant_id),
             limit=subscription.quotas.get("assistants"),

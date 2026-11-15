@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Activity } from 'lucide-react'
 import { apiRequest } from '../../api'
 
@@ -266,8 +266,10 @@ function TraceDetail({ runId, tenantId, onClose }: { runId: string; tenantId: st
 
 export function TracesPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation('traces')
-  const [filters, setFilters] = useState<Filters>(EMPTY)
-  const [applied, setApplied] = useState<Filters>(EMPTY)
+  const [params] = useSearchParams()
+  const start: Filters = { ...EMPTY, q: params.get('q') ?? '' }  // a link from a conversation opens the list on that run (T-080)
+  const [filters, setFilters] = useState<Filters>(start)
+  const [applied, setApplied] = useState<Filters>(start)
   const [offset, setOffset] = useState(0)
   const [data, setData] = useState<TracePage | null>(null)
   const [loading, setLoading] = useState(true)

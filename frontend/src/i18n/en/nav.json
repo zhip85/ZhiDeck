@@ -30,5 +30,6 @@
   },
   "aiPortal": "AI Portal",
   "traces": "Call traces",
-  "profile": "Profile"
+  "profile": "Profile",
+  "conversations": "Live conversations"
 }

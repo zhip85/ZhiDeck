@@ -20,6 +20,7 @@ const widgets = [
 ]
 
 const requests = []
+const feedback = []
 const frame = (name, payload) => `event: ${name}\ndata: ${JSON.stringify(payload)}\n\n`
 function fakeFetch(url, options = {}) {
   const path = new URL(url).pathname
@@ -27,9 +28,13 @@ function fakeFetch(url, options = {}) {
   if (path === '/v1/widget/session') {
     return Promise.resolve(new Response(JSON.stringify({ token: 't', expires_in: 3600, visitor_id: 'visitor-0001', config: { assistant_name: '客服', welcome: '您好', primary_color: '#6558d9' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
   }
+  if (path.endsWith('/feedback')) {
+    feedback.push({ path, body })
+    return Promise.resolve(new Response(JSON.stringify({ message_id: 'm1', value: body.value, csat: body.value === 'up' ? 1 : null }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  }
   requests.push(body)
   const sse = frame('start', { conversation_id: 'c1', run_id: 'r1' }) + frame('delta', { text: '推荐如下' })
-    + frame('done', { message: { role: 'assistant', content: '推荐如下' }, usage: {}, citations: [], widgets: body.event ? [] : widgets })
+    + frame('done', { message: { role: 'assistant', content: '推荐如下' }, usage: {}, citations: [], widgets: body.event ? [] : widgets, message_id: `m-${requests.length}` })
   return Promise.resolve(new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }))
 }
 
@@ -78,5 +83,20 @@ form.querySelectorAll('.bw-w-grid')[1].querySelector('button').click()
 ;[...form.querySelectorAll('button')].find((b) => b.textContent === '确认预约').click()
 await until(() => requests.length === 3, 'confirm event sent')
 assert.deepEqual(requests[2].event, { tag: 'appointment_picker', action: 'confirm', data: { date: '11-15', time: '10:00' } })
+
+// 赞 / 踩 (T-080): the buttons under a reply rate that reply; choosing the same one again takes it back
+const buttons = root.querySelectorAll('.bw-fb')
+assert.equal(buttons.length, 3, 'every reply with a message id has a rating row')
+const [up, down] = buttons[0].querySelectorAll('button')
+up.click()
+await until(() => feedback.length === 1, 'rating sent')
+assert.deepEqual(feedback[0], { path: '/v1/widget/messages/m-1/feedback', body: { value: 'up' } })
+await until(() => up.classList.contains('on'), 'the rating shows')
+up.click()
+await until(() => feedback.length === 2, 'rating taken back')
+assert.deepEqual(feedback[1].body, { value: null })
+down.click()
+await until(() => feedback.length === 3 && down.classList.contains('on'), 'a different rating')
+assert.equal(feedback[2].body.value, 'down')
 console.log('widget component rendering check passed')
 window.close()

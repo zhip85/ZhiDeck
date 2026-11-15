@@ -1,6 +1,7 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   Activity,
+  MessagesSquare,
   ArrowRight,
   BookOpen,
   Bot,
@@ -37,6 +38,8 @@ import { VersionsPage } from './pages/assistants/VersionsPage'
 import { OrchestrationPage } from './pages/orchestration/OrchestrationPage'
 import { ConversationsPage } from './pages/assistants/ConversationsPage'
 import { AuditLogPage } from './pages/audit/AuditLogPage'
+import { LiveConversationDetailPage } from './pages/conversations/LiveConversationDetailPage'
+import { LiveConversationsPage } from './pages/conversations/LiveConversationsPage'
 import { TracesPage } from './pages/traces/TracesPage'
 import { InviteAcceptancePage } from './pages/auth/InviteAcceptancePage'
 import { LoginPage } from './pages/auth/LoginPage'
@@ -141,6 +144,8 @@ function App() {
       ? t('nav:members')
       : location.pathname === '/traces'
       ? t('nav:traces')
+      : location.pathname.startsWith('/conversations')
+      ? t('nav:conversations')
       : location.pathname === '/audit'
       ? t('nav:audit')
       : location.pathname === '/platform/tenants'
@@ -416,6 +421,12 @@ function App() {
             <span>{t('nav:settings')}</span>
           </NavLink>
         )}
+        {hasPermission('conversations:view') && (
+          <NavLink className="nav-link" to="/conversations">
+            <MessagesSquare size={18} strokeWidth={1.8} />
+            <span>{t('nav:conversations')}</span>
+          </NavLink>
+        )}
         {hasPermission('traces:view') && (
           <NavLink className="nav-link" to="/traces">
             <Activity size={18} strokeWidth={1.8} />
@@ -506,6 +517,8 @@ function App() {
             <Route path="/knowledge/new" element={hasPermission('knowledge:edit') && activeTenant && activeTenant.access_mode === 'full' ? <KnowledgeCreatePage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/knowledge/:kbId" element={hasPermission('knowledge:view') && activeTenant ? <KnowledgeDetailPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/traces" element={hasPermission('traces:view') && activeTenant ? <TracesPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/conversations" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationsPage environment={environment} key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/conversations/:id" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationDetailPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/audit" element={hasPermission('audit:view') && activeTenant ? <AuditLogPage key={activeTenant.id} tenantId={activeTenant.id} canExport={hasPermission('audit:export')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/notifications" element={activeTenant ? <NotificationsPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/channels" element={hasPermission('channels:view') && activeTenant ? <ChannelsPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />

@@ -371,7 +371,7 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/v1/assistants?status=bogus", headers=headers).status_code, 422)
         summary = self.client.get("/api/v1/assistants/summary", headers=headers).json()
         self.assertEqual((summary["total"], summary["published"], summary["draft"]), (3, 1, 2))
-        self.assertIsNone(summary["monthly_conversations"])
+        self.assertEqual(summary["monthly_conversations"], 0)  # no real conversation this month (T-080 fills it in)
 
     def test_model_options_only_list_enabled_chat_models(self) -> None:
         headers = self.login("admin@example.com")

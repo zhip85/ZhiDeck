@@ -172,6 +172,7 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "channel.health_failed": "渠道健康检查失败",
     "channel.health_recovered": "渠道恢复正常",
     "channel_type.updated": "修改渠道类型",
+    "memory.entry_deleted": "删除用户记忆",
     "notification_rule.created": "创建通知规则",
     "notification_rule.updated": "修改通知规则",
     "notification_rule.deleted": "删除通知规则",

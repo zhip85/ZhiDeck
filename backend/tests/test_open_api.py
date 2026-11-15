@@ -457,7 +457,7 @@ class OpenApiTests(unittest.TestCase):
     def test_the_open_api_has_its_own_versioned_schema(self) -> None:
         schema = self.client.get("/v1/openapi.json").json()
         self.assertEqual(schema["info"]["title"], "BeeWork Open API")
-        self.assertEqual(set(schema["paths"]), {"/v1/assistants/{assistant_id}/chat", "/v1/conversations/{conversation_id}/messages"})
+        self.assertEqual(set(schema["paths"]), {"/v1/assistants/{assistant_id}/chat", "/v1/conversations/{conversation_id}/messages", "/v1/conversations/{conversation_id}/messages/{message_id}/feedback"})
         self.assertEqual(self.client.get("/v1/docs").status_code, 200)
         self.assertEqual(generate_key("production")[0][:8], "bw_live_")
 

@@ -619,21 +619,23 @@ def _execute_run(
     run.retrieval_mode = retrieval["mode"]
     text = final.get("text", "")
     latency_ms = int((time.monotonic() - started) * 1000)
+    message_id = None
     if run.conversation_id is not None:
         conversation = db.scalar(
             select(Conversation).where(Conversation.id == run.conversation_id).with_for_update()
         )
         if conversation is not None:
-            append_message(
+            reply_message = append_message(
                 db, conversation, "assistant", text,
                 run_id=run.id, trace_id=trace_url.rsplit("/", 1)[-1] if trace_url else None, citations=citations,
             )
+            message_id = str(reply_message.id)  # T-080: the visitor rates this message (赞 / 踩) by id
             conversation.tokens += (usage.get("input") or 0) + (usage.get("output") or 0)
     if faq_documents:
         record_faq_hits(db, run.tenant_id, run.id, faq_documents)
     _finish(
         db, run, "succeeded", "done",
-        {"text": text, "usage": usage, "retrieval": retrieval, "latency_ms": latency_ms, "trace_url": trace_url, "pii": pii, "query": glossary, "route": route, "widgets": widgets},
+        {"text": text, "usage": usage, "retrieval": retrieval, "latency_ms": latency_ms, "trace_url": trace_url, "pii": pii, "query": glossary, "route": route, "widgets": widgets, "message_id": message_id},
         started=started, output={"text": text, "usage": usage, "retrieval": retrieval, "pii": pii, "query": glossary, "route": route, "widgets": widgets, "components": (final.get("component_info") or {}).get("blocks", [])}, trace_url=trace_url,
         timings=clock,
     )

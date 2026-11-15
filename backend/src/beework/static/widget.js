@@ -82,7 +82,7 @@
         var payload = JSON.parse(data)
         if (name === 'start') { conversationId = payload.conversation_id; write(STORE.conversation, conversationId) }
         else if (name === 'delta') handlers.delta(payload.text)
-        else if (name === 'done') { handlers.done(payload.message.content, payload.widgets || []); return }
+        else if (name === 'done') { handlers.done(payload.message.content, payload.widgets || [], payload.message_id || null); return }
         else if (name === 'error') throw new Error(payload.message || '智能体暂时无法回答')
       }
     }
@@ -124,6 +124,7 @@
     '.bw-panel.h5-full{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;border-radius:0 !important;display:flex}',
     '.bw-panel.h5-drawer{position:fixed;left:0;right:0;bottom:0;top:auto;width:100%;max-width:none;height:82vh;max-height:none;border-radius:16px 16px 0 0;display:flex}',
     '.bw-panel.h5-full .bw-close,.bw-panel.h5-drawer .bw-close{display:none}.bw-panel[class*=h5-] .bw-input{font-size:16px}.bw-panel[class*=h5-] .bw-form{padding-bottom:max(10px,env(safe-area-inset-bottom))}',
+    '.bw-fb{align-self:flex-start;display:flex;gap:4px;margin:-4px 0 2px 4px}.bw-fb button{border:1px solid #e3e8e5;background:#fff;border-radius:6px;padding:0 6px;cursor:pointer;font-size:13px;line-height:20px;opacity:.7}.bw-fb button:hover{opacity:1}.bw-fb button.on{opacity:1;border-color:#6558d9;background:#eef}',
     '.bw-widget{align-self:flex-start;max-width:92%;background:#fff;border:1px solid #e3e8e5;border-radius:10px;padding:10px;display:grid;gap:6px;font-size:13px}',
     '.bw-widget strong{font-size:14px}.bw-widget small{color:#667}.bw-w-tags span{display:inline-block;margin-right:4px;padding:0 6px;border-radius:99px;background:#eef}',
     '.bw-w-price{font-weight:700;color:#d33}.bw-w-price del{margin-left:6px;color:#889;font-weight:400}',
@@ -173,6 +174,43 @@
     list.appendChild(node)
     list.scrollTop = list.scrollHeight
     return node
+  }
+
+  // -- Feedback (T-080): 赞 / 踩 on one reply; choosing the same one again takes it back. ----------------------------------------------------
+
+  async function sendFeedback(messageId, value) {
+    var current = await ensureSession()
+    var response = await fetch(apiBase + '/v1/widget/messages/' + encodeURIComponent(messageId) + '/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + current.token },
+      body: JSON.stringify({ value: value }),
+    })
+    if (!response.ok) throw new Error('feedback failed')
+  }
+
+  function addFeedback(messageId) {
+    var row = el('div', 'bw-fb')
+    var chosen = null
+    var up = el('button', '', '👍')
+    var down = el('button', '', '👎')
+    up.type = down.type = 'button'
+    up.setAttribute('aria-label', 'Helpful')
+    down.setAttribute('aria-label', 'Not helpful')
+    function choose(value) {
+      var next = chosen === value ? null : value
+      sendFeedback(messageId, next).then(function () {
+        chosen = next
+        up.classList.toggle('on', chosen === 'up')
+        down.classList.toggle('on', chosen === 'down')
+        up.setAttribute('aria-pressed', String(chosen === 'up'))
+        down.setAttribute('aria-pressed', String(chosen === 'down'))
+      }).catch(function () { /* the rating is a convenience: a failure must not disturb the conversation */ })
+    }
+    up.addEventListener('click', function () { choose('up') })
+    down.addEventListener('click', function () { choose('down') })
+    row.appendChild(up)
+    row.appendChild(down)
+    list.appendChild(row)
   }
 
   // -- Components (T-059): rendered from the widgets of a reply. Every value is set with textContent, never as markup. --------------------
@@ -349,12 +387,13 @@
           reply.textContent = shown(received)
           list.scrollTop = list.scrollHeight
         },
-        done: function (full, widgets) {
+        done: function (full, widgets, messageId) {
           var finalText = full || received
           if (finalText) reply.textContent = shown(finalText); else if (widgets.length) reply.remove()
           widgets.filter(allowed).forEach(function (widget) {
             list.appendChild(renderWidget(widget, function (tag, action, data, text) { converse(text, { event: { tag: tag, action: action, data: data } }) }))
           })
+          if (messageId) addFeedback(messageId)
           list.scrollTop = list.scrollHeight
         },
       })
@@ -377,6 +416,6 @@
   })
 
   document.body.appendChild(host)
-  window.BeeWorkWidget = { open: open, close: hide, version: 3 }
+  window.BeeWorkWidget = { open: open, close: hide, version: 4 }
   if (h5Target) open() // an H5 page is the conversation itself
 })()

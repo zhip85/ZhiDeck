@@ -1,0 +1,101 @@
+{
+  "eyebrow": "Operations · Live conversations",
+  "title": "Live conversations",
+  "subtitle": "Conversations on every channel, newest activity first; running ones refresh every 10 seconds. Double-click a row for the whole dialogue.",
+  "search": "Search by user or conversation ID…",
+  "assistants": "Agents (several allowed)",
+  "range": "Time range",
+  "channel": "Channel",
+  "allChannels": "All channels",
+  "status": "Status",
+  "all": "All",
+  "empty": "No matching conversations",
+  "page": "Page {{page}} / {{pages}}",
+  "prev": "Previous",
+  "next": "Next",
+  "back": "Back to conversations",
+  "loading": "Loading…",
+  "failed": "Action failed",
+  "sources": "Sources",
+  "chain": "Open call chain",
+  "feedback": {
+    "up": "The user liked it",
+    "down": "The user disliked it"
+  },
+  "ranges": {
+    "1h": "Last hour",
+    "24h": "Last 24 hours",
+    "7d": "Last 7 days",
+    "30d": "Last 30 days"
+  },
+  "statuses": {
+    "in_progress": "Running",
+    "handoff": "Handed off",
+    "resolved": "Resolved",
+    "abandoned": "Abandoned"
+  },
+  "columns": {
+    "conversation": "Conversation",
+    "assistant": "Agent",
+    "channel": "Channel",
+    "intent": "Intent",
+    "quality": "Quality",
+    "latency": "Latency",
+    "status": "Status"
+  },
+  "preview": {
+    "title": "Conversation preview",
+    "steps": "This turn",
+    "done": "Done",
+    "failed": "Failed",
+    "running": "Running",
+    "noSteps": "No execution recorded yet",
+    "open": "Open conversation",
+    "trace": "Open full call chain"
+  },
+  "stages": {
+    "ingress": "Ingress",
+    "admission": "Admission",
+    "pii_input": "Input guardrail",
+    "memory": "Memory",
+    "glossary_rewrite": "Glossary & rewrite",
+    "route": "Intent & routing",
+    "execute": "Agent execution",
+    "components": "Components",
+    "pii_output": "Output guardrail",
+    "egress": "Egress"
+  },
+  "roles": {
+    "user": "User",
+    "assistant": "Agent",
+    "human_agent": "Human agent"
+  },
+  "user": {
+    "title": "User",
+    "name": "Name",
+    "identity": "Channel identity",
+    "channel": "Channel"
+  },
+  "meta": {
+    "title": "Conversation",
+    "version": "Agent version",
+    "environment": "Environment",
+    "started": "Started",
+    "ended": "Ended",
+    "turns": "Turns",
+    "quality": "Quality score",
+    "understanding": "Understanding",
+    "grounded": "Grounded",
+    "resolved": "Resolved"
+  },
+  "memory": {
+    "title": "User memory",
+    "empty": "Nothing remembered",
+    "delete": "Delete",
+    "deleteBody": "Delete this memory? The agent will not use it any more."
+  },
+  "actions": {
+    "title": "Actions",
+    "pending": "Taking over, annotating, adding to an evaluation set and exporting arrive with handoff (T-081), annotations (T-082), evaluations (T-083) and data export (T-086)."
+  }
+}

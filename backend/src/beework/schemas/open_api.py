@@ -102,6 +102,7 @@ class ChatResponse(BaseModel):
     message: ChatMessage
     usage: Usage
     widgets: list[dict] = Field(default_factory=list, description="渠道组件的结构化数据（json / native 模式）")
+    message_id: UUID | None = Field(default=None, description="这条回复的消息 ID，用于提交赞 / 踩反馈")
 
 
 class MessageOut(BaseModel):
@@ -115,3 +116,13 @@ class MessagesResponse(BaseModel):
     conversation_id: UUID
     messages: list[MessageOut]
     has_more: bool
+
+
+class FeedbackRequest(BaseModel):
+    value: Literal["up", "down"] | None = Field(description="up 赞 / down 踩；null 取消")
+
+
+class FeedbackResponse(BaseModel):
+    message_id: UUID
+    value: Literal["up", "down"] | None
+    csat: float | None  # the conversation's share of 赞 among 赞 + 踩 (0–1)

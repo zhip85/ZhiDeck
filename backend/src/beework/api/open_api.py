@@ -21,11 +21,19 @@ from beework.channel_chat import (
     start_chat,
     wait_for_reply,
 )
+from beework.conversations import set_feedback
 from beework.db import get_db
 from beework.errors import ApiError
 from beework.models.channels import ChannelInstance
 from beework.models.conversations import Conversation, Message
-from beework.schemas.open_api import ChatRequest, ChatResponse, MessageOut, MessagesResponse
+from beework.schemas.open_api import (
+    ChatRequest,
+    ChatResponse,
+    FeedbackRequest,
+    FeedbackResponse,
+    MessageOut,
+    MessagesResponse,
+)
 
 router = APIRouter(prefix="/v1", tags=["open-api"])
 
@@ -78,8 +86,35 @@ def chat(
         )
     reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=timeout)
     return ChatResponse(
-        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], widgets=reply["widgets"]
+        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], widgets=reply["widgets"], message_id=reply["message_id"]
     )
+
+
+@router.post("/conversations/{conversation_id}/messages/{message_id}/feedback", response_model=FeedbackResponse, summary="对回复点赞或点踩")
+def message_feedback(
+    conversation_id: UUID,
+    message_id: UUID,
+    payload: FeedbackRequest,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None),
+) -> FeedbackResponse:
+    """Rate one assistant reply of a conversation created with this key's environment (AST-023)."""
+    key, tenant = authenticate(db, authorization)
+    require_scope(key, "chat")
+    found = db.execute(
+        select(Message, Conversation)
+        .join(Conversation, (Conversation.id == Message.conversation_id) & (Conversation.tenant_id == Message.tenant_id))
+        .where(
+            Message.id == message_id, Conversation.id == conversation_id, Message.tenant_id == tenant.id,
+            Conversation.source == "api", Conversation.environment == key.environment,
+        )
+    ).first()
+    if found is None:
+        raise ApiError(404, "message_not_found", "未找到指定消息")
+    message, conversation = found
+    csat = set_feedback(db, conversation, message, payload.value)
+    db.commit()
+    return FeedbackResponse(message_id=message.id, value=payload.value, csat=float(csat) if csat is not None else None)
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=MessagesResponse, summary="读取会话消息")

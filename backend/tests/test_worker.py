@@ -66,6 +66,19 @@ class _Redis:
         return self._pubsub
 
 
+class WorkerStartupTests(unittest.TestCase):
+    def test_the_worker_module_imports_in_a_fresh_process(self) -> None:
+        """The Worker process imports its job modules before anything else; an import cycle that the tests (which load the app first) never meet
+        would stop it from starting at all (found when T-080 added a job module)."""
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        src = Path(__file__).resolve().parents[1] / "src"
+        result = subprocess.run([sys.executable, "-c", "import beework.worker.runner"], capture_output=True, text=True, env={"PYTHONPATH": str(src), "PATH": "/usr/bin:/bin"}, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr[-600:])
+
+
 class WorkerQueueTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -5,6 +5,7 @@ import math
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from beework.compliance import get_policy
 from beework.entitlements import enforce_quota
+from beework.errors import ApiError
 from beework.events import emit_event
 from beework.models import AuditEvent, Tenant, User
 from beework.models.assistants import Assistant
@@ -159,6 +161,25 @@ def history_for_run(db: Session, run: Run, limit: int, *, max_tokens: int | None
         for message in reversed(rows)
     ]
     return trim_to_token_budget(history, max_tokens) if max_tokens else history
+
+
+def set_feedback(db: Session, conversation: Conversation, message: Message, value: str | None) -> Decimal | None:
+    """A visitor's 赞 / 踩 on one assistant reply (AST-023); ``None`` takes it back. Returns the conversation's CSAT afterwards."""
+    if message.role != "assistant":
+        raise ApiError(422, "feedback.invalid_target", "只能对智能体的回复赞或踩")
+    message.feedback = value
+    db.flush()
+    return recompute_csat(db, conversation)
+
+
+def recompute_csat(db: Session, conversation: Conversation) -> Decimal | None:
+    """CSAT = 赞 / (赞 + 踩), over the conversation's rated replies; ``None`` until someone rated one."""
+    counts = dict(db.execute(
+        select(Message.feedback, func.count()).where(Message.conversation_id == conversation.id, Message.feedback.in_(("up", "down"))).group_by(Message.feedback)
+    ).all())
+    ups, downs = counts.get("up", 0), counts.get("down", 0)
+    conversation.csat = (Decimal(ups) / Decimal(ups + downs)).quantize(Decimal("0.01")) if ups + downs else None
+    return conversation.csat
 
 
 def end_conversation(db: Session, conversation: Conversation, now: datetime) -> None:

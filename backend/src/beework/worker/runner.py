@@ -19,6 +19,9 @@ from beework import (
     channel_publish as _channel_publish,  # noqa: F401  (registers the channel.publish approval action)
 )
 from beework import (
+    conversation_quality as _conversation_quality,  # noqa: F401  (registers conversations.score and its conversation-ended hook)
+)
+from beework import (
     documents as _documents,  # noqa: F401  (registers knowledge.*_document jobs and hooks)
 )
 from beework import events as _events  # noqa: F401  (registers events.dispatch)

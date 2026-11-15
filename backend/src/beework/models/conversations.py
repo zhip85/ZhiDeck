@@ -68,6 +68,7 @@ class Conversation(Base, TenantOwnedMixin):
     intent: Mapped[str | None] = mapped_column(String(120))
     turns: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     quality_score: Mapped[int | None] = mapped_column(Integer)
+    quality_detail: Mapped[dict | None] = mapped_column(JSON)  # {understanding, grounded, resolved}, each 0–100 (T-080)
     csat: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))
     tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="in_progress")

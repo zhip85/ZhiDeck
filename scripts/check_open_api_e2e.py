@@ -165,6 +165,17 @@ def main() -> None:
         check("messages endpoint returns the 4-message history", [m["role"] for m in history["messages"]] == ["user", "assistant", "user", "assistant"], history)
         other = client.post(f"/v1/assistants/{assistant_id}/chat", json={**body, "end_user": {"id": "someone-else"}, "conversation_id": conversation_id}, headers=auth)
         check("another end user cannot continue the conversation", other.status_code == 404, other.text[:120])
+        # ---- T-080: feedback, live conversations ---------------------------------------------------------------------
+        message_id = reply.json()["message_id"]
+        check("the reply names the message to rate", bool(message_id))
+        rated = client.post(f"/v1/conversations/{conversation_id}/messages/{message_id}/feedback", json={"value": "up"}, headers=auth)
+        check("a thumbs-up is stored and CSAT is 100%", rated.status_code == 200 and rated.json()["csat"] == 1.0, rated.text[:160])
+        listed = admin.get("/api/v1/live-conversations", params={"range": "1h", "q": conversation_id}, headers=headers).json()
+        check("the conversation is in the live list", [i["id"] for i in listed["items"]] == [conversation_id] and sum(listed["counts"].values()) >= 1, str(listed)[:200])
+        preview = admin.get(f"/api/v1/live-conversations/{conversation_id}/preview", headers=headers).json()
+        check("the preview has the latest question and the stages of the turn", preview["last_question"] == "再说一次" and {s["name"] for s in preview["steps"]} >= {"route", "execute"}, str(preview)[:240])
+        detail = admin.get(f"/api/v1/live-conversations/{conversation_id}", headers=headers).json()
+        check("the detail has the whole dialogue, the rating and the CSAT", [m["role"] for m in detail["messages"]] == ["user", "assistant", "user", "assistant"] and detail["meta"]["csat"] == 1.0 and detail["messages"][1]["feedback"] == "up", str(detail["meta"]))
         schema = client.get("/v1/openapi.json").json()
         check("separate OpenAPI document for /v1", "/v1/assistants/{assistant_id}/chat" in schema["paths"])
         revoked = admin.post(f"/api/v1/tenant/api-keys/{key_id}/revoke", headers=headers)

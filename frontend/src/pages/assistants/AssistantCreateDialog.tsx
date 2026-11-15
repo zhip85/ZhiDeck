@@ -99,7 +99,6 @@ export function AssistantCreateDialog({
           </select>
           {noModels && <small className="form-error">{t('wizard.basics.noModels')}</small>}
         </label>
-        <p className="usage-hint">{t('wizard.glossaryHint', { tenant: tenant.name })}</p>
         {blocked && quota && <p className="form-error" role="alert">{t('wizard.start.quotaReached', { used: quota.used, limit: quota.limit })}</p>}
         {reached && !blocked && <p className="assistants-notice" role="status">{t('wizard.start.quotaSoft')}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}

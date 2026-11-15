@@ -190,6 +190,21 @@ class MailSettingsTests(unittest.TestCase):
             event_row = db.scalar(select(AuditEvent).where(AuditEvent.action == "mail.test_sent"))
             self.assertNotIn("someone@example.org", str(event_row.details))
 
+    def test_the_platform_audit_list_survives_details_that_are_not_text(self) -> None:
+        """A record whose details hold a flag or a number (audit rows cannot be edited) must not make the list fail for everybody."""
+        headers = self.login()
+        with mock.patch.object(mail_service.SmtpTransport, "send", autospec=True):
+            self.client.post("/api/v1/platform/mail/test", json={}, headers=headers)
+        self.save(headers)
+        with self.session_factory.begin() as db:
+            db.add(AuditEvent(action="legacy.record", details={"ok": True, "port": 587, "nested": {"a": 1}}))
+        listed = self.client.get("/api/v1/platform/audit/events?limit=50", headers=headers)
+        self.assertEqual(listed.status_code, 200, listed.text)
+        legacy = next(e for e in listed.json()["events"] if e["description"] in ("legacy.record",))
+        self.assertEqual((legacy["details"]["ok"], legacy["details"]["port"]), ("true", "587"))
+        sent = next(e for e in listed.json()["events"] if e["description"] == "发送测试邮件")
+        self.assertEqual(sent["details"]["ok"], "true")  # new records are written as text in the first place
+
     # --- the worker ---------------------------------------------------------------------------------------------
 
     def test_the_worker_sends_with_the_saved_settings_and_follows_later_changes(self) -> None:

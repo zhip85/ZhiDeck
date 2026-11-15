@@ -88,6 +88,14 @@ def _csv_safe_cell(value: str) -> str:
     return value
 
 
+def _text_details(details: object) -> dict[str, str]:
+    """The details of a record as text. Audit rows are append-only, so a value that was stored as a number or a flag stays that way: the list
+    shows it as text instead of failing for everybody."""
+    if not isinstance(details, dict):
+        return {}
+    return {str(key): value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str) for key, value in details.items()}
+
+
 def _audit_response(
     rows,
     *,
@@ -110,7 +118,7 @@ def _audit_response(
                     else audit.description
                 ),
                 source_ip=audit.source_ip,
-                details=audit.details,
+                details=_text_details(audit.details),
             )
             for audit, actor in rows
         ],

@@ -1,181 +1,181 @@
-import { useState } from 'react'
-import {
-  Activity,
-  ArrowDownRight,
-  ArrowRight,
-  BookOpen,
-  Bot,
-  Check,
-  ChevronDown,
-  FileText,
-  Plus,
-  ShieldCheck,
-  Sparkles,
-  Workflow,
-} from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Activity, ArrowRight, BookOpen, Bot, Check, Plus, Radio, Sparkles, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { apiRequest } from '../../api'
 import { CreateModal } from '../../components/CreateModal'
+import { formatRelativeTime } from '../../i18n/format'
 import type { CurrentUser, TenantMembership } from '../../types'
 
+type Summary = { total: number; published: number; draft: number; disabled: number; monthly_conversations: number | null }
+type Usage = {
+  points_used: number
+  points_quota: number | null
+  budget: { monthly_points: number; percent_used: number }
+  history: { month: string; points: number }[]
+  by_assistant: { assistant_id: string | null; name: string; points: number; share: number; other: boolean }[]
+}
+type Approvals = { pending_mine: number; completed_this_month: number }
+type AuditEntry = { id: string; created_at: string; actor_name: string; description: string; category: string; result: 'success' | 'warning' | 'failure' }
+
+/** What a signed-in person sees first: the numbers of this workspace (never sample data), what needs doing, and what happened last. */
 export function Dashboard({ user, tenant }: { user: CurrentUser; tenant: TenantMembership | null }) {
+  const { t, i18n } = useTranslation('dashboard')
+  const tenantId = tenant?.id ?? ''
   const [createOpen, setCreateOpen] = useState(false)
+  const [summary, setSummary] = useState<Summary | null>(null)
+  const [usage, setUsage] = useState<Usage | null>(null)
+  const [approvals, setApprovals] = useState<Approvals | null>(null)
+  const [events, setEvents] = useState<AuditEntry[] | null>(null)
+
+  // Each block loads on its own and simply stays out when the role may not see it: one denied request must not blank the page.
+  useEffect(() => {
+    if (!tenantId) return
+    let active = true
+    const load = <T,>(path: string, set: (value: T | null) => void) => {
+      apiRequest<T>(path, {}, tenantId, true).then((value) => { if (active) set(value) }).catch(() => { if (active) set(null) })
+    }
+    load<Summary>('/api/v1/assistants/summary', setSummary)
+    load<Usage>('/api/v1/tenant/usage', setUsage)
+    load<Approvals>('/api/v1/approvals/summary', setApprovals)
+    // Sign-ins fill the log and say nothing: the recent activity is what was changed.
+    load<{ events: AuditEntry[] }>('/api/v1/audit/events?limit=40', (value) => setEvents(value ? value.events.filter((event) => event.category !== 'security').slice(0, 5) : null))
+    return () => { active = false }
+  }, [tenantId])
+
+  const now = new Date()
+  const hour = now.getHours()
+  const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
+  const date = now.toLocaleDateString(i18n.language, { weekday: 'long', month: 'long', day: 'numeric' })
+  const number = (value: number | null | undefined) => (value === null || value === undefined ? '—' : value.toLocaleString(i18n.language))
+  const points = (value: number) => (value >= 1_000_000 ? `${(value / 1_000_000).toFixed(2)}M` : value >= 10_000 ? `${(value / 1_000).toFixed(1)}K` : value.toLocaleString(i18n.language))
+  const top = (usage?.by_assistant ?? []).filter((row) => !row.other).slice(0, 3)
+
+  const attention: { key: string; text: string; to: string }[] = []
+  if (summary && summary.total === 0) attention.push({ key: 'none', text: t('attention.noAgents'), to: '/assistants' })
+  else if (summary && summary.published === 0) attention.push({ key: 'unpublished', text: t('attention.noPublished'), to: '/assistants' })
+  else if (summary && summary.draft > 0) attention.push({ key: 'drafts', text: t('attention.drafts', { count: summary.draft }), to: '/assistants' })
+  if (approvals && approvals.pending_mine > 0) attention.push({ key: 'approvals', text: t('attention.approvals', { count: approvals.pending_mine }), to: '/approvals' })
+  if (usage && usage.budget.percent_used >= 80) attention.push({ key: 'budget', text: t('attention.budget', { percent: Math.round(usage.budget.percent_used) }), to: '/settings/usage' })
+
   return (
     <>
       <section className="welcome-row">
         <div>
-          <div className="eyebrow"><span className="eyebrow-dot" />星期二 · 10 月 20 日</div>
-          <h1>早上好，{user.display_name}<span className="greeting-comma">。</span></h1>
-          <p>{tenant?.name ?? '企业工作区'} · 让企业知识与 AI 能力协同起来。</p>
+          <div className="eyebrow"><span className="eyebrow-dot" />{date}</div>
+          <h1>{t(`greeting.${part}`)}，{user.display_name}<span className="greeting-comma">。</span></h1>
+          <p>{t('subtitle', { tenant: tenant?.name ?? '' })}</p>
         </div>
         <button className="primary-button" type="button" onClick={() => setCreateOpen(true)}>
-          <Plus size={17} /> 创建智能体
+          <Plus size={17} /> {t('create')}
         </button>
       </section>
 
-      <section className="metric-grid" aria-label="运行概况">
-        <MetricCard label="本月会话" value="24,860" delta="+12.8%" icon={<Activity size={17} />} data={[34, 52, 40, 66, 48, 77, 58, 90]} />
-        <MetricCard label="平均解决率" value="86.4%" delta="+4.2%" icon={<Check size={17} />} data={[42, 37, 58, 49, 68, 56, 76, 88]} />
-        <MetricCard label="活跃智能体" value="12" detail="共 16 个已创建" icon={<Bot size={17} />} />
-        <MetricCard label="模型点数" value="1.28M" detail="本月已使用 64%" icon={<Sparkles size={17} />} />
+      <section className="metric-grid" aria-label={t('metrics.label')}>
+        <MetricCard label={t('metrics.conversations')} value={number(summary?.monthly_conversations)} detail={t('metrics.conversationsNote')} icon={<Activity size={17} />} />
+        <MetricCard label={t('metrics.published')} value={number(summary?.published)} detail={summary ? t('metrics.publishedNote', { total: summary.total, draft: summary.draft }) : ''} icon={<Bot size={17} />} />
+        <MetricCard
+          label={t('metrics.points')}
+          value={usage ? points(usage.points_used) : '—'}
+          detail={usage ? (usage.points_quota ? t('metrics.pointsNote', { quota: points(usage.points_quota) }) : t('metrics.pointsUnlimited')) : ''}
+          icon={<Sparkles size={17} />}
+          data={usage && usage.history.some((row) => row.points > 0) ? usage.history.map((row) => row.points) : undefined}
+        />
+        <MetricCard label={t('metrics.approvals')} value={number(approvals?.pending_mine)} detail={approvals ? t('metrics.approvalsNote', { count: approvals.completed_this_month }) : ''} icon={<Check size={17} />} />
       </section>
 
       <section className="content-grid">
         <div className="panel assistant-panel">
           <div className="panel-heading">
             <div>
-              <div className="section-kicker">正在工作</div>
-              <h2>热门智能体</h2>
+              <div className="section-kicker">{t('top.kicker')}</div>
+              <h2>{t('top.title')}</h2>
             </div>
-            <Link className="quiet-link" to="/assistants">全部智能体 <ArrowRight size={15} /></Link>
+            <Link className="quiet-link" to="/assistants">{t('top.all')} <ArrowRight size={15} /></Link>
           </div>
-          <div className="assistant-list">
-            <AssistantRow initials="客" color="lilac" name="客户服务团队" subtitle="处理订单、售后与常见咨询" calls="8,420" rate="94.8%" trend="up" />
-            <AssistantRow initials="保" color="amber" name="保单咨询智能体" subtitle="解答保险条款与保障范围" calls="5,136" rate="91.2%" trend="up" />
-            <AssistantRow initials="财" color="mint" name="财务流程智能体" subtitle="发票归集与报销政策指引" calls="3,208" rate="88.6%" trend="down" />
-          </div>
-          <div className="panel-footnote"><span className="live-pulse" />数据更新于 2 分钟前</div>
+          {top.length === 0 ? (
+            <p className="dashboard-empty">{t('top.empty')}</p>
+          ) : (
+            <div className="assistant-list">
+              {top.map((row, index) => (
+                <Link className="assistant-row" key={row.assistant_id ?? row.name} to={row.assistant_id ? `/assistants/${row.assistant_id}` : '/assistants'} aria-label={t('top.open', { name: row.name })}>
+                  <span className={`assistant-avatar ${['lilac', 'amber', 'mint'][index % 3]}`}>{row.name.slice(0, 1)}</span>
+                  <span className="assistant-name"><strong>{row.name}</strong></span>
+                  <span className="assistant-usage"><strong>{points(row.points)}</strong><small>{t('top.points')}</small></span>
+                  <span className="assistant-rate"><strong>{Math.round(row.share * 100)}%</strong><small>{t('top.share')}</small></span>
+                  <span className="row-arrow"><ArrowRight size={15} /></span>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="panel run-panel">
           <div className="panel-heading">
             <div>
-              <div className="section-kicker">从请求到结果</div>
-              <h2>运行路径</h2>
+              <div className="section-kicker">{t('attention.kicker')}</div>
+              <h2>{t('attention.title')}</h2>
             </div>
-            <span className="run-period">最近 24 小时 <ChevronDown size={13} /></span>
           </div>
-          <div className="run-flow">
-            <div className="flow-node flow-source"><span className="flow-icon"><FileText size={15} /></span><span><strong>用户请求</strong><small>24,860 次进入</small></span><span className="flow-check"><Check size={12} /></span></div>
-            <div className="flow-link"><span /></div>
-            <div className="flow-node"><span className="flow-icon violet"><Bot size={15} /></span><span><strong>智能体编排</strong><small>12 个智能体处理中</small></span><span className="flow-check"><Check size={12} /></span></div>
-            <div className="flow-link"><span /></div>
-            <div className="flow-node"><span className="flow-icon gold"><BookOpen size={15} /></span><span><strong>知识与工具</strong><small>命中率 92.6%</small></span><span className="flow-check"><Check size={12} /></span></div>
-            <div className="flow-link"><span /></div>
-            <div className="flow-node flow-result"><span className="flow-icon green"><ShieldCheck size={15} /></span><span><strong>可靠地交付</strong><small>86.4% 自动解决</small></span><span className="flow-check"><Check size={12} /></span></div>
-          </div>
-          <div className="flow-caption"><span>每一步可追踪</span><span>权限 · 引用 · 质量</span></div>
+          {attention.length === 0 ? (
+            <p className="dashboard-empty">{t('attention.clear')}</p>
+          ) : (
+            <ul className="attention-list">
+              {attention.map((item) => (
+                <li key={item.key}><Link to={item.to}><span>{item.text}</span><ArrowRight size={15} /></Link></li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
 
       <section className="bottom-grid">
         <div className="panel activity-panel">
           <div className="panel-heading">
-            <div><div className="section-kicker">平台动态</div><h2>最近发生</h2></div>
-            <button className="text-action" type="button">查看记录 <ArrowRight size={14} /></button>
+            <div><div className="section-kicker">{t('activity.kicker')}</div><h2>{t('activity.title')}</h2></div>
+            {events !== null && <Link className="quiet-link" to="/audit">{t('activity.all')} <ArrowRight size={14} /></Link>}
           </div>
-          <div className="activity-list">
-            <ActivityRow icon={<Check size={14} />} tone="green" title="客户服务团队已发布新版本" detail="版本 1.8 · Olivia Lin" time="10:42" />
-            <ActivityRow icon={<BookOpen size={14} />} tone="gold" title="产品手册完成索引" detail="知识库 · 126 个片段" time="09:18" />
-            <ActivityRow icon={<ShieldCheck size={14} />} tone="blue" title="审批策略已更新" detail="退款金额超过 ¥500 需人工复核" time="昨天" />
-          </div>
+          {events === null ? null : events.length === 0 ? (
+            <p className="dashboard-empty">{t('activity.empty')}</p>
+          ) : (
+            <div className="activity-list">
+              {events.map((event) => (
+                <div className="activity-row" key={event.id}>
+                  <span className={`activity-icon ${event.result === 'success' ? 'green' : event.result === 'warning' ? 'gold' : 'blue'}`}><Check size={14} /></span>
+                  <span className="activity-copy"><strong>{event.description}</strong><small>{event.actor_name}</small></span>
+                  <time>{formatRelativeTime(event.created_at)}</time>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <div className="panel quick-panel">
-          <div className="section-kicker">继续构建</div>
-          <h2>下一步，交给你</h2>
-          <p>把企业知识、流程和模型连接成可管理的 AI 能力。</p>
+          <div className="section-kicker">{t('next.kicker')}</div>
+          <h2>{t('next.title')}</h2>
+          <p>{t('next.hint')}</p>
           <div className="quick-actions">
-            <Link to="/knowledge"><span className="quick-icon gold"><BookOpen size={16} /></span><span><strong>添加知识</strong><small>导入文档并建立索引</small></span><ArrowRight size={15} /></Link>
-            <Link to="/workflows"><span className="quick-icon violet"><Workflow size={16} /></span><span><strong>编排流程</strong><small>把业务步骤连接起来</small></span><ArrowRight size={15} /></Link>
+            <Link to="/knowledge"><span className="quick-icon gold"><BookOpen size={16} /></span><span><strong>{t('next.knowledge')}</strong><small>{t('next.knowledgeHint')}</small></span><ArrowRight size={15} /></Link>
+            <Link to="/channels"><span className="quick-icon violet"><Radio size={16} /></span><span><strong>{t('next.channels')}</strong><small>{t('next.channelsHint')}</small></span><ArrowRight size={15} /></Link>
+            <Link to="/members"><span className="quick-icon gold"><Users size={16} /></span><span><strong>{t('next.members')}</strong><small>{t('next.membersHint')}</small></span><ArrowRight size={15} /></Link>
           </div>
         </div>
       </section>
-      <footer className="page-footer"><span>BeeWork TAP · 企业 AI 工作台</span><span>开发预览 · 运行数据为示例</span></footer>
-      {createOpen && <CreateModal title="创建智能体" onClose={() => setCreateOpen(false)} />}
+      <footer className="page-footer"><span>{t('footer')}</span></footer>
+      {createOpen && <CreateModal title={t('create')} onClose={() => setCreateOpen(false)} />}
     </>
   )
 }
 
-export function MetricCard({
-  label,
-  value,
-  delta,
-  detail,
-  icon,
-  data,
-}: {
-  label: string
-  value: string
-  delta?: string
-  detail?: string
-  icon: React.ReactNode
-  data?: number[]
-}) {
+export function MetricCard({ label, value, detail, icon, data }: { label: string; value: string; detail?: string; icon: React.ReactNode; data?: number[] }) {
+  const peak = data ? Math.max(...data, 1) : 1
   return (
     <article className="metric-card">
       <div className="metric-top"><span>{label}</span><span className="metric-icon">{icon}</span></div>
-      <div className="metric-value-row"><strong>{value}</strong>{delta && <span className="metric-delta"><ArrowDownRight size={13} />{delta}</span>}</div>
-      <div className="metric-bottom">{data ? <span>较上月</span> : <span>{detail}</span>}{data && <div className="mini-chart" aria-hidden="true">{data.map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}</div>}</div>
+      <div className="metric-value-row"><strong>{value}</strong></div>
+      <div className="metric-bottom">
+        <span>{detail}</span>
+        {data && <div className="mini-chart" aria-hidden="true">{data.map((point, index) => <i key={index} style={{ height: `${Math.max(8, (point / peak) * 100)}%` }} />)}</div>}
+      </div>
     </article>
-  )
-}
-
-export function AssistantRow({
-  initials,
-  color,
-  name,
-  subtitle,
-  calls,
-  rate,
-  trend,
-}: {
-  initials: string
-  color: string
-  name: string
-  subtitle: string
-  calls: string
-  rate: string
-  trend: 'up' | 'down'
-}) {
-  return (
-    <div className="assistant-row">
-      <span className={`assistant-avatar ${color}`}>{initials}</span>
-      <span className="assistant-name"><strong>{name}</strong><small>{subtitle}</small></span>
-      <span className="assistant-usage"><strong>{calls}</strong><small>会话</small></span>
-      <span className="assistant-rate"><strong>{rate}</strong><small>解决率</small></span>
-      <span className={`trend-mark ${trend}`}><ArrowDownRight size={14} /></span>
-      <button className="row-arrow" type="button" aria-label={`查看${name}`}><ArrowRight size={15} /></button>
-    </div>
-  )
-}
-
-export function ActivityRow({
-  icon,
-  tone,
-  title,
-  detail,
-  time,
-}: {
-  icon: React.ReactNode
-  tone: string
-  title: string
-  detail: string
-  time: string
-}) {
-  return (
-    <div className="activity-row">
-      <span className={`activity-icon ${tone}`}>{icon}</span>
-      <span className="activity-copy"><strong>{title}</strong><small>{detail}</small></span>
-      <time>{time}</time>
-    </div>
   )
 }

@@ -183,7 +183,7 @@ def save_mail_settings(
     row.updated_at = datetime.now(UTC)
     db.add(AuditEvent(
         actor_user_id=user.id, action="mail_settings.updated",
-        details={"transport": row.transport, "host": row.host, "port": row.port, "username": row.username, "mail_from": row.mail_from},
+        details={"transport": row.transport, "host": row.host, "port": str(row.port), "username": row.username, "mail_from": row.mail_from},
     ))
     db.commit()
     return _settings_response(db)
@@ -227,7 +227,7 @@ def send_test_mail(
         error = mail_service.failure_code(exc)
     db.add(AuditEvent(
         actor_user_id=user.id, action="mail.test_sent",
-        details={"recipient": mail_service.mask_email(recipient), "ok": error is None, "error": error or ""},
+        details={"recipient": mail_service.mask_email(recipient), "ok": "true" if error is None else "false", "error": error or ""},
     ))
     db.commit()
     return MailTestResponse(ok=error is None, error=error, recipient_masked=mail_service.mask_email(recipient))

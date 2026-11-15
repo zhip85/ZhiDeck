@@ -56,6 +56,7 @@ async function adminFlows(browser) {
   const context = await login(browser, 'admin')
   const page = await context.newPage()
   const agentName = `流程走查 ${Date.now().toString().slice(-5)}`
+  let createdAgent = ''
 
   flow('创建智能体')
   await step(page, 'open the agent list', async () => { await page.goto(`${BASE}/assistants`); await page.waitForLoadState('networkidle').catch(() => undefined) }, { shot: 'a1_list' })
@@ -76,7 +77,8 @@ async function adminFlows(browser) {
     await dialog(page).locator('textarea').first().fill('流程走查创建的智能体，用来检查创建流程。')
     await dialog(page).locator('button[type="submit"]').click()
     await page.waitForURL(/\/assistants\/[0-9a-f-]{36}/, { timeout: 8000 })
-    return page.url().split('/').pop()
+    createdAgent = page.url().split('/').pop()
+    return createdAgent
   }, { shot: 'a3_after_create' })
 
   flow('试用（概览页的测试窗口）')
@@ -142,7 +144,7 @@ async function adminFlows(browser) {
   }, { shot: 'd5_channel_settings' })
   await step(page, 'cancel settings', async () => { await dialog(page).getByRole('button', { name: '取消' }).click() })
   await step(page, 'the access-code dialog explains the key', async () => {
-    await page.getByRole('button', { name: /获取接入代码/ }).first().click({ timeout: 4000 })
+    await page.getByRole("button", { name: /接入代码/ }).first().click({ timeout: 4000 })
     await dialog(page).waitFor()
     const text = await dialog(page).innerText()
     if (!/SDK Key/.test(text)) throw new Error('no explanation of where the SDK key comes from')
@@ -169,6 +171,15 @@ async function adminFlows(browser) {
     await page.getByRole('tab', { name: /设置/ }).click({ timeout: 4000 }).catch(() => page.getByRole('button', { name: /门户设置/ }).click({ timeout: 4000 }))
     await page.getByText('默认智能体').first().waitFor({ timeout: 6000 })
   }, { shot: 'e4_portal_settings' })
+  // Leave no trace: remove the agent this run created.
+  await step(page, 'delete the agent this run created', async () => {
+    const id = page.url().match(/assistants\/([0-9a-f-]{36})/)?.[1]
+    const cookies = await context.cookies(BASE)
+    const csrf = cookies.find((c) => c.name === 'beework_csrf')?.value ?? ''
+    const response = await context.request.delete(`${BASE}/api/v1/assistants/${createdAgent}`, { headers: { 'X-CSRF-Token': csrf, 'X-Tenant-ID': accounts.tenant.id } })
+    if (!response.ok()) throw new Error(`delete failed: ${response.status()}`)
+    return id ? 'removed' : 'removed (by recorded id)'
+  })
   await context.close()
 }
 

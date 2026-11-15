@@ -59,7 +59,8 @@ async function inspect(page, role, path, label) {
     for (const el of document.querySelectorAll('body *')) {
       if (!visible(el) || el.closest('.visually-hidden')) continue  // screen-reader-only text is clipped on purpose
       const r = el.getBoundingClientRect()
-      if (r.right > vw + 2 && getComputedStyle(el).position !== 'fixed') wide.push(label(el))
+      const insideScroller = (() => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.getBoundingClientRect().right <= vw + 2) return true } return false })()
+      if (r.right > vw + 2 && getComputedStyle(el).position !== 'fixed' && !insideScroller) wide.push(label(el))  // wide content inside its own scroller is fine
       const s = getComputedStyle(el)
       if (el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 0 && ['hidden', 'clip'].includes(s.overflowX) && s.textOverflow !== 'ellipsis' && !el.closest('svg')) clipped.push(label(el))
     }

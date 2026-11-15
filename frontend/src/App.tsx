@@ -1,5 +1,6 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { useSidebarCollapsed } from './useSidebarCollapsed'
+import { useSidebarScroll } from './useSidebarScroll'
 import {
   Activity,
   MessagesSquare,
@@ -129,6 +130,7 @@ function App() {
     try { localStorage.setItem('beework.environments', JSON.stringify(updated)) } catch { /* private mode */ }
   }
   const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed()
+  const sidebarScroll = useSidebarScroll(location.pathname)
   const [pendingApprovals, setPendingApprovals] = useState(0)
   const [approvalsInvolved, setApprovalsInvolved] = useState(false)
   const [approvalsTick, setApprovalsTick] = useState(0)
@@ -373,7 +375,7 @@ function App() {
           <span className="brand-edition">TAP</span>
         </Link>
 
-        <div className="sidebar-scroll">
+        <div className="sidebar-scroll" ref={sidebarScroll}>
         <label className="workspace-switch">
           <span className="workspace-avatar">{activeTenant?.name.slice(0, 1) ?? 'A'}</span>
           <span className="workspace-copy">

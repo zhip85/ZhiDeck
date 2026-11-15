@@ -1,0 +1,59 @@
+{
+  "greeting": {
+    "morning": "早上好",
+    "afternoon": "下午好",
+    "evening": "晚上好"
+  },
+  "subtitle": "{{tenant}} · 让企业知识与 AI 能力协同起来。",
+  "create": "创建智能体",
+  "metrics": {
+    "label": "运行概况",
+    "conversations": "本月会话",
+    "conversationsNote": "本月累计",
+    "published": "已发布智能体",
+    "publishedNote": "共 {{total}} 个，草稿 {{draft}} 个",
+    "points": "模型点数",
+    "pointsNote": "额度 {{quota}}",
+    "pointsUnlimited": "不限额度",
+    "approvals": "待我审批",
+    "approvalsNote": "本月已完成 {{count}} 条"
+  },
+  "top": {
+    "kicker": "本月用量",
+    "title": "用量最多的智能体",
+    "all": "全部智能体",
+    "points": "点数",
+    "share": "占比",
+    "empty": "本月还没有运行记录。创建并发布一个智能体，用“试用”或渠道跑几次对话，这里就会出现用量。",
+    "other": "其他",
+    "open": "查看{{name}}"
+  },
+  "attention": {
+    "kicker": "需要关注",
+    "title": "待办",
+    "clear": "目前没有需要处理的事项。",
+    "drafts": "{{count}} 个智能体还是草稿，尚未发布",
+    "approvals": "{{count}} 条审批等你处理",
+    "budget": "本月预算已使用 {{percent}}%",
+    "noAgents": "还没有智能体，先创建一个",
+    "noPublished": "还没有已发布的智能体，员工和渠道暂时用不上"
+  },
+  "activity": {
+    "kicker": "最近动态",
+    "title": "最近发生",
+    "all": "查看记录",
+    "empty": "还没有记录。"
+  },
+  "next": {
+    "kicker": "继续构建",
+    "title": "下一步，交给你",
+    "hint": "把企业知识、渠道和成员连起来，让智能体真正用起来。",
+    "knowledge": "添加知识",
+    "knowledgeHint": "导入文档并建立索引",
+    "channels": "接入渠道",
+    "channelsHint": "把智能体放到网站或 H5 上",
+    "members": "邀请成员",
+    "membersHint": "让同事一起使用和管理"
+  },
+  "footer": "BeeWork TAP · 企业 AI 工作台"
+}

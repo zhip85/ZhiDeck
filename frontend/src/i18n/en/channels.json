@@ -108,7 +108,8 @@
     "qrHint": "Scan it with a phone to open the page.",
     "keyNote": "The SDK key is generated when the channel is created and is already part of the code above; there is nothing to create separately. To replace it, use \"Reset SDK key\" in the list.",
     "apiKeyHint": "This channel authenticates with the workspace API keys; the channel has no key of its own.",
-    "createApiKey": "Create an API key"
+    "createApiKey": "Create an API key",
+    "short": "Embed code"
   },
   "rotate": {
     "action": "Reset SDK key",
@@ -287,5 +288,6 @@
     "inputLabel": "Message",
     "placeholder": "Type a message…",
     "send": "Send"
-  }
+  },
+  "more": "More"
 }

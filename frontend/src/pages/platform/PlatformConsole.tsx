@@ -37,6 +37,7 @@ import { PlatformPiiRulesPage } from './governance/PlatformPiiRulesPage'
 import { ProfilePage } from '../account/ProfilePage'
 import type { CurrentUser } from '../../types'
 import { useSidebarCollapsed } from '../../useSidebarCollapsed'
+import { useSidebarScroll } from '../../useSidebarScroll'
 
 export function PlatformConsole({
   user,
@@ -50,6 +51,7 @@ export function PlatformConsole({
   const { t } = useTranslation('platform')
   const location = useLocation()
   const [collapsed, toggleSidebar] = useSidebarCollapsed()
+  const sidebarScroll = useSidebarScroll(location.pathname)
   const isProfilePage = location.pathname === '/platform/profile'
   const isTenantPage = location.pathname === '/platform/tenants'
   const isAuditPage = location.pathname === '/platform/audit'
@@ -72,7 +74,7 @@ export function PlatformConsole({
           <span className="brand-word">BeeWork</span>
           <span className="brand-edition">PLATFORM</span>
         </Link>
-        <div className="sidebar-scroll">
+        <div className="sidebar-scroll" ref={sidebarScroll}>
         <div className="platform-identity" title={t('boundaryBody')}>
           <span className="platform-identity-icon"><ShieldCheck size={18} /></span>
           <span><strong>{t('identityTitle')}</strong><small>{t('identitySub')}</small></span>

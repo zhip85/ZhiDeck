@@ -561,6 +561,8 @@ def create_assistant(
     name = _resolve_name_and_required(db, membership, payload, exclude_id=None, relaxed=payload.draft)
     config = payload.config.model_copy(deep=True)
     _fill_default_model(db, membership, config, relaxed=payload.draft)
+    if config.multi_agent.enabled:
+        ensure_entitlement(db, membership.tenant_id, "multi_agent")  # T-170: creating one with it on is new use as well
     _validate_config(db, membership, config)
     enforce_quota(db, membership.tenant_id, "assistants", message="已达套餐智能体数上限，请联系平台升级")
 

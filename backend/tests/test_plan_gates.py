@@ -59,6 +59,13 @@ class PlanGateTests(test_agent_teams.TeamConfigTests):
         self.plan(multi_agent="delegate_handoff_parallel")
         self.assertNotIn("plan.multi_agent_locked", self.blockers(main))
 
+    def test_creating_an_assistant_with_multi_agent_on_needs_the_plan_too(self) -> None:
+        body = {"name": "Team", "description": "d", "config": {"prompt": "p", "greeting": "hi", "multi_agent": {"enabled": True}}}
+        self.plan(multi_agent=False)
+        self.assertEqual(self.refused(self.client.post("/api/v1/assistants", json=body, headers=self.admin)), LOCKED)
+        self.plan(multi_agent="delegate_handoff_parallel")
+        self.assertEqual(self.client.post("/api/v1/assistants", json=body, headers=self.admin).status_code, 201)
+
     # -- sso --------------------------------------------------------------------------------------
 
     def test_forced_sso_is_refused_by_the_plan_before_anything_else(self) -> None:

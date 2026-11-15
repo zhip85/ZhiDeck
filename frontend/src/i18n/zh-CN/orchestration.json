@@ -123,7 +123,9 @@
     "deleteTitle": "删除术语",
     "deleteOwnBody": "确定删除智能体术语“{{name}}”？",
     "hideBody": "“{{name}}”将从本智能体隐藏，上层术语表不受影响；之后可用“全部恢复”找回。",
-    "industrySource": "行业由企业统一选择，智能体不单独选行业。当前继承的行业：{{names}}。",
+    "industrySource": "行业由企业统一继承，智能体可以只选用其中一部分（默认全部使用）。",
+    "noIndustries": "企业还没有继承任何行业，请先在“设置 → 术语表”里选择行业。",
+    "industryTermCount": "{{count}} 条",
     "adjustIndustries": "去设置里调整行业"
   },
   "rewrite": {

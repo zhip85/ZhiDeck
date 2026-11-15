@@ -8,7 +8,7 @@ configuration behave exactly as before, and unknown keys are rejected so typos n
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MemoryType = Literal["preference", "history", "fact"]
 
@@ -124,7 +124,15 @@ class AssistantTerm(_Section):
 
 class GlossaryConfig(_Section):
     use_tenant: bool = True  # “继承租户术语表” (OC-032): off starts from nothing but the assistant's own terms
+    # T-171: which of the industry glossaries the *tenant* inherits this assistant uses. None (the default, and every older draft) means all of
+    # them; a list is a subset. Anything the tenant does not (or no longer) inherit is simply not used, so the list can never dangle.
+    industry_ids: list[str] | None = Field(default=None, max_length=50)
     terms: list[AssistantTerm] = Field(default_factory=list, max_length=500)
+
+    @field_validator("industry_ids")
+    @classmethod
+    def unique_industry_ids(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else list(dict.fromkeys(str(item).strip() for item in value if str(item).strip()))
 
 
 Language = Literal["English", "中文", "日本語"]

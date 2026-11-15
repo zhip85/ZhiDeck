@@ -23,6 +23,7 @@ from beework.db import get_db
 from beework.models import Membership, utc_now
 from beework.models.assistants import Assistant
 from beework.rbac import require_tenant_permission
+from beework.runtime.oc import OCConfig
 from beework.schemas.assistant_oc import (
     OCAssistant,
     OCAssistantOption,
@@ -119,6 +120,19 @@ def _check_intent_model(db: Session, membership: Membership, oc) -> None:
         raise ApiError(422, "intent.model_unavailable", "意图判断模型未在当前环境启用，请在设置中启用对话模型")
 
 
+def _check_glossary_industries(db: Session, membership: Membership, oc: OCConfig) -> None:
+    """T-171: an assistant can only choose among the industries its tenant inherits; anything else is refused instead of being quietly ignored."""
+    from beework.governance.tenant_glossary import selected_glossaries
+
+    chosen = oc.glossary.industry_ids
+    if not chosen:
+        return
+    inherited = {str(glossary.id) for glossary in selected_glossaries(db, membership.tenant_id)}
+    unknown = [item for item in chosen if item not in inherited]
+    if unknown:
+        raise ApiError(422, "glossary.industry_not_inherited", "只能选择本企业已继承的行业；请先在“设置 → 术语表”里选择这个行业")
+
+
 @router.put("/assistants/{assistant_id}/oc", response_model=OCStateResponse)
 def save_oc(
     assistant_id: UUID,
@@ -132,6 +146,7 @@ def save_oc(
     check_row_version(assistant, payload.row_version, db)
     _check_rewrite_model(db, membership, payload.oc)
     _check_intent_model(db, membership, payload.oc)
+    _check_glossary_industries(db, membership, payload.oc)
     config = dict(assistant.draft_config or {})
     config["oc"] = payload.oc.model_dump(mode="json")
     assistant.draft_config = config

@@ -45,21 +45,41 @@ def assistant_layer(cfg: GlossaryConfig) -> list[Term]:
 
 def assistant_view(db: Session, tenant_id: UUID, cfg: GlossaryConfig) -> tuple[TermView, dict[str, int | list[str]]]:
     """The assistant's terms with every layer folded in, plus the chain numbers of the page header (OC-031)."""
-    from beework.governance.tenant_glossary import summary
+    from beework.governance.tenant_glossary import glossary_label, selected_glossaries, summary
 
-    industry = industry_layer(db, tenant_id)
+    only = set(cfg.industry_ids) if cfg.industry_ids is not None else None
+    industry = industry_layer(db, tenant_id, only)
     tenant = [_tenant_term(row) for row in tenant_rows(db, tenant_id)]
     view = assistant_terms(industry, tenant, assistant_layer(cfg), inherit_tenant=cfg.use_tenant)
     tenant_summary = summary(db, tenant_id)
     own = [t for t in cfg.terms if t.from_id is None]
+    used = [g for g in selected_glossaries(db, tenant_id) if only is None or str(g.id) in only]
     chain = {
-        "industries": tenant_summary["industries"], "industry_terms": tenant_summary["industry_terms"],
+        "industries": list(dict.fromkeys(glossary_label(db, g) for g in used)) if cfg.use_tenant else [],
+        "industry_terms": len(industry) if cfg.use_tenant else 0,
         "tenant_total": tenant_summary["total"], "tenant_level": tenant_summary["tenant_level"],
         "assistant_inherited": sum(1 for item in view.terms if item.label not in ("assistant",)),
         "assistant_level": len([t for t in cfg.terms if not t.hidden]), "assistant_own": len(own), "hidden": len(view.hidden),
         "effective": len(view.terms),
     }
     return view, chain
+
+
+def industry_options(db: Session, tenant_id: UUID, cfg: GlossaryConfig) -> list[dict]:
+    """The industry glossaries the tenant inherits, in its order, each with whether this assistant uses it (T-171). All of them when it made no choice."""
+    from sqlalchemy import func, select
+
+    from beework.governance.tenant_glossary import glossary_label, selected_glossaries
+    from beework.models.glossary import PlatformTerm
+
+    options = []
+    for glossary in selected_glossaries(db, tenant_id):
+        count = db.scalar(select(func.count()).select_from(PlatformTerm).where(PlatformTerm.glossary_id == glossary.id)) or 0
+        options.append({
+            "id": str(glossary.id), "name": glossary_label(db, glossary), "glossary_name": glossary.name, "term_count": count,
+            "selected": cfg.industry_ids is None or str(glossary.id) in cfg.industry_ids,
+        })
+    return options
 
 
 def dictionary(db: Session, tenant_id: UUID, cfg: GlossaryConfig) -> list[DictEntry]:

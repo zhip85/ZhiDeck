@@ -383,6 +383,61 @@ class TenantGlossaryTests(test_versions.VersionTests):
         approval = self.client.get(f"/api/v1/approvals/{pending.json()['approval_id']}", headers=self.admin).json()
         self.assertNotEqual(approval["status"], "applied")
 
+    # -- an assistant chooses among the inherited industries (T-171) ---------------
+
+    def preview(self, glossary: dict) -> dict:
+        url = f"/api/v1/assistants/{self.assistant['id']}/oc/glossary/preview"
+        return self.client.post(url, json={"glossary": glossary}, headers=self.admin).json()
+
+    def save_oc_glossary(self, glossary: dict):
+        url = f"/api/v1/assistants/{self.assistant['id']}/oc"
+        state = self.client.get(url, headers=self.admin).json()
+        return self.client.put(url, json={"oc": {**state["oc"], "glossary": glossary}, "row_version": state["row_version"]}, headers=self.admin)
+
+    def test_an_assistant_uses_every_inherited_industry_unless_it_chooses(self) -> None:
+        self.select("retail", "insurance")
+        everything = self.preview({})
+        self.assertEqual([(o["name"], o["selected"]) for o in everything["industry_options"]], [("零售", True), ("保险", True)])
+        self.assertEqual(everything["chain"]["industry_terms"], 3)
+        legacy = self.preview({"use_tenant": True, "terms": []})  # a draft saved before the field existed
+        self.assertEqual(legacy["chain"]["industry_terms"], 3)
+
+    def test_deselecting_an_industry_removes_its_terms_for_that_assistant_only(self) -> None:
+        self.select("retail", "insurance")
+        retail = self.glossary["retail"]
+        body = self.preview({"industry_ids": [retail]})
+        self.assertEqual(sorted(i["term"] for i in body["items"]), ["GMV", "SKU"])
+        self.assertEqual((body["chain"]["industries"], [o["selected"] for o in body["industry_options"]]), (["零售"], [True, False]))
+        self.assertEqual(self.preview({"industry_ids": []})["items"], [])  # chose none of them
+        self.assertEqual(len(self.items()), 3)  # the tenant's own view is unchanged
+
+    def test_the_tenant_dropping_an_industry_reaches_assistants_that_chose_it(self) -> None:
+        self.select("retail", "insurance")
+        chosen = {"industry_ids": [self.glossary["retail"], self.glossary["insurance"]]}
+        self.assertEqual(self.preview(chosen)["chain"]["industry_terms"], 3)
+        self.select("insurance")
+        body = self.preview(chosen)
+        self.assertEqual(([o["name"] for o in body["industry_options"]], sorted(i["term"] for i in body["items"])), (["保险"], ["sku", "理赔"]))
+
+    def test_saving_an_industry_the_tenant_does_not_inherit_is_rejected(self) -> None:
+        self.select("retail")
+        refused = self.save_oc_glossary({"industry_ids": [self.glossary["insurance"]]})
+        self.assertEqual((refused.status_code, refused.json()["code"]), (422, "glossary.industry_not_inherited"))
+        accepted = self.save_oc_glossary({"industry_ids": [self.glossary["retail"]]})
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(self.save_oc_glossary({"industry_ids": None}).status_code, 200)
+
+    def test_the_runtime_dictionary_follows_the_choice(self) -> None:
+        from beework.governance.glossary_runtime import dictionary
+        from beework.runtime.oc import GlossaryConfig
+
+        self.select("retail", "insurance")
+        with self.session_factory() as db:
+            names = lambda cfg: sorted(e.term for e in dictionary(db, self.ids["tenant"], cfg))  # noqa: E731
+            self.assertEqual(names(GlossaryConfig()), ["GMV", "SKU", "理赔"])
+            self.assertEqual(names(GlossaryConfig(industry_ids=[self.glossary["insurance"]])), ["sku", "理赔"])
+            self.assertEqual(names(GlossaryConfig(use_tenant=False)), [])
+
 
 # Reuse the harness only: the inherited tests already run in test_versions and must not run a second time here.
 for _name in dir(test_versions.VersionTests):

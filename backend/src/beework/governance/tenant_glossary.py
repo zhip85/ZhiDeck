@@ -57,9 +57,13 @@ def _industry_term(term: PlatformTerm) -> Term:
     return Term(id=str(term.id), layer="industry", term=term.term, aliases=tuple(term.aliases or []), definition=term.definition, source=str(term.glossary_id))
 
 
-def industry_layer(db: Session, tenant_id: UUID) -> list[Term]:
+def industry_layer(db: Session, tenant_id: UUID, only: set[str] | None = None) -> list[Term]:
+    """The inherited industry terms. ``only`` narrows it to some of the tenant's glossaries (an assistant's own choice, T-171); ids the tenant does not
+    inherit are ignored, so a stale choice never lets a glossary in that the tenant has dropped."""
     glossaries = []
     for glossary in selected_glossaries(db, tenant_id):
+        if only is not None and str(glossary.id) not in only:
+            continue
         rows = db.scalars(select(PlatformTerm).where(PlatformTerm.glossary_id == glossary.id).order_by(PlatformTerm.term_key))
         glossaries.append([_industry_term(row) for row in rows])
     return industry_terms(glossaries)
@@ -80,13 +84,17 @@ def tenant_view(db: Session, tenant_id: UUID) -> TermView:
     return tenant_terms(industry_layer(db, tenant_id), [_tenant_term(row) for row in tenant_rows(db, tenant_id)])
 
 
+def glossary_label(db: Session, glossary: IndustryGlossary) -> str:
+    industry = db.get(Industry, glossary.industry_code)
+    return industry.name_zh if industry else glossary.name
+
+
 def summary(db: Session, tenant_id: UUID) -> dict[str, Any]:
     """The numbers of the inheritance chain header (SET-060)."""
     glossaries = selected_glossaries(db, tenant_id)
     names = []
     for glossary in glossaries:
-        industry = db.get(Industry, glossary.industry_code)
-        names.append(industry.name_zh if industry else glossary.name)
+        names.append(glossary_label(db, glossary))
     view = tenant_view(db, tenant_id)
     rows = tenant_rows(db, tenant_id)
     return {

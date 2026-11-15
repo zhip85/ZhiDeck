@@ -16,7 +16,13 @@ from beework.auth import require_csrf
 from beework.db import get_db
 from beework.entitlements import enforce_quota
 from beework.gateway_sync import tenant_gateway_key
-from beework.governance.glossary_runtime import assistant_view, dictionary, expand, retrieval_query
+from beework.governance.glossary_runtime import (
+    assistant_view,
+    dictionary,
+    expand,
+    industry_options,
+    retrieval_query,
+)
 from beework.integrations.litellm import GatewayError, model_alias
 from beework.models import Membership, TenantModelEnvironment
 from beework.rbac import require_tenant_permission
@@ -55,8 +61,17 @@ class GlossaryChain(BaseModel):
     effective: int
 
 
+class IndustryOption(BaseModel):
+    id: str
+    name: str  # the industry's name
+    glossary_name: str
+    term_count: int
+    selected: bool  # whether this assistant uses it
+
+
 class GlossaryPreviewResponse(BaseModel):
     chain: GlossaryChain
+    industry_options: list[IndustryOption] = Field(default_factory=list)  # what the tenant inherits and which of it this assistant uses
     items: list[TermItem]
     hidden: list[TermItem]  # inherited terms this assistant deleted (for “全部恢复”)
 
@@ -82,6 +97,7 @@ def preview_glossary(
     hidden_ids = {t.from_id for t in payload.glossary.terms if t.hidden and t.from_id}
     return GlossaryPreviewResponse(
         chain=GlossaryChain(**{k: chain[k] for k in GlossaryChain.model_fields}), items=items,
+        industry_options=[IndustryOption(**option) for option in industry_options(db, assistant.tenant_id, payload.glossary)],
         hidden=[TermItem(key=h_id, term=term.term, aliases=list(term.aliases), definition=term.definition, label="industry_inherited", restorable=False, deletable=False)
                 for h_id, term in ((t.id, t) for t in view.hidden) if h_id in hidden_ids],
     )

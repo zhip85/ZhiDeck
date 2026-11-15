@@ -503,6 +503,7 @@ def list_assistants(
     q: str | None = Query(default=None, max_length=100),
     status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|published|disabled)$"),
     organization_id: list[UUID] = Query(default_factory=list),
+    category: str | None = Query(default=None, pattern="^(customer_service|sales|internal|knowledge_qa|other|insurance)$"),
     sort: str = Query(default="updated_desc", pattern="^(updated_desc|created_desc|name_asc)$"),
     pagination: Pagination = Depends(get_pagination),
     membership: Membership = Depends(require_tenant_permission("assistants:view")),
@@ -522,6 +523,8 @@ def list_assistants(
         statement = statement.where(Assistant.status == status_filter)
     if organization_id:
         statement = statement.where(Assistant.organization_id.in_(organization_id))
+    if category:
+        statement = statement.where(Assistant.category == category)
     ordering = {
         "updated_desc": (Assistant.updated_at.desc(), Assistant.id),
         "created_desc": (Assistant.created_at.desc(), Assistant.id),

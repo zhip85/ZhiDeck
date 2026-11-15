@@ -26,7 +26,9 @@
     "sort": "Sort",
     "view": "View",
     "cards": "Cards",
-    "list": "List"
+    "list": "List",
+    "category": "All categories",
+    "categoryColumn": "Category"
   },
   "sort": {
     "updated_desc": "Recently updated",
@@ -42,8 +44,10 @@
   "category": {
     "customer_service": "Customer service",
     "sales": "Sales",
-    "internal": "Internal",
-    "insurance": "Insurance"
+    "internal": "Internal help",
+    "knowledge_qa": "Knowledge Q&A",
+    "other": "Other",
+    "insurance": "Insurance (old category)"
   },
   "card": {
     "open": "Open",
@@ -154,10 +158,10 @@
       "noModels": "No chat model is enabled in this environment yet. Enable one in Settings first.",
       "language": "Default language",
       "visibility": "Visibility",
-      "visibilityOwn": "This organization only",
-      "visibilitySpecified": "Specific organizations",
-      "visibilityAll": "All organizations",
-      "visibleOrgs": "Visible to",
+      "visibilityOwn": "Own department only",
+      "visibilitySpecified": "Selected departments",
+      "visibilityAll": "Whole company",
+      "visibleOrgs": "Visible departments",
       "defaultPrompt": "# Core identity\nYou are a professional, friendly enterprise service agent with deep business knowledge. You treat every question patiently and offer solutions proactively.\n\n## Personality\n- Tone: professional but not stiff, friendly but not casual\n- Style: clear, concise and logical\n- Attitude: positive and solution oriented\n\n# Rules of conduct\n1. Always use polite, professional language\n2. Do not discuss politics, religion or other sensitive topics\n3. Say so plainly when you are unsure",
       "role": "Role",
       "rolePlaceholder": "One line on who it is, e.g. Returns support",
@@ -173,7 +177,11 @@
       "temperature": "Temperature",
       "temperatureHint": "0–2; lower is steadier. Default 0.7",
       "maxOutput": "Max output tokens",
-      "maxOutputDefault": "Default 1024"
+      "maxOutputDefault": "Default 1024",
+      "legacyStyleHint": "Answer style is no longer set separately; put it in the prompt instead.",
+      "legacyClear": "Clear",
+      "legacyFallbackHint": "A per-agent fallback model is no longer recommended; degradation is configured once in the platform model catalog.",
+      "visibilityHint": "Which departments' members can see and use this agent in the console."
     },
     "capabilities": {
       "title": "Mounted capabilities",

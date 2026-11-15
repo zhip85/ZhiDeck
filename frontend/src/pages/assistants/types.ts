@@ -1,7 +1,8 @@
 export type AssistantStatus = 'draft' | 'published' | 'disabled'
 export type AssistantVisibility = 'own_org' | 'specified' | 'all'
-export const ASSISTANT_CATEGORIES = ['customer_service', 'sales', 'internal', 'insurance'] as const
-export type AssistantCategory = (typeof ASSISTANT_CATEGORIES)[number]
+export const ASSISTANT_CATEGORIES = ['customer_service', 'sales', 'internal', 'knowledge_qa', 'other'] as const
+/** `insurance` was an industry rather than a purpose; old data may still carry it, but it is no longer offered. */
+export type AssistantCategory = (typeof ASSISTANT_CATEGORIES)[number] | 'insurance'
 
 export type AssistantConfig = {
   dsl_version: 1

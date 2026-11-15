@@ -8,6 +8,7 @@ import { formatRelativeTime } from '../../i18n/format'
 import type { TenantMembership } from '../../types'
 import { AssistantCreateDialog } from './AssistantCreateDialog'
 import { PublishDialog } from './PublishDialog'
+import { ASSISTANT_CATEGORIES } from './types'
 import type { Assistant, AssistantPage, AssistantSummary, OrganizationOption } from './types'
 
 type PendingAction = { kind: 'delete' | 'disable'; assistant: Assistant }
@@ -30,6 +31,7 @@ export function AssistantsPage({ tenant }: { tenant: TenantMembership }) {
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [category, setCategory] = useState('')
   const [orgFilter, setOrgFilter] = useState<string[]>([])
   const [sort, setSort] = useState('updated_desc')
   const [view, setView] = useState<'cards' | 'list'>('cards')
@@ -50,9 +52,10 @@ export function AssistantsPage({ tenant }: { tenant: TenantMembership }) {
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), sort })
     if (search.trim()) params.set('q', search.trim())
     if (status) params.set('status', status)
+    if (category) params.set('category', category)
     orgFilter.forEach((id) => params.append('organization_id', id))
     return params.toString()
-  }, [search, status, orgFilter, sort])
+  }, [search, status, category, orgFilter, sort])
 
   useEffect(() => {
     let active = true
@@ -104,7 +107,12 @@ export function AssistantsPage({ tenant }: { tenant: TenantMembership }) {
   const quota = summary?.quota
   const quotaRatio = quota && quota.limit ? quota.used / quota.limit : 0
   const quotaTone = quotaRatio >= 1 ? 'danger' : quotaRatio >= 0.8 ? 'warn' : ''
-  const emptyAll = !loading && !error && total === 0 && !search && !status && orgFilter.length === 0
+  /** The root organization is just the company name: only departments below it are worth a tag. */
+  const orgLabel = (assistant: Assistant) => {
+    const org = organizations.find((item) => item.id === assistant.organization_id)
+    return org && org.depth > 0 ? assistant.organization_name : ''
+  }
+  const emptyAll = !loading && !error && total === 0 && !search && !status && !category && orgFilter.length === 0
 
   return (
     <section className="assistants-page">
@@ -132,6 +140,10 @@ export function AssistantsPage({ tenant }: { tenant: TenantMembership }) {
         <select aria-label={t('filters.status')} onChange={(event) => setStatus(event.target.value)} value={status}>
           <option value="">{t('filters.status')}</option>
           {(['draft', 'published', 'disabled'] as const).map((key) => <option key={key} value={key}>{t(`status.${key}`)}</option>)}
+        </select>
+        <select aria-label={t('filters.category')} onChange={(event) => setCategory(event.target.value)} value={category}>
+          <option value="">{t('filters.category')}</option>
+          {ASSISTANT_CATEGORIES.map((key) => <option key={key} value={key}>{t(`category.${key}`)}</option>)}
         </select>
         {organizations.length > 1 && (
           <select aria-label={t('filters.organization')} onChange={(event) => setOrgFilter(event.target.value ? [event.target.value] : [])} value={orgFilter[0] ?? ''}>
@@ -171,7 +183,7 @@ export function AssistantsPage({ tenant }: { tenant: TenantMembership }) {
               </header>
               <h3><Link className="assistant-name-link" to={`/assistants/${assistant.id}`}>{assistant.name}</Link></h3>
               <p className="assistant-description">{assistant.description}</p>
-              <div className="assistant-tags"><span>{enumLabelCategory(t, assistant.category)}</span><span>{assistant.organization_name}</span></div>
+              <div className="assistant-tags"><span>{enumLabelCategory(t, assistant.category)}</span>{orgLabel(assistant) && <span className="assistant-tag-org">{orgLabel(assistant)}</span>}</div>
               <footer>
                 <small>{t('card.version', { version: assistant.draft_version, time: formatRelativeTime(assistant.updated_at) })}</small>
                 {assistant.can_edit && can('assistants:edit')
@@ -187,13 +199,14 @@ export function AssistantsPage({ tenant }: { tenant: TenantMembership }) {
       {items.length > 0 && view === 'list' && (
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>{t('list.assistant')}</th><th>{t('list.status')}</th><th>{t('list.organization')}</th><th>{t('list.updated')}</th><th /></tr></thead>
+            <thead><tr><th>{t('list.assistant')}</th><th>{t('list.status')}</th><th>{t('filters.categoryColumn')}</th>{organizations.length > 1 && <th>{t('list.organization')}</th>}<th>{t('list.updated')}</th><th /></tr></thead>
             <tbody>
               {items.map((assistant) => (
                 <tr className="clickable" key={assistant.id} onClick={(event) => openFromCard(event, assistant)}>
                   <td><strong><Link className="assistant-name-link" to={`/assistants/${assistant.id}`}>{assistant.name}</Link></strong><small className="platform-tenant-slug">v{assistant.draft_version}</small></td>
                   <td><span className={`assistant-status ${assistant.status}`}>{t(`status.${assistant.status}`)}</span>{assistant.pending_approval_id && <> <Link className="assistant-status in_progress" to={`/approvals?id=${assistant.pending_approval_id}`}>{t('status.pendingApproval')}</Link></>}</td>
-                  <td>{assistant.organization_name}</td>
+                  <td>{enumLabelCategory(t, assistant.category)}</td>
+                  {organizations.length > 1 && <td>{orgLabel(assistant) || '—'}</td>}
                   <td>{formatRelativeTime(assistant.updated_at)}</td>
                   <td><RowMenu assistant={assistant} can={can} onPublish={() => setPublishing(assistant)} menuFor={menuFor} onCopy={() => void run(() => post(assistant, 'copy'), 'toast.copied')} onToggle={() => assistant.status === 'published' ? setPending({ kind: 'disable', assistant }) : void run(() => post(assistant, 'enable'), 'toast.enabled')} onDelete={() => setPending({ kind: 'delete', assistant })} setMenuFor={setMenuFor} /></td>
                 </tr>

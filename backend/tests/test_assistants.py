@@ -195,7 +195,7 @@ class AssistantTests(unittest.TestCase):
         driven = self.create(headers, config={"prompt": "ok", "driven_by": self.ids["chat"]})
         self.assertEqual(driven.status_code, 422)
         self.assertEqual(self.create(headers, visibility="specified").status_code, 422)
-        self.assertEqual(self.create(headers, category="other").status_code, 422)
+        self.assertEqual(self.create(headers, category="bogus").status_code, 422)
 
     def test_oc_config_is_validated_defaulted_and_copied(self) -> None:
         headers = self.login("admin@example.com")
@@ -349,6 +349,24 @@ class AssistantTests(unittest.TestCase):
         self.assertTrue({"assistant.created", "assistant.disabled", "assistant.enabled", "assistant.deleted"} <= actions)
 
     # -- list / summary / model options -----------------------------------------
+
+    def test_categories_describe_a_purpose_filter_the_list_and_keep_the_old_value_readable(self) -> None:
+        headers = self.login("admin@example.com")
+        self.create(headers, name="Help desk", category="customer_service")
+        self.create(headers, name="Policy Q&A", category="knowledge_qa")
+        self.create(headers, name="Misc", category="other")
+        legacy = self.create(headers, name="Old insurance", category="insurance")
+        self.assertEqual(legacy.status_code, 201, legacy.text)  # an old export or version may still carry it
+
+        def names(query: str) -> list[str]:
+            return sorted(item["name"] for item in self.client.get(f"/api/v1/assistants?{query}", headers=headers).json()["items"])
+
+        self.assertEqual(names("category=knowledge_qa"), ["Policy Q&A"])
+        self.assertEqual(names("category=customer_service"), ["Help desk"])
+        self.assertEqual(names("category=insurance"), ["Old insurance"])
+        self.assertEqual(len(names("")), 4)
+        self.assertEqual(self.client.get("/api/v1/assistants?category=bogus", headers=headers).status_code, 422)
+        self.assertEqual(self.create(headers, name="Bad", category="bogus").status_code, 422)
 
     def test_list_filters_search_sort_and_pagination(self) -> None:
         headers = self.login("admin@example.com")

@@ -4734,3 +4734,4 @@ tr.selected { background: var(--brand-soft); }
 /* The prompt box fills the card: it sits in a plain block, so it needs its own width (a textarea defaults to ~20 columns). */
 .assistants-prompt-field { display: grid; gap: 6px; min-width: 0; }
 .assistants-prompt-field textarea { box-sizing: border-box; width: 100%; min-height: 260px; resize: vertical; line-height: 1.6; }
+.assistant-tags .assistant-tag-org { background: #eef3fb; color: #35598f; }

@@ -6,11 +6,12 @@ from pydantic import BaseModel, Field, model_validator
 
 from beework.runtime.oc import OCConfig
 
-CATEGORIES = ("customer_service", "sales", "internal", "insurance")
+# "insurance" was an industry, not a purpose: it stays readable (old versions and exports carry it) but is no longer offered.
+CATEGORIES = ("customer_service", "sales", "internal", "knowledge_qa", "other", "insurance")
 LANGUAGES = ("zh-CN", "en")
 MOUNT_KINDS = ("kb", "agent", "mcp", "skill", "chatflow", "flow", "api")
 
-Category = Literal["customer_service", "sales", "internal", "insurance"]
+Category = Literal["customer_service", "sales", "internal", "knowledge_qa", "other", "insurance"]
 Visibility = Literal["own_org", "specified", "all"]
 AssistantStatus = Literal["draft", "published", "disabled"]
 

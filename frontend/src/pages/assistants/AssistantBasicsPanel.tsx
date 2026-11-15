@@ -204,11 +204,16 @@ export function AssistantBasicsPanel({
           </select>
         </label>
         <label>{t('wizard.basics.role')}<input maxLength={200} onChange={(event) => update('role', event.target.value)} placeholder={t('wizard.basics.rolePlaceholder')} value={form.role} /></label>
-        <label>{t('wizard.basics.answerStyle')}
-          <select onChange={(event) => update('answerStyle', event.target.value as Form['answerStyle'])} value={form.answerStyle}>
-            {(['concise', 'balanced', 'detailed'] as const).map((key) => <option key={key} value={key}>{t(`wizard.basics.styles.${key}`)}</option>)}
-          </select>
-        </label>
+        {form.answerStyle !== 'balanced' && (
+          <>
+          <label>{t('wizard.basics.answerStyle')}
+            <select onChange={(event) => update('answerStyle', event.target.value as Form['answerStyle'])} value={form.answerStyle}>
+              {(['concise', 'balanced', 'detailed'] as const).map((key) => <option key={key} value={key}>{t(`wizard.basics.styles.${key}`)}</option>)}
+            </select>
+          </label>
+          <small className="wizard-muted">{t('wizard.basics.legacyStyleHint')} <button className="text-button" onClick={() => update('answerStyle', 'balanced')} type="button">{t('wizard.basics.legacyClear')}</button></small>
+          </>
+        )}
         <div className="assistants-prompt-field">
           <div className="assistants-prompt-head">
             <label htmlFor="assistant-prompt">{t('wizard.basics.prompt')}</label>
@@ -236,13 +241,18 @@ export function AssistantBasicsPanel({
           {noModels && <small className="form-error">{t('wizard.basics.noModels')}</small>}
           {modelDisabled && <small className="form-error">{selectedModel?.fallback_display_name ? tm('disabledUsingFallback', { name: selectedModel.fallback_display_name }) : tm('disabledNoFallback')}</small>}
         </label>
-        <label>{t('wizard.basics.fallbackModel')}
-          <select disabled={noModels} onChange={(event) => update('fallbackModelId', event.target.value)} value={form.fallbackModelId}>
-            <option value="">{t('wizard.basics.fallbackNone')}</option>
-            {models?.models.filter((model) => model.id !== form.modelId).map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}
-          </select>
-          <small>{t('wizard.basics.fallbackHint')}</small>
-        </label>
+        {form.fallbackModelId && (
+          <>
+          <label>{t('wizard.basics.fallbackModel')}
+            <select disabled={noModels} onChange={(event) => update('fallbackModelId', event.target.value)} value={form.fallbackModelId}>
+              <option value="">{t('wizard.basics.fallbackNone')}</option>
+              {models?.models.filter((model) => model.id !== form.modelId).map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}
+            </select>
+            <small>{t('wizard.basics.fallbackHint')}</small>
+          </label>
+          <small className="wizard-muted">{t('wizard.basics.legacyFallbackHint')} <button className="text-button" onClick={() => update('fallbackModelId', '')} type="button">{t('wizard.basics.legacyClear')}</button></small>
+          </>
+        )}
         <div className="basics-row">
           <label>{t('wizard.basics.temperature')}<input max={2} min={0} onChange={(event) => update('temperature', event.target.value)} step={0.1} type="number" value={form.temperature} /><small>{t('wizard.basics.temperatureHint')}</small></label>
           <label>{t('wizard.basics.maxOutput')}<input max={8192} min={16} onChange={(event) => update('maxOutput', event.target.value)} placeholder={t('wizard.basics.maxOutputDefault')} type="number" value={form.maxOutput} /></label>
@@ -252,8 +262,9 @@ export function AssistantBasicsPanel({
             {(['zh-CN', 'en'] as const).map((key) => <option key={key} value={key}>{t(`wizard.language.${key}`)}</option>)}
           </select>
         </label>
-        <fieldset>
+        {(organizations.length > 1 || form.visibility !== 'own_org') && <fieldset>
           <legend>{t('wizard.basics.visibility')}</legend>
+          <small>{t('wizard.basics.visibilityHint')}</small>
           {(['own_org', 'specified', 'all'] as const).map((key) => (
             <label className="wizard-radio" key={key}>
               <input checked={form.visibility === key} name="visibility" onChange={() => update('visibility', key)} type="radio" />
@@ -270,7 +281,7 @@ export function AssistantBasicsPanel({
               ))}
             </div>
           )}
-        </fieldset>
+        </fieldset>}
         <h3>{td('basic.experience')}</h3>
         <label>{t('wizard.experience.greeting')}<textarea maxLength={500} onChange={(event) => update('greeting', event.target.value)} rows={3} value={form.greeting} /></label>
         <label className="wizard-toggle"><input checked={form.suggested} onChange={(event) => update('suggested', event.target.checked)} type="checkbox" /><span><strong>{t('wizard.experience.suggested')}</strong><small>{t('wizard.experience.suggestedHint')}</small></span></label>

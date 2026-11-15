@@ -258,7 +258,7 @@ export function ChannelDialog({
                   <h3>{t('wizard.componentsTitle', { selected: (picked ?? []).length, total: picks.length })}</h3>
                   <p className="wizard-muted">{t('wizard.componentsHint')}</p>
                   {picks.length === 0 && <p className="wizard-muted">{t('wizard.componentsNone')}</p>}
-                  {componentsOff && (picked ?? []).length > 0 && <p className="assistants-notice" role="note">{t('wizard.componentsOff')} <Link to={`/assistants/${assistantId}/oc/components`}>{t('wizard.componentsOffLink')}</Link></p>}
+                  {componentsOff && (picked ?? []).length > 0 && <p className="notice-warn" role="note">{t('wizard.componentsOff')} <Link to={`/assistants/${assistantId}/oc/components`}>{t('wizard.componentsOffLink')}</Link></p>}
                   <div className="component-pick">
                     {picks.map((item) => (
                       <label key={item.id}>

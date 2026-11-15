@@ -178,7 +178,8 @@ function App() {
   const canSeeApprovals = Boolean(activeTenant?.permissions.includes('approvals:view')) || approvalsInvolved
   const activeTenantKey = activeTenant?.id
   useEffect(() => {
-    if (!user || !activeTenantKey) return
+    // A portal-only member (employee) has no console and no approvals: asking would only earn a 403 on every page.
+    if (!user || !activeTenantKey || activeTenant?.role === 'employee') return
     let active = true
     // Approvers are defined by the approval policy, not module permissions (PER-001), so this is not permission-gated.
     const load = () => apiRequest<{ pending_mine: number; visible_count: number }>('/api/v1/approvals/summary', {}, activeTenantKey, true)
@@ -191,7 +192,7 @@ function App() {
     void load()
     const timer = window.setInterval(() => void load(), 60000)
     return () => { active = false; window.clearInterval(timer) }
-  }, [user, activeTenantKey, approvalsTick])
+  }, [user, activeTenantKey, activeTenant?.role, approvalsTick])
 
   useEffect(() => {
     let active = true

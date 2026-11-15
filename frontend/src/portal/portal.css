@@ -137,3 +137,6 @@
 .portal-rate button { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; }
 .portal-rate button:hover { background: var(--canvas); }
 .portal-rate button.selected { background: var(--mint); color: var(--forest); }
+.portal-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.portal-suggestions button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.portal-suggestions button:hover:not(:disabled) { background: var(--brand-soft, #eef3ee); }

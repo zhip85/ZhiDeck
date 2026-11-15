@@ -52,6 +52,14 @@ type PickItem = { id: string; name_zh: string; trigger_tag: string; version: str
 
 export type AssistantOption = { id: string; name: string }
 
+const THEMES = ['light', 'dark', 'auto'] as const
+const RADII = [0, 8, 12, 16] as const
+const ENTRIES: Record<string, readonly string[]> = {
+  website: ['bottom-right', 'bottom-left'], h5: ['fullscreen', 'drawer'], whatsapp: ['conversation'], wechat: ['official-account'], 'open-api': ['endpoint'],
+}
+const SWITCHES = ['quick_replies', 'cards', 'tables', 'forms', 'streaming'] as const
+const OWN_KEYS = ['primary_color', 'assistant_name', 'welcome']  // edited in the main fields; everything else is under “more”
+
 /** The channel wizard (T-041, CHN-010/011): step 1 basics and connection, step 2 components and quick experience, with a live preview. */
 export function ChannelDialog({
   channel,
@@ -61,7 +69,6 @@ export function ChannelDialog({
   tenantId,
   onClose,
   onSaved,
-  onOpenExperience,
 }: {
   channel: Channel | null
   assistants: AssistantOption[]
@@ -70,7 +77,6 @@ export function ChannelDialog({
   tenantId: string
   onClose: () => void
   onSaved: () => void
-  onOpenExperience?: () => void
 }) {
   const { t } = useTranslation('channels')
   const [types, setTypes] = useState<ChannelType[]>([])
@@ -85,6 +91,8 @@ export function ChannelDialog({
   const [color, setColor] = useState(String(channel?.experience.primary_color ?? ''))
   const [assistantName, setAssistantName] = useState(String(channel?.experience.assistant_name ?? ''))
   const [welcome, setWelcome] = useState(String(channel?.experience.welcome ?? ''))
+  // The rest of the channel's own experience overrides (theme, radius, entry, switches). Kept as they are unless changed here, so editing never drops them.
+  const [extra, setExtra] = useState<Record<string, string | number | boolean>>(() => Object.fromEntries(Object.entries(channel?.experience ?? {}).filter(([key]) => !OWN_KEYS.includes(key))))
   const [picks, setPicks] = useState<PickItem[]>([])
   const [picked, setPicked] = useState<string[] | null>(channel ? channel.component_ids : null)
   const [componentsOff, setComponentsOff] = useState(false)
@@ -138,6 +146,16 @@ export function ChannelDialog({
     setColor('')
     setPicked(null)
     setWelcome('')  // CHN-010: switching type resets the type's own settings
+    setExtra({})
+  }
+
+  function setExtraValue(key: string, value: string | number | boolean) {
+    setExtra((current) => {
+      const next = { ...current }
+      if (value === '') delete next[key]
+      else next[key] = value
+      return next
+    })
   }
 
   async function submit(event: FormEvent) {
@@ -151,7 +169,7 @@ export function ChannelDialog({
         body: JSON.stringify({
           type, name, assistant_id: assistantId, environment, config, secrets, component_ids: picked ?? [],
           allowed_origins: params.some((p) => p.kind === 'origins') ? origins.split('\n').map((line) => line.trim()).filter(Boolean) : [],
-          experience: { primary_color: color, assistant_name: assistantName, welcome },
+          experience: { ...extra, primary_color: color, assistant_name: assistantName, welcome },
           row_version: channel?.row_version,
         }),
       }, tenantId)
@@ -258,6 +276,45 @@ export function ChannelDialog({
                   <label>{t('fields.assistantName')}<input maxLength={50} onChange={(event) => setAssistantName(event.target.value)} placeholder={t('fields.inherit')} value={assistantName} /></label>
                 </div>
                 <label>{t('fields.welcome')}<textarea maxLength={500} onChange={(event) => setWelcome(event.target.value)} placeholder={t('fields.inherit')} rows={2} value={welcome} /></label>
+                <details className="channel-more">
+                  <summary>{t('wizard.more.title')}</summary>
+                  <p className="wizard-muted">{t('wizard.more.hint')}</p>
+                  <div className="channel-more-grid">
+                    {type !== 'open-api' && (
+                      <>
+                        <label>{t('experience.fields.theme')}
+                          <select onChange={(event) => setExtraValue('theme', event.target.value)} value={String(extra.theme ?? '')}>
+                            <option value="">{t('wizard.more.inherit')}</option>
+                            {THEMES.map((value) => <option key={value} value={value}>{t(`wizard.more.themes.${value}`)}</option>)}
+                          </select>
+                        </label>
+                        <label>{t('experience.fields.radius')}
+                          <select onChange={(event) => setExtraValue('radius', event.target.value === '' ? '' : Number(event.target.value))} value={String(extra.radius ?? '')}>
+                            <option value="">{t('wizard.more.inherit')}</option>
+                            {RADII.map((value) => <option key={value} value={value}>{value}px</option>)}
+                          </select>
+                        </label>
+                        {(ENTRIES[type] ?? []).length > 1 && (
+                          <label>{t('experience.fields.entry')}
+                            <select onChange={(event) => setExtraValue('entry', event.target.value)} value={String(extra.entry ?? '')}>
+                              <option value="">{t('wizard.more.inherit')}</option>
+                              {(ENTRIES[type] ?? []).map((value) => <option key={value} value={value}>{t(`wizard.more.entries.${value}`, { defaultValue: value })}</option>)}
+                            </select>
+                          </label>
+                        )}
+                      </>
+                    )}
+                    {SWITCHES.map((key) => (
+                      <label key={key}>{t(`experience.fields.${key}`)}
+                        <select onChange={(event) => setExtraValue(key, event.target.value === '' ? '' : event.target.value === 'on')} value={extra[key] === undefined ? '' : extra[key] ? 'on' : 'off'}>
+                          <option value="">{t('wizard.more.inherit')}</option>
+                          <option value="on">{t('wizard.more.on')}</option>
+                          <option value="off">{t('wizard.more.off')}</option>
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                </details>
               </>
             )}
           </div>
@@ -277,7 +334,6 @@ export function ChannelDialog({
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="confirm-actions">
-          {onOpenExperience && <button className="text-button" onClick={onOpenExperience} type="button">{t('experience.openFromSettings')}</button>}
           <button className="secondary-button" onClick={onClose} type="button">{t('cancel')}</button>
           {step === 2 && <button className="secondary-button" onClick={() => setStep(1)} type="button">{t('wizard.back')}</button>}
           {step === 1

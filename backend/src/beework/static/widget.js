@@ -132,6 +132,10 @@
     '.bw-w-grid{display:flex;flex-wrap:wrap;gap:4px}.bw-w-grid button{border:1px solid #cfd8d3;border-radius:6px;background:#fff;padding:3px 8px;cursor:pointer;font:inherit}',
     '.bw-w-grid button[disabled]{opacity:.4;cursor:default}.bw-w-grid button.sel{border-color:#6558d9;background:#eef}',
     '.bw-widget table{border-collapse:collapse;width:100%}.bw-widget th,.bw-widget td{padding:3px 6px;border-bottom:1px solid #e3e8e5;text-align:left;font-weight:400}',
+    '.bw-suggest{align-self:flex-start;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:92%}',
+    '.bw-suggest button{border:1px solid #cfd8d3;background:#fff;border-radius:16px;padding:6px 12px;cursor:pointer;font:inherit;text-align:left;color:inherit}',
+    '.bw-suggest button:hover{background:#f0f2f0}',
+    '.bw-panel.dark .bw-suggest button{background:#1c1c22;border-color:#33333b}.bw-panel.dark .bw-suggest button:hover{background:#262630}',
     '.bw-widget .rec{background:#eef}.bw-widget ol{margin:0;padding-left:16px}.bw-widget li.done{color:#222}.bw-widget li{color:#889}.bw-widget li.cur{color:#6558d9;font-weight:600}',
   ].join('')
 
@@ -347,6 +351,23 @@
     return settings.cards !== false
   }
 
+  // The agent's suggested questions, offered once under the welcome text of an empty conversation; a click sends one, then they go away.
+  function showSuggestions(questions) {
+    var texts = questions.map(str).filter(Boolean).slice(0, 4)
+    if (!texts.length || settings.quick_replies === false) return
+    var box = el('div', 'bw-suggest')
+    texts.forEach(function (text) {
+      var choice = el('button', '', text)
+      choice.type = 'button'
+      choice.addEventListener('click', function () { box.remove(); converse(text, { message: text }) })
+      box.appendChild(choice)
+    })
+    list.appendChild(box)
+    list.scrollTop = list.scrollHeight
+    suggestions = box
+  }
+  var suggestions = null
+
   var started = false
   async function open() {
     panel.classList.add('open')
@@ -359,6 +380,7 @@
       title.textContent = current.config.assistant_name || title.textContent
       paint()
       addMessage('bot', current.config.welcome)
+      showSuggestions(arr(current.config.suggested_questions))
     } catch (error) {
       started = false
       addMessage('err', error.message)
@@ -412,10 +434,11 @@
     var text = input.value.trim()
     if (!text || busy) return
     input.value = ''
+    if (suggestions) { suggestions.remove(); suggestions = null }
     converse(text, { message: text })
   })
 
   document.body.appendChild(host)
-  window.BeeWorkWidget = { open: open, close: hide, version: 4 }
+  window.BeeWorkWidget = { open: open, close: hide, version: 5 }
   if (h5Target) open() // an H5 page is the conversation itself
 })()

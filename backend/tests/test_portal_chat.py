@@ -135,6 +135,35 @@ class PortalChatTests(test_open_api.OpenApiTests):
         options = self.client.get("/api/v1/portal/settings", headers=self.login("admin")).json()["assistant_options"]
         self.assertIn(self.assistant_id, [item["id"] for item in options])
 
+    # -- suggested questions on the employee side --------------------------------------------------
+
+    def freeze_questions(self, items, *, shown: bool = True) -> None:
+        """Set the questions on the agent's draft and publish it again, so the live version carries them."""
+        from beework.models.assistants import Assistant
+
+        with self.session_factory.begin() as db:
+            assistant = db.get(Assistant, UUID(self.assistant_id))
+            assistant.draft_config = {**assistant.draft_config, "suggested_items": items, "suggested_questions": shown}
+        admin = self.login("admin")
+        published = self.client.post(f"/api/v1/assistants/{self.assistant_id}/publish", json={}, headers=admin)
+        self.assertEqual(published.status_code, 201, published.text)
+
+    def test_an_app_offers_the_questions_of_its_published_agent(self) -> None:
+        self.freeze_questions(["怎么请假？", "报销流程是什么？"])
+        apps = self.client.get("/api/v1/portal/me/apps", headers=self.emp()).json()
+        self.assertEqual([a["suggested_questions"] for a in apps], [["怎么请假？", "报销流程是什么？"]])
+
+    def test_questions_the_agent_switched_off_are_not_offered(self) -> None:
+        self.freeze_questions(["怎么请假？"], shown=False)
+        apps = self.client.get("/api/v1/portal/me/apps", headers=self.emp()).json()
+        self.assertEqual(apps[0]["suggested_questions"], [])
+
+    def test_the_default_agents_questions_come_with_the_portal_config(self) -> None:
+        self.freeze_questions(["默认问题一？"])
+        self.assertEqual(self.set_default_agent(self.assistant_id), 200)
+        config = self.client.get("/api/v1/portal/me/config", headers=self.emp()).json()
+        self.assertEqual((config["has_default_agent"], config["default_agent_questions"]), (True, ["默认问题一？"]))
+
     def test_the_draft_never_answers_employees(self) -> None:
         with self.session_factory.begin() as db:
             assistant = db.get(Assistant, UUID(self.assistant_id))

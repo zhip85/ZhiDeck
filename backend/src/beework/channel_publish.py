@@ -55,6 +55,14 @@ def effective_experience(experience: dict[str, Any], assistant: Assistant, defau
     }
 
 
+def suggested_questions(assistant: Assistant) -> list[str]:
+    """What an empty conversation offers: the agent's own list, unless it switched suggested questions off."""
+    config = assistant.draft_config or {}
+    if config.get("suggested_questions", True) is False:
+        return []
+    return [str(item) for item in (config.get("suggested_items") or [])][:4]
+
+
 def build_snapshot(channel: ChannelInstance, assistant: Assistant, defaults: dict[str, Any] | None = None, components: list[dict[str, Any]] | None = None, experience: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "components": list(components or []),
@@ -66,7 +74,7 @@ def build_snapshot(channel: ChannelInstance, assistant: Assistant, defaults: dic
         "environment": channel.environment,
         "allowed_origins": list(channel.allowed_origins or []),
         # T-042: every applicable setting resolved through the four layers and frozen; the display name stays a channel-level choice.
-        "experience": {**effective_experience(channel.experience or {}, assistant, defaults), **(experience or {}), "assistant_name": (channel.experience or {}).get("assistant_name") or assistant.name},
+        "experience": {**effective_experience(channel.experience or {}, assistant, defaults), **(experience or {}), "suggested_questions": suggested_questions(assistant), "assistant_name": (channel.experience or {}).get("assistant_name") or assistant.name},
     }
 
 

@@ -26,8 +26,11 @@ type Form = {
   visibleOrgIds: string[]
   greeting: string
   suggested: boolean
+  suggestedItems: string[]
   feedback: boolean
 }
+
+const MAX_QUESTIONS = 4
 
 type SuggestionResult = { prompt: string; truncated: boolean }
 
@@ -49,6 +52,7 @@ const fromAssistant = (assistant: Assistant): Form => ({
   visibleOrgIds: assistant.visible_org_ids,
   greeting: assistant.config.greeting,
   suggested: assistant.config.suggested_questions,
+  suggestedItems: assistant.config.suggested_items ?? [],
   feedback: assistant.config.feedback_enabled,
 })
 
@@ -69,6 +73,8 @@ export function AssistantBasicsPanel({
   const [models, setModels] = useState<AssistantModelOptions | null>(null)
   const [saving, setSaving] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
+  const [questionDraft, setQuestionDraft] = useState('')
+  const [questionsBusy, setQuestionsBusy] = useState(false)
   const [confirmOverwrite, setConfirmOverwrite] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -130,6 +136,7 @@ export function AssistantBasicsPanel({
             default_language: form.language,
             greeting: form.greeting,
             suggested_questions: form.suggested,
+            suggested_items: form.suggestedItems,
             feedback_enabled: form.feedback,
           },
         }),
@@ -140,6 +147,36 @@ export function AssistantBasicsPanel({
       setError(requestError instanceof Error ? requestError.message : t('wizard.errors.saveFailed'))
     } finally {
       setSaving(false)
+    }
+  }
+
+  function addQuestion() {
+    const text = questionDraft.split(/\s+/).filter(Boolean).join(' ')
+    if (!text || form.suggestedItems.length >= MAX_QUESTIONS || form.suggestedItems.includes(text)) return
+    update('suggestedItems', [...form.suggestedItems, text])
+    setQuestionDraft('')
+  }
+
+  // Fills the free slots with questions the model proposes for this agent; nothing is saved until the form is.
+  async function generateQuestions() {
+    setQuestionsBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await apiRequest<{ questions: string[] }>('/api/v1/assistants/question-suggestions', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: form.name.trim(), description: form.description.trim(), prompt: form.prompt, existing: form.suggestedItems,
+          assistant_id: assistant.id, locale: i18n.language.startsWith('en') ? 'en' : 'zh-CN',
+        }),
+      }, tenant.id)
+      const fresh = result.questions.filter((question) => !form.suggestedItems.includes(question))
+      update('suggestedItems', [...form.suggestedItems, ...fresh].slice(0, MAX_QUESTIONS))
+      setNotice(t('wizard.questions.generated', { count: Math.min(fresh.length, MAX_QUESTIONS - form.suggestedItems.length) }))
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : t('wizard.questions.failed'))
+    } finally {
+      setQuestionsBusy(false)
     }
   }
 
@@ -290,6 +327,37 @@ export function AssistantBasicsPanel({
         <h3>{td('basic.experience')}</h3>
         <label>{t('wizard.experience.greeting')}<textarea maxLength={500} onChange={(event) => update('greeting', event.target.value)} rows={3} value={form.greeting} /></label>
         <label className="wizard-toggle"><input checked={form.suggested} onChange={(event) => update('suggested', event.target.checked)} type="checkbox" /><span><strong>{t('wizard.experience.suggested')}</strong><small>{t('wizard.experience.suggestedHint')}</small></span></label>
+        {form.suggested && (
+          <div className="suggested-questions">
+            <div className="suggested-questions-head">
+              <span>{t('wizard.questions.title')} <small>{form.suggestedItems.length}/{MAX_QUESTIONS}</small></span>
+              {canEdit && (
+                <button className="text-button" disabled={questionsBusy || form.suggestedItems.length >= MAX_QUESTIONS || !form.name.trim()} onClick={() => void generateQuestions()} title={form.suggestedItems.length >= MAX_QUESTIONS ? t('wizard.questions.full') : undefined} type="button">
+                  {questionsBusy ? t('wizard.questions.generating') : t('wizard.questions.generate')}
+                </button>
+              )}
+            </div>
+            <p className="wizard-muted">{t('wizard.questions.hint')}</p>
+            <ul className="suggested-list">
+              {form.suggestedItems.map((question) => (
+                <li key={question}>
+                  <span>{question}</span>
+                  {canEdit && <button aria-label={t('wizard.questions.remove')} onClick={() => update('suggestedItems', form.suggestedItems.filter((item) => item !== question))} type="button">×</button>}
+                </li>
+              ))}
+            </ul>
+            {canEdit && form.suggestedItems.length < MAX_QUESTIONS && (
+              <input
+                aria-label={t('wizard.questions.add')}
+                maxLength={60}
+                onChange={(event) => setQuestionDraft(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); addQuestion() } }}
+                placeholder={t('wizard.questions.placeholder')}
+                value={questionDraft}
+              />
+            )}
+          </div>
+        )}
         <label className="wizard-toggle"><input checked={form.feedback} onChange={(event) => update('feedback', event.target.checked)} type="checkbox" /><span><strong>{t('wizard.experience.feedback')}</strong><small>{t('wizard.experience.feedbackHint')}</small></span></label>
       </fieldset>
       {confirmOverwrite && (

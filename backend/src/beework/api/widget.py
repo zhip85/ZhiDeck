@@ -150,7 +150,7 @@ def widget_script() -> FileResponse:
     )
 
 
-EXPERIENCE_KEYS = ("assistant_name", "welcome", "primary_color", "theme", "radius", "entry", "quick_replies", "cards", "tables", "forms", "streaming")
+EXPERIENCE_KEYS = ("assistant_name", "welcome", "primary_color", "theme", "radius", "entry", "quick_replies", "cards", "tables", "forms", "streaming", "suggested_questions")
 
 
 def _session(channel: ChannelInstance, visitor_id: str, origin: str) -> WidgetSession:

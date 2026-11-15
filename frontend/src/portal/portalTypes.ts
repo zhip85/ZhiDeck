@@ -14,6 +14,7 @@ export type PortalConfig = {
   task_notifications: boolean
   delisted_history: 'readonly' | 'hidden'
   has_default_agent: boolean
+  default_agent_questions?: string[]
   has_console: boolean
 }
 
@@ -25,7 +26,7 @@ export type PortalSeat = {
   portal_name: string
 }
 
-export type PortalAppEntry = { id: string; name: string; description: string; category: string; icon: string; featured: boolean; mode: string }
+export type PortalAppEntry = { id: string; name: string; description: string; category: string; icon: string; featured: boolean; mode: string; suggested_questions?: string[] }
 export type PortalConversation = {
   id: string; title: string; app_id: string | null; app_name: string | null; project_id: string | null
   pinned: boolean; last_active_at: string; readonly: boolean

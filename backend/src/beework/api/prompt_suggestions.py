@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from langchain_core.language_models import BaseChatModel
@@ -71,20 +72,10 @@ def clean_prompt(text: str) -> tuple[str, bool]:
     return stripped[:MAX_PROMPT_CHARS], len(stripped) > MAX_PROMPT_CHARS
 
 
-@router.post("/assistants/prompt-suggestions", response_model=PromptSuggestionResponse)
-def create_prompt_suggestion(
-    payload: PromptSuggestionRequest,
-    membership: Membership = Depends(require_tenant_permission("assistants:edit")),
-    _: None = Depends(require_csrf),
-    environment: str = Depends(current_environment),
-    db: Session = Depends(get_db),
-) -> PromptSuggestionResponse:
-    """Generate (never save) a system prompt. An ``assistant_id`` ties the call to an editable agent."""
-    if payload.assistant_id is not None:
-        assistant = _load(db, membership, payload.assistant_id)
-        if not _can_edit(membership, assistant, db):
-            raise ApiError(403, "auth.forbidden", "当前角色无权修改此智能体")
-
+def run_suggestion_model(
+    db: Session, membership: Membership, environment: str, *, assistant_id: UUID | None, purpose: str, messages: list,
+) -> tuple[str, UUID]:
+    """One billed call of the environment's default chat model for an editor helper (prompt or question suggestions). Returns the reply text and the model used."""
     config = db.scalar(
         select(TenantModelEnvironment).where(
             TenantModelEnvironment.tenant_id == membership.tenant_id,
@@ -103,10 +94,10 @@ def create_prompt_suggestion(
     metadata: dict[str, str] = {
         "tenant_id": str(membership.tenant_id),
         "source": "debug",
-        "purpose": "prompt_suggestion",
+        "purpose": purpose,
     }
-    if payload.assistant_id is not None:
-        metadata["assistant_id"] = str(payload.assistant_id)
+    if assistant_id is not None:
+        metadata["assistant_id"] = str(assistant_id)
     try:
         api_key = tenant_gateway_key(config)
     except (GatewayError, ValueError) as exc:
@@ -116,24 +107,42 @@ def create_prompt_suggestion(
         api_key, alias, metadata
     )
 
-    messages = [SystemMessage(content=load_system_prompt(payload.locale)), HumanMessage(content=build_user_message(payload))]
     executor = ThreadPoolExecutor(max_workers=1)
     future = executor.submit(lambda: llm.invoke(messages, config={"callbacks": []}))
     try:
         reply = future.result(timeout=SUGGESTION_TIMEOUT_SECONDS)
     except FutureTimeout as exc:
-        raise ApiError(504, "prompt_suggestion.timeout", "生成提示词超时，请稍后重试") from exc
+        raise ApiError(504, f"{purpose}.timeout", "生成超时，请稍后重试") from exc
     except Exception as exc:
-        raise ApiError(502, "prompt_suggestion.failed", "生成提示词失败，请稍后重试") from exc
+        raise ApiError(502, f"{purpose}.failed", "生成失败，请稍后重试") from exc
     finally:
         executor.shutdown(wait=False)
 
     content = reply.content if isinstance(reply.content, str) else ""
+    return content, default.id
+
+
+@router.post("/assistants/prompt-suggestions", response_model=PromptSuggestionResponse)
+def create_prompt_suggestion(
+    payload: PromptSuggestionRequest,
+    membership: Membership = Depends(require_tenant_permission("assistants:edit")),
+    _: None = Depends(require_csrf),
+    environment: str = Depends(current_environment),
+    db: Session = Depends(get_db),
+) -> PromptSuggestionResponse:
+    """Generate (never save) a system prompt. An ``assistant_id`` ties the call to an editable agent."""
+    if payload.assistant_id is not None:
+        assistant = _load(db, membership, payload.assistant_id)
+        if not _can_edit(membership, assistant, db):
+            raise ApiError(403, "auth.forbidden", "当前角色无权修改此智能体")
+
+    messages = [SystemMessage(content=load_system_prompt(payload.locale)), HumanMessage(content=build_user_message(payload))]
+    content, model_id = run_suggestion_model(db, membership, environment, assistant_id=payload.assistant_id, purpose="prompt_suggestion", messages=messages)
     prompt, truncated = clean_prompt(content)
     if not prompt:
         raise ApiError(502, "prompt_suggestion.failed", "模型未返回可用的提示词，请稍后重试")
 
-    details = {"model_id": str(default.id), "locale": payload.locale, "truncated": str(truncated).lower()}
+    details = {"model_id": str(model_id), "locale": payload.locale, "truncated": str(truncated).lower()}
     if payload.assistant_id is not None:
         details["assistant_id"] = str(payload.assistant_id)
     db.add(AuditEvent(
@@ -142,5 +151,5 @@ def create_prompt_suggestion(
     ))
     db.commit()
     return PromptSuggestionResponse(
-        prompt=prompt, truncated=truncated, locale=payload.locale, environment=environment, model_id=default.id,
+        prompt=prompt, truncated=truncated, locale=payload.locale, environment=environment, model_id=model_id,
     )

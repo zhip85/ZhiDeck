@@ -18,6 +18,7 @@ export type AssistantConfig = {
   default_language: 'zh-CN' | 'en'
   greeting: string
   suggested_questions: boolean
+  suggested_items?: string[]
   feedback_enabled: boolean
   mounts: Record<string, string[]>
   multi_agent?: { enabled: boolean }

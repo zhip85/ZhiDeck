@@ -378,6 +378,28 @@ class ChannelTests(ChannelBase):
         self.assertEqual(kept["visitor_id"], "my-visitor-123")
         self.assertEqual(self.session(channel["site_key"], visitor_id="bad id!").status_code, 422)
 
+    def set_agent(self, **config) -> None:
+        from uuid import UUID
+
+        from beework.models.assistants import Assistant
+
+        with self.session_factory.begin() as db:
+            assistant = db.get(Assistant, UUID(self.assistant_id))
+            assistant.draft_config = {**assistant.draft_config, **config}
+
+    def test_a_published_channel_offers_the_agents_suggested_questions_frozen_at_publish(self) -> None:
+        self.set_agent(suggested_items=["怎么退货？", "发票什么时候开？"])
+        channel, opened = self.open_widget(self.live_channel())
+        self.assertEqual(opened["config"]["suggested_questions"], ["怎么退货？", "发票什么时候开？"])
+        self.set_agent(suggested_items=["改了之后的问题？"])  # an unpublished change does not reach visitors
+        self.assertEqual(self.session(channel["site_key"]).json()["config"]["suggested_questions"], ["怎么退货？", "发票什么时候开？"])
+
+    def test_no_questions_when_the_agent_has_none_or_switched_them_off(self) -> None:
+        self.assertEqual(self.open_widget(self.live_channel())[1]["config"]["suggested_questions"], [])
+        self.set_agent(suggested_items=["有问题？"], suggested_questions=False)
+        self.admin = self.login("admin")
+        self.assertEqual(self.open_widget(self.live_channel(name="Second"))[1]["config"]["suggested_questions"], [])
+
     def test_origins_that_are_not_allowed_are_refused_without_cors_access(self) -> None:
         channel = self.live_channel()
         for origin in ("https://evil.example.com", "https://www.example.com.evil.io", "http://www.example.com", "https://www.example.com:8443", "null"):

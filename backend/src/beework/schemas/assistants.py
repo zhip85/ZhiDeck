@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from beework.runtime.oc import OCConfig
 
@@ -59,8 +59,26 @@ class AssistantDraftConfig(BaseModel):
     driven_by: UUID | None = None  # legacy (T-061: no longer written or shown; kept so old data still loads)
     default_language: Literal["zh-CN", "en"] = "zh-CN"
     greeting: str = Field(default="", max_length=500)
-    suggested_questions: bool = True
+    suggested_questions: bool = True  # show the suggested questions below at all
+    # The questions shown to a person who has not asked anything yet (widget, H5, portal): up to four, in the user's own words.
+    suggested_items: list[str] = Field(default_factory=list, max_length=4)
     feedback_enabled: bool = True
+
+    @field_validator("suggested_items", mode="before")
+    @classmethod
+    def clean_suggested_items(cls, value: object) -> object:
+        """Trimmed, non-empty, unique, at most 60 characters each: they are shown as buttons."""
+        if not isinstance(value, list):
+            return value
+        cleaned: list[str] = []
+        for item in value:
+            text = " ".join(str(item).split())
+            if text and text not in cleaned:
+                if len(text) > 60:
+                    raise ValueError("推荐问题不能超过 60 个字符")
+                cleaned.append(text)
+        return cleaned
+
     mounts: AssistantMounts = Field(default_factory=AssistantMounts)
     multi_agent: MultiAgentConfig = Field(default_factory=MultiAgentConfig)
     # Keyed by mounted resource id; an entry for something that is not mounted is rejected on save.
@@ -173,6 +191,24 @@ class PromptSuggestionRequest(BaseModel):
 class PromptSuggestionResponse(BaseModel):
     prompt: str
     truncated: bool
+    locale: str
+    environment: str
+    model_id: UUID
+
+
+class QuestionSuggestionRequest(BaseModel):
+    """Material for the model; nothing here is written to the draft."""
+
+    name: str = Field(min_length=1, max_length=50)
+    description: str = Field(default="", max_length=500)
+    prompt: str = Field(default="", max_length=8000)
+    existing: list[str] = Field(default_factory=list, max_length=4)
+    locale: Literal["zh-CN", "en"] = "zh-CN"
+    assistant_id: UUID | None = None
+
+
+class QuestionSuggestionResponse(BaseModel):
+    questions: list[str]
     locale: str
     environment: str
     model_id: UUID

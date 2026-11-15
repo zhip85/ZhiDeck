@@ -18,7 +18,7 @@ from beework.schemas.assistants import AssistantDraftConfig
 
 SNAPSHOT_VERSION = 1
 BASIC_FIELDS = ("name", "description", "category", "icon", "color", "visibility", "visible_org_ids")
-EXPERIENCE_FIELDS = ("greeting", "suggested_questions", "feedback_enabled", "default_language")
+EXPERIENCE_FIELDS = ("greeting", "suggested_questions", "suggested_items", "feedback_enabled", "default_language")
 
 
 def build_snapshot(assistant: Assistant, visible_org_ids: list[UUID], dsl: dict[str, Any]) -> dict[str, Any]:

@@ -4796,3 +4796,12 @@ tr.selected { background: var(--brand-soft); }
 .channel-wizard-form select,
 .channel-wizard-form textarea { box-sizing: border-box; width: 100%; min-width: 0; }
 .channel-connection .wizard-muted { overflow-wrap: anywhere; }
+
+/* Assistant basics: suggested questions */
+.suggested-questions { display: grid; gap: 8px; margin: -4px 0 4px 26px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: #fbfcfb; }
+.suggested-questions-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: var(--fs-sm); font-weight: 600; }
+.suggested-questions-head small { color: #7d8983; font-weight: 400; }
+.suggested-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.suggested-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: var(--fs-sm); }
+.suggested-list button { border: 0; background: none; color: #7d8983; font-size: var(--fs-lg); line-height: 1; cursor: pointer; }
+.suggested-questions input { box-sizing: border-box; width: 100%; }

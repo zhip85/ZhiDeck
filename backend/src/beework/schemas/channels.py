@@ -176,6 +176,7 @@ class WidgetConfig(BaseModel):
     tables: bool = True
     forms: bool = True
     streaming: bool = True
+    suggested_questions: list[str] = Field(default_factory=list)  # shown under the welcome text of an empty conversation
 
 
 class H5SessionRequest(BaseModel):

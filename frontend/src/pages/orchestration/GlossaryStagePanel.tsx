@@ -7,10 +7,12 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import type { StagePanelProps } from './stagePanels'
 
 type LocalTerm = { id: string; from_id: string | null; hidden: boolean; term: string; aliases: string[]; definition: string }
-type GlossaryConfig = { use_tenant: boolean; terms: LocalTerm[] }
+type GlossaryConfig = { use_tenant: boolean; industry_ids: string[] | null; terms: LocalTerm[] }
+type IndustryOption = { id: string; name: string; glossary_name: string; term_count: number; selected: boolean }
 type Item = { key: string; term: string; aliases: string[]; definition: string; label: string; restorable: boolean; deletable: boolean }
 type Preview = {
   chain: { industries: string[]; industry_terms: number; tenant_total: number; tenant_level: number; assistant_inherited: number; assistant_level: number; hidden: number; effective: number }
+  industry_options: IndustryOption[]
   items: Item[]
   hidden: Item[]
 }
@@ -18,7 +20,7 @@ type Draft = { key: string | null; label: string; term: string; aliases: string;
 
 const readConfig = (oc: Record<string, unknown>): GlossaryConfig => {
   const glossary = (oc.glossary ?? {}) as Partial<GlossaryConfig>
-  return { use_tenant: glossary.use_tenant ?? true, terms: glossary.terms ?? [] }
+  return { use_tenant: glossary.use_tenant ?? true, industry_ids: glossary.industry_ids ?? null, terms: glossary.terms ?? [] }
 }
 const splitAliases = (value: string) => value.split(/[,，、;；\n]/).map((item) => item.trim()).filter(Boolean)
 
@@ -46,6 +48,14 @@ export function GlossaryStagePanel({ assistantId, tenant, oc, readOnly, onChange
   const setTerms = (terms: LocalTerm[]) => update({ terms })
   const rows = (preview?.items ?? []).filter((item) => scope === 'all' || item.label.startsWith('assistant'))
   const chain = preview?.chain
+  const options = preview?.industry_options ?? []
+
+  function toggleIndustry(id: string) {
+    const current = options.filter((option) => option.selected).map((option) => option.id)
+    const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+    // Choosing every inherited industry is the same as not choosing, so it is stored as null and follows later changes to the tenant's selection.
+    update({ industry_ids: next.length === options.length ? null : next })
+  }
 
   function open(item: Item | null) {
     setDraft(item ? { key: item.key, label: item.label, term: item.term, aliases: item.aliases.join('、'), definition: item.definition } : { key: null, label: 'assistant', term: '', aliases: '', definition: '' })
@@ -73,7 +83,19 @@ export function GlossaryStagePanel({ assistantId, tenant, oc, readOnly, onChange
     <div className="oc-glossary-panel">
       <p className="usage-hint">{t('glossary.hint')}</p>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {chain && <p className="usage-hint">{t('glossary.industrySource', { names: chain.industries.length ? chain.industries.join('、') : t('glossary.none') })} <Link to="/settings/glossary">{t('glossary.adjustIndustries')}</Link></p>}
+      {chain && (
+        <div className="governance-industries">
+          <p className="usage-hint">{t('glossary.industrySource')} <Link to="/settings/glossary">{t('glossary.adjustIndustries')}</Link></p>
+          {options.length === 0 && <p className="usage-hint">{t('glossary.noIndustries')}</p>}
+          <div className="knowledge-status-bar">
+            {options.map((option) => (
+              <button aria-pressed={option.selected} className={option.selected ? 'active' : ''} disabled={readOnly || !glossary.use_tenant} key={option.id} onClick={() => toggleIndustry(option.id)} title={option.glossary_name} type="button">
+                {option.name} · {t('glossary.industryTermCount', { count: option.term_count })}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {chain && (
         <ol aria-label={t('glossary.chainLabel')} className="governance-chain governance-chain-three">
           <li><strong>{t('glossary.chainIndustry')}</strong><small>{t('glossary.chainIndustryCounts', { names: chain.industries.length ? chain.industries.join('、') : t('glossary.none'), count: chain.industry_terms })}</small></li>

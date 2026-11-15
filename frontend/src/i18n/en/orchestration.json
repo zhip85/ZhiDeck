@@ -123,7 +123,9 @@
     "deleteTitle": "Delete term",
     "deleteOwnBody": "Delete the agent term “{{name}}”?",
     "hideBody": "“{{name}}” will be hidden for this agent; upper layers are unaffected. Use “Restore all” to bring it back.",
-    "industrySource": "Industries are chosen once for the whole workspace, not per agent. Currently inherited: {{names}}.",
+    "industrySource": "The workspace inherits these industries; this agent can use only some of them (all by default).",
+    "noIndustries": "No industries are inherited yet. Pick some under Settings → Glossary first.",
+    "industryTermCount": "{{count}} terms",
     "adjustIndustries": "Change industries in Settings"
   },
   "rewrite": {

@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import type { TenantMembership } from '../../types'
 import { AssistantBasicsPanel } from './AssistantBasicsPanel'
 import { MountSettings } from './MountSettings'
+import { useHiddenStages } from '../orchestration/useHiddenStages'
 import { AssistantNav } from './AssistantNav'
 import type { NavKey } from './AssistantNav'
 import { CapabilityPicker } from './CapabilityPicker'
@@ -50,6 +51,7 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
+  const hiddenStages = useHiddenStages(tenantId)
   const [menuOpen, setMenuOpen] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [pending, setPending] = useState<'delete' | 'disable' | null>(null)
@@ -184,7 +186,7 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="orchestration-layout assistant-workspace">
-      <AssistantNav active={tab as NavKey} capabilityCount={mounts?.total} go={goTo} assistantId={assistant.id} showOc={tenant.permissions.includes('orchestration:view')} />
+      <AssistantNav active={tab as NavKey} capabilityCount={mounts?.total} go={goTo} hiddenStages={hiddenStages} assistantId={assistant.id} showOc={tenant.permissions.includes('orchestration:view')} />
       <div className="assistant-workspace-content">
 
       {tab === 'overview' && (
@@ -264,6 +266,7 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
             </div>
           ))}
           <p className="wizard-muted">{t('capabilities.draftNote')}</p>
+          {(mounts?.groups ?? []).some((group) => group.kind === 'kb') && <p className="wizard-muted">{t('capabilities.faqNote')}</p>}
           <p className="wizard-muted">{t('capabilities.soonHint')}</p>
         </div>
       )}

@@ -10,7 +10,7 @@ type Injection = {
   channels: { channel_id: string; name: string; type: string; type_name: string; published_version: string; published: boolean; components: { trigger_tag: string; name: string; mode: string; version: string }[]; prompt: string | null }[]
 }
 
-const DEFAULTS: ComponentsConfig = { enabled: true, max_per_turn: 2, on_invalid: 'text', text_template: '{{title}}\n{{fields}}' }
+const DEFAULTS: ComponentsConfig = { enabled: false, max_per_turn: 2, on_invalid: 'text', text_template: '{{title}}\n{{fields}}' }
 
 /** OC · components (OC-070 – OC-074): the switch and rules, and a read-only preview of what each bound channel injects from its published snapshot. */
 export function ComponentsStagePanel({ assistantId, tenant, oc, readOnly, onChange }: StagePanelProps) {

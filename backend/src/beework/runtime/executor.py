@@ -278,7 +278,7 @@ def _intent_runtime(
         return candidate_of(entry) if entry is not None else None
 
     return IntentRuntime(callable_by_id=scope.callable_by_id(), candidates=candidates, classify=classify, extract=extract, invoke=invoke, faq=faq, pending=pending,
-                         faq_bases=[candidate_of(e) for e in scope.entries.values() if e.kind == "kb" and e.direct_enabled])
+                         faq_bases=[candidate_of(e) for e in scope.entries.values() if e.kind == "kb"])  # FAQ-first is not a per-base switch any more
 
 
 def _rewrite_model(bind: Any, run: Run, dsl: AssistantDSLv1) -> BaseChatModel:
@@ -527,7 +527,7 @@ def _execute_run(
                     deadline=started + dsl.limits.timeout_seconds,
                 )
             intent_runtime = None
-            if dsl.oc.intent.enabled:  # L2: the agent's scope from the capability registry, the classifier, path A (T-161)
+            if dsl.oc.intent.enabled or dsl.knowledge.bases:  # L2 (T-161), or just the FAQ-first answer of the mounted knowledge bases
                 intent_runtime = _intent_runtime(
                     bind, run, dsl, trace=trace, check_stop=check_stop, guard=guard_tool_output,
                     end_user=str(end_user_id) if end_user_id else None, llm_factory=intent_llm_factory, retriever=retriever or EngineRetriever(),

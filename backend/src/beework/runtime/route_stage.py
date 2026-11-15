@@ -195,15 +195,12 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
         history = state.get("history", [])
         original = state["input"]
         query = state.get("query") or original
-        if not (config.enabled and runtime is not None):
-            update: RuntimeState = {"target": "assistant"}
-            if late_rewrite:  # nothing measures the confidence, so a rewrite the administrator switched on just runs
-                update.update(rewrite_now(original, query, history))
-            return update
 
-        pending = runtime.pending()
-        if config.faq_direct and runtime.faq_bases and pending is None and not (
-            config.priority_rules_enabled and matching_rule(config.rules, original, runtime.callable_by_id) is not None
+        # FAQ first, always and whether or not intent judgement is on: a confident FAQ hit of a mounted knowledge base is the
+        # answer, with no model call. (It used to hang off the intent switch; it is not a setting any more.)
+        pending = runtime.pending() if runtime is not None and config.enabled else None
+        if runtime is not None and runtime.faq_bases and pending is None and not (
+            config.enabled and config.priority_rules_enabled and matching_rule(config.rules, original, runtime.callable_by_id) is not None
         ):
             hit = faq_first(runtime, query)
             if hit is not None:
@@ -213,6 +210,12 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
                     "target": "assistant", "text": answer.text, "answered": True, "context": [answer.chunk], "retrieval_mode": "faq",
                     "usage": {"input": None, "output": None}, "route_info": route_record(decision, []),
                 }
+
+        if not (config.enabled and runtime is not None):
+            update: RuntimeState = {"target": "assistant"}
+            if late_rewrite:  # nothing measures the confidence, so a rewrite the administrator switched on just runs
+                update.update(rewrite_now(original, query, history))
+            return update
 
         subs = state.get("sub_questions") or []
         if len(subs) >= 2:

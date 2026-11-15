@@ -2,9 +2,10 @@
 
 import json
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import test_rewrite
+from beework.models.assistants import Assistant
 from beework.runtime.intent import Candidate, ClassifyResult, Scored, Slots
 from beework.runtime.route_stage import FaqAnswer, IntentRuntime
 from beework.tools.executor import ToolResult
@@ -157,10 +158,37 @@ class IntentRuntimeTests(test_rewrite.RewriteRuntimeTests):
         _, _, _, output = self.route(waiting, "好的")
         self.assertEqual((output["route"]["source"], waiting.faq_asked), ("pending", []))
 
-    def test_with_faq_direct_off_the_faq_is_not_asked(self) -> None:
+    def test_the_faq_is_always_asked_first_the_old_faq_direct_key_no_longer_switches_it_off(self) -> None:
         fake = Fake([(ORDER, 0.1)], faq=FaqAnswer("FAQ 答案", self.CHUNK))
-        _, _, _, output = self.route(fake, "能退货吗", faq_direct=False)
-        self.assertEqual((fake.faq_asked, output["route"]["path"]), ([], "B"))
+        run_id, llm, _, output = self.route(fake, "能退货吗", faq_direct=False)  # a stored configuration may still carry the retired key
+        self.assertEqual((output["route"]["source"], llm.seen_messages), ("faq", []))
+        self.assertEqual(self.final_text(run_id), "FAQ 答案")
+
+    def ask_with_a_knowledge_base_and_judgement_off(self, fake: Fake, message: str):
+        """Intent judgement is off; a knowledge base is mounted, which alone puts the FAQ-first answer in play."""
+        from beework.runtime.dsl import KnowledgeBaseRef
+
+        self.configure(intent={"enabled": False})
+        with self.session_factory.begin() as db:
+            assistant = db.get(Assistant, self.ids["assistant"])
+            assistant.draft_config = {**assistant.draft_config, "mounts": {"kb": [str(uuid4())]}}
+        llm = ScriptedChat(chunks=["智能体的回答"], seen_messages=[])
+        with patch("beework.runtime.dsl._knowledge_refs", return_value=[KnowledgeBaseRef(kb_id=uuid4(), dataset_id="ds")]), \
+                patch("beework.runtime.executor._intent_runtime", return_value=fake.runtime()):
+            run_id, llm, _ = self.ask(message, llm=llm)
+        return run_id, llm
+
+    def test_a_confident_faq_answers_even_when_intent_judgement_is_off(self) -> None:
+        fake = Fake([(ORDER, 0.1)], faq=FaqAnswer("FAQ 答案", self.CHUNK))
+        run_id, llm = self.ask_with_a_knowledge_base_and_judgement_off(fake, "能退货吗")
+        self.assertEqual((self.run_row(run_id).output["route"]["source"], llm.seen_messages, fake.faq_asked != []), ("faq", [], True))
+        self.assertEqual(self.final_text(run_id), "FAQ 答案")
+
+    def test_without_a_faq_hit_and_with_judgement_off_the_agent_answers_as_before(self) -> None:
+        fake = Fake([(ORDER, 0.1)], faq=None)
+        run_id, llm = self.ask_with_a_knowledge_base_and_judgement_off(fake, "能退货吗")
+        self.assertEqual(len(llm.seen_messages), 1)
+        self.assertEqual(self.final_text(run_id), "智能体的回答")
 
     def test_a_chatflow_answer_is_the_reply_and_leaves_the_conversation_waiting_for_it(self) -> None:
         fake = Fake([(FLOW, 0.95)], slots=Slots("ok", args={"query": "我要退货"}), result=ToolResult("ok", "请提供订单号"), candidates=(FLOW,))

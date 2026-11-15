@@ -101,7 +101,8 @@
       "not_published": "not published",
       "disabled": "disabled",
       "not_leaf": "no longer a leaf agent"
-    }
+    },
+    "faqNote": "When a mounted knowledge base has a sufficiently certain FAQ match, it is returned directly without a model call; otherwise the later steps run. This step is always on."
   },
   "submitted": "Submitted to the approval center",
   "navLabel": "Agent setup",

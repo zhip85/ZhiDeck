@@ -112,11 +112,10 @@ class DecisionTests(unittest.TestCase):
         made_direct = Candidate("e4", "agent", "Leaf agent", direct=True)
         self.assertEqual(decide(text="x", candidates=[made_direct], config=config(), classify=scored((made_direct, 0.95))).path, "A")
 
-    def test_a_knowledge_base_is_a_path_a_target_only_for_faq_answers_and_only_when_that_is_on(self) -> None:
-        on = decide(text="x", candidates=ALL, config=config(faq_direct=True), classify=scored((KB, 0.9)))
-        self.assertEqual((on.path, on.target.kind), ("A", "kb"))  # the stage then looks for a confident FAQ hit, and falls to L3 without one
-        off = decide(text="x", candidates=ALL, config=config(faq_direct=False), classify=scored((KB, 0.9)))
-        self.assertEqual((off.path, off.handoff), ("B", "not_direct"))
+    def test_a_knowledge_base_is_a_path_a_target_for_faq_answers_whatever_the_retired_faq_direct_key_says(self) -> None:
+        for flag in (True, False):
+            decision = decide(text="x", candidates=ALL, config=config(faq_direct=flag), classify=scored((KB, 0.9)))
+            self.assertEqual((decision.path, decision.target.kind), ("A", "kb"))  # the stage then looks for a confident FAQ hit, and falls to L3 without one
 
     def test_no_candidates_a_failing_classifier_or_an_empty_answer_all_mean_l3_without_an_error(self) -> None:
         self.assertEqual(decide(text="x", candidates=[], config=config(), classify=scored((POLICY, 0.9))).handoff, "no_candidates")

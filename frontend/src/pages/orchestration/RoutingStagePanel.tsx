@@ -100,10 +100,6 @@ export function RoutingStagePanel({ assistantId, tenant, oc, readOnly, onChange 
         <input disabled={off} max={20} min={3} onChange={(event) => set({ recall_k: Math.min(20, Math.max(3, Number(event.target.value) || 8)) })} type="number" value={config.recall_k} />
       </label>
       <label className="governance-inherit">
-        <input checked={config.faq_direct} disabled={off} onChange={(event) => set({ faq_direct: event.target.checked })} type="checkbox" />
-        <span><strong>{t('routing.faqDirect')}</strong><small>{t('routing.faqDirectHint')}</small></span>
-      </label>
-      <label className="governance-inherit">
         <input checked={config.custom_prompt.enabled} disabled={off} onChange={(event) => set({ custom_prompt: { ...config.custom_prompt, enabled: event.target.checked } })} type="checkbox" />
         <span><strong>{t('routing.custom')}</strong><small>{t('routing.customHint')}</small></span>
       </label>

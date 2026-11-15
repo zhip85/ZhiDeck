@@ -9,6 +9,7 @@ import { ChangeList } from '../assistants/VersionDiff'
 import { AssistantNav } from '../assistants/AssistantNav'
 import { STAGE_PANELS } from './stagePanels'
 import { STAGES } from './types'
+import { useHiddenStages } from './useHiddenStages'
 import type { OcAssistantOption, OcConfig, OcState, Stage } from './types'
 
 const OVERVIEW = 'overview'
@@ -24,6 +25,7 @@ function OrchestrationView({ tenant }: { tenant: TenantMembership }) {
   const { assistantId = '', stage: stageParam } = useParams()
   const navigate = useNavigate()
   const stage: Stage | typeof OVERVIEW = stageParam === OVERVIEW ? OVERVIEW : STAGES.includes(stageParam as Stage) ? (stageParam as Stage) : 'pii'
+  const hiddenStages = useHiddenStages(tenant.id)
   const [state, setState] = useState<OcState | null>(null)
   const [draft, setDraft] = useState<OcConfig | null>(null)
   const [options, setOptions] = useState<OcAssistantOption[]>([])
@@ -124,7 +126,7 @@ function OrchestrationView({ tenant }: { tenant: TenantMembership }) {
               </ul>
             )}
           </div>
-          <AssistantNav active={`oc:${stage}`} assistantId={assistantId} go={go} showOc />
+          <AssistantNav active={`oc:${stage}`} assistantId={assistantId} go={go} hiddenStages={hiddenStages} showOc />
         </div>
 
         <div className="orchestration-content">
@@ -134,9 +136,9 @@ function OrchestrationView({ tenant }: { tenant: TenantMembership }) {
               <h2>{t('overview')}</h2>
               <table className="assistants-table">
                 <tbody>
-                  {state.stages.map((row) => (
+                  {state.stages.filter((row) => !hiddenStages.includes(row.stage)).map((row, position) => (
                     <tr key={row.stage}>
-                      <td><strong>{row.index}. {t(`stages.${row.stage}.name`)}</strong></td>
+                      <td><strong>{position + 1}. {t(`stages.${row.stage}.name`)}</strong></td>
                       <td>{row.available ? row.summary : <span className="usage-hint">{t('soon')}</span>}</td>
                       <td><button className="text-button" onClick={() => go(`/assistants/${assistantId}/oc/${row.stage}`)} type="button">{t('configure')}</button></td>
                     </tr>

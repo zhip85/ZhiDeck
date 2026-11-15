@@ -6,11 +6,9 @@ Worker does is repeatable: an interrupted upload or poll is simply retried, and 
 have been processing for too long, so none stays "processing" forever.
 """
 
-import io
 import logging
 import math
 import re
-import zipfile
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -20,10 +18,11 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from beework import file_store
+from beework import file_store, malware
 from beework.api.conventions import validate_public_https_url
 from beework.entitlements import get_subscription, register_usage_counter
 from beework.errors import ApiError
+from beework.file_types import content_matches, extension_of
 from beework.integrations.knowledge_engine import (
     DocumentRef,
     KnowledgeEngineError,
@@ -55,7 +54,6 @@ EXTENSIONS = {
     ".pdf": "pdf", ".docx": "docx", ".html": "html", ".htm": "html",
     ".md": "markdown", ".markdown": "markdown", ".txt": "txt",
 }
-ACCEPTED_TEXT_ENCODINGS = ("utf-8", "gb18030")
 
 
 # ---------------------------------------------------------------------------
@@ -76,38 +74,17 @@ def clean_filename(raw: str) -> str:
 
 def sniff_format(filename: str, data: bytes) -> str:
     """Extension AND content must agree: a renamed executable is not a PDF."""
-    extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    document_format = EXTENSIONS.get(extension)
+    document_format = EXTENSIONS.get(extension_of(filename))
     if document_format is None:
         raise ApiError(422, "knowledge.unsupported_file", "仅支持 PDF、DOCX、HTML、Markdown、TXT 文件")
     if not data:
         raise ApiError(422, "knowledge.empty_file", "文件是空的")
     if len(data) > MAX_FILE_BYTES:
         raise ApiError(413, "knowledge.file_too_large", "单个文件不能超过 50 MB")
-    if document_format == "pdf":
-        ok = data[:5] == b"%PDF-"
-    elif document_format == "docx":
-        try:
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                ok = "word/document.xml" in archive.namelist()
-        except zipfile.BadZipFile:
-            ok = False
-    else:
-        ok = b"\x00" not in data[:8192] and _decodes(data)
+    ok = content_matches(document_format if document_format in ("pdf", "docx") else "text", data)
     if not ok:
         raise ApiError(422, "knowledge.content_mismatch", "文件内容与扩展名不符，或文件已损坏")
     return document_format
-
-
-def _decodes(data: bytes) -> bool:
-    for encoding in ACCEPTED_TEXT_ENCODINGS:
-        try:
-            data[:65536].decode(encoding)
-            return True
-        except UnicodeDecodeError:
-            continue
-        # A multi-byte character cut at the 64 KB boundary is not corruption.
-    return False
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +170,7 @@ def create_file_document(
     document = KnowledgeDocument(
         id=document_id, tenant_id=kb.tenant_id, kb_id=kb.id, name=name, format=document_format, file_key=key,
         size_bytes=len(data), owner_id=owner_id, owner_name=owner_name, status="processing",
-        processing_started_at=datetime.now(UTC),
+        processing_started_at=datetime.now(UTC), scan_status="scanning",
     )
     db.add(document)
     db.flush()
@@ -264,6 +241,26 @@ def _fail(db: Session, document: KnowledgeDocument, message: str) -> None:
     db.commit()
 
 
+def _scan_document(db: Session, document: KnowledgeDocument) -> bool:
+    """T-121: a file is scanned before the engine sees it. False = quarantined (the document failed). An unreachable
+    scanner under the "block" policy raises, and the job is retried."""
+    if document.scan_status == "infected":
+        _fail(db, document, "文件检出病毒，已隔离，无法索引")
+        return False
+    if document.scan_status != "scanning" or not document.file_key:
+        return True
+    if not file_store.exists(document.file_key):
+        return True  # the "original lost" failure is reported below
+    result = malware.scan(file_store.read(document.file_key))
+    document.scan_status, document.scan_signature = result.status, result.signature
+    if result.status == "infected":
+        logger.warning("infected upload quarantined: document=%s signature=%s", document.id, result.signature)
+        _fail(db, document, "文件检出病毒，已隔离，无法索引")
+        return False
+    db.commit()
+    return True
+
+
 def _queue_poll(db: Session, document: KnowledgeDocument, attempt: int) -> None:
     delay = min(5 * (1.5**attempt), 120)
     enqueue(
@@ -291,6 +288,8 @@ def upload_document_job(db: Session, payload: dict[str, Any]) -> None:
     if live is None:
         return
     document, kb = live
+    if not _scan_document(db, document):
+        return
     if not engine_configured(kb.engine):
         _fail(db, document, "知识引擎未配置；配置后点击“重新索引”")
         return
@@ -360,6 +359,7 @@ def fetch_url_job(db: Session, payload: dict[str, Any]) -> None:
     file_store.save(key, data)
     document.file_key = key
     document.size_bytes = len(data)
+    document.scan_status = "scanning"
     db.flush()
     _queue_ingest(db, document)
     db.commit()
@@ -466,6 +466,8 @@ def _copy_documents(db: Session, source: KnowledgeBase, copy: KnowledgeBase) -> 
             continue
         new_id = uuid4()
         key = None
+        if document.scan_status == "infected":
+            continue  # a quarantined file is never copied
         if document.file_key and file_store.exists(document.file_key):
             key = file_store.make_key(copy.tenant_id, copy.id, new_id)
             file_store.save(key, file_store.read(document.file_key))
@@ -475,6 +477,7 @@ def _copy_documents(db: Session, source: KnowledgeBase, copy: KnowledgeBase) -> 
             id=new_id, tenant_id=copy.tenant_id, kb_id=copy.id, name=document.name, format=document.format,
             source_url=document.source_url, file_key=key, size_bytes=document.size_bytes, owner_id=owner,
             owner_name=document.owner_name, status="processing", processing_started_at=datetime.now(UTC),
+            scan_status=document.scan_status, scan_signature=document.scan_signature,
         )
         db.add(duplicate)
         db.flush()

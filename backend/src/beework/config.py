@@ -80,6 +80,22 @@ class Settings(BaseSettings):
     mail_from: str = "BeeWork <no-reply@beework.local>"
     # Where uploaded knowledge files are kept (a volume shared by the API and the Worker); see file_store.py.
     file_storage_dir: str = "/data/uploads"
+    # Object store (T-121): "local" keeps files under file_storage_dir; "s3" uses any S3-compatible service
+    # (Aliyun OSS, Tencent COS, AWS S3 ...). The secret key is read from the environment only.
+    object_store: str = "local"
+    s3_endpoint_url: str = ""
+    s3_bucket: str = ""
+    s3_region: str = ""
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_addressing_style: str = "virtual"  # "virtual" (OSS/COS) or "path" (MinIO-like)
+    signed_url_ttl_seconds: int = 300
+    # Upload malware scan (T-121): "off", or "clamav" via clamd. When the scanner is unreachable, "block" keeps the
+    # file waiting (production default); "skip" lets it through and marks it skipped (development default).
+    malware_scanner: str = "off"
+    clamd_host: str = "clamav"
+    clamd_port: int = 3310
+    scan_unavailable: str = "skip"
     integration_timeout_seconds: float = 10.0
     model_call_timeout_seconds: float = 60.0
 

@@ -144,6 +144,15 @@ services:
     ports:
       - "127.0.0.1:5002:3000"
 
+  # Optional upload malware scanner (T-121): `docker compose --profile clamav up -d clamav`, then set
+  # MALWARE_SCANNER=clamav CLAMD_HOST=clamav for api and worker (SCAN_UNAVAILABLE=block in production). ClamAV is GPL-2.0:
+  # it runs as its own container and is not distributed with BeeWork. Needs ~1 GB RAM and a minute to load signatures.
+  clamav:
+    profiles: ["clamav"]
+    image: clamav/clamav:1.4
+    ports:
+      - "127.0.0.1:3310:3310"
+
   ragflow-fake:
     profiles: ["fake-ragflow"]
     image: python:3.12-slim  # the fake only uses the standard library

@@ -14,6 +14,7 @@ from beework import file_store
 from beework.api.conventions import ApiError, Pagination, get_pagination, paginate
 from beework.api.knowledge import _actor_name, _load
 from beework.auth import require_csrf
+from beework.config import settings
 from beework.db import get_db
 from beework.integrations.knowledge_engine import (
     KnowledgeEngineError,
@@ -22,6 +23,7 @@ from beework.integrations.knowledge_engine import (
 )
 from beework.models import AuditEvent, Membership
 from beework.models.knowledge import KnowledgeBase, KnowledgeDocument
+from beework.object_store import signed_url_for
 from beework.rbac import require_tenant_permission
 from beework.schemas.knowledge import (
     ChunkPreviewResponse,
@@ -40,7 +42,8 @@ def _response(document: KnowledgeDocument) -> DocumentResponse:
         source_url=document.source_url, size_bytes=document.size_bytes, chunks=document.chunks,
         owner_name=document.owner_name, status=document.status, error_message=document.error_message,
         indexed_at=document.indexed_at, created_at=document.created_at, updated_at=document.updated_at,
-        can_download=document.file_key is not None and document.format != "url",
+        can_download=document.file_key is not None and document.format != "url" and document.scan_status not in ("infected", "scanning"),
+        scan_status=document.scan_status,
     )
 
 
@@ -219,6 +222,8 @@ def download(
     db: Session = Depends(get_db),
 ) -> Response:
     _, document = _load_document(db, membership, kb_id, document_id)
+    if document.scan_status in ("infected", "scanning"):
+        raise ApiError(409, "knowledge.quarantined", "文件已隔离或正在扫描，暂不可下载")
     if document.format == "url" or not document.file_key or not file_store.exists(document.file_key):
         return JSONResponse({"detail": "该文档没有可下载的原文件", "code": "knowledge.no_file", "url": document.source_url}, status_code=409)
     return Response(
@@ -230,6 +235,25 @@ def download(
             "Content-Security-Policy": "sandbox",
         },
     )
+
+
+@router.get("/knowledge-bases/{kb_id}/documents/{document_id}/download-link")
+def download_link(
+    kb_id: UUID,
+    document_id: UUID,
+    membership: Membership = Depends(require_tenant_permission("knowledge:view")),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """A short-lived signed link (T-121); only issued for a clean file of this tenant."""
+    _, document = _load_document(db, membership, kb_id, document_id)
+    if document.scan_status in ("infected", "scanning"):
+        raise ApiError(409, "knowledge.quarantined", "文件已隔离或正在扫描，暂不可下载")
+    if document.format == "url" or not document.file_key or not file_store.exists(document.file_key):
+        raise ApiError(409, "knowledge.no_file", "该文档没有可下载的原文件")
+    return {
+        "url": signed_url_for(document.file_key, membership.tenant_id, document.name),
+        "expires_in": settings.signed_url_ttl_seconds,
+    }
 
 
 @router.delete("/knowledge-bases/{kb_id}/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

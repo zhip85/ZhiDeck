@@ -90,6 +90,9 @@ class KnowledgeDocument(Base, TenantOwnedMixin, TimestampMixin, SoftDeleteMixin)
     owner_name: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="processing")  # processing|indexed|failed
     error_message: Mapped[str | None] = mapped_column(String(500))
+    # Malware scan (T-121): scanning | clean | infected | skipped. Files from before the scan existed read as skipped.
+    scan_status: Mapped[str] = mapped_column(String(10), nullable=False, default="clean", server_default="skipped")
+    scan_signature: Mapped[str | None] = mapped_column(String(100))
     indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Where the document currently is in the engine; cleared and refilled on re-indexing.
     engine_dataset_id: Mapped[str | None] = mapped_column(String(64))

@@ -73,6 +73,11 @@ def main() -> None:
         check("chunk preview from the engine", preview["total"] == indexed["chunks"] and "退货政策" in preview["items"][0], preview["total"])
         got = tenant_admin.get(f"{url}/documents/{doc_id}/download", headers=headers)
         check("download returns the original bytes as an attachment", got.content == text and got.headers["content-disposition"].startswith("attachment"))
+        check("scan finished (no scanner in the dev stack: skipped, not clean)", indexed["scan_status"] in ("clean", "skipped"), indexed["scan_status"])
+        link = tenant_admin.get(f"{url}/documents/{doc_id}/download-link", headers=headers).json()
+        signed = httpx.get(tenant_admin.base_url.join(link["url"]) if link["url"].startswith("/") else link["url"])  # no session: the token is the credential
+        check("signed link downloads the file without a session", signed.status_code == 200 and signed.content == text, signed.status_code)
+        check("a tampered link is refused", httpx.get(tenant_admin.base_url.join(link["url"][:-3] + "AAA")).status_code == 403)
         check("knowledge base status follows the content", tenant_admin.get(url, headers=headers).json()["status"] == "indexed")
         check("reindex", tenant_admin.post(f"{url}/documents/{doc_id}/reindex", headers=headers).status_code == 200)
         wait_for("document indexed again", lambda: tenant_admin.get(f"{url}/documents/{doc_id}", headers=headers).json(), lambda d: d["status"] == "indexed")

@@ -1,54 +1,35 @@
-"""Uploaded files on a local (or mounted) directory, addressed by tenant / knowledge base / document ids only.
+"""Uploaded files, addressed by tenant / domain / id keys only (T-121: the store behind it is `object_store`).
 
-User-supplied names never reach the file system: the key is built from UUIDs, and every path is checked to stay inside
-the storage root. Swap this module for an object store when deploying across hosts.
+User-supplied names never reach the storage: the key is built from UUIDs, and the local store checks every path to stay
+inside the storage root.
 """
 
-from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
-from beework.config import settings
-
-
-def _root() -> Path:
-    root = Path(settings.file_storage_dir).resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    return root
+from beework.object_store import get_store, tenant_key
 
 
 def make_key(tenant_id: UUID, kb_id: UUID, document_id: UUID) -> str:
-    return f"{tenant_id}/{kb_id}/{document_id}"
-
-
-def _path(key: str) -> Path:
-    root = _root()
-    path = (root / key).resolve()
-    if root != path and root not in path.parents:
-        raise ValueError("file key escapes the storage root")
-    return path
+    return tenant_key(tenant_id, "knowledge", kb_id, document_id)
 
 
 def save(key: str, data: bytes) -> None:
-    path = _path(key)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".part")
-    temporary.write_bytes(data)
-    temporary.replace(path)  # readers never see a half-written file
+    get_store().save(key, data)
 
 
 def read(key: str) -> bytes:
-    return _path(key).read_bytes()
+    return get_store().read(key)
 
 
 def exists(key: str) -> bool:
-    return _path(key).is_file()
+    return get_store().exists(key)
 
 
 def delete(key: str) -> None:
-    _path(key).unlink(missing_ok=True)
+    get_store().delete(key)
 
 
 def delete_after_commit(db: Session, key: str) -> None:
@@ -65,7 +46,7 @@ def _delete_committed(session: Session) -> None:
     for key in session.info.pop(_PENDING, []):
         try:
             delete(key)
-        except OSError:  # an undeletable leftover is not worth failing a committed request
+        except Exception:  # an undeletable leftover is not worth failing a committed request
             pass
 
 

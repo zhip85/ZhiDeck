@@ -276,6 +276,7 @@ function App() {
     try {
       await apiRequest<void>('/api/v1/auth/logout', { method: 'POST' })
       setUser(null)
+      navigate('/', { replace: true })  // the next person to sign in starts at the home page, not on the page the last one left open
     } catch (error) {
       setSessionError(error instanceof Error ? error.message : t('common:logoutFailed'))
     }
@@ -553,7 +554,7 @@ function App() {
               const refreshed = await apiRequest<CurrentUser>('/api/v1/auth/me')
               setUser(refreshed)
             }} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/platform/*" element={<SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/platform/*" element={<Navigate to="/" replace />} />
             <Route path="*" element={<SectionPlaceholder title={t('nav:dashboard')} icon={<LayoutDashboard size={22} />} />} />
           </Routes>
         </div>

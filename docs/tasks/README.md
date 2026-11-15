@@ -115,22 +115,22 @@
 
 | ID | 任务 | 依赖 | 外部条件 | 状态 | 负责人 | 备注 |
 |---|---|---|---|---|---|---|
-| [T-041](./T-041-channel-framework.md) | 渠道框架完整版：渠道类型、向导、发布、接入代码 | T-040、T-028、T-010 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-041-channel-framework`；组件选择、注入提示词、试跑等待 T-043 / T-059；H5 / WhatsApp / 微信只有通用适配器 |
-| [T-042](./T-042-experience-inheritance.md) | 渠道体验四级继承与体验编辑器 | T-041 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-042-experience-inheritance`；体验项已写进发布快照，但网站挂件目前只使用主色 / 名称 / 欢迎语，其余项（主题、圆角、入口、开关）待各渠道运行时接入 |
-| [T-043](./T-043-widget-components.md) | Widget 模板、租户组件库与组件编辑器 | T-041 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-043-widget-components`；渲染器未打进网站 / H5 SDK，运行时解析与降级属 T-059 |
-| [T-044](./T-044-h5-channel.md) | H5 渠道 | T-041、T-042、T-043 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-044-h5-channel`；二维码、Playwright 移动视口未做（需要新增依赖，等确认）；真实手机浏览器未验证 |
+| [T-041](./T-041-channel-framework.md) | 渠道框架完整版：渠道类型、向导、发布、接入代码 | T-040、T-028、T-010 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-041-channel-framework`；组件选择、注入提示词、试跑等待 T-043 / T-059；H5 / WhatsApp / 微信只有通用适配器 |
+| [T-042](./T-042-experience-inheritance.md) | 渠道体验四级继承与体验编辑器 | T-041 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-042-experience-inheritance`；体验项已写进发布快照，但网站挂件目前只使用主色 / 名称 / 欢迎语，其余项（主题、圆角、入口、开关）待各渠道运行时接入 |
+| [T-043](./T-043-widget-components.md) | Widget 模板、租户组件库与组件编辑器 | T-041 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-043-widget-components`；渲染器未打进网站 / H5 SDK，运行时解析与降级属 T-059 |
+| [T-044](./T-044-h5-channel.md) | H5 渠道 | T-041、T-042、T-043 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-044-h5-channel`；二维码、Playwright 移动视口未做（需要新增依赖，等确认）；真实手机浏览器未验证 |
 | [T-045](./T-045-whatsapp-channel.md) | WhatsApp 渠道 | T-041、T-043 | Meta WhatsApp Cloud API 测试账号 | 暂缓 | | 2026-11-12 运行时架构 v2 的渠道里没有 WhatsApp，暂不做 |
 | [T-046](./T-046-wechat-channel.md) | 微信公众号渠道 | T-041、T-043 | 公众号或测试号 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
-| [T-059](./T-059-oc-components.md) | OC · 组件编排 | T-054、T-041、T-043 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-059-oc-components`；带组件的渠道回复不再流式（整段解析后一次发出）；未用真实模型验证“模型是否按提示词输出标签”；页面与 widget.js 未在真实浏览器验证 |
-| [T-080](./T-080-live-conversations.md) | 实时会话、会话详情、反馈与质量分 | T-026、T-054、T-084 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-080-live-conversations`；质量分按规格的暂定算法实现（算法待你校准）；人工介入 / 标注 / 加入评测集 / 导出等操作入口等 T-081 / T-082 / T-083 / T-086；质量分没有用真实模型打过分 |
+| [T-059](./T-059-oc-components.md) | OC · 组件编排 | T-054、T-041、T-043 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-059-oc-components`；带组件的渠道回复不再流式（整段解析后一次发出）；未用真实模型验证“模型是否按提示词输出标签”；页面与 widget.js 未在真实浏览器验证 |
+| [T-080](./T-080-live-conversations.md) | 实时会话、会话详情、反馈与质量分 | T-026、T-054、T-084 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-080-live-conversations`；质量分按规格的暂定算法实现（算法待你校准）；人工介入 / 标注 / 加入评测集 / 导出等操作入口等 T-081 / T-082 / T-083 / T-086；质量分没有用真实模型打过分 |
 | [T-081](./T-081-handoff.md) | 转人工与坐席工作台 | T-080、T-041、T-087 | — | 待开发 | | |
 | [T-082](./T-082-annotations.md) | 会话标注 | T-080、T-032、T-027 | — | 待开发 | | |
 | [T-083](./T-083-evaluations.md) | 评测与发布门禁 | T-027、T-082、T-024 | 供应商 Key | 待开发 | | 2026-11-12 追加路由评测与阈值校准，见 T-168 |
 | [T-084](./T-084-trace-viewer.md) | 调用追踪 | T-054、T-025 | Langfuse（已就绪） | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-084-call-tracing`；2026-11-14 开发完成（无迁移）：列表（筛选、精确搜索）、瀑布详情（Langfuse v2 observations，用真实 trace 验证）、保留期清理（Langfuse 删除接口可用）；Langfuse 不可用时回退运行事件时间线；页面未目视验收；2026-11-12 追加路径 A / B 与能力调用链，见 T-168 |
 | [T-085](./T-085-dashboard-reports.md) | 工作台真实指标与助理表现报告 | T-080、T-011、T-082 | — | 待开发 | | |
 | [T-086](./T-086-privacy-exports.md) | 数据导出审批、终端用户数据导出/删除、训练开关 | T-022、T-056、T-080、T-084 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
-| [T-087](./T-087-webhooks.md) | 领域事件总线与 Webhook | T-002、T-071 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-087-webhooks`；`handoff.requested` 等 T-081 接入；没有向真实公网端点投递过（只用模拟传输与真实库 / Worker 验证了分发） |
-| [T-088](./T-088-notification-rules.md) | 通知规则与外部通道 | T-087、T-008、T-023 | 短信服务商（可选） | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-088-notification-rules`；**短信只有适配器接口（未选服务商，通道显示“未配置”）**；配额阈值 / 评测完成 / 转人工事件等各自任务产生；开发栈 Worker 用 console 邮件通道 |
+| [T-087](./T-087-webhooks.md) | 领域事件总线与 Webhook | T-002、T-071 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-087-webhooks`；`handoff.requested` 等 T-081 接入；没有向真实公网端点投递过（只用模拟传输与真实库 / Worker 验证了分发） |
+| [T-088](./T-088-notification-rules.md) | 通知规则与外部通道 | T-087、T-008、T-023 | 短信服务商（可选） | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-088-notification-rules`；**短信只有适配器接口（未选服务商，通道显示“未配置”）**；配额阈值 / 评测完成 / 转人工事件等各自任务产生；开发栈 Worker 用 console 邮件通道 |
 
 ## V0.4 任务（AI 门户，2026-11-10 新增）
 
@@ -163,8 +163,8 @@
 | [T-167](./T-167-office-addin.md) | Office 插件（Word / Excel 任务窗格） | T-143、T-146 | Microsoft 365 测试租户 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复；首版范围与登录方式待产品确认 |
 | [T-168](./T-168-trace-and-routing-eval.md) | L2 / L3 追踪与路由评测（扩展 T-084、T-083） | T-161、T-162、T-165、T-084、T-083 | — | 部分待验收 | Claude Sonnet 5.5 | 追踪部分（范围 1、4）已做，分支 `task/T-168-route-tracing`；路由评测、阈值校准、发布门禁（范围 2、3）等 T-083 |
 | [T-169](./T-169-retire-flow-canvas.md) | 下线自研画布（前端、接口、表、权限展示、文档） | T-163 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-169-retire-flow-canvas`；有画布数据时迁移拒绝并报数量（`BEEWORK_DROP_FLOW_CANVAS=1` 确认）；**含 T-163 第 1 项（去掉 native 来源）**，T-163 余下部分仍待做；2026-11-12 验收通过并合入 main：前端页面未目视验收 |
-| [T-170](./T-170-entitlement-enforcement.md) | 套餐权益拦截补齐与订阅维护 | T-010a、T-082 | 先逐项确认对应功能是否已存在 | 待验收 | | 2026-11-15 检查套餐与权益页发现 6 项权益未拦截；上线前应补齐 |
-| [T-171](./T-171-assistant-glossary-industries.md) | 智能体按租户继承的行业选择术语 | T-051、T-057 | — | 待验收 | | 2026-11-16 用户提出：租户继承了多个行业时，智能体可只用其中几个 |
+| [T-170](./T-170-entitlement-enforcement.md) | 套餐权益拦截补齐与订阅维护 | T-010a、T-082 | 先逐项确认对应功能是否已存在 | 已完成 | | 2026-11-15 检查套餐与权益页发现 6 项权益未拦截；上线前应补齐 |
+| [T-171](./T-171-assistant-glossary-industries.md) | 智能体按租户继承的行业选择术语 | T-051、T-057 | — | 已完成 | | 2026-11-16 用户提出：租户继承了多个行业时，智能体可只用其中几个 |
 | [T-172](./T-172-quota-alerts.md) | 配额告警 | T-170、T-010a | 从 T-170 拆出 | 待开发 | | 2026-11-15 |
 | [T-173](./T-173-subscription-maintenance.md) | 订阅维护入口与可选隔离等级 | T-170 | 从 T-170 拆出 | 待开发 | | 2026-11-15 |
 
@@ -179,7 +179,7 @@
 | [T-090](./T-090-company-profile.md) | 企业信息与组织架构补全 | T-051、T-121 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-091](./T-091-sso.md) | SSO：OIDC 与 SAML | T-010、T-093 | 测试 IdP（如 Keycloak） | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-092](./T-092-ldap-scim.md) | LDAP 登录与 SCIM 用户同步 | T-091 | 测试 LDAP / SCIM 工具 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
-| [T-093](./T-093-login-policies-mfa.md) | 登录安全策略、MFA 与个人资料 | T-004 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-093-login-policies-mfa`；强制 SSO 开关待 T-091（现在不能开启）；页面未目视验收 |
+| [T-093](./T-093-login-policies-mfa.md) | 登录安全策略、MFA 与个人资料 | T-004 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-093-login-policies-mfa`；强制 SSO 开关待 T-091（现在不能开启）；页面未目视验收 |
 | [T-095](./T-095-wecom-login.md) | 企业微信登录与通讯录同步 | T-091 | 企业微信测试企业 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复；2026-11-10 新增 |
 | [T-146](./T-146-portal-login-identity.md) | AI 门户 · 登录与身份 | T-142、T-091、T-092、T-095 | 测试 IdP | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复；2026-11-10 新增 |
 | [T-148](./T-148-portal-attachments-voice.md) | 员工端附件与语音输入 | T-143、T-121 | OpenAI API Key（语音转写） | 待开发 | | 2026-11-16 恢复：先只做附件（依赖的 T-121 已完成），语音转写需要 OpenAI Key，另行处理；原备注：2026-11-15 曾暂缓；2026-11-10 新增；默认 `gpt-4o-mini-transcribe` |
@@ -193,10 +193,10 @@
 | [T-106](./T-106-platform-roles.md) | 平台运营后台角色分权 | T-100 | 产品决策（8.3#10） | 阻塞 | | 见规格“问题”一节 |
 | [T-110](./T-110-case-data-studio.md) | 案例数据工作室 | T-001 | — | 待开发 | | “全部重置”待决策（8.3#21） |
 | [T-111](./T-111-templates-industry-packs.md) | 助理模板与行业包 | T-110、T-020、T-051、T-053 | 行业包内容需产品确认 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
-| [T-120](./T-120-kms-envelope-encryption.md) | KMS 信封加密与密钥轮换 | — | 生产 KMS 选型 | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-120-kms`（基于 T-121 分支，需先合 T-121）；Vault 与客户自有密钥只对假服务验证过，云 KMS 适配器未做；重新加密需手动执行一次 `kms_admin.py reencrypt` |
-| [T-121](./T-121-object-storage-scan.md) | 对象存储适配与上传病毒扫描 | T-002 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-121-object-store`；S3 与 ClamAV 没有连过真实服务（只有 mock、离线 boto3 与假 clamd）；新增依赖 boto3 |
+| [T-120](./T-120-kms-envelope-encryption.md) | KMS 信封加密与密钥轮换 | — | 生产 KMS 选型 | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-120-kms`（基于 T-121 分支，需先合 T-121）；Vault 与客户自有密钥只对假服务验证过，云 KMS 适配器未做；重新加密需手动执行一次 `kms_admin.py reencrypt` |
+| [T-121](./T-121-object-storage-scan.md) | 对象存储适配与上传病毒扫描 | T-002 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-121-object-store`；S3 与 ClamAV 没有连过真实服务（只有 mock、离线 boto3 与假 clamd）；新增依赖 boto3 |
 | [T-122](./T-122-backup-restore.md) | 备份与恢复 | T-121、T-124 | — | 待开发 | | |
-| [T-123](./T-123-observability.md) | 平台可观测：指标、日志、告警与 SLO | T-002 | — | 待验收 | 2026-11-15 | 自带 Prometheus 导出（未用 OTel）；旅程探测与 Alertmanager 未做 |
+| [T-123](./T-123-observability.md) | 平台可观测：指标、日志、告警与 SLO | T-002 | — | 已完成 | 2026-11-15 | 自带 Prometheus 导出（未用 OTel）；旅程探测与 Alertmanager 未做 |
 | [T-124](./T-124-deployment.md) | 部署：Helm、单机与私有化开关 | T-120、T-121、T-123 | — | 待开发 | | |
 | [T-125](./T-125-performance-capacity.md) | 性能与容量验证 | T-124 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-126](./T-126-security-hardening.md) | 安全加固与供应链门禁 | — | — | 待开发 | | 可分批提前 |

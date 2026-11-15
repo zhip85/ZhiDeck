@@ -181,7 +181,8 @@
       "legacyStyleHint": "Answer style is no longer set separately; put it in the prompt instead.",
       "legacyClear": "Clear",
       "legacyFallbackHint": "A per-agent fallback model is no longer recommended; degradation is configured once in the platform model catalog.",
-      "visibilityHint": "Which departments' members can see and use this agent in the console."
+      "visibilityHint": "Which departments' members can see and use this agent in the console.",
+      "legacyRoleHint": "Role is no longer set separately; put it in the prompt, e.g. \"You are a returns agent\"."
     },
     "capabilities": {
       "title": "Mounted capabilities",

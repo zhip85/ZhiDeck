@@ -181,7 +181,8 @@
       "legacyStyleHint": "回答风格已不再单独设置，建议直接写进提示词。",
       "legacyClear": "清除",
       "legacyFallbackHint": "智能体级备选模型已不再推荐，降级由平台的模型目录统一配置。",
-      "visibilityHint": "哪些部门的成员可以在控制台看到并使用这个智能体。"
+      "visibilityHint": "哪些部门的成员可以在控制台看到并使用这个智能体。",
+      "legacyRoleHint": "角色已不再单独设置，请直接写进提示词，例如“你是退货客服”。"
     },
     "capabilities": {
       "title": "挂载能力",

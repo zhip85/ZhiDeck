@@ -203,7 +203,12 @@ export function AssistantBasicsPanel({
             {ASSISTANT_CATEGORIES.map((key) => <option key={key} value={key}>{t(`category.${key}`)}</option>)}
           </select>
         </label>
-        <label>{t('wizard.basics.role')}<input maxLength={200} onChange={(event) => update('role', event.target.value)} placeholder={t('wizard.basics.rolePlaceholder')} value={form.role} /></label>
+        {form.role && (
+          <>
+  <label>{t('wizard.basics.role')}<input maxLength={200} onChange={(event) => update('role', event.target.value)} placeholder={t('wizard.basics.rolePlaceholder')} value={form.role} /></label>
+          <small className="wizard-muted">{t('wizard.basics.legacyRoleHint')} <button className="text-button" onClick={() => update('role', '')} type="button">{t('wizard.basics.legacyClear')}</button></small>
+          </>
+        )}
         {form.answerStyle !== 'balanced' && (
           <>
           <label>{t('wizard.basics.answerStyle')}

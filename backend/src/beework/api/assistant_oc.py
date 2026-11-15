@@ -120,7 +120,7 @@ def _check_intent_model(db: Session, membership: Membership, oc) -> None:
         raise ApiError(422, "intent.model_unavailable", "意图判断模型未在当前环境启用，请在设置中启用对话模型")
 
 
-def _check_glossary_industries(db: Session, membership: Membership, oc: OCConfig) -> None:
+def _check_glossary_industries(db: Session, membership: Membership, assistant: Assistant, oc: OCConfig) -> None:
     """T-171: an assistant can only choose among the industries its tenant inherits; anything else is refused instead of being quietly ignored."""
     from beework.governance.tenant_glossary import selected_glossaries
 
@@ -128,7 +128,10 @@ def _check_glossary_industries(db: Session, membership: Membership, oc: OCConfig
     if not chosen:
         return
     inherited = {str(glossary.id) for glossary in selected_glossaries(db, membership.tenant_id)}
-    unknown = [item for item in chosen if item not in inherited]
+    # An id the draft already held stays allowed: the tenant may have dropped that industry since, the page cannot show it, and saving anything
+    # else must not fail because of it (the runtime ignores it). Only an id newly added here has to be inherited.
+    previous = set((((assistant.draft_config or {}).get("oc") or {}).get("glossary") or {}).get("industry_ids") or [])
+    unknown = [item for item in chosen if item not in inherited and item not in previous]
     if unknown:
         raise ApiError(422, "glossary.industry_not_inherited", "只能选择本企业已继承的行业；请先在“设置 → 术语表”里选择这个行业")
 
@@ -146,7 +149,7 @@ def save_oc(
     check_row_version(assistant, payload.row_version, db)
     _check_rewrite_model(db, membership, payload.oc)
     _check_intent_model(db, membership, payload.oc)
-    _check_glossary_industries(db, membership, payload.oc)
+    _check_glossary_industries(db, membership, assistant, payload.oc)
     config = dict(assistant.draft_config or {})
     config["oc"] = payload.oc.model_dump(mode="json")
     assistant.draft_config = config

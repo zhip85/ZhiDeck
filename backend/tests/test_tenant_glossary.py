@@ -427,6 +427,14 @@ class TenantGlossaryTests(test_versions.VersionTests):
         self.assertEqual(accepted.status_code, 200)
         self.assertEqual(self.save_oc_glossary({"industry_ids": None}).status_code, 200)
 
+    def test_a_choice_the_tenant_later_dropped_does_not_block_saving_the_assistant(self) -> None:
+        self.select("retail", "insurance")
+        both = {"industry_ids": [self.glossary["retail"], self.glossary["insurance"]]}
+        self.assertEqual(self.save_oc_glossary(both).status_code, 200)
+        self.select("retail")  # the tenant drops insurance; the draft still names it
+        self.assertEqual(self.save_oc_glossary(both).status_code, 200)
+        self.assertEqual(self.save_oc_glossary({"industry_ids": [self.glossary["retail"], self.glossary["insurance"], "00000000-0000-0000-0000-000000000009"]}).status_code, 422)
+
     def test_the_runtime_dictionary_follows_the_choice(self) -> None:
         from beework.governance.glossary_runtime import dictionary
         from beework.runtime.oc import GlossaryConfig

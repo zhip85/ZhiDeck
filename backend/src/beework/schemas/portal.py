@@ -145,6 +145,7 @@ class PortalMeConfig(BaseModel):
     task_notifications: bool
     delisted_history: DelistedHistory
     has_default_agent: bool = False  # employees may just ask: an agent answers when no app is chosen
+    default_agent_questions: list[str] = []  # what an empty conversation with it offers
     has_console: bool  # whether “返回管理端” is offered
 
 

@@ -11,6 +11,7 @@ from beework.api import assistant_checks
 from beework.api import assistants as assistants_api
 from beework.api.assistants import _actor_name
 from beework.api.conventions import ApiError, check_row_version, normalize_name
+from beework.api.portal_chat import suggested_questions_of
 from beework.auth import get_tenant_membership, require_csrf
 from beework.db import get_db
 from beework.models import AuditEvent, Membership, Organization, TenantRole, utc_now
@@ -297,6 +298,7 @@ def my_config(
     ) is not None
     return PortalMeConfig(
         **data, portal_name=portal_service.portal_name(db, membership.tenant_id, body), has_default_agent=has_default,
+        default_agent_questions=suggested_questions_of(db, body.default_assistant_id) if has_default else [],
         has_console=_can(db, membership, "dashboard:view"),
     )
 

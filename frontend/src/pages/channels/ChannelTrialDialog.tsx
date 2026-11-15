@@ -16,7 +16,7 @@ type TrialChannel = {
   effective_experience: Record<string, unknown>  // what the channel really uses: its own overrides over the agent, tenant and platform defaults
 }
 type Bubble = { id: number; role: 'user' | 'assistant'; text: string; state?: 'streaming' | 'error' }
-type Version = { id: string; is_live: boolean }
+type Version = { id: string; is_live: boolean; snapshot?: { config?: { suggested_questions?: boolean; suggested_items?: string[] } } }
 
 let nextId = 1
 
@@ -33,6 +33,7 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
   const welcome = (typeof channel.effective_experience.welcome === 'string' && channel.effective_experience.welcome) || t('preview.defaultWelcome')
   const [versionId, setVersionId] = useState<string | undefined>(undefined)
   const [blocked, setBlocked] = useState('')
+  const [questions, setQuestions] = useState<string[]>([])
   const [bubbles, setBubbles] = useState<Bubble[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [input, setInput] = useState('')
@@ -40,20 +41,27 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
   const abort = useRef<AbortController | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
 
-  // Production runs the published version; the other environments run the latest draft.
+  // Production runs the published version; the other environments run the latest draft. The suggested questions come from the same one.
   useEffect(() => {
-    if (channel.environment !== 'production') return
     let active = true
-    apiRequest<{ items: Version[] }>(`/api/v1/assistants/${channel.assistant_id}/versions`, {}, tenantId)
-      .then((result) => {
-        if (!active) return
-        const live = result.items.find((item) => item.is_live)
-        if (live) setVersionId(live.id)
-        else setBlocked(t('trial.notPublished'))
-      })
-      .catch(() => { if (active) setBlocked(t('trial.loadFailed')) })
+    const offer = (config?: { suggested_questions?: boolean; suggested_items?: string[] }) => {
+      if (active && config && config.suggested_questions !== false && channel.effective_experience.quick_replies !== false) setQuestions((config.suggested_items ?? []).slice(0, 4))
+    }
+    if (channel.environment === 'production') {
+      apiRequest<{ items: Version[] }>(`/api/v1/assistants/${channel.assistant_id}/versions`, {}, tenantId)
+        .then((result) => {
+          if (!active) return
+          const live = result.items.find((item) => item.is_live)
+          if (live) { setVersionId(live.id); offer(live.snapshot?.config) } else setBlocked(t('trial.notPublished'))
+        })
+        .catch(() => { if (active) setBlocked(t('trial.loadFailed')) })
+    } else {
+      apiRequest<{ config: { suggested_questions?: boolean; suggested_items?: string[] } }>(`/api/v1/assistants/${channel.assistant_id}`, {}, tenantId)
+        .then((result) => offer(result.config))
+        .catch(() => undefined)
+    }
     return () => { active = false }
-  }, [channel.assistant_id, channel.environment, tenantId, t])
+  }, [channel.assistant_id, channel.effective_experience.quick_replies, channel.environment, tenantId, t])
 
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }) }, [bubbles])
   useEffect(() => () => abort.current?.abort(), [])
@@ -109,6 +117,11 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
           </header>
           <div className="trial-messages" ref={scroller}>
             <p className="bubble bot">{welcome}</p>
+            {bubbles.length === 0 && questions.length > 0 && (
+              <div className="trial-suggest">
+                {questions.map((question) => <button disabled={sending || Boolean(blocked)} key={question} onClick={() => void send(question)} type="button">{question}</button>)}
+              </div>
+            )}
             {bubbles.map((bubble) => (
               <p className={`bubble ${bubble.role === 'user' ? 'user' : 'bot'}${bubble.state === 'error' ? ' error' : ''}`} key={bubble.id}>
                 {bubble.text || (bubble.state === 'streaming' ? t('trial.thinking') : '')}

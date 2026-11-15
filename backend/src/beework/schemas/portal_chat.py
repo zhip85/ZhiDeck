@@ -15,6 +15,7 @@ class PortalAppEntry(BaseModel):
     icon: str
     featured: bool
     mode: str
+    suggested_questions: list[str] = []  # what an empty conversation with this app offers (the agent's own list)
 
 
 class AppLibrary(BaseModel):

@@ -146,5 +146,6 @@
     "noMatch": "No apps match."
   },
   "defaultAgent": "General Q&A",
-  "appPickerOptional": "App (optional)"
+  "appPickerOptional": "App (optional)",
+  "suggested": "Suggested questions"
 }

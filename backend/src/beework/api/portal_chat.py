@@ -123,11 +123,26 @@ def _project(db: Session, membership: Membership, project_id: UUID) -> PortalPro
 
 @router.get("/portal/me/apps", response_model=list[PortalAppEntry])
 def my_apps(membership: Membership = seat, db: Session = Depends(get_db)) -> list[PortalAppEntry]:
-    return [_app_entry(a) for a in portal_service.visible_apps(db, membership)]
+    return [_app_entry(db, a) for a in portal_service.visible_apps(db, membership)]
 
 
-def _app_entry(app: PortalApp) -> PortalAppEntry:
-    return PortalAppEntry(id=app.id, name=app.name, description=app.description, category=app.category, icon=app.icon, featured=app.featured, mode=app.mode)
+def suggested_questions_of(db: Session, assistant_id: UUID | None) -> list[str]:
+    """The questions an empty conversation offers: the published agent's own list (frozen in its live version), none when it switched them off."""
+    from beework.assistant_versions import live_version
+
+    assistant = db.get(Assistant, assistant_id) if assistant_id is not None else None
+    live = live_version(db, assistant) if assistant is not None and assistant.deleted_at is None else None
+    config = ((live.snapshot or {}).get("config") or {}) if live is not None else {}
+    if config.get("suggested_questions", True) is False:
+        return []
+    return [str(item) for item in (config.get("suggested_items") or [])][:4]
+
+
+def _app_entry(db: Session, app: PortalApp) -> PortalAppEntry:
+    return PortalAppEntry(
+        id=app.id, name=app.name, description=app.description, category=app.category, icon=app.icon, featured=app.featured, mode=app.mode,
+        suggested_questions=suggested_questions_of(db, app.source_id) if app.source_type == "agent" else [],
+    )
 
 
 def _library_access(membership: Membership = seat, db: Session = Depends(get_db)) -> Membership:
@@ -151,7 +166,7 @@ def app_library(
         if (not category or app.category == category)
         and (not needle or needle in f"{app.name}\n{app.description}\n{app.category}".lower())
     ]
-    return AppLibrary(items=[_app_entry(a) for a in shown], categories=sorted({a.category for a in visible if a.category}), total=len(shown))
+    return AppLibrary(items=[_app_entry(db, a) for a in shown], categories=sorted({a.category for a in visible if a.category}), total=len(shown))
 
 
 @router.get("/portal/me/apps/{app_id}", response_model=PortalAppEntry)
@@ -159,7 +174,7 @@ def my_app(app_id: UUID, membership: Membership = seat, db: Session = Depends(ge
     app = next((a for a in portal_service.visible_apps(db, membership) if a.id == app_id), None)
     if app is None:  # unlisted, out of scope and non-existent look the same
         raise ApiError(404, *NOT_FOUND)
-    return _app_entry(app)
+    return _app_entry(db, app)
 
 
 # ---------------------------------------------------------------------------

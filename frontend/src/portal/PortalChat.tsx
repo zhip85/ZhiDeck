@@ -50,6 +50,8 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   const activeAppId = conversation?.app_id ?? appId
   const canAsk = portal.config.has_default_agent || portal.apps.length > 0  // an app is optional once the administrator set a default agent
   const readonly = Boolean(conversation?.readonly)
+  // What an empty conversation offers: the chosen app's questions, or the default agent's when just asking.
+  const suggestions = ((activeAppId ? portal.apps.find((app) => app.id === activeAppId)?.suggested_questions : portal.config.default_agent_questions) ?? []).slice(0, 4)
 
   async function send(message: string) {
     const content = message.trim()
@@ -146,6 +148,11 @@ export default function PortalChat({ conversationId, projectId }: { conversation
         <h1>{t(`greeting.${part}`, { name: portal.userName })}</h1>
         <p className="portal-home-sub">{t('askPrompt')}</p>
         {composer}
+        {suggestions.length > 0 && !readonly && (
+          <div aria-label={t('suggested')} className="portal-suggestions">
+            {suggestions.map((question) => <button disabled={sending} key={question} onClick={() => void send(question)} type="button">{question}</button>)}
+          </div>
+        )}
         {!canAsk && <p className="portal-hint" role="status">{t('noAppsHint')}</p>}
         {error && <ChatError error={error} onRetry={(message) => void send(message)} />}
       </section>

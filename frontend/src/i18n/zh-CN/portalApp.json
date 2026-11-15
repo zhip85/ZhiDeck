@@ -146,5 +146,6 @@
     "noMatch": "没有找到符合条件的应用。"
   },
   "defaultAgent": "默认问答",
-  "appPickerOptional": "应用（可选）"
+  "appPickerOptional": "应用（可选）",
+  "suggested": "推荐问题"
 }

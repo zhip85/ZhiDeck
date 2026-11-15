@@ -10,6 +10,7 @@ from typing import Any, BinaryIO
 
 import httpx
 
+from beework import metrics
 from beework.config import settings
 from beework.integrations.knowledge_engine import (
     DocumentRef,
@@ -48,7 +49,7 @@ class RAGFlowClient:
             base_url=base_url.rstrip("/") + "/api/v1",
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=settings.integration_timeout_seconds,
-            transport=transport,
+            transport=metrics.metered("ragflow", transport),
         )
 
     def close(self) -> None:

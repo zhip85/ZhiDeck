@@ -153,6 +153,38 @@ services:
     ports:
       - "127.0.0.1:3310:3310"
 
+  # Metrics and dashboards (T-123): `docker compose --profile observability up -d prometheus grafana`, then open
+  # Grafana at http://127.0.0.1:3001 (dashboard "BeeWork platform"). Not started by default. Both bind to localhost;
+  # in production keep /metrics on an internal network (see docs/observability.md).
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./config/prometheus/slo.yml:/etc/prometheus/slo.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-beework_local_only}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
   ragflow-fake:
     profiles: ["fake-ragflow"]
     image: python:3.12-slim  # the fake only uses the standard library
@@ -247,4 +279,6 @@ volumes:
   knowledge_uploads:
   postgres_data:
   valkey_data:
+  prometheus_data:
+  grafana_data:
   frontend_node_modules:

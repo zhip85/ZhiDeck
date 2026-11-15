@@ -584,3 +584,8 @@
 
 - **迁移 `0065_data_keys`**。`KeyProvider` 接口 + `local` / `vault_transit` 实现；每租户一把数据密钥（平台自己的密文用 `platform`），只以被包裹的形式存库；密文 `bw1.<密钥 ID>.<令牌>`，旧格式仍可读；全部密文字段已切换；后台重新加密（分批、可续跑、幂等）、主密钥轮换（只重新包裹）、租户密钥轮换、客户自有密钥名（预留）；`scripts/kms_admin.py` 与 `docs/kms-operations.md`。
 - 验证：ruff；`test_kms` 17 项；后端全量 1629 项（sqlite 通过；PostgreSQL 仅 `test_webhooks` 读不到 `docs/` 一项与本任务无关的错误，迁移升降级通过）；真实栈 `check_open_api_e2e.py` 通过，开发库 52 条旧密文已全部迁移。**Vault / 客户自有密钥只用假服务验证；云 KMS 适配器未做；重新加密需手动触发。**
+
+### T-123 平台可观测（已完成，待验收）
+
+- **迁移 `0066_health_probes`**；无新增依赖。自带 Prometheus 文本导出（`metrics.py`）：API `/metrics`、Worker 9101 端口；请求 / 延迟（路由模板）/ 分租户（前 50 个）/ 任务 / 队列 / 依赖 / 首 token / 探测指标。JSON 结构化日志（`logging_setup.py`）固定带 `tenant_id / run_id / trace_id / request_id`，带密钥与内容字段脱敏；`X-Request-ID`。Worker 每 5 分钟合成探测写 `health_probes`。`config/prometheus` 告警与 SLO 规则、`config/grafana` 看板、Compose profile `observability`、`docs/observability.md`。
+- 验证：ruff；`test_observability` 24 项；真实栈指标、日志与五项探测已核对。**没做：登录并发消息的旅程探测、Alertmanager、blackbox_exporter；Prometheus 规则没在真实 Prometheus 里评估过；生产 `/metrics` 必须放内网或设 `METRICS_TOKEN`；开放 API 请求的日志没有租户字段。**

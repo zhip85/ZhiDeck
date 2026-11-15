@@ -1,4 +1,5 @@
 import logging
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -8,6 +9,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from beework import logging_setup, metrics
 from beework.models.jobs import Job
 
 logger = logging.getLogger(__name__)
@@ -140,8 +142,12 @@ def execute_job(db: Session, job_id: UUID, *, now: datetime | None = None) -> Jo
     handler = HANDLERS.get(job.kind)
     if handler is None:
         error = f"No handler registered for {job.kind}"
+        metrics.record_job(kind, "failed", 0.0)
         _record_failure(db, job_id, error, current_time)
         return db.get(Job, job_id)
+    logging_setup.clear_context()
+    logging_setup.bind(tenant_id=job.tenant_id, request_id=f"job-{job_id}")
+    started = time.monotonic()
     try:
         handler(db, job.payload)
         job.status = "succeeded"
@@ -150,12 +156,16 @@ def execute_job(db: Session, job_id: UUID, *, now: datetime | None = None) -> Jo
         job.locked_at = None
         job.last_error = None
         db.commit()
+        metrics.record_job(kind, "succeeded", time.monotonic() - started)
         return job
     except Exception as exc:
         db.rollback()  # first: a handler that died on a database error leaves the session unusable until this
         logger.exception("Job %s (%s) failed", job_id, kind)
+        metrics.record_job(kind, "failed", time.monotonic() - started)
         _record_failure(db, job_id, str(exc), current_time, permanent=isinstance(exc, PermanentJobError))
         return db.get(Job, job_id)
+    finally:
+        logging_setup.clear_context()
 
 
 def _record_failure(db: Session, job_id: UUID, error: str, current_time: datetime, *, permanent: bool = False) -> None:

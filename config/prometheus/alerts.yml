@@ -1,0 +1,94 @@
+# Key alert rules (T-123). Thresholds are starting points: tune them against real traffic after launch.
+groups:
+  - name: beework-availability
+    rules:
+      - alert: BeeWorkApiDown
+        expr: up{job="beework-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "API instance {{ $labels.instance }} is not answering scrapes"
+      - alert: BeeWorkWorkerDown
+        expr: up{job="beework-worker"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Worker {{ $labels.instance }} is not answering scrapes (jobs and runs are not being processed)"
+      - alert: BeeWorkApi5xxRatioHigh
+        expr: |
+          sum(rate(beework_http_requests_total{status_class="5xx"}[5m]))
+            / clamp_min(sum(rate(beework_http_requests_total[5m])), 1) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 2% of API requests failed with 5xx over 5 minutes"
+      - alert: BeeWorkApiLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(beework_http_request_duration_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "API p95 latency is above 2s for 10 minutes"
+
+  - name: beework-queue
+    rules:
+      - alert: BeeWorkQueueBacklog
+        expr: beework_queue_oldest_ready_age_seconds > 300
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "The oldest runnable job has waited more than 5 minutes (Worker stuck or overloaded)"
+      - alert: BeeWorkDeadJobs
+        expr: beework_queue_jobs{status="dead"} > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} jobs exhausted their retries and need a look"
+      - alert: BeeWorkJobFailureRatioHigh
+        expr: |
+          sum(rate(beework_worker_jobs_total{outcome="failed"}[15m]))
+            / clamp_min(sum(rate(beework_worker_jobs_total[15m])), 0.01) > 0.2
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 20% of Worker jobs failed over 15 minutes"
+
+  - name: beework-dependencies
+    rules:
+      - alert: BeeWorkDependencyProbeFailing
+        expr: beework_probe_up == 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Synthetic probe '{{ $labels.check }}' has been failing for 10 minutes"
+      - alert: BeeWorkDependencyErrorRateHigh
+        expr: |
+          sum by (dependency) (rate(beework_dependency_calls_total{outcome="error"}[5m]))
+            / clamp_min(sum by (dependency) (rate(beework_dependency_calls_total[5m])), 0.01) > 0.25
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Calls to {{ $labels.dependency }} fail more than 25% of the time"
+      - alert: BeeWorkFirstTokenSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(beework_model_first_token_seconds_bucket[10m]))) > 5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 time to first model token is above 5s"
+
+  - name: beework-certificates
+    rules:
+      # Needs a blackbox_exporter probing the public HTTPS endpoints (it exports probe_ssl_earliest_cert_expiry).
+      - alert: BeeWorkCertificateExpiresSoon
+        expr: (probe_ssl_earliest_cert_expiry - time()) < 14 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "The certificate of {{ $labels.instance }} expires in less than 14 days"
+      - alert: BeeWorkCertificateExpiresVerySoon
+        expr: (probe_ssl_earliest_cert_expiry - time()) < 3 * 86400
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "The certificate of {{ $labels.instance }} expires in less than 3 days"

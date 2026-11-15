@@ -3,10 +3,10 @@
 The recipient is stored masked plus a SHA-256 hash (the hash powers the anti-abuse rate limit and
 lookup); bodies and template context never enter this table.
 """
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
@@ -45,3 +45,22 @@ class MailDelivery(Base, TimestampMixin):
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class MailSetting(Base):
+    """The platform's outbound mail server (one row, key ``platform``). When it exists it replaces the SMTP_* environment
+    variables; without it the environment is used. The password is stored sealed (T-120), never in clear text."""
+
+    __tablename__ = "mail_settings"
+
+    key: Mapped[str] = mapped_column(String(16), primary_key=True, default="platform")
+    transport: Mapped[str] = mapped_column(String(10), nullable=False, default="smtp")  # smtp | console
+    host: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    port: Mapped[int] = mapped_column(Integer, nullable=False, default=587)
+    username: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    password_encrypted: Mapped[str | None] = mapped_column(Text)
+    use_tls: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    use_ssl: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    mail_from: Mapped[str] = mapped_column(String(320), nullable=False, default="")
+    updated_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))

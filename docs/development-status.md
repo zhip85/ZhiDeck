@@ -589,3 +589,9 @@
 
 - **迁移 `0066_health_probes`**；无新增依赖。自带 Prometheus 文本导出（`metrics.py`）：API `/metrics`、Worker 9101 端口；请求 / 延迟（路由模板）/ 分租户（前 50 个）/ 任务 / 队列 / 依赖 / 首 token / 探测指标。JSON 结构化日志（`logging_setup.py`）固定带 `tenant_id / run_id / trace_id / request_id`，带密钥与内容字段脱敏；`X-Request-ID`。Worker 每 5 分钟合成探测写 `health_probes`。`config/prometheus` 告警与 SLO 规则、`config/grafana` 看板、Compose profile `observability`、`docs/observability.md`。
 - 验证：ruff；`test_observability` 24 项；真实栈指标、日志与五项探测已核对。**没做：登录并发消息的旅程探测、Alertmanager、blackbox_exporter；Prometheus 规则没在真实 Prometheus 里评估过；生产 `/metrics` 必须放内网或设 `METRICS_TOKEN`；开放 API 请求的日志没有租户字段。**
+
+### 邮件服务配置页（T-008 的后续补充）
+
+- **迁移 `0067_mail_settings`**。平台后台“邮件服务”页：页面上配置 SMTP 服务器、端口、加密方式（STARTTLS / SSL / 不加密）、账号密码、发件人，保存后下一封邮件起生效，Worker 与 API 无需重启（每封邮件发送时读取）。页面里有“发送测试邮件”，可以先用未保存的填写内容测试，失败只显示安全的原因码。库里没有配置时仍用部署时的环境变量（`SMTP_*`、`MAIL_FROM`），保存后以库为准。
+- 密码用 T-120 的信封加密存库，接口永远不返回密码，只返回是否已保存；已纳入密钥轮换登记。有账号但不加密的配置会被拒绝（防止明文发送密码）。保存与测试发送都写入操作审计，不含密码，收件人为掩码。
+- 验证：`test_mail_settings` 12 项；真实栈（PostgreSQL + Mailpit）保存配置、发测试邮件、Mailpit 收到，填错服务器地址返回“无法连接邮件服务”且不会被保存。**没做：企业版租户自带发信服务器；没连过真实的第三方 SMTP 服务（只有 Mailpit）。**

@@ -201,6 +201,8 @@ def main() -> None:
                 },
             },
         )
+        # Remove the model this check created, so repeated runs do not pile up in the catalog. A model still in use is kept (409).
+        platform.delete(f"/api/v1/platform/models/{model['id']}")
     print("Gateway end-to-end check passed.")
 
 

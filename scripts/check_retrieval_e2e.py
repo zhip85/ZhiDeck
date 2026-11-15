@@ -123,6 +123,8 @@ def main() -> None:
                 "region", "context_window", "max_output_tokens", "default_temperature", "rpm_limit", "fallback_model_id",
                 "allowlist_tenant_ids")
         platform.put(f"/api/v1/platform/models/{model['id']}", json={**{k: model[k] for k in keys}, "status": "disabled"})
+        # Remove the model this check created, so repeated runs do not pile up in the catalog. A model still in use is kept (409).
+        platform.delete(f"/api/v1/platform/models/{model['id']}")
     print(f"Retrieval end-to-end check passed (engine: {ENGINE}, model: LiteLLM mock_response).")
 
 

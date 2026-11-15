@@ -44,6 +44,7 @@ export function PlatformModelsPage() {
   const [draft, setDraft] = useState<ModelDraft | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [providerFilter, setProviderFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -149,8 +150,9 @@ export function PlatformModelsPage() {
     const textMatches = `${model.display_name} ${model.provider_model_id} ${enumLabel('modelProvider', model.provider)}`
       .toLowerCase()
       .includes(search.trim().toLowerCase())
-    return textMatches && (!statusFilter || model.status === statusFilter)
+    return textMatches && (!statusFilter || model.status === statusFilter) && (!providerFilter || model.provider === providerFilter)
   })
+  const providers = [...new Set(models.map((model) => model.provider))]
 
   const [busyModel, setBusyModel] = useState('')
 
@@ -241,6 +243,14 @@ export function PlatformModelsPage() {
             <option value="disabled">已停用</option>
           </select>
         </label>
+        {providers.length > 1 && (
+          <label>供应商
+            <select onChange={(event) => setProviderFilter(event.target.value)} value={providerFilter}>
+              <option value="">全部供应商</option>
+              {providers.map((provider) => <option key={provider} value={provider}>{enumLabel('modelProvider', provider)}</option>)}
+            </select>
+          </label>
+        )}
         <span className="model-catalog-count">{visibleModels.length} 个模型</span>
       </div>
       <div className="panel model-catalog-panel">

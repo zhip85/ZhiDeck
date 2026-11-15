@@ -8,7 +8,7 @@
   "opsData": "运营数据",
   "tenants": "租户管理",
   "jobs": "后台任务",
-  "mail": "邮件投递",
+  "mail": "邮件服务",
   "definitions": "平台定义",
   "models": "模型目录",
   "auditSection": "审计",
@@ -111,7 +111,7 @@
   "skills": "内置 Skill",
   "mailPage": {
     "kicker": "运维",
-    "title": "邮件投递记录",
+    "title": "邮件服务与投递记录",
     "intro": "查看系统发出的邀请与通知邮件的投递状态；收件人仅显示掩码。失败后任务会自动退避重试，重试耗尽后可在「后台任务」页重试。",
     "refresh": "刷新",
     "status": "状态",
@@ -140,7 +140,47 @@
       "smtp_auth_failed": "邮件服务认证失败",
       "smtp_unreachable": "无法连接邮件服务",
       "invalid_message": "邮件内容无效（不会重试）"
-    }
+    },
+    "settings": {
+      "title": "邮件服务",
+      "sourceDatabase": "当前使用本页保存的配置（{{who}} 于 {{when}} 修改）。",
+      "sourceEnvironment": "当前使用部署时的环境变量配置，尚未在本页保存过。在本页保存后将以本页为准。",
+      "consoleWarning": "当前是「控制台」方式：邮件只写日志、不会真正发出。需要真实发信请改为 SMTP。",
+      "transport": "发送方式",
+      "transports": {
+        "smtp": "SMTP 服务器",
+        "console": "控制台（只写日志，不发信）"
+      },
+      "from": "发件人",
+      "host": "服务器地址",
+      "security": "加密方式",
+      "securities": {
+        "starttls": "STARTTLS（常用端口 587）",
+        "ssl": "SSL / TLS（常用端口 465）",
+        "none": "不加密（常用端口 25，仅限内网测试）"
+      },
+      "port": "端口",
+      "username": "账号",
+      "usernameHint": "服务器不需要登录时留空",
+      "password": "密码",
+      "passwordKept": "已保存，留空表示不修改",
+      "clearPassword": "清除已保存的密码",
+      "plainWarning": "填写了账号但没有开启加密，密码会以明文发送，保存会被拒绝。请选择 STARTTLS 或 SSL。",
+      "save": "保存",
+      "saving": "正在保存…",
+      "saved": "邮件服务配置已保存，下一封邮件起生效。",
+      "saveFailed": "保存失败",
+      "loadFailed": "无法加载邮件服务配置",
+      "testTo": "测试邮件收件人",
+      "testToPlaceholder": "收件邮箱，留空发给我自己",
+      "test": "发送测试邮件",
+      "testing": "正在发送…",
+      "testFailed": "测试邮件发送失败",
+      "testDraftHint": "有未保存的修改：测试会使用页面上填写的内容，不会保存。",
+      "testOk": "测试邮件已发送到 {{to}}，请到收件箱确认。",
+      "testError": "发送失败：{{reason}}"
+    },
+    "deliveriesTitle": "投递记录"
   },
   "channelTypes": {
     "nav": "渠道类型",
@@ -246,5 +286,6 @@
     },
     "statusAttention": "需要关注（失败 / 排队 / 执行中）",
     "emptyAttention": "没有需要关注的任务，一切正常。"
-  }
+  },
+  "opsAudit": "运维与审计"
 }

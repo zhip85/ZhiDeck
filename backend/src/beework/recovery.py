@@ -95,6 +95,14 @@ def _rebuild_knowledge(db: Session, tenant_id: UUID | None, report: RebuildRepor
     if tenant_id is not None:
         query = query.where(KnowledgeBase.tenant_id == tenant_id)
     engines: dict[str, object] = {}
+    try:
+        _check_knowledge_bases(db, query, engines, report)
+    finally:
+        for engine in engines.values():
+            engine.__exit__(None, None, None)
+
+
+def _check_knowledge_bases(db: Session, query, engines: dict[str, object], report: RebuildReport) -> None:
     for kb in db.scalars(query):
         if not engine_configured(kb.engine):
             report.problems.append(f"知识库 {kb.id} 的知识引擎（{kb.engine}）未配置，已跳过")
@@ -120,8 +128,6 @@ def _rebuild_knowledge(db: Session, tenant_id: UUID | None, report: RebuildRepor
         if not report.dry_run:
             kb.reindexing = True
             request_sync(db, kb, rebuild=True)  # builds new datasets, re-queues every stored document, drops the (missing) old ones
-    for engine in engines.values():
-        engine.__exit__(None, None, None)
 
 
 def rebuild_external(db: Session, tenant_id: UUID | None = None, *, dry_run: bool = False) -> RebuildReport:

@@ -10,5 +10,5 @@ case "${1:-$(uname -m)}" in
 esac
 cd "$(dirname "$0")"
 curl -fL --retry 3 -o wal-g "https://github.com/wal-g/wal-g/releases/download/${VERSION}/wal-g-pg-22.04-${arch}"
-echo "${sum}  wal-g" | shasum -a 256 -c -
+if command -v sha256sum >/dev/null 2>&1; then echo "${sum}  wal-g" | sha256sum -c -; else echo "${sum}  wal-g" | shasum -a 256 -c -; fi
 chmod 0755 wal-g

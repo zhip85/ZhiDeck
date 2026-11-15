@@ -8,6 +8,7 @@ wal-g backup-push "${PGDATA:-/var/lib/postgresql/data}"
 
 # Keep every backup of the last RETENTION_DAYS days (and the WAL they need); delete older ones.
 cutoff="$(date -u -d "${RETENTION_DAYS} days ago" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-"${RETENTION_DAYS}"d +%Y-%m-%dT%H:%M:%SZ)"
-wal-g delete before FIND_FULL "$cutoff" --confirm || echo "nothing older than ${RETENTION_DAYS} days to delete"
+# Exits 0 when there is nothing to delete; a failure here (credentials, storage) must not be hidden, or old backups pile up unnoticed.
+wal-g delete before FIND_FULL "$cutoff" --confirm
 
 wal-g backup-list

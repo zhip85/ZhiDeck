@@ -21,8 +21,9 @@ if [ "$TARGET" = "latest" ]; then
   BACKUP=LATEST
 else
   target_utc="$(date -u -d "$TARGET" +%Y-%m-%dT%H:%M:%S)"
-  # wal-g backup-list --detail columns: name, modified, wal_file_name, start_time, finish_time, ...; times are RFC 3339 in UTC.
-  BACKUP="$(wal-g backup-list --detail | awk -v t="$target_utc" 'NR > 1 && $5 != "" && substr($5, 1, 19) < t { name = $1 } END { print name }')"
+  # wal-g backup-list --detail columns: name, modified, wal_file_name, storage_name, start_time, finish_time, ... (RFC 3339, UTC).
+  # A base backup can only be used when it FINISHED before the target: the WAL replay has to start from a consistent point.
+  BACKUP="$(wal-g backup-list --detail 2>/dev/null | awk -v t="$target_utc" '$1 ~ /^base_/ && substr($6, 1, 19) < t { name = $1 } END { print name }')"
   if [ -z "$BACKUP" ]; then
     echo "no base backup finished before $TARGET (UTC $target_utc); the oldest one kept may be newer than the target" >&2
     exit 1

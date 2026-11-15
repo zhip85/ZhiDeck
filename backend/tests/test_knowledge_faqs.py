@@ -369,13 +369,12 @@ class RetrievalTests(_FaqHarness):
         self.assertEqual(self.assistant([self.kb_id]).status_code, 422)  # nothing published: not mountable yet
         self.published()
         started, _ = self.mounted(no_hit)
-        system = no_hit.seen_messages[0][0].content
-        self.assertIn("标准答案", system)
-        self.assertIn(ANSWER, system)
-        self.assertNotIn("订单页申请发票", system)  # the draft is invisible to retrieval
+        self.assertEqual(no_hit.seen_messages, [])  # a confident FAQ hit is the answer itself: the model is not called
         run = self.run_row(started["run_id"])
+        self.assertEqual(run.output["text"], ANSWER)
+        self.assertNotIn("订单页申请发票", run.output["text"])  # the draft is invisible to retrieval
         citation = run.output["retrieval"]["citations"][0]
-        self.assertEqual((run.retrieval_mode, citation["kind"], citation["kb_name"]), (self.kb_engine, "faq", "客服知识库"))
+        self.assertEqual((run.retrieval_mode, citation["kind"], citation["kb_name"]), ("faq", "faq", "客服知识库"))  # answered straight from the FAQ
         self.assertEqual(self.faq(draft["id"])["hits_30d"], 0)
 
     def test_hits_are_counted_per_answered_run_in_the_last_30_days(self) -> None:
@@ -410,7 +409,8 @@ class RetrievalTests(_FaqHarness):
         started = self.ask(assistant["id"], message="购买后 7 天内可申请无理由退货吗", llm=llm)
         kinds = {c["kind"] for c in self.run_row(started["run_id"]).output["retrieval"]["citations"]}
         self.assertEqual(kinds, {"faq"})
-        self.assertIn("FAQ 标准答案", llm.seen_messages[0][0].content)
+        self.assertEqual(llm.seen_messages, [])  # answered directly from the FAQ, no model call
+        self.assertIn("FAQ 标准答案", self.run_row(started["run_id"]).output["text"])
 
     def test_unpublishing_makes_the_faq_unfindable(self) -> None:
         faq_id = self.published()

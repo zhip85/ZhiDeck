@@ -266,8 +266,7 @@ def decide(
     if target.writes:
         return decision.to_b("write")  # a write needs the end user's confirmation: only the planner can ask for it
     if target.kind == "kb":
-        if not config.faq_direct:
-            return decision.to_b("not_direct")  # a knowledge base is only ever answered directly from an FAQ, and only when that is on
+        pass  # a knowledge base is only ever answered directly from an FAQ, which is always on
     elif not target.direct:
         return decision.to_b("not_direct")
     decision.path, decision.source = "A", "classifier"

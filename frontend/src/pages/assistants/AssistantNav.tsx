@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { STAGES } from '../orchestration/types'
+import type { Stage } from '../orchestration/types'
 
 export type NavKey = 'overview' | 'basics' | 'capabilities' | `oc:${string}` | 'channels' | 'tests' | 'versions' | 'conversations' | 'dependencies'
 
@@ -18,13 +19,14 @@ export function navPath(assistantId: string, key: NavKey): string {
  * channels → tests → publish. Used by the assistant page and the OC page so every setting is one click away.
  */
 export function AssistantNav({
-  assistantId, active, go, showOc, capabilityCount,
+  assistantId, active, go, showOc, capabilityCount, hiddenStages = [],
 }: {
   assistantId: string
   active: NavKey
   go: (path: string) => void
   showOc: boolean
   capabilityCount?: number
+  hiddenStages?: Stage[]
 }) {
   const { t } = useTranslation('detail')
   const { t: to } = useTranslation('orchestration')
@@ -49,7 +51,7 @@ export function AssistantNav({
           </button>
           {ocOpen && (
             <div className="assistant-nav-children">
-              {STAGES.map((stage) => item(`oc:${stage}`, `${STAGES.indexOf(stage) + 1}. ${to(`stages.${stage}.name`)}`))}
+              {STAGES.filter((stage) => !hiddenStages.includes(stage) || active === `oc:${stage}`).map((stage, index) => item(`oc:${stage}`, `${index + 1}. ${to(`stages.${stage}.name`)}`))}
             </div>
           )}
         </div>

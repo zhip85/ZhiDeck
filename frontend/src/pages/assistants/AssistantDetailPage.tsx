@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import type { TenantMembership } from '../../types'
 import { AssistantBasicsPanel } from './AssistantBasicsPanel'
 import { MountSettings } from './MountSettings'
+import { useHiddenStages } from '../orchestration/useHiddenStages'
 import { AssistantNav } from './AssistantNav'
 import type { NavKey } from './AssistantNav'
 import { CapabilityPicker } from './CapabilityPicker'
@@ -50,10 +51,10 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
+  const hiddenStages = useHiddenStages(tenantId)
   const [menuOpen, setMenuOpen] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [pending, setPending] = useState<'delete' | 'disable' | null>(null)
-  const [mounting, setMounting] = useState(false)
   const [versionOptions, setVersionOptions] = useState<{ id: string; version: string; is_live: boolean }[]>([])
 
   const requested = params.get('tab') as Tab | null
@@ -170,7 +171,7 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
           <p>{t('subtitle', { org: assistant.organization_name, version: assistant.draft_version })}</p>
         </div>
         <div className="detail-actions">
-          <button className="secondary-button" onClick={() => setTab('tests')} type="button">{t('test')}</button>
+          <button className="secondary-button" onClick={() => setTab('overview')} title={t('testHint')} type="button">{t('test')}</button>
           {editable && can('assistants:publish') && assistant.status !== 'disabled' && <button className="primary-button" onClick={() => setPublishing(true)} type="button">{t('publish')}</button>}
           {menu.length > 0 && (
             <span className="assistant-menu">
@@ -185,7 +186,7 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="orchestration-layout assistant-workspace">
-      <AssistantNav active={tab as NavKey} capabilityCount={mounts?.total} go={goTo} assistantId={assistant.id} showOc={tenant.permissions.includes('orchestration:view')} />
+      <AssistantNav active={tab as NavKey} capabilityCount={mounts?.total} go={goTo} hiddenStages={hiddenStages} assistantId={assistant.id} showOc={tenant.permissions.includes('orchestration:view')} />
       <div className="assistant-workspace-content">
 
       {tab === 'overview' && (
@@ -231,19 +232,22 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
         <div className="detail-card">
           <header className="detail-card-head">
             <h2>{t('capabilities.title', { count: mounts?.total ?? 0 })}</h2>
-            <button
-              className="secondary-button"
-              disabled={!(can('assistants:edit') && assistant.can_edit && (mounts?.mountable_kinds.length ?? 0) > 0)}
-              onClick={() => setMounting(true)}
-              title={(mounts?.mountable_kinds.length ?? 0) > 0 ? undefined : t('capabilities.soonHint')}
-              type="button"
-            >{t('capabilities.mount')}</button>
           </header>
           <label className="wizard-toggle team-toggle">
             <input checked={Boolean(assistant.config.multi_agent?.enabled)} disabled={teamBusy || !(can('assistants:edit') && assistant.can_edit)} onChange={(event) => void switchTeam(event.target.checked)} type="checkbox" />
             <span><strong>{t('capabilities.team.title')}</strong><small>{t('capabilities.team.hint')}</small></span>
           </label>
           {teamError && <p className="form-error" role="alert">{teamError}</p>}
+          {can('assistants:edit') && assistant.can_edit && (mounts?.mountable_kinds.length ?? 0) > 0 && (
+            <MountPanel
+              assistant={assistant}
+              key={`${assistant.id}:${assistant.row_version}`}
+              mounts={mounts}
+              onSaved={() => { setNotice(ta('picker.saved')); setReload((value) => value + 1) }}
+              teamEnabled={Boolean(assistant.config.multi_agent?.enabled)}
+              tenantId={tenantId}
+            />
+          )}
           {mounts && mounts.total === 0 && <p className="assistants-empty-filtered">{t('capabilities.empty')}</p>}
           {mounts && mounts.groups.map((group) => (
             <div className="mount-group" key={group.kind}>
@@ -262,19 +266,9 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
             </div>
           ))}
           <p className="wizard-muted">{t('capabilities.draftNote')}</p>
+          {(mounts?.groups ?? []).some((group) => group.kind === 'kb') && <p className="wizard-muted">{t('capabilities.faqNote')}</p>}
           <p className="wizard-muted">{t('capabilities.soonHint')}</p>
         </div>
-      )}
-
-      {mounting && (
-        <MountDialog
-          assistant={assistant}
-          mounts={mounts}
-          onClose={() => setMounting(false)}
-          onSaved={() => { setMounting(false); setNotice(ta('picker.saved')); setReload((value) => value + 1) }}
-          teamEnabled={Boolean(assistant.config.multi_agent?.enabled)}
-          tenantId={tenantId}
-        />
       )}
 
       {tab === 'versions' && <div className="detail-card"><VersionsPage assistantId={assistant.id} embedded tenant={tenant} /></div>}
@@ -331,19 +325,17 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
   )
 }
 
-function MountDialog({
+function MountPanel({
   assistant,
   mounts,
   teamEnabled,
   tenantId,
-  onClose,
   onSaved,
 }: {
   assistant: Assistant
   mounts: Mounts | null
   teamEnabled: boolean
   tenantId: string
-  onClose: () => void
   onSaved: () => void
 }) {
   const { t } = useTranslation('assistants')
@@ -406,18 +398,27 @@ function MountDialog({
     }
   }
 
+  const savedMounts = assistant.config.mounts ?? {}
+  const sameIds = (left: string[] = [], right: string[] = []) => left.length === right.length && left.every((id) => right.includes(id))
+  const kinds = new Set([...Object.keys(savedMounts), ...Object.keys(selected)])
+  const dirty = [...kinds].some((kind) => !sameIds((savedMounts as Record<string, string[]>)[kind], selected[kind]))
+
   return (
-    <div className="modal-backdrop confirm-backdrop" onClick={onClose} role="presentation">
-      <div aria-labelledby="mount-title" aria-modal="true" className="create-modal mount-dialog" onClick={(event) => event.stopPropagation()} role="dialog">
-        <h2 id="mount-title">{t('picker.title')}</h2>
-        <CapabilityPicker hiddenKinds={teamEnabled ? [] : ['agent']} names={names} onChange={(next, nextNames) => { setSelected(next); setNames(nextNames); setWarning(null) }} selected={selected} tenantId={tenantId} />
-        {warning && <p className="form-error" role="alert">{t('picker.rulesWarning', { rules: warning.join('、') })}</p>}
-        {error && <p className="form-error" role="alert">{error}</p>}
-        <div className="confirm-actions">
-          <button className="secondary-button" disabled={saving} onClick={onClose} type="button">{t('picker.cancel')}</button>
+    <section aria-labelledby="mount-title" className="mount-panel">
+      <div className="mount-panel-head">
+        <h3 id="mount-title">{t('picker.title')}</h3>
+        <small>{t('picker.inlineHint')}</small>
+      </div>
+      <CapabilityPicker hiddenKinds={teamEnabled ? [] : ['agent']} names={names} onChange={(next, nextNames) => { setSelected(next); setNames(nextNames); setWarning(null) }} selected={selected} tenantId={tenantId} />
+      {warning && <p className="form-error" role="alert">{t('picker.rulesWarning', { rules: warning.join('、') })}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {dirty && (
+        <div className="mount-panel-actions" role="status">
+          <span>{t('picker.unsaved')}</span>
+          <button className="secondary-button" disabled={saving} onClick={() => { setSelected({ ...savedMounts } as Selection); setWarning(null); setError('') }} type="button">{t('picker.revert')}</button>
           <button className="primary-button" disabled={saving} onClick={() => void save()} type="button">{saving ? t('picker.saving') : warning ? t('picker.saveAnyway') : t('picker.save')}</button>
         </div>
-      </div>
-    </div>
+      )}
+    </section>
   )
 }

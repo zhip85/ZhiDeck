@@ -47,7 +47,7 @@
     },
     "components": {
       "name": "Components",
-      "subtitle": "Inject by channel · validate · degrade"
+      "subtitle": "Let replies carry cards, buttons and forms (define components under Channels first)"
     }
   },
   "save": "Save draft",

@@ -230,7 +230,7 @@ class IntentConfig(_Section):
     threshold: float = Field(default=0.7, ge=0.3, le=0.95)  # the top candidate must reach it
     margin: float = Field(default=0.15, ge=0.0, le=0.5)  # ...and lead the second one by this much
     recall_k: int = Field(default=8, ge=3, le=20)  # candidates handed to the classifier
-    faq_direct: bool = True  # a confident FAQ hit of a mounted knowledge base is answered directly, without a model call
+    faq_direct: bool = True  # retired: FAQ-first answering is always on now; the key stays so that stored configurations still load
     custom_prompt: IntentCustomPrompt = Field(default_factory=IntentCustomPrompt)
     priority_rules_enabled: bool = False
     rules: list[IntentRule] = Field(default_factory=list, max_length=50)
@@ -248,7 +248,7 @@ class IntentConfig(_Section):
 class ComponentsConfig(_Section):
     """OC-070/071: whether the agent may answer with components, how many per turn, and what happens when a component's JSON does not fit."""
 
-    enabled: bool = True
+    enabled: bool = False  # off until someone turns it on: it only does something once the workspace has defined components
     max_per_turn: int = Field(default=2, ge=1, le=5)
     on_invalid: Literal["text", "retry", "drop"] = "text"  # degrade to text (default) / ask the model once more / drop the component
     text_template: str = Field(default="{{title}}\n{{fields}}", max_length=500)  # variables: {{title}} {{fields}}

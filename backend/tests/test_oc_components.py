@@ -78,7 +78,7 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(apply(reply, CARD)[:2], (reply, []))
 
     def test_the_components_config_is_clamped_and_has_defaults(self) -> None:
-        self.assertEqual((ComponentsConfig().enabled, ComponentsConfig().max_per_turn, ComponentsConfig().on_invalid), (True, 2, "text"))
+        self.assertEqual((ComponentsConfig().enabled, ComponentsConfig().max_per_turn, ComponentsConfig().on_invalid), (False, 2, "text"))  # off until switched on
         self.assertEqual((ComponentsConfig(max_per_turn=99).max_per_turn, ComponentsConfig(max_per_turn=0).max_per_turn), (5, 1))
         self.assertEqual(ComponentsConfig(text_template="  ").text_template, "{{title}}\n{{fields}}")
         self.assertEqual(OCConfig.model_validate({}).components.max_per_turn, 2)  # an assistant without the section still has it
@@ -86,7 +86,7 @@ class ApplyTests(unittest.TestCase):
 
 class PipelineTests(test_rewrite.RewriteRuntimeTests):
     def ask_with(self, reply: str | list[str], *items: dict, retry_reply: str | None = None, **config):
-        self.configure(components=config)
+        self.configure(components={"enabled": True, **config})
         chunks = [reply] if isinstance(reply, str) else reply
         llm = ScriptedChat(chunks=chunks, seen_messages=[])
         with patch("beework.runtime.executor._component_runtime", return_value=runtime(*items) if items else None):
@@ -157,6 +157,9 @@ class ChannelFlowTests(test_components.ComponentBase):
         return response.json()
 
     def test_the_injection_preview_shows_each_channels_published_components_and_prompt(self) -> None:
+        self.assertEqual(self.preview(), {"enabled": False, "channels": []})  # off until switched on
+        oc = self.client.get(f"/api/v1/assistants/{self.assistant_id}/oc", headers=self.admin).json()
+        self.client.put(f"/api/v1/assistants/{self.assistant_id}/oc", json={"oc": {**oc["oc"], "components": {"enabled": True}}, "row_version": oc["row_version"]}, headers=self.admin)
         self.assertEqual(self.preview(), {"enabled": True, "channels": []})
         item, channel = self.published_channel()
         shown = self.preview()["channels"][0]

@@ -26,7 +26,9 @@
     "sort": "排序",
     "view": "视图",
     "cards": "卡片",
-    "list": "列表"
+    "list": "列表",
+    "category": "全部分类",
+    "categoryColumn": "分类"
   },
   "sort": {
     "updated_desc": "最近更新",
@@ -42,8 +44,10 @@
   "category": {
     "customer_service": "客服",
     "sales": "销售",
-    "internal": "内部",
-    "insurance": "保险"
+    "internal": "内部协助",
+    "knowledge_qa": "知识问答",
+    "other": "其他",
+    "insurance": "保险（旧分类）"
   },
   "card": {
     "open": "打开",
@@ -154,10 +158,10 @@
       "noModels": "当前环境尚未启用对话模型，请先在设置中启用。",
       "language": "默认语言",
       "visibility": "可见范围",
-      "visibilityOwn": "仅本组织",
-      "visibilitySpecified": "指定组织",
-      "visibilityAll": "全部组织",
-      "visibleOrgs": "可见的组织",
+      "visibilityOwn": "仅所属部门",
+      "visibilitySpecified": "指定部门",
+      "visibilityAll": "全公司",
+      "visibleOrgs": "可见的部门",
       "defaultPrompt": "# 核心身份\n你是一位专业、友好的企业服务智能体，具备深厚的业务知识，能够耐心细致地对待每个问题并主动提供解决方案。\n\n## 人格特征\n- 语气：专业但不生硬，友好但不随意\n- 表达：清晰简洁，逻辑性强\n- 态度：积极正面，解决问题导向\n\n# 行为规范\n1. 始终使用礼貌、专业的语言\n2. 不讨论政治、宗教等敏感话题\n3. 遇到不确定的信息时明确告知用户",
       "role": "角色",
       "rolePlaceholder": "一句话说明它是谁，例如：退货客服",
@@ -173,7 +177,12 @@
       "temperature": "温度",
       "temperatureHint": "0–2，越低越稳定，默认 0.7",
       "maxOutput": "最大输出 token",
-      "maxOutputDefault": "默认 1024"
+      "maxOutputDefault": "默认 1024",
+      "legacyStyleHint": "回答风格已不再单独设置，建议直接写进提示词。",
+      "legacyClear": "清除",
+      "legacyFallbackHint": "智能体级备选模型已不再推荐，降级由平台的模型目录统一配置。",
+      "visibilityHint": "哪些部门的成员可以在控制台看到并使用这个智能体。",
+      "legacyRoleHint": "角色已不再单独设置，请直接写进提示词，例如“你是退货客服”。"
     },
     "capabilities": {
       "title": "挂载能力",
@@ -236,7 +245,10 @@
     "unknown": "（已失效）",
     "emptyGeneric": "暂无可挂载的资源",
     "rulesWarning": "以下优先规则指向将被移除的能力，保存后它们会显示“目标失效”并在运行时被跳过：{{rules}}",
-    "saveAnyway": "仍然保存"
+    "saveAnyway": "仍然保存",
+    "inlineHint": "先选类型，再勾选要挂载的内容，保存后写入草稿，发布更新后生效。",
+    "unsaved": "有未保存的挂载变更",
+    "revert": "撤销修改"
   },
   "dependencies": {
     "title": "依赖 {{count}}",
@@ -274,6 +286,39 @@
     "hasDelegate": "已写委派描述",
     "failed": "保存失败，请重试",
     "delegateRequired": "委派描述（必填：何时交给它）",
-    "delegateMissing": "缺少委派描述"
+    "delegateMissing": "缺少委派描述",
+    "tickAll": "全选",
+    "clearAll": "全不选",
+    "cancel": "取消",
+    "save": "保存",
+    "saving": "保存中…",
+    "has": {
+      "skill": "已写使用时机",
+      "mcp": "已写使用时机",
+      "agent": "已写委派描述"
+    },
+    "none": {
+      "skill": "未写使用时机",
+      "mcp": "未写使用时机",
+      "default": "未设置"
+    },
+    "label": {
+      "skill": "使用时机",
+      "mcp": "使用时机（可选）",
+      "agent": "委派描述（必填）",
+      "default": "使用时机"
+    },
+    "explain": {
+      "skill": "告诉智能体什么时候该用这个技能。写得越具体，越不容易用错或漏用。",
+      "mcp": "告诉智能体什么情况下该调用这个服务的工具，不写则由智能体自行判断。",
+      "agent": "告诉主智能体什么问题该交给这个子智能体处理。",
+      "default": "告诉智能体什么时候该用它。"
+    },
+    "example": {
+      "skill": "例如：用户上传保单并要求核对条款或保障范围时使用",
+      "mcp": "例如：用户询问订单状态或物流信息时使用",
+      "agent": "例如：用户询问退货政策或退款进度时交给它",
+      "default": "例如：用户询问……时使用"
+    }
   }
 }

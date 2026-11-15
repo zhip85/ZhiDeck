@@ -4,7 +4,7 @@
   "loadFailed": "无法加载智能体",
   "subtitle": "{{org}} · v{{version}}",
   "tabsLabel": "智能体页签",
-  "test": "测试",
+  "test": "试用",
   "publish": "发布更新",
   "published": "已发布 v{{version}}",
   "close": "关闭",
@@ -45,8 +45,8 @@
     "ocHint": "护栏、路由、委派",
     "channels": "渠道",
     "channelsHint": "网页、App、IM、API",
-    "tests": "测试",
-    "testsHint": "发布前运行用例",
+    "tests": "测试用例",
+    "testsHint": "发布前批量验证回答质量",
     "publish": "审批与发布",
     "publishHint": "生成版本并发布"
   },
@@ -101,7 +101,8 @@
       "not_published": "尚未发布",
       "disabled": "已停用",
       "not_leaf": "不再是叶子智能体"
-    }
+    },
+    "faqNote": "挂载的知识库里，足够确定的 FAQ 命中会直接作答，不调用模型；没有命中才继续后面的步骤。这一步固定开启。"
   },
   "submitted": "已提交至审批中心",
   "navLabel": "智能体配置",
@@ -114,13 +115,14 @@
     "oc": "编排",
     "channels": "渠道",
     "channelsHint": "网页、App、IM、API",
-    "tests": "测试",
-    "testsHint": "发布前运行用例",
+    "tests": "测试用例",
+    "testsHint": "发布前批量验证回答质量",
     "versions": "发布与版本",
     "versionsHint": "审批、发布、回滚",
     "more": "更多",
     "conversations": "会话记录",
     "dependencies": "依赖",
     "ocHint": "PII、记忆、术语、改写、路由"
-  }
+  },
+  "testHint": "在概览页右侧和智能体直接对话，试试效果"
 }

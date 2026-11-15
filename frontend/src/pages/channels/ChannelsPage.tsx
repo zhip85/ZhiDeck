@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Code2, Globe, Pencil, Plus, Rocket, RotateCw, Trash2, X } from 'lucide-react'
+import { Code2, Globe, Plus, Rocket, RotateCw, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { ApiRequestError, apiRequest } from '../../api'
@@ -8,6 +8,7 @@ import type { TenantMembership } from '../../types'
 import { ChannelDialog } from './ChannelDialog'
 import type { AssistantOption, Channel, ChannelType } from './ChannelDialog'
 import { ExperienceEditor } from './ExperienceEditor'
+import { ChannelTrialDialog } from './ChannelTrialDialog'
 import type { Level } from './ExperienceEditor'
 import { PublishDialog } from './PublishDialog'
 import { QrCode } from './QrCode'
@@ -32,6 +33,7 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
   const [notice, setNotice] = useState<{ text: string; approvalId?: string } | null>(null)
   const [editing, setEditing] = useState<Channel | 'new' | null>(null)
   const [embedFor, setEmbedFor] = useState<Channel | null>(null)
+  const [trying, setTrying] = useState<Channel | null>(null)
   const [deleting, setDeleting] = useState<Channel | null>(null)
   const [rotating, setRotating] = useState<Channel | null>(null)
   const [replacing, setReplacing] = useState<Channel | null>(null)
@@ -170,8 +172,8 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
                   </td>
                   <td><span className={`approval-status ${channel.status === 'active' ? 'approved' : channel.status === 'disabled' ? 'rejected' : channel.status === 'error' ? 'failed' : 'withdrawn'}`} title={channel.health_error ?? undefined}>{t(`status.${channel.status}`)}</span></td>
                   <td className="row-actions">
-                    {can('channels:edit') && <button className="text-button" onClick={() => setExperience({ level: 'instance', type: channel.type, channelId: channel.id })} type="button">{t('experience.action')}</button>}
-                    {can('channels:edit') && <button aria-label={t('edit')} className="icon-button" onClick={() => setEditing(channel)} title={t('edit')} type="button"><Pencil size={14} /></button>}
+                    {channel.assistant_id && <button className="text-button" onClick={() => setTrying(channel)} title={t('trial.hint')} type="button">{t('trial.action')}</button>}
+                    {can('channels:edit') && <button className="text-button" onClick={() => setEditing(channel)} type="button">{t('settings')}</button>}
                     {can('channels:publish') && <button aria-label={t('publish.action')} className="icon-button" onClick={() => setPublishing(channel)} title={t('publish.action')} type="button"><Rocket size={14} /></button>}
                     {channel.integration && <button aria-label={t('embed.action')} className="icon-button" onClick={() => setEmbedFor(channel)} title={t('embed.action')} type="button"><Code2 size={14} /></button>}
                     {can('channels:publish') && channel.status === 'active' && <button className="text-button" onClick={() => void action(channel, 'disable', 'disabledToast')} type="button">{t('disable')}</button>}
@@ -186,12 +188,14 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
         </div>
       )}
 
+      {trying && <ChannelTrialDialog channel={trying} onClose={() => setTrying(null)} tenant={tenant} />}
       {editing && (
         <ChannelDialog
           assistants={assistants}
           channel={editing === 'new' ? null : editing}
           environments={environments}
           onClose={() => setEditing(null)}
+          onOpenExperience={editing !== 'new' ? () => { const channel = editing; setEditing(null); setExperience({ level: 'instance', type: channel.type, channelId: channel.id }) } : undefined}
           onSaved={() => { setEditing(null); setNotice({ text: t('saved') }); refresh() }}
           presetAssistantId={assistantId}
           tenantId={tenantId}

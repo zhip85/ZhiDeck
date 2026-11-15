@@ -4756,3 +4756,20 @@ tr.selected { background: var(--brand-soft); }
 .mount-when small { color: #7d8983; }
 .mount-count { justify-self: end; }
 .mount-settings-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* Settings sub-pages share one layout: full width, the same vertical rhythm, no narrower cards inside */
+.settings-page, .tenant-model-settings, .usage-page, .privacy-page { display: grid; gap: 16px; align-content: start; width: 100%; min-width: 0; }
+.usage-budget, .usage-export { max-width: none; }
+.usage-budget input:not([type='checkbox']), .usage-export input:not([type='checkbox']) { max-width: 420px; }
+
+/* Channel > try it */
+.channel-trial { display: grid; gap: 12px; width: min(760px, 94vw); max-height: 92vh; overflow-y: auto; }
+.channel-trial-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.channel-trial-head h2 { margin: 0; font-size: var(--fs-lg); }
+.channel-trial-head small { color: #7d8983; }
+
+/* Channel > try it */
+.channel-trial { display: grid; gap: 12px; width: min(760px, 94vw); max-height: 92vh; overflow-y: auto; }
+.channel-trial-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.channel-trial-head h2 { margin: 0; font-size: var(--fs-lg); }
+.channel-trial-head small { color: #7d8983; }

@@ -10,6 +10,7 @@ import './portal.css'
 /** Employee sign-in. Email + password only until the identity-provider options of T-146 exist. */
 export default function PortalLogin({ onLogin, onMfa, error }: { onLogin: (email: string, password: string) => Promise<{ mfaToken: string } | void>; onMfa: (mfaToken: string, code: string, recoveryCode: string) => Promise<void>; error: string }) {
   const { t } = useTranslation('portalApp')
+  const { t: tAuth } = useTranslation('auth')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [formError, setFormError] = useState('')
@@ -46,6 +47,7 @@ export default function PortalLogin({ onLogin, onMfa, error }: { onLogin: (email
           <span>{t('login.password')}</span>
           <input autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required type="password" value={password} />
         </label>
+        <Link className="portal-link" to="/forgot-password?portal=1">{tAuth('reset.forgotLink')}</Link>
         {(formError || error) && <div className="portal-error" role="alert">{formError || error}</div>}
         <button className="portal-primary" disabled={busy} type="submit">{busy ? t('login.submitting') : t('login.submit')}</button>
         <Link className="portal-link" to="/">{t('login.consoleLink')}</Link>

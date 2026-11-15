@@ -98,6 +98,7 @@ export function LoginPage({
             type="password"
             value={password}
           />
+          <Link className="login-forgot" to="/forgot-password">{t('reset.forgotLink')}</Link>
           {(formError || error) && <p className="login-error" role="alert">{formError || error}</p>}
           <button className="primary-button login-submit" disabled={submitting} type="submit">
             {submitting ? t('login.submitting') : loginType === 'platform' ? t('login.submitPlatform') : t('login.submitTenant')} <ArrowRight size={16} />

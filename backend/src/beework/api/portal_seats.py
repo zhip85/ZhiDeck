@@ -7,14 +7,17 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from beework import password_reset
 from beework import portal_seat_service as seats
+from beework.api.conventions import ApiError
 from beework.api.subscription import portal_response
 from beework.auth import require_csrf
 from beework.db import get_db
 from beework.entitlements import get_subscription, portal_grant, seat_usage
-from beework.models import Membership, Organization
+from beework.models import AuditEvent, Membership, Organization, User
 from beework.models.portal_seats import PortalSeatRule
 from beework.rbac import organization_subtree, require_tenant_permission
+from beework.schemas.account import PasswordResetSent
 from beework.schemas.portal_seats import (
     SeatBatchRequest,
     SeatChangeResponse,
@@ -227,3 +230,22 @@ def reclaim_idle(
     reclaimed = seats.reclaim_idle(db, membership.tenant_id, membership.user_id, now=datetime.now(UTC))
     db.commit()
     return SeatReclaimResponse(reclaimed=reclaimed, summary=_summary(db, membership.tenant_id))
+
+
+@router.post("/portal/seats/members/{user_id}/password-reset", response_model=PasswordResetSent)
+def send_member_password_reset(
+    user_id: UUID,
+    membership: Membership = Depends(require_tenant_permission("portal:edit")),
+    _: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> PasswordResetSent:
+    """Email the member a one-time link to choose a new password. The administrator never sees or sets the password."""
+    target = db.scalar(select(Membership).where(Membership.tenant_id == membership.tenant_id, Membership.user_id == user_id, Membership.status == "active"))
+    user = db.get(User, user_id) if target is not None else None
+    if user is None or not user.is_active:
+        raise ApiError(404, "not_found", "未找到该成员")
+    if not password_reset.send_reset(db, user, requested_by=f"admin:{membership.user_id}"):
+        raise ApiError(429, "auth.reset_too_soon", "刚刚已经发送过重置邮件，请一分钟后再试")
+    db.add(AuditEvent(tenant_id=membership.tenant_id, actor_user_id=membership.user_id, target_user_id=user.id, action="member.password_reset_sent", details={"email": user.email}))
+    db.commit()
+    return PasswordResetSent(sent=True)

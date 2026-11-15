@@ -90,6 +90,8 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "job.retried": "重试后台任务",
     "mail_settings.updated": "修改邮件服务配置",
     "mail.test_sent": "发送测试邮件",
+    "member.password_reset_sent": "发送重置密码邮件",
+    "auth.password_reset": "通过邮件链接重置密码",
     "platform_skill.updated": "修改平台内置 Skill",
     "capability.created": "添加能力",
     "capability.updated": "修改能力",

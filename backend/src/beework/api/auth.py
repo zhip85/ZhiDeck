@@ -5,7 +5,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from beework import login_policy, login_security, totp
+from beework import login_policy, login_security, password_reset, totp
 from beework.api.common import (
     create_login_session,
     make_current_user_response,
@@ -34,6 +34,7 @@ from beework.schemas import (
     TenantMembershipResponse,
     UserPreferencesRequest,
 )
+from beework.schemas.account import ForgotPasswordRequest, ResetPasswordRequest
 from beework.security import (
     DUMMY_PASSWORD_HASH,
     decode_access_token,
@@ -142,6 +143,22 @@ def login_mfa(
         raise ApiError(422, "auth.mfa_code_missing", "请输入验证码或恢复码")
     login_security.record_success(db, email=user.email)
     return _finish_login(db, user, response)
+
+
+@router.post("/auth/password/forgot", status_code=status.HTTP_202_ACCEPTED)
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)) -> dict[str, str]:
+    """The "forgot password" form. The answer is the same whether or not the address has an account, so it reveals nothing about who does."""
+    password_reset.request_reset(db, payload.email)
+    return {"status": "accepted"}
+
+
+@router.post("/auth/password/reset", status_code=status.HTTP_204_NO_CONTENT)
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)) -> Response:
+    """Set a new password with the one-time link from the email. Every session of the account ends, and a lock-out is lifted."""
+    user = password_reset.reset_password(db, payload.token, payload.new_password)
+    record_user_activity(db, user, "auth.password_reset")
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)

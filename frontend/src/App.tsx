@@ -46,6 +46,7 @@ import { LiveConversationsPage } from './pages/conversations/LiveConversationsPa
 import { TracesPage } from './pages/traces/TracesPage'
 import { InviteAcceptancePage } from './pages/auth/InviteAcceptancePage'
 import { LoginPage } from './pages/auth/LoginPage'
+import { ForgotPasswordPage, ResetPasswordPage } from './pages/auth/PasswordResetPages'
 import { NoTenantAccessPage } from './pages/auth/NoTenantAccessPage'
 import { Dashboard } from './pages/dashboard/Dashboard'
 import { MembersPage } from './pages/members/MembersPage'
@@ -293,6 +294,8 @@ function App() {
   }
 
   if (!user) {
+    if (location.pathname === '/forgot-password') return <ForgotPasswordPage />
+    if (location.pathname === '/reset-password') return <ResetPasswordPage />
     if (location.pathname === '/invite') {
       return <InviteAcceptancePage onAccepted={(acceptedUser) => {
         setUser(acceptedUser)

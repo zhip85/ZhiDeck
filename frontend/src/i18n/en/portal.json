@@ -241,7 +241,10 @@
       "reject": "Rejected {{count}} requests",
       "rules": "Rules updated",
       "reclaim": "Reclaimed {{count}} idle seats"
-    }
+    },
+    "resetPassword": "Reset password",
+    "resetHint": "Emails this member a link to choose a new password; administrators never see or set passwords",
+    "resetSent": "A reset email was sent to {{email}}; the link is valid for one hour."
   },
   "analytics": {
     "range": "Time range",

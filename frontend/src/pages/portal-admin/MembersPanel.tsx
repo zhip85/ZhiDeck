@@ -79,6 +79,18 @@ export function MembersPanel({ tenant }: { tenant: TenantMembership }) {
   }
   const post = (action: string, ids: string[]) => () =>
     apiRequest<Change>(`/api/v1/portal/seats/${action}`, { method: 'POST', body: JSON.stringify({ user_ids: ids }) }, tenant.id)
+  async function sendReset(member: Member) {
+    setBusy(true); setNotice(''); setError('')
+    try {
+      await apiRequest(`/api/v1/portal/seats/members/${member.user_id}/password-reset`, { method: 'POST' }, tenant.id)
+      setNotice(t('members.resetSent', { email: member.email }))
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t('actionFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const batch = (action: 'assign' | 'revoke' | 'approve' | 'reject', ids: string[]) =>
     run(post(action, ids), (result: Change) => `${t(`members.done.${action}`, { count: result.changed })}${result.notice ? ` · ${result.notice}` : ''}`)
 
@@ -202,6 +214,7 @@ export function MembersPanel({ tenant }: { tenant: TenantMembership }) {
                 <td className="member-actions-cell">
                   {canAssign && member.state === 'unassigned' && <button className="tenant-status-action" disabled={busy} onClick={() => void batch('assign', [member.user_id])} type="button">{t('members.assign')}</button>}
                   {canAssign && member.state === 'assigned' && <button className="tenant-status-action" disabled={busy} onClick={() => void batch('revoke', [member.user_id])} type="button">{t('members.revoke')}</button>}
+                  {canEdit && <button className="tenant-status-action" disabled={busy} onClick={() => void sendReset(member)} title={t('members.resetHint')} type="button">{t('members.resetPassword')}</button>}
                   {canAssign && member.state === 'requested' && <><button className="tenant-status-action" disabled={busy} onClick={() => void batch('approve', [member.user_id])} type="button">{t('members.approve')}</button>{' '}<button className="tenant-status-action" disabled={busy} onClick={() => void batch('reject', [member.user_id])} type="button">{t('members.reject')}</button></>}
                 </td>
               </tr>

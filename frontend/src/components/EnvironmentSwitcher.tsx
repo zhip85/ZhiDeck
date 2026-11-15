@@ -35,7 +35,7 @@ export function EnvironmentSwitcher({
   const health = current?.gateway_sync_status === 'synced' ? 'ok' : current?.gateway_sync_status === 'failed' ? 'bad' : 'idle'
 
   return (
-    <label className="environment-switch" title={t(`environment.health.${health}`)}>
+    <label className="environment-switch" title={`${t(`environment.meaning.${value}`)}\n${t(`environment.health.${health}`)}`}>
       <i className={`env-dot ${health}`} aria-hidden="true" />
       <span className="visually-hidden">{t('environment.label')}</span>
       {offered.length > 1 ? (

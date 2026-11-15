@@ -2200,25 +2200,6 @@
   background: #ffffff0c;
 }
 
-.platform-sidebar-note {
-  margin: auto 8px 16px;
-  padding: 11px;
-  border: 1px solid #ffffff13;
-  border-radius: 6px;
-  background: #ffffff06;
-}
-
-.platform-sidebar-note .section-kicker {
-  color: #c6a45f;
-}
-
-.platform-sidebar-note p {
-  margin: 6px 0 0;
-  color: #91a49a;
-  font-size: var(--fs-2xs);
-  line-height: 1.65;
-}
-
 .platform-main {
   min-height: 100vh;
   margin-left: 246px;
@@ -2592,12 +2573,7 @@
   }
 
   .platform-identity,
-  .platform-sidebar-note,
-  .platform-sidebar .sidebar-scroll > .nav-caption {
-    display: none;
-  }
-
-  .platform-sidebar .primary-nav {
+    .platform-sidebar .primary-nav {
     display: flex;
     flex: 1;
     justify-content: flex-end;
@@ -4691,15 +4667,7 @@ tr.selected { background: var(--brand-soft); }
   .sidebar-collapsed .nav-count,
   .sidebar-collapsed .plan-card,
   .sidebar-collapsed .platform-identity > span:last-child,
-  .sidebar-collapsed .platform-sidebar-note,
-  .sidebar-collapsed .profile-copy,
-  .sidebar-collapsed .profile-button > svg,
-  .sidebar-collapsed .profile-row .icon-button,
-  .sidebar-collapsed .sidebar-toggle > span {
-    display: none;
-  }
-
-  .sidebar-collapsed .workspace-switch,
+  .sidebar-collapsed   .sidebar-collapsed .workspace-switch,
   .sidebar-collapsed .platform-identity {
     justify-content: center;
     margin: 22px 0 18px;
@@ -4729,3 +4697,13 @@ tr.selected { background: var(--brand-soft); }
     padding-left: 0;
   }
 }
+
+/* Platform > background jobs */
+.platform-pager { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.job-status { padding: 2px 9px; border-radius: 999px; background: #eef0ee; color: #5d6b64; font-size: var(--fs-xs); white-space: nowrap; }
+.job-status.succeeded { background: #e3f3ea; color: #1f6b46; }
+.job-status.running { background: #e5eefb; color: #2b5da8; }
+.job-status.dead { background: #fbe9e7; color: #a33a2f; }
+.job-error { max-width: 340px; font-size: var(--fs-xs); }
+.job-error summary { cursor: pointer; overflow-wrap: anywhere; }
+.job-error pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

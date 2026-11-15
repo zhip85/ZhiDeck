@@ -209,7 +209,8 @@
       "temperatureRange": "Temperature must be between 0 and 2",
       "maxOutputRange": "Max output tokens must be between 16 and 8192"
     },
-    "createHint": "Fill in these few fields to create. Prompt, capabilities, orchestration and channels are set on the agent page afterwards."
+    "createHint": "Fill in these few fields to create. Prompt, capabilities, orchestration and channels are set on the agent page afterwards.",
+    "glossaryHint": "Industry terms come from the industries {{tenant}} picked under Settings → Glossary and are shared by all agents. You can adjust them per agent on the Glossary stage after creating."
   },
   "picker": {
     "title": "Mount capabilities",

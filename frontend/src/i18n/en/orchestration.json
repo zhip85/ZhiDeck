@@ -122,7 +122,9 @@
     "confirm": "OK",
     "deleteTitle": "Delete term",
     "deleteOwnBody": "Delete the agent term “{{name}}”?",
-    "hideBody": "“{{name}}” will be hidden for this agent; upper layers are unaffected. Use “Restore all” to bring it back."
+    "hideBody": "“{{name}}” will be hidden for this agent; upper layers are unaffected. Use “Restore all” to bring it back.",
+    "industrySource": "Industries are chosen once for the whole workspace, not per agent. Currently inherited: {{names}}.",
+    "adjustIndustries": "Change industries in Settings"
   },
   "rewrite": {
     "hint": "Rewriting is used for routing and retrieval only; the conversation keeps the user's original text. If it times out (1.5 s) or fails, the original question is used.",

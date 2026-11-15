@@ -352,17 +352,8 @@ function App() {
     return <Navigate to="/platform" replace />
   }
 
-  if (user.is_platform_admin && location.pathname === '/platform/profile') {
-    return (
-      <div className="restricted-shell">
-        <header className="restricted-bar"><Link className="brand-word" to="/platform">BeeWork</Link><button className="secondary-button" onClick={handleLogout} type="button">{t('common:logout')}</button></header>
-        <ProfilePage onChanged={refreshUser} user={user} />
-      </div>
-    )
-  }
-
   if (user.is_platform_admin && location.pathname.startsWith('/platform')) {
-    return <PlatformConsole user={user} onLogout={handleLogout} />
+    return <PlatformConsole user={user} onLogout={handleLogout} onUserChanged={refreshUser} />
   }
 
   return (

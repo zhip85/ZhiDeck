@@ -34,19 +34,23 @@ import { PlatformSkillsPage } from './PlatformSkillsPage'
 import { PlatformGlossaryPage } from './glossary/PlatformGlossaryPage'
 import { PlatformBaselinePage } from './governance/PlatformBaselinePage'
 import { PlatformPiiRulesPage } from './governance/PlatformPiiRulesPage'
+import { ProfilePage } from '../account/ProfilePage'
 import type { CurrentUser } from '../../types'
 import { useSidebarCollapsed } from '../../useSidebarCollapsed'
 
 export function PlatformConsole({
   user,
   onLogout,
+  onUserChanged,
 }: {
   user: CurrentUser
   onLogout: () => Promise<void>
+  onUserChanged: () => Promise<void>
 }) {
   const { t } = useTranslation('platform')
   const location = useLocation()
   const [collapsed, toggleSidebar] = useSidebarCollapsed()
+  const isProfilePage = location.pathname === '/platform/profile'
   const isTenantPage = location.pathname === '/platform/tenants'
   const isAuditPage = location.pathname === '/platform/audit'
   const isModelPage = location.pathname === '/platform/models'
@@ -69,7 +73,7 @@ export function PlatformConsole({
           <span className="brand-edition">PLATFORM</span>
         </Link>
         <div className="sidebar-scroll">
-        <div className="platform-identity">
+        <div className="platform-identity" title={t('boundaryBody')}>
           <span className="platform-identity-icon"><ShieldCheck size={18} /></span>
           <span><strong>{t('identityTitle')}</strong><small>{t('identitySub')}</small></span>
         </div>
@@ -121,10 +125,6 @@ export function PlatformConsole({
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('auditPage') : undefined} to="/platform/audit">
           <FileText size={18} strokeWidth={1.8} /><span>{t('auditPage')}</span>
         </NavLink>
-        <div className="platform-sidebar-note">
-          <div className="section-kicker">{t('boundaryKicker')}</div>
-          <p>{t('boundaryBody')}</p>
-        </div>
         <div className="sidebar-spacer" />
         </div>
         <div className="sidebar-footer">
@@ -138,23 +138,27 @@ export function PlatformConsole({
           {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           <span>{t('collapseSidebar')}</span>
         </button>
-        <button className="profile-button" onClick={() => void onLogout()} title={t('logoutTitle')} type="button">
-          <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
-          <span className="profile-copy"><strong>{user.display_name}</strong><small>{t('adminRole')}</small></span>
-          <LogOut size={15} />
-        </button>
+        <div className="profile-row">
+          <Link className="profile-button" title={t('profile')} to="/platform/profile">
+            <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
+            <span className="profile-copy"><strong>{user.display_name}</strong><small>{t('adminRole')}</small></span>
+          </Link>
+          <button aria-label={t('logoutTitle')} className="icon-button" onClick={() => void onLogout()} title={t('logoutTitle')} type="button"><LogOut size={15} /></button>
+        </div>
         </div>
       </aside>
       <main className="main-area platform-main">
         <header className="topbar">
-          <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : t('overviewPage')}</strong></div>
+          <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isProfilePage ? t('profile') : isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : t('overviewPage')}</strong></div>
           <div className="topbar-actions">
             <LanguageSwitch persist /><span className="platform-admin-badge"><i />{t('adminBadge')}</span>
-            {user.memberships.length > 0 && <Link className="platform-tenant-link" to="/">{t('enterWorkspace')}</Link>}
+            {user.memberships.length > 0 && <Link className="platform-tenant-link" title={t('boundaryBody')} to="/">{t('enterWorkspace')}</Link>}
           </div>
         </header>
         <div className="page-content platform-content">
-          {isAuditPage
+          {isProfilePage
+            ? <ProfilePage onChanged={onUserChanged} user={user} />
+            : isAuditPage
             ? <AuditLogPage key="platform-audit" canExport platformMode />
             : isModelPage
               ? <PlatformModelsPage />

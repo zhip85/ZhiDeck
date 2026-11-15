@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import type { StagePanelProps } from './stagePanels'
@@ -72,6 +73,7 @@ export function GlossaryStagePanel({ assistantId, tenant, oc, readOnly, onChange
     <div className="oc-glossary-panel">
       <p className="usage-hint">{t('glossary.hint')}</p>
       {error && <p className="form-error" role="alert">{error}</p>}
+      {chain && <p className="usage-hint">{t('glossary.industrySource', { names: chain.industries.length ? chain.industries.join('、') : t('glossary.none') })} <Link to="/settings/glossary">{t('glossary.adjustIndustries')}</Link></p>}
       {chain && (
         <ol aria-label={t('glossary.chainLabel')} className="governance-chain governance-chain-three">
           <li><strong>{t('glossary.chainIndustry')}</strong><small>{t('glossary.chainIndustryCounts', { names: chain.industries.length ? chain.industries.join('、') : t('glossary.none'), count: chain.industry_terms })}</small></li>

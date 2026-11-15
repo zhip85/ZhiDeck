@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from beework.config import settings
 from beework.errors import ApiError
 from beework.events import emit_event
-from beework.model_secrets import decrypt_model_api_key
+from beework.model_secrets import unseal
 from beework.models import Membership, User, utc_now
 from beework.models.login_policy import TenantLoginPolicy, UserMfa
 
@@ -199,4 +199,4 @@ def read_mfa_token(token: str) -> UUID:
 
 
 def mfa_secret(row: UserMfa) -> str:
-    return decrypt_model_api_key(row.secret_encrypted)
+    return unseal(row, row.secret_encrypted)

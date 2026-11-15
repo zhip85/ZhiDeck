@@ -12,7 +12,7 @@ from beework import sms
 from beework.api.conventions import ApiError, check_row_version, validate_public_https_url
 from beework.auth import require_csrf
 from beework.db import get_db
-from beework.model_secrets import encrypt_model_api_key
+from beework.model_secrets import encrypt_secret
 from beework.models import AuditEvent, Membership, User, utc_now
 from beework.models.notification_rules import NotificationRule
 from beework.models.webhooks import WebhookEndpoint
@@ -80,7 +80,7 @@ def _clean_recipients(db: Session, membership: Membership, payload: RuleWrite, e
         if not url and existing is not None and existing.channel == "slack":
             return dict(existing.recipients)  # left blank on an edit: keep the stored address
         url = validate_public_https_url(url)  # Slack's Incoming Webhook address: public https only
-        return {"url_sealed": encrypt_model_api_key(url), "url_mask": _mask_url(url)}
+        return {"url_sealed": encrypt_secret(db, url, membership.tenant_id), "url_mask": _mask_url(url)}
     if payload.channel == "sms":
         if not sms.configured():
             raise ApiError(409, "notification.sms_unconfigured", "短信通道尚未配置服务商，暂不可用")

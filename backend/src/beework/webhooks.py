@@ -20,7 +20,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from beework.events import subscribe
-from beework.model_secrets import decrypt_model_api_key, encrypt_model_api_key
+from beework.model_secrets import seal, unseal
 from beework.models import AuditEvent, utc_now
 from beework.models.webhooks import DomainEvent, WebhookDelivery, WebhookEndpoint
 from beework.notifications import notify
@@ -53,7 +53,7 @@ def new_secret() -> str:
 
 
 def signing_secret(endpoint: WebhookEndpoint) -> str:
-    return decrypt_model_api_key(endpoint.secret_encrypted)
+    return unseal(endpoint, endpoint.secret_encrypted)
 
 
 def sign(secret: str, timestamp: str, body: bytes) -> str:
@@ -62,7 +62,7 @@ def sign(secret: str, timestamp: str, body: bytes) -> str:
 
 
 def seal_secret(endpoint: WebhookEndpoint, secret: str) -> None:
-    endpoint.secret_encrypted = encrypt_model_api_key(secret)
+    endpoint.secret_encrypted = seal(endpoint, secret)
     endpoint.secret_last4 = secret[-4:]
 
 

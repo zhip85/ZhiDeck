@@ -20,7 +20,7 @@ from beework.gateway_sync import (
     sync_models_using_fallback,
 )
 from beework.integrations.litellm import model_alias
-from beework.model_secrets import encrypt_model_api_key
+from beework.model_secrets import encrypt_secret
 from beework.model_testing import run_model_test
 from beework.models import (
     AuditEvent,
@@ -127,7 +127,7 @@ def _write_platform_model(
     if create and not payload.api_key:
         raise HTTPException(status_code=422, detail="新增模型必须填写 API Key")
     if payload.api_key:
-        model.encrypted_api_key = encrypt_model_api_key(payload.api_key)
+        model.encrypted_api_key = encrypt_secret(db, payload.api_key)
         model.api_key_last_four = payload.api_key[-4:]
 
     for field in (

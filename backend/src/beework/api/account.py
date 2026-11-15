@@ -12,7 +12,7 @@ from beework.api.common import make_current_user_response, record_user_activity
 from beework.auth import ACCESS_COOKIE, get_current_user, require_csrf
 from beework.db import get_db
 from beework.errors import ApiError
-from beework.model_secrets import encrypt_model_api_key
+from beework.model_secrets import encrypt_secret
 from beework.models import AuthSession, User, utc_now
 from beework.models.login_policy import MfaRecoveryCode, UserMfa
 from beework.schemas import CurrentUserResponse
@@ -128,9 +128,9 @@ def mfa_setup(
         raise ApiError(409, "auth.mfa_enabled", "已开启两步验证，如需更换请先关闭")
     secret = totp.new_secret()
     if existing is None:
-        db.add(UserMfa(user_id=user.id, secret_encrypted=encrypt_model_api_key(secret)))
+        db.add(UserMfa(user_id=user.id, secret_encrypted=encrypt_secret(db, secret)))
     else:
-        existing.secret_encrypted, existing.last_used_step = encrypt_model_api_key(secret), None
+        existing.secret_encrypted, existing.last_used_step = encrypt_secret(db, secret), None
     db.commit()
     return MfaSetup(secret=secret, uri=totp.provisioning_uri(secret, user.email))
 

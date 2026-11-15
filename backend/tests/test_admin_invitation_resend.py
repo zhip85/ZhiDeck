@@ -19,7 +19,7 @@ from sqlalchemy.orm import sessionmaker
 from beework.db import get_db
 from beework.mail import hash_email, mask_email
 from beework.main import app
-from beework.model_secrets import decrypt_model_api_key
+from beework.model_secrets import decrypt_secret
 from beework.models import AuditEvent, MemberInvitation, Membership, Organization, Tenant, User
 from beework.models.jobs import Job
 from beework.models.mail import MailDelivery
@@ -88,7 +88,7 @@ class AdminInvitationResendTests(AssistantTests):
             .order_by(MailDelivery.created_at, MailDelivery.id)
         ).all()
         return [
-            (delivery, json.loads(decrypt_model_api_key(db.get(Job, delivery.job_id).payload["sealed"])))
+            (delivery, json.loads(decrypt_secret(db, db.get(Job, delivery.job_id).payload["sealed"])))
             for delivery in deliveries
         ]
 
@@ -340,7 +340,7 @@ class PostgresAdminInvitationResendTests(unittest.TestCase):
             deliveries = list(db.scalars(select(MailDelivery)))
             self.assertEqual(len(deliveries), 2)
             tokens = [
-                token_of(json.loads(decrypt_model_api_key(db.get(Job, item.job_id).payload["sealed"])))
+                token_of(json.loads(decrypt_secret(db, db.get(Job, item.job_id).payload["sealed"])))
                 for item in deliveries
             ]
             self.assertEqual(len(set(tokens)), 2)

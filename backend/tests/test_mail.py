@@ -19,7 +19,7 @@ from beework.mail import (
     render_mail,
     send_mail,
 )
-from beework.model_secrets import decrypt_model_api_key
+from beework.model_secrets import decrypt_secret
 from beework.models import Base, MemberInvitation, Membership, Organization, Tenant, User
 from beework.models.jobs import Job
 from beework.models.mail import MailDelivery
@@ -29,9 +29,9 @@ from isolation import disable_external_integrations
 from test_assistants import PASSWORD, AssistantTests
 
 
-def unseal(payload: dict) -> dict:
+def unseal(db, payload: dict) -> dict:
     """What a mail job carries once decrypted: the recipient and the template context."""
-    return json.loads(decrypt_model_api_key(payload["sealed"]))
+    return json.loads(decrypt_secret(db, payload["sealed"]))
 
 
 class RecordingTransport:
@@ -164,7 +164,7 @@ class MailServiceTests(unittest.TestCase):
         delivery = self.send()
         with self.session_factory() as db:
             job = db.get(Job, delivery.job_id)
-            sealed = unseal(job.payload)
+            sealed = unseal(db, job.payload)
             self.assertEqual(sealed["to"], "new@example.com")
             self.assertIn("invitation_url", sealed["context"])
             self.assertEqual(db.get(MailDelivery, delivery.id).error, None)
@@ -343,7 +343,7 @@ class InvitationMailTests(AssistantTests):
         # The worker delivers it; the invitation link (with its token) reaches the mail only.
         with self.session_factory() as db:
             job = db.get(Job, deliveries[0].job_id)
-            self.assertIn("/invite?token=", unseal(job.payload)["context"]["invitation_url"])
+            self.assertIn("/invite?token=", unseal(db, job.payload)["context"]["invitation_url"])
         self.run_jobs()
         self.assertEqual(len(self.transport.sent), 1)
         self.assertEqual(self.transport.sent[0]["to_addr"], "newbie@example.com")
@@ -456,8 +456,8 @@ class PlatformTenantInvitationTests(AssistantTests):
             self.assertIsNotNone(delivery)
             self.assertEqual(delivery.status, "queued")
             job = db.get(Job, delivery.job_id)
-            self.assertIn("/invite?token=", unseal(job.payload)["context"]["invitation_url"])
-            self.assertIn("Alex Chen", unseal(job.payload)["context"]["admin_name"])
+            self.assertIn("/invite?token=", unseal(db, job.payload)["context"]["invitation_url"])
+            self.assertIn("Alex Chen", unseal(db, job.payload)["context"]["admin_name"])
             tenant = db.get(Tenant, invitation.tenant_id)
             self.assertEqual(tenant.name, "Invited Co")
 

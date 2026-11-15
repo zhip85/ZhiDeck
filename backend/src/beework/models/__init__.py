@@ -817,6 +817,7 @@ from beework.models import (  # noqa: E402,F401
     glossary,
     governance,
     jobs,
+    kms,
     knowledge,
     login_policy,
     mail,

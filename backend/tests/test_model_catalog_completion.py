@@ -407,7 +407,7 @@ class ModelCatalogCompletionTests(unittest.TestCase):
         fake = FakeGateway()
         with mock.patch.object(gateway_sync, "gateway_configured", return_value=True), \
              mock.patch.object(gateway_sync, "LiteLLMClient", return_value=fake), \
-             mock.patch.object(gateway_sync, "decrypt_model_api_key", return_value="sk-test"):
+             mock.patch.object(gateway_sync, "decrypt_secret", return_value="sk-test"):
             with self.session_factory() as db:
                 model = db.get(PlatformModel, UUID(primary["id"]))
                 gateway_sync.sync_platform_model(db, model)
@@ -560,7 +560,7 @@ class ModelCatalogCompletionTests(unittest.TestCase):
         fake = FakeGateway()
         with mock.patch.object(gateway_sync, "gateway_configured", return_value=True), \
              mock.patch.object(gateway_sync, "LiteLLMClient", return_value=fake), \
-             mock.patch.object(gateway_sync, "encrypt_model_api_key", return_value="encrypted"):
+             mock.patch.object(gateway_sync, "seal", return_value="encrypted"):
             with self.session_factory() as db:
                 tenant = db.get(Tenant, UUID(self.tenant_id))
                 config = db.scalar(select(TenantModelEnvironment).where(
@@ -608,7 +608,7 @@ class ModelCatalogCompletionTests(unittest.TestCase):
         fake = FakeGateway()
         with mock.patch.object(gateway_sync, "gateway_configured", return_value=True), \
              mock.patch.object(gateway_sync, "LiteLLMClient", return_value=fake), \
-             mock.patch.object(gateway_sync, "encrypt_model_api_key", return_value="encrypted"):
+             mock.patch.object(gateway_sync, "seal", return_value="encrypted"):
             with self.session_factory() as db:
                 tenant = db.get(Tenant, UUID(self.tenant_id))
                 config = db.scalar(select(TenantModelEnvironment).where(TenantModelEnvironment.tenant_id == UUID(self.tenant_id)))

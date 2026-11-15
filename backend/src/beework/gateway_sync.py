@@ -21,7 +21,7 @@ from beework.integrations.litellm import (
     model_alias,
     team_alias,
 )
-from beework.model_secrets import decrypt_model_api_key, encrypt_model_api_key
+from beework.model_secrets import decrypt_secret, seal, unseal
 from beework.models import (
     PlatformModel,
     Tenant,
@@ -96,7 +96,7 @@ def sync_platform_model(db: Session, model: PlatformModel) -> None:
                     provider=model.provider,
                     provider_model_id=model.provider_model_id,
                     endpoint_url=model.endpoint_url,
-                    api_key=decrypt_model_api_key(model.encrypted_api_key),
+                    api_key=decrypt_secret(db, model.encrypted_api_key),
                     api_version=model.api_version,
                     rpm_limit=model.rpm_limit,
                     model_type=model.model_type,
@@ -162,7 +162,7 @@ def sync_tenant_environment(db: Session, tenant: Tenant, config: TenantModelEnvi
             )
             if not config.gateway_key_encrypted:
                 new_key = client.generate_key(team_id=config.gateway_team_id, alias=alias)
-                config.gateway_key_encrypted = encrypt_model_api_key(new_key)
+                config.gateway_key_encrypted = seal(config, new_key)
                 config.gateway_key_blocked = False
                 if should_block(tenant, config.environment, usage_is_paused=usage_paused(db, tenant.id)):
                     # a key minted for a suspended or budget-paused workspace starts blocked
@@ -197,7 +197,7 @@ def environment_ready(config: TenantModelEnvironment | None) -> bool:
 def tenant_gateway_key(config: TenantModelEnvironment) -> str:
     if not environment_ready(config):
         raise GatewayError("该环境尚未同步到 AI 网关，请先保存配置或重试同步")
-    return decrypt_model_api_key(config.gateway_key_encrypted)
+    return unseal(config, config.gateway_key_encrypted)
 
 
 def sync_environments_using_model(db: Session, model_id) -> None:
@@ -300,7 +300,7 @@ def apply_tenant_access(db: Session, tenant: Tenant) -> None:
         raise GatewayError("AI 网关（LiteLLM）未配置，无法更新租户的模型访问权限")
     with LiteLLMClient() as client:
         for config in pending:
-            key = decrypt_model_api_key(config.gateway_key_encrypted)
+            key = unseal(config, config.gateway_key_encrypted)
             blocked = should_block(tenant, config.environment, usage_is_paused=paused)
             client.block_key(key) if blocked else client.unblock_key(key)
             config.gateway_key_blocked = blocked

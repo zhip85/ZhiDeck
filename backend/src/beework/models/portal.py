@@ -81,6 +81,8 @@ class PortalSettings(Base, TimestampMixin, VersionedMixin):
     input_placeholder: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     default_audience: Mapped[str] = mapped_column(String(8), nullable=False, default="all")  # for new apps
     answer_style: Mapped[str] = mapped_column(String(10), nullable=False, default="balanced")
+    # The agent that answers when an employee just asks without choosing an app (empty: an app must be chosen).
+    default_assistant_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("assistants.id", ondelete="SET NULL"))
     # Navigation and discovery.
     nav_search: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     nav_projects: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

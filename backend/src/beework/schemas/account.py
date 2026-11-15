@@ -66,3 +66,16 @@ class LoginPolicyResponse(LoginPolicyWrite):
     lockout_minutes: int
     sso_available: bool
     updated_at: datetime | None
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+class PasswordResetSent(BaseModel):
+    sent: bool

@@ -98,7 +98,10 @@
       "placeholder": "Input hint",
       "placeholderDefault": "Search conversations, projects and AI apps.",
       "audience": "Default visibility of new apps",
-      "style": "Default answer style"
+      "style": "Default answer style",
+      "defaultAgent": "Default agent",
+      "defaultAgentNone": "None (employees must choose an app)",
+      "defaultAgentHint": "Answers when an employee just asks without choosing an app; only published agents can be chosen. Once set, choosing an app is optional."
     },
     "style": {
       "concise": "Concise",
@@ -238,7 +241,10 @@
       "reject": "Rejected {{count}} requests",
       "rules": "Rules updated",
       "reclaim": "Reclaimed {{count}} idle seats"
-    }
+    },
+    "resetPassword": "Reset password",
+    "resetHint": "Emails this member a link to choose a new password; administrators never see or set passwords",
+    "resetSent": "A reset email was sent to {{email}}; the link is valid for one hour."
   },
   "analytics": {
     "range": "Time range",

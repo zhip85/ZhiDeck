@@ -43,15 +43,17 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   useEffect(() => {
     if (appId || portal.apps.length === 0) return
     const preferred = [requestedApp, portal.defaultAppId].map((id) => portal.apps.find((app) => app.id === id)?.id).find(Boolean)
-    setAppId(preferred ?? portal.apps[0].id)
-  }, [appId, portal.apps, portal.defaultAppId, requestedApp])
+    if (preferred) setAppId(preferred)
+    else if (!portal.config.has_default_agent) setAppId(portal.apps[0].id)  // with a default agent, "just ask" stays the starting point
+  }, [appId, portal.apps, portal.config.has_default_agent, portal.defaultAppId, requestedApp])
 
   const activeAppId = conversation?.app_id ?? appId
+  const canAsk = portal.config.has_default_agent || portal.apps.length > 0  // an app is optional once the administrator set a default agent
   const readonly = Boolean(conversation?.readonly)
 
   async function send(message: string) {
     const content = message.trim()
-    if (!content || sending || !activeAppId) return
+    if (!content || sending || !canAsk) return
     setSending(true)
     setError(null)
     setText('')
@@ -61,7 +63,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     let failed = false
     try {
       await portal.streamChat(
-        { app_id: activeAppId, message: content, conversation_id: conversationId, project_id: conversationId ? undefined : projectId },
+        { app_id: activeAppId || undefined, message: content, conversation_id: conversationId, project_id: conversationId ? undefined : projectId },
         (name, data) => {
           if (name === 'start') newConversation = String(data.conversation_id)
           else if (name === 'delta') setShown((current) => current.map((m) => (m.key === `${pending}-a` ? { ...m, content: m.content + String(data.text ?? '') } : m)))
@@ -114,7 +116,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     <form className="portal-composer" onSubmit={(event) => { event.preventDefault(); void send(text) }}>
       <textarea
         aria-label={t('inputLabel')}
-        disabled={readonly || portal.apps.length === 0}
+        disabled={readonly || !canAsk}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder={portal.config.input_placeholder || t('askPrompt')}
@@ -122,17 +124,18 @@ export default function PortalChat({ conversationId, projectId }: { conversation
         value={text}
       />
       <div className="portal-composer-bar">
-        {!conversationId && (
+        {!conversationId && (portal.apps.length > 0 || !portal.config.has_default_agent) && (
           <label className="portal-select">
-            <span>{t('appPicker')}</span>
+            <span>{portal.config.has_default_agent ? t('appPickerOptional') : t('appPicker')}</span>
             <select disabled={sending || portal.apps.length === 0} onChange={(event) => setAppId(event.target.value)} value={appId}>
-              {portal.apps.length === 0 && <option value="">{t('noApps')}</option>}
+              {portal.config.has_default_agent && <option value="">{t('defaultAgent')}</option>}
+              {portal.apps.length === 0 && !portal.config.has_default_agent && <option value="">{t('noApps')}</option>}
               {portal.apps.map((app) => <option key={app.id} value={app.id}>{app.name}</option>)}
             </select>
           </label>
         )}
         {conversationId && conversation?.app_name && <small className="portal-hint">{conversation.app_name}</small>}
-        <button aria-label={t('send')} className="portal-send" disabled={sending || readonly || !text.trim() || !activeAppId} type="submit"><ArrowUp size={16} /></button>
+        <button aria-label={t('send')} className="portal-send" disabled={sending || readonly || !text.trim() || !canAsk} type="submit"><ArrowUp size={16} /></button>
       </div>
     </form>
   )
@@ -143,7 +146,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
         <h1>{t(`greeting.${part}`, { name: portal.userName })}</h1>
         <p className="portal-home-sub">{t('askPrompt')}</p>
         {composer}
-        {portal.apps.length === 0 && <p className="portal-hint" role="status">{t('noAppsHint')}</p>}
+        {!canAsk && <p className="portal-hint" role="status">{t('noAppsHint')}</p>}
         {error && <ChatError error={error} onRetry={(message) => void send(message)} />}
       </section>
     )

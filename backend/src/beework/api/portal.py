@@ -24,6 +24,7 @@ from beework.schemas.portal import (
     AnalyticsMetric,
     AnalyticsResponse,
     AnalyticsSeats,
+    AssistantOption,
     DelistRequest,
     ListRequest,
     PortalAppResponse,
@@ -212,8 +213,15 @@ def app_sources(
 
 def _settings_response(db: Session, membership: Membership) -> PortalSettingsResponse:
     body, row = portal_service.load_settings(db, membership.tenant_id)
+    options = [
+        AssistantOption(id=a.id, name=a.name)
+        for a in db.scalars(
+            select(Assistant).where(Assistant.tenant_id == membership.tenant_id, Assistant.deleted_at.is_(None), Assistant.status == "published")
+            .order_by(Assistant.name)
+        )
+    ]
     return PortalSettingsResponse(
-        **body.model_dump(), row_version=row.row_version if row else 0, updated_at=row.updated_at if row else None,
+        **body.model_dump(), assistant_options=options, row_version=row.row_version if row else 0, updated_at=row.updated_at if row else None,
         updated_by=row.updated_by if row else None, can_edit=_can(db, membership, "portal:edit"),
     )
 
@@ -243,6 +251,13 @@ def put_settings(
         who = f"{row.updated_by} " if row and row.updated_by else "其他人"
         raise ApiError(409, "conflict.stale", f"该对象已被 {who}修改，请刷新后重试")
     values = {name: getattr(payload, name) for name in portal_service.SETTING_FIELDS}
+    if values["default_assistant_id"] is not None and db.scalar(
+        select(Assistant.id).where(
+            Assistant.id == values["default_assistant_id"], Assistant.tenant_id == membership.tenant_id,
+            Assistant.deleted_at.is_(None), Assistant.status == "published",
+        )
+    ) is None:
+        raise ApiError(422, "portal.default_agent_invalid", "默认智能体需要是本企业已发布的智能体")
     values["portal_name"], values["input_placeholder"] = values["portal_name"].strip(), values["input_placeholder"].strip()
     actor = _actor_name(db, membership)
     if row is None:
@@ -275,9 +290,13 @@ def my_config(
 ) -> PortalMeConfig:
     """What the employee side reads: brand and switches, none of the administrative fields."""
     body, _row = portal_service.load_settings(db, membership.tenant_id)
-    data = body.model_dump(exclude={"default_audience", "portal_name"})
+    data = body.model_dump(exclude={"default_audience", "portal_name", "default_assistant_id"})
+    has_default = body.default_assistant_id is not None and db.scalar(
+        select(Assistant.id).where(Assistant.id == body.default_assistant_id, Assistant.tenant_id == membership.tenant_id,
+                                   Assistant.deleted_at.is_(None), Assistant.status == "published")
+    ) is not None
     return PortalMeConfig(
-        **data, portal_name=portal_service.portal_name(db, membership.tenant_id, body),
+        **data, portal_name=portal_service.portal_name(db, membership.tenant_id, body), has_default_agent=has_default,
         has_console=_can(db, membership, "dashboard:view"),
     )
 

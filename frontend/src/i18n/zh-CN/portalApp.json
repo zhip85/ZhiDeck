@@ -144,5 +144,7 @@
     "featured": "推荐",
     "empty": "管理员尚未上架应用。上架后会出现在这里。",
     "noMatch": "没有找到符合条件的应用。"
-  }
+  },
+  "defaultAgent": "默认问答",
+  "appPickerOptional": "应用（可选）"
 }

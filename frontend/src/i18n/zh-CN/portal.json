@@ -98,7 +98,10 @@
       "placeholder": "输入框提示语",
       "placeholderDefault": "搜索对话、项目和 AI 应用。",
       "audience": "新建应用的默认可见范围",
-      "style": "默认回答风格"
+      "style": "默认回答风格",
+      "defaultAgent": "默认智能体",
+      "defaultAgentNone": "不设置（员工必须选择应用）",
+      "defaultAgentHint": "员工直接提问、不选应用时由它回答；只能选已发布的智能体。设置后，选应用变成可选。"
     },
     "style": {
       "concise": "简洁",
@@ -238,7 +241,10 @@
       "reject": "已驳回 {{count}} 个申请",
       "rules": "已更新分配规则",
       "reclaim": "已回收 {{count}} 个闲置席位"
-    }
+    },
+    "resetPassword": "重置密码",
+    "resetHint": "给该成员的邮箱发一封重置密码链接，管理员看不到也不能设置密码",
+    "resetSent": "已向 {{email}} 发送重置密码邮件，链接一小时内有效。"
   },
   "analytics": {
     "range": "时间范围",

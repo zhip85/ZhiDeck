@@ -2,7 +2,7 @@
 
 import json
 import unittest
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
@@ -88,6 +88,52 @@ class PortalChatTests(test_open_api.OpenApiTests):
             self.assertEqual((end_user.channel_type, end_user.external_id), ("portal", str(self.ids["emp1"])))  # bound to the member
             self.assertEqual((conversation.title, str(conversation.portal_app_id)), ("你好", self.app_id))
             self.assertIsNotNone(run.version_id)  # a frozen version, not the draft
+
+    # -- the default agent: just ask, without choosing an app ---------------------------------------
+
+    def ask_without_an_app(self, headers, message="你好", **extra):
+        return self.client.post("/api/v1/portal/me/chat", json={"message": message, "stream": False, **extra}, headers=headers)
+
+    def set_default_agent(self, assistant_id) -> int:
+        admin = self.login("admin")
+        current = self.client.get("/api/v1/portal/settings", headers=admin).json()
+        body = {**{k: current[k] for k in SETTINGS}, "row_version": current["row_version"], "default_assistant_id": assistant_id}
+        return self.client.put("/api/v1/portal/settings", json=body, headers=admin).status_code
+
+    def test_without_a_default_agent_an_app_still_has_to_be_chosen(self) -> None:
+        refused = self.ask_without_an_app(self.emp())
+        self.assertEqual((refused.status_code, refused.json()["code"]), (422, "portal.no_default_agent"))
+        config = self.client.get("/api/v1/portal/me/config", headers=self.emp()).json()
+        self.assertFalse(config["has_default_agent"])
+
+    def test_the_default_agent_answers_a_question_asked_without_an_app_and_the_conversation_keeps_working(self) -> None:
+        self.assertEqual(self.set_default_agent(self.assistant_id), 200)
+        headers = self.emp()
+        self.assertTrue(self.client.get("/api/v1/portal/me/config", headers=headers).json()["has_default_agent"])
+        first = self.ask_without_an_app(headers, "第一个问题")
+        self.assertEqual(first.status_code, 200, first.text)
+        conversation_id = first.json()["conversation_id"]
+        listed = self.conversations(headers)["items"]
+        self.assertEqual([(item["id"], item["app_id"]) for item in listed], [(conversation_id, None)])  # no app: the default agent's own conversation
+        follow_up = self.ask_without_an_app(headers, "接着问", conversation_id=conversation_id)
+        self.assertEqual((follow_up.status_code, follow_up.json()["conversation_id"]), (200, conversation_id))
+        wrong_app = self.send(headers, "换个应用", conversation_id=conversation_id)  # a conversation without an app cannot be moved into one
+        self.assertEqual(wrong_app.status_code, 404)
+
+    def test_a_conversation_started_in_an_app_continues_in_it_without_naming_the_app_again(self) -> None:
+        headers = self.emp()
+        first = self.send(headers, "在应用里问")
+        self.assertEqual(first.status_code, 200, first.text)
+        conversation_id = first.json()["conversation_id"]
+        again = self.ask_without_an_app(headers, "继续", conversation_id=conversation_id)
+        self.assertEqual((again.status_code, again.json()["conversation_id"]), (200, conversation_id))
+        self.assertEqual(self.conversations(headers)["items"][0]["app_id"], self.app_id)
+
+    def test_only_a_published_agent_of_this_tenant_can_be_the_default(self) -> None:
+        self.assertEqual(self.set_default_agent(str(uuid4())), 422)
+        self.assertEqual(self.set_default_agent(None), 200)  # and it can be cleared again
+        options = self.client.get("/api/v1/portal/settings", headers=self.login("admin")).json()["assistant_options"]
+        self.assertIn(self.assistant_id, [item["id"] for item in options])
 
     def test_the_draft_never_answers_employees(self) -> None:
         with self.session_factory.begin() as db:

@@ -24,7 +24,7 @@ class AppLibrary(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    app_id: UUID
+    app_id: UUID | None = None  # omitted: the portal's default agent answers (or the conversation's own app when continuing one)
     message: str = Field(min_length=1, max_length=20000)
     conversation_id: UUID | None = None  # omitted: start a new conversation
     project_id: UUID | None = None  # only for a new conversation

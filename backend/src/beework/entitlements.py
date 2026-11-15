@@ -86,6 +86,27 @@ PLAN_DEFAULTS: dict[str, dict] = {
         },
     },
 }
+# Where each plan entitlement is enforced (T-170). ``None`` means the feature behind it does not exist yet: there is nothing to refuse, and whoever
+# builds it must call ``ensure_entitlement`` with that key. A test keeps this list complete, so a new entitlement cannot be added without a decision.
+ENTITLEMENT_ENFORCEMENT: dict[str, str | None] = {
+    "external_flows": "api/flow_connections.py, api/capabilities.py",
+    "mcp": "api/capabilities.py",
+    "skills": "api/capabilities.py",
+    "memory": "memory.py (long-term / shared profile tier)",
+    "channels": "channel_types.py plan_includes()",
+    "handoff": None,  # human handoff is not built yet (the handoff.requested event exists, no operator console)
+    "evaluations": "api/test_cases.py (create / edit / copy / run; existing cases stay readable and deletable)",
+    "multi_agent": "api/assistants.py (turning it on) and assistant_checks.py (publish blocker plan.multi_agent_locked)",
+    "sso": "api/login_policy.py (forced SSO); the identity provider itself is T-091 / T-146",
+    "approval_levels": "approvals.py",
+    "environments": "environments_for()",
+    "custom_domain": None,  # custom domains and white-label do not exist yet
+    "byok": None,  # tenants cannot bring their own model keys; customer-owned KMS keys are platform-side (T-122)
+    "log_retention_days": "compliance.py (retention limit)",
+    "portal_mode": "portal_seat_service.py",
+    "portal_overage": "portal_seat_service.py",
+}
+
 # Product has not fixed per-quota overage rules yet; every quota is a hard limit until T-011/T-102.
 DEFAULT_OVERAGE_POLICY = {key: "hard" for key in QUOTA_KEYS}
 

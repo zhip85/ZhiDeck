@@ -9,7 +9,7 @@ from beework.api.conventions import ApiError, check_row_version
 from beework.api.runs import _admit
 from beework.auth import require_csrf
 from beework.db import get_db
-from beework.entitlements import enforce_quota
+from beework.entitlements import enforce_quota, ensure_entitlement
 from beework.models import Membership, utc_now
 from beework.models.assistants import Assistant, AssistantVersion
 from beework.models.testcases import AssistantTestCase, AssistantTestRun
@@ -124,6 +124,7 @@ def create_test_case(
     db: Session = Depends(get_db),
 ) -> TestCaseResponse:
     assistant = _load_for_write(db, membership, assistant_id)
+    ensure_entitlement(db, assistant.tenant_id, "evaluations")  # T-170: the plan decides; existing cases stay readable and deletable
     if _count(db, assistant) >= MAX_CASES_PER_ASSISTANT:
         raise ApiError(409, "test_case.limit", f"每个智能体最多 {MAX_CASES_PER_ASSISTANT} 个测试用例")
     case = AssistantTestCase(
@@ -147,6 +148,7 @@ def update_test_case(
     db: Session = Depends(get_db),
 ) -> TestCaseResponse:
     assistant = _load_for_write(db, membership, assistant_id)
+    ensure_entitlement(db, assistant.tenant_id, "evaluations")
     case = _case_of(db, assistant, case_id, lock=True)
     if payload.row_version is not None:
         check_row_version(case, payload.row_version, db)
@@ -176,6 +178,7 @@ def copy_test_case(
     db: Session = Depends(get_db),
 ) -> TestCaseResponse:
     assistant = _load_for_write(db, membership, assistant_id)
+    ensure_entitlement(db, assistant.tenant_id, "evaluations")
     source = _case_of(db, assistant, case_id)
     if _count(db, assistant) >= MAX_CASES_PER_ASSISTANT:
         raise ApiError(409, "test_case.limit", f"每个智能体最多 {MAX_CASES_PER_ASSISTANT} 个测试用例")
@@ -216,6 +219,7 @@ def start_test_run(
 ) -> StartTestRunResponse:
     """Queue a batch for the worker; poll ``GET /assistants/{id}/test-runs/{run_id}`` for progress."""
     assistant = _load(db, membership, assistant_id)
+    ensure_entitlement(db, assistant.tenant_id, "evaluations")  # T-170: the plan decides; existing cases stay readable and deletable
     _admit(db, membership, assistant)
     expire_stale_batches(db, assistant)
     statement = select(AssistantTestCase).where(

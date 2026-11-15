@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from beework import model_catalog
 from beework.agent_teams import REASON_TEXT
 from beework.capabilities import resolve_mounts
+from beework.entitlements import has_entitlement
 from beework.gateway_sync import environment_ready
 from beework.models import PlatformModel, TenantModelEnvironment
 from beework.models.assistants import Assistant
@@ -76,6 +77,9 @@ def check_assistant(
 
     settings = config.get("mount_settings") or {}
     team = bool((config.get("multi_agent") or {}).get("enabled"))
+    if team and not has_entitlement(db, assistant.tenant_id, "multi_agent"):
+        # T-170 / PLT-083: after a downgrade it stays as it is, but it cannot go live again.
+        issues.append(CheckIssue(code="plan.multi_agent_locked", severity="blocker", message="当前套餐未包含多智能体协作，请关闭后再发布，或联系平台升级", target="capabilities"))
     for mount in resolve_mounts(db, assistant.tenant_id, config.get("mounts") or {}):
         label = mount.name or str(mount.id)
         if mount.kind == "agent":

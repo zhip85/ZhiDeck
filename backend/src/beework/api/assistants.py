@@ -22,7 +22,12 @@ from beework.auth import require_csrf
 from beework.capabilities import MOUNT_RESOLVERS
 from beework.capability_catalog import assistant_edges
 from beework.db import get_db
-from beework.entitlements import enforce_quota, get_subscription, register_usage_counter
+from beework.entitlements import (
+    enforce_quota,
+    ensure_entitlement,
+    get_subscription,
+    register_usage_counter,
+)
 from beework.models import (
     AuditEvent,
     Membership,
@@ -615,6 +620,8 @@ def update_assistant(
     name = _resolve_name_and_required(db, membership, payload, exclude_id=assistant.id, relaxed=relaxed)
     config = payload.config.model_copy(deep=True)
     _fill_default_model(db, membership, config, relaxed=relaxed)
+    if config.multi_agent.enabled and not (assistant.draft_config or {}).get("multi_agent", {}).get("enabled"):
+        ensure_entitlement(db, membership.tenant_id, "multi_agent")  # T-170: turning it on is new use; one already on stays after a downgrade
     _validate_config(
         db, membership, config, assistant_id=assistant.id,
         already_mounted=frozenset(str(target_id) for _r, _t, target_id in assistant_edges(assistant.draft_config)),

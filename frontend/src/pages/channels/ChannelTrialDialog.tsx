@@ -52,7 +52,10 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
         .then((result) => {
           if (!active) return
           const live = result.items.find((item) => item.is_live)
-          if (live) { setVersionId(live.id); offer(live.snapshot?.config) } else setBlocked(t('trial.notPublished'))
+          if (!live) { setBlocked(t('trial.notPublished')); return }
+          setVersionId(live.id)
+          // The list carries no snapshot: the published version's own record holds the questions it was published with.
+          apiRequest<Version>(`/api/v1/assistants/${channel.assistant_id}/versions/${live.id}`, {}, tenantId).then((detail) => offer(detail.snapshot?.config)).catch(() => undefined)
         })
         .catch(() => { if (active) setBlocked(t('trial.loadFailed')) })
     } else {

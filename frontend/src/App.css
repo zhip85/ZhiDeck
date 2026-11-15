@@ -4816,3 +4816,5 @@ tr.selected { background: var(--brand-soft); }
 .model-catalog-panel { overflow-x: auto; }
 .model-catalog-table .member-actions-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 190px; white-space: normal; }
 .model-catalog-table .member-actions-cell .text-action + .text-action { margin-left: 0; }
+
+.notice-warn { margin: 0; padding: 10px 14px; border: 1px solid #ecd9a8; border-radius: var(--radius-md); background: #fdf6e3; color: #7a5a14; font-size: var(--fs-sm); }

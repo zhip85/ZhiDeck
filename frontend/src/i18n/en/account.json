@@ -1,0 +1,47 @@
+{
+  "title": "Profile",
+  "save": "Save",
+  "failed": "Action failed",
+  "restriction": {
+    "mfa_enroll": "Your company requires two-step verification. Set it up below before you continue.",
+    "password_expired": "Your password has expired. Change it below before you continue."
+  },
+  "profile": {
+    "title": "Basics",
+    "name": "Name",
+    "language": "Language",
+    "saved": "Profile saved"
+  },
+  "password": {
+    "title": "Change password",
+    "current": "Current password",
+    "new": "New password",
+    "hint": "Changing it signs you out on every other device.",
+    "rules": "At least {{length}} characters",
+    "complexity": ", with three of: upper case, lower case, digits, symbols",
+    "expires": "(expires {{when}})",
+    "change": "Change password",
+    "changed": "Password changed; other devices were signed out"
+  },
+  "mfa": {
+    "title": "Two-step verification",
+    "intro": "Besides your password you enter the 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator…).",
+    "required": "Your company requires it, so it cannot be turned off.",
+    "enable": "Turn on two-step verification",
+    "scan": "Scan the QR code with your authenticator app:",
+    "qr": "Two-step verification QR code",
+    "manual": "If you cannot scan, type this key:",
+    "code": "Code",
+    "confirm": "Verify and turn on",
+    "on": "On. {{left}} recovery codes left.",
+    "renew": "Generate new recovery codes",
+    "disable": "Turn off",
+    "enabled": "Two-step verification is on",
+    "disabled": "Two-step verification is off",
+    "renewed": "New recovery codes generated; the old ones no longer work",
+    "codesTitle": "Save these recovery codes (shown only now, each works once):",
+    "copy": "Copy",
+    "copied": "Recovery codes copied",
+    "saved": "I have saved them"
+  }
+}

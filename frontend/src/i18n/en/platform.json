@@ -157,5 +157,6 @@
     "failed": "Save failed",
     "editDefault": "Edit platform default"
   },
-  "widgetTemplates": "Widget templates"
+  "widgetTemplates": "Widget templates",
+  "profile": "Profile and two-step"
 }

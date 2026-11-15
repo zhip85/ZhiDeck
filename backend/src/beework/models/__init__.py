@@ -70,6 +70,14 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "auth.account_locked": "账号因连续登录失败被锁定",
     "auth.account_unlocked": "账号锁定已解除",
     "auth.logout": "退出登录",
+    "auth.mfa_failed": "两步验证失败",
+    "auth.mfa_enabled": "开启两步验证",
+    "auth.mfa_disabled": "关闭两步验证",
+    "auth.mfa_recovery_used": "使用恢复码登录",
+    "auth.mfa_recovery_codes_renewed": "重新生成恢复码",
+    "auth.password_changed": "修改密码",
+    "auth.profile_updated": "修改个人资料",
+    "login_policy.updated": "修改登录安全设置",
     "audit.exported": "导出审计日志",
     "model_catalog.created": "新增模型目录项",
     "model_catalog.updated": "更新模型目录项",
@@ -238,6 +246,7 @@ class User(Base):
     is_platform_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     locale: Mapped[str | None] = mapped_column(String(8))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utc_now)  # T-093: the password policy's expiry counts from here
 
 
 class PlatformOperationRequest(Base):
@@ -536,6 +545,8 @@ class AuthSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     # Slides with activity; a session idle for longer than ``SESSION_IDLE_MINUTES`` is no longer valid (T-004).
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # T-093: a session that may only fix what blocks it (enrol in MFA, change an expired password) until that is done.
+    restricted_reason: Mapped[str | None] = mapped_column(String(24))
 
 
 class LoginThrottle(Base):
@@ -806,6 +817,7 @@ from beework.models import (  # noqa: E402,F401
     governance,
     jobs,
     knowledge,
+    login_policy,
     mail,
     memory,
     notification_rules,

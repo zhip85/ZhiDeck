@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from beework.api import (
+    account,
     api_keys,
     approvals,
     assistant_checks,
@@ -27,6 +28,7 @@ from beework.api import (
     knowledge,
     knowledge_documents,
     knowledge_faqs,
+    login_policy,
     members,
     notification_rules,
     notifications,
@@ -55,6 +57,7 @@ from beework.api import (
 
 router = APIRouter(prefix="/api/v1")
 for module in (
+    account,
     api_keys,
     approvals,
     assistants,
@@ -97,6 +100,7 @@ for module in (
     organizations,
     integrations,
     jobs,
+    login_policy,
     knowledge,
     knowledge_documents,
     knowledge_faqs,

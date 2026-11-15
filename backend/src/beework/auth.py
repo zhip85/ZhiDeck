@@ -7,14 +7,18 @@ from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from beework import login_security
+from beework import login_policy, login_security
 from beework.config import settings
 from beework.db import get_db
+from beework.errors import ApiError
 from beework.models import AuthSession, Membership, Tenant, User
 from beework.rbac import PORTAL_ONLY_ROLES
 from beework.security import decode_access_token
 from beework.tenant_access import READ_METHODS, tenant_access_mode
 
+# A session that has to enrol in two-step sign-in or replace an expired password may only call the account endpoints until it has.
+RESTRICTED_ALLOWED_PREFIX = "/api/v1/auth/"
+RESTRICTION_MESSAGES = {"mfa_enroll": "企业要求开启两步验证，请先在个人资料里完成绑定", "password_expired": "密码已过期，请先修改密码"}
 ACCESS_COOKIE = "beework_session"
 CSRF_COOKIE = "beework_csrf"
 
@@ -54,7 +58,7 @@ def get_current_user(
     last_active = auth_session.last_active_at or auth_session.created_at
     last_active = last_active if last_active.tzinfo else last_active.replace(tzinfo=UTC)
     idle = current - last_active
-    if idle > timedelta(minutes=settings.session_idle_minutes):
+    if idle > timedelta(minutes=login_policy.effective_for(db, user).session_idle_minutes):  # the shortest timeout of the user's tenants (T-093)
         auth_session.revoked_at = current
         db.commit()
         raise HTTPException(
@@ -66,6 +70,9 @@ def get_current_user(
     if request.headers.get("X-Background-Request") != "1" and idle >= login_security.SESSION_ACTIVITY_WRITE_INTERVAL:
         auth_session.last_active_at = current
         db.commit()
+    request.state.auth_session = auth_session
+    if auth_session.restricted_reason and not request.url.path.startswith(RESTRICTED_ALLOWED_PREFIX):
+        raise ApiError(403, "auth.restricted", RESTRICTION_MESSAGES.get(auth_session.restricted_reason, "请先完成账号安全设置"))
     return user
 
 
@@ -105,6 +112,10 @@ def _resolve_tenant_membership(
     if len(memberships) > 1:
         raise HTTPException(status_code=400, detail="请先选择一个企业工作区")
     membership = memberships[0]
+    policy = login_policy.get_policy(db, membership.tenant_id)
+    ip = request.client.host if request.client else None
+    if not login_policy.ip_allowed(policy.ip_allowlist, ip):
+        login_policy.refuse_ip(db, membership.tenant_id, ip)  # 403 auth.ip_denied (T-093)
     tenant = db.get(Tenant, membership.tenant_id)
     access_mode = tenant_access_mode(tenant.status, membership.role) if tenant else None
     if access_mode is None:

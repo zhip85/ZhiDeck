@@ -54,6 +54,8 @@ import { KnowledgeCreatePage } from './pages/knowledge/KnowledgeCreatePage'
 import { KnowledgeDetailPage } from './pages/knowledge/KnowledgeDetailPage'
 import { KnowledgeListPage } from './pages/knowledge/KnowledgeListPage'
 import { ApiKeysPage } from './pages/settings/ApiKeysPage'
+import { ProfilePage } from './pages/account/ProfilePage'
+import { LoginSecurityPage } from './pages/settings/LoginSecurityPage'
 import { NotificationRulesPage } from './pages/settings/NotificationRulesPage'
 import { WebhooksPage } from './pages/settings/WebhooksPage'
 import { ApprovalPoliciesPage } from './pages/settings/ApprovalPoliciesPage'
@@ -228,11 +230,25 @@ function App() {
     return () => window.removeEventListener('beework:unauthorized', onUnauthorized)
   }, [t])
 
-  async function handleLogin(email: string, password: string) {
-    const currentUser = await apiRequest<CurrentUser>('/api/v1/auth/login', {
+  /** Step one: a correct password either signs in or, for an account with two-step sign-in, returns a token for step two. */
+  async function handleLogin(email: string, password: string): Promise<{ mfaToken: string } | void> {
+    const result = await apiRequest<CurrentUser | { mfa_required: true; mfa_token: string }>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     })
+    if ('mfa_required' in result) return { mfaToken: result.mfa_token }
+    finishLogin(result)
+  }
+
+  async function handleMfaLogin(mfaToken: string, code: string, recoveryCode: string) {
+    const currentUser = await apiRequest<CurrentUser>('/api/v1/auth/login/mfa', {
+      method: 'POST',
+      body: JSON.stringify({ mfa_token: mfaToken, ...(recoveryCode ? { recovery_code: recoveryCode } : { code }) }),
+    })
+    finishLogin(currentUser)
+  }
+
+  function finishLogin(currentUser: CurrentUser) {
     setUser(currentUser)
     setSessionError('')
     if (isLocale(currentUser.locale) && currentUser.locale !== currentLocale()) {
@@ -241,6 +257,10 @@ function App() {
     const firstTenant = currentUser.memberships[0]?.id ?? ''
     setActiveTenantId(firstTenant)
     if (firstTenant) localStorage.setItem('beework.activeTenant', firstTenant)
+  }
+
+  async function refreshUser() {
+    setUser(await apiRequest<CurrentUser>('/api/v1/auth/me'))
   }
 
   async function handleLogout() {
@@ -277,14 +297,29 @@ function App() {
           <PortalLogin
             error={sessionError}
             onLogin={async (email, password) => {
-              await handleLogin(email, password)
+              const next = await handleLogin(email, password)
+              if (!next && location.pathname === '/portal/login') navigate('/portal', { replace: true })
+              return next
+            }}
+            onMfa={async (mfaToken, code, recoveryCode) => {
+              await handleMfaLogin(mfaToken, code, recoveryCode)
               if (location.pathname === '/portal/login') navigate('/portal', { replace: true })
             }}
           />
         </Suspense>
       )
     }
-    return <LoginPage onLogin={handleLogin} error={sessionError} />
+    return <LoginPage onLogin={handleLogin} onMfa={handleMfaLogin} error={sessionError} />
+  }
+
+  if (user.restriction) {
+    // Two-step enrolment or an expired password has to be dealt with first (T-093): nothing else is reachable until then.
+    return (
+      <div className="restricted-shell">
+        <header className="restricted-bar"><span className="brand-word">BeeWork</span><button className="secondary-button" onClick={handleLogout} type="button">{t('common:logout')}</button></header>
+        <ProfilePage onChanged={refreshUser} user={user} />
+      </div>
+    )
   }
 
   if (!user.is_platform_admin && !user.memberships.length) {
@@ -306,6 +341,15 @@ function App() {
 
   if (user.is_platform_admin && !user.memberships.length && !location.pathname.startsWith('/platform')) {
     return <Navigate to="/platform" replace />
+  }
+
+  if (user.is_platform_admin && location.pathname === '/platform/profile') {
+    return (
+      <div className="restricted-shell">
+        <header className="restricted-bar"><Link className="brand-word" to="/platform">BeeWork</Link><button className="secondary-button" onClick={handleLogout} type="button">{t('common:logout')}</button></header>
+        <ProfilePage onChanged={refreshUser} user={user} />
+      </div>
+    )
   }
 
   if (user.is_platform_admin && location.pathname.startsWith('/platform')) {
@@ -406,11 +450,13 @@ function App() {
             {t('nav:viewCapabilities')} <ArrowRight size={14} />
           </Link>
         </div>
-        <button className="profile-button" type="button" onClick={handleLogout} title={t('common:logout')}>
-          <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
-          <span className="profile-copy"><strong>{user.display_name}</strong><small>{roleLabel(activeTenant?.role ?? '', activeTenant?.custom_role_name)}</small></span>
-          <LogOut size={15} />
-        </button>
+        <div className="profile-row">
+          <Link className="profile-button" title={t('nav:profile')} to="/profile">
+            <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
+            <span className="profile-copy"><strong>{user.display_name}</strong><small>{roleLabel(activeTenant?.role ?? '', activeTenant?.custom_role_name)}</small></span>
+          </Link>
+          <button aria-label={t('common:logout')} className="icon-button" type="button" onClick={handleLogout} title={t('common:logout')}><LogOut size={15} /></button>
+        </div>
       </aside>
 
       <main className="main-area">
@@ -465,6 +511,8 @@ function App() {
             <Route path="/channels" element={hasPermission('channels:view') && activeTenant ? <ChannelsPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/settings/api" element={hasPermission('settings:view') && activeTenant ? <ApiKeysPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} environments={activeTenant.environments} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/settings/webhooks" element={hasPermission('settings:view') && activeTenant ? <WebhooksPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/settings/security" element={hasPermission('settings:view') && activeTenant ? <LoginSecurityPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/profile" element={<ProfilePage user={user} onChanged={refreshUser} />} />
             <Route path="/settings/notifications" element={hasPermission('settings:view') && activeTenant ? <NotificationRulesPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/approvals" element={canSeeApprovals && activeTenant ? <ApprovalsPage key={activeTenant.id} onChanged={() => setApprovalsTick((value) => value + 1)} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/settings/usage" element={hasPermission('settings:view') && activeTenant ? <UsagePage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />

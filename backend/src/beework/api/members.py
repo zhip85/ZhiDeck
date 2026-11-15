@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from beework import login_policy
 from beework.api.common import (
     create_login_session,
     lock_tenant,
@@ -407,6 +408,7 @@ def accept_member_invitation(
     else:
         if not payload.display_name:
             raise HTTPException(status_code=422, detail="请填写姓名")
+        login_policy.check_password_for_tenant(db, invitation.tenant_id, payload.password)  # the tenant's password rules (T-093)
         user = User(
             email=invitation.email,
             display_name=payload.display_name,

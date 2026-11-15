@@ -157,5 +157,6 @@
     "failed": "保存失败",
     "editDefault": "编辑平台默认"
   },
-  "widgetTemplates": "Widget 模板"
+  "widgetTemplates": "Widget 模板",
+  "profile": "个人资料与两步验证"
 }

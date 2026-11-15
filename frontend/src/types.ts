@@ -24,6 +24,8 @@ export type CurrentUser = {
   is_platform_admin: boolean
   locale: 'zh-CN' | 'en' | null
   memberships: TenantMembership[]
+  /** Set while the session may only fix what blocks it (T-093): enrol in two-step sign-in, or replace an expired password. */
+  restriction?: 'mfa_enroll' | 'password_expired' | null
 }
 
 export type TenantMember = {

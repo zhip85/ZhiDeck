@@ -175,7 +175,7 @@
 | [T-090](./T-090-company-profile.md) | 企业信息与组织架构补全 | T-051、T-121 | — | 待开发 | | |
 | [T-091](./T-091-sso.md) | SSO：OIDC 与 SAML | T-010、T-093 | 测试 IdP（如 Keycloak） | 待开发 | | |
 | [T-092](./T-092-ldap-scim.md) | LDAP 登录与 SCIM 用户同步 | T-091 | 测试 LDAP / SCIM 工具 | 待开发 | | |
-| [T-093](./T-093-login-policies-mfa.md) | 登录安全策略、MFA 与个人资料 | T-004 | — | 待开发 | | 可提前 |
+| [T-093](./T-093-login-policies-mfa.md) | 登录安全策略、MFA 与个人资料 | T-004 | — | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-093-login-policies-mfa`；强制 SSO 开关待 T-091（现在不能开启）；页面未目视验收 |
 | [T-095](./T-095-wecom-login.md) | 企业微信登录与通讯录同步 | T-091 | 企业微信测试企业 | 待开发 | | 2026-11-10 新增 |
 | [T-146](./T-146-portal-login-identity.md) | AI 门户 · 登录与身份 | T-142、T-091、T-092、T-095 | 测试 IdP | 待开发 | | 2026-11-10 新增 |
 | [T-148](./T-148-portal-attachments-voice.md) | 员工端附件与语音输入 | T-143、T-121 | OpenAI API Key（语音转写） | 待开发 | | 2026-11-10 新增；默认 `gpt-4o-mini-transcribe` |

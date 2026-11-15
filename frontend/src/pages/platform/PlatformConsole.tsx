@@ -109,6 +109,9 @@ export function PlatformConsole({
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/baseline">
           <ShieldAlert size={18} strokeWidth={1.8} /><span>{t('baseline')}</span>
         </NavLink>
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/profile">
+          <ShieldCheck size={18} strokeWidth={1.8} /><span>{t('profile')}</span>
+        </NavLink>
         <div className="nav-caption">{t('auditSection')}</div>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/platform/audit">
           <FileText size={18} strokeWidth={1.8} /><span>{t('auditPage')}</span>

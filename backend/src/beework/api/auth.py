@@ -5,7 +5,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from beework import login_security
+from beework import login_policy, login_security, totp
 from beework.api.common import (
     create_login_session,
     make_current_user_response,
@@ -18,13 +18,19 @@ from beework.auth import (
     require_csrf,
 )
 from beework.db import get_db
+from beework.errors import ApiError
+from beework.events import emit_event
 from beework.models import (
     AuthSession,
+    Membership,
     User,
 )
+from beework.models.login_policy import MfaRecoveryCode, UserMfa
 from beework.schemas import (
     CurrentUserResponse,
     LoginRequest,
+    MfaChallenge,
+    MfaLoginRequest,
     TenantMembershipResponse,
     UserPreferencesRequest,
 )
@@ -37,13 +43,34 @@ from beework.security import (
 router = APIRouter()
 
 
-@router.post("/auth/login", response_model=CurrentUserResponse)
+def _finish_login(db: Session, user: User, response: Response) -> CurrentUserResponse:
+    """Everything that is done once the person is who they say they are: the session (restricted when something must be fixed first), the audit entry."""
+    current = make_current_user_response(db, user)
+    if not user.is_platform_admin and not current.memberships:
+        raise HTTPException(status_code=403, detail="账号当前没有可用的企业工作区")
+    restriction = login_policy.restriction_of(db, user)
+    create_login_session(db, user, response, restriction)
+    record_user_activity(db, user, "auth.login")
+    db.commit()
+    return make_current_user_response(db, user, restriction)
+
+
+def _sso_required(db: Session, user: User) -> bool:
+    """Forced SSO: a member of a tenant that turned it on may only sign in through the identity provider; tenant administrators keep the password
+    as an emergency way in (SET-032)."""
+    for membership in db.scalars(select(Membership).where(Membership.user_id == user.id, Membership.status == "active")):
+        if login_policy.get_policy(db, membership.tenant_id).enforce_sso and membership.role != "tenant_admin":
+            return True
+    return False
+
+
+@router.post("/auth/login", response_model=CurrentUserResponse | MfaChallenge)
 def login(
     payload: LoginRequest,
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
-) -> CurrentUserResponse:
+) -> CurrentUserResponse | MfaChallenge:
     email = str(payload.email).strip().lower()
     ip = request.client.host if request.client else None
     login_security.ensure_not_throttled(db, ip=ip, email=email)
@@ -64,15 +91,57 @@ def login(
         if locked is not None:
             raise locked
         raise HTTPException(status_code=401, detail="邮箱或密码不正确")
+    if _sso_required(db, user):
+        raise ApiError(403, "auth.sso_required", "企业要求通过单点登录（SSO）登录")
+    if login_policy.has_mfa(db, user):
+        # The password was right, but the failures only reset once the second step is too (otherwise a stolen password could clear the counter).
+        return MfaChallenge(mfa_token=login_policy.issue_mfa_token(user.id))
     login_security.record_success(db, email=email)
+    return _finish_login(db, user, response)
 
-    current = make_current_user_response(db, user)
-    if not user.is_platform_admin and not current.memberships:
-        raise HTTPException(status_code=403, detail="账号当前没有可用的企业工作区")
-    create_login_session(db, user, response)
-    record_user_activity(db, user, "auth.login")
+
+def _mfa_failed(db: Session, user: User, ip: str | None) -> None:
+    record_user_activity(db, user, "auth.mfa_failed", result="failure", details={"email": user.email})
+    for tenant_id in db.scalars(select(Membership.tenant_id).where(Membership.user_id == user.id, Membership.status == "active")):
+        emit_event(db, tenant_id, "security.event", {"kind": "mfa_failed", "user_id": str(user.id)})  # who hears of it is the tenant's choice
+    locked = login_security.record_failure(db, ip=ip, email=user.email, user=user)  # guessing codes counts like guessing passwords
     db.commit()
-    return make_current_user_response(db, user)
+    if locked is not None:
+        raise locked
+    raise ApiError(401, "auth.mfa_invalid", "验证码不正确")
+
+
+@router.post("/auth/login/mfa", response_model=CurrentUserResponse)
+def login_mfa(
+    payload: MfaLoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> CurrentUserResponse:
+    """The second step: the code of the authenticator app, or one recovery code (single use)."""
+    user = db.get(User, login_policy.read_mfa_token(payload.mfa_token))
+    if user is None or not user.is_active:
+        raise ApiError(401, "auth.mfa_token_invalid", "验证已过期，请重新输入密码")
+    ip = request.client.host if request.client else None
+    login_security.ensure_not_throttled(db, ip=ip, email=user.email)
+    mfa = db.get(UserMfa, user.id)
+    if mfa is None or mfa.enabled_at is None:
+        raise ApiError(401, "auth.mfa_token_invalid", "验证已过期，请重新输入密码")
+    if payload.code:
+        step = totp.verify(login_policy.mfa_secret(mfa), payload.code, mfa.last_used_step)
+        if step is None:
+            _mfa_failed(db, user, ip)
+        mfa.last_used_step = step  # the same code cannot be used again, however quickly it is replayed
+    elif payload.recovery_code:
+        code = db.scalar(select(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id, MfaRecoveryCode.code_hash == totp.hash_recovery(payload.recovery_code), MfaRecoveryCode.used_at.is_(None)))
+        if code is None:
+            _mfa_failed(db, user, ip)
+        code.used_at = login_security.now()
+        record_user_activity(db, user, "auth.mfa_recovery_used")
+    else:
+        raise ApiError(422, "auth.mfa_code_missing", "请输入验证码或恢复码")
+    login_security.record_success(db, email=user.email)
+    return _finish_login(db, user, response)
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -105,10 +174,12 @@ def logout(
 
 @router.get("/auth/me", response_model=CurrentUserResponse)
 def current_user(
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CurrentUserResponse:
-    return make_current_user_response(db, user)
+    session = getattr(request.state, "auth_session", None)
+    return make_current_user_response(db, user, session.restricted_reason if session is not None else None)
 
 
 @router.patch("/auth/me/preferences", response_model=CurrentUserResponse)

@@ -9,12 +9,12 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from beework import login_security, portal_profile_service, portal_service
+from beework import login_policy, login_security, portal_profile_service, portal_service
 from beework.auth import ACCESS_COOKIE, require_csrf
 from beework.db import get_db
 from beework.errors import ApiError
 from beework.memory import delete_end_user_memories
-from beework.models import AuditEvent, AuthSession, Membership, Organization, User
+from beework.models import AuditEvent, AuthSession, Membership, Organization, User, utc_now
 from beework.models.conversations import EndUser
 from beework.models.memory import EndUserMemory
 from beework.models.portal import PortalApp
@@ -189,8 +189,10 @@ def change_my_password(
         raise ApiError(422, "auth.password_incorrect", "当前密码不正确")
     if verify_password(payload.new_password, user.password_hash):
         raise ApiError(422, "auth.password_unchanged", "新密码不能与当前密码相同")
+    login_policy.check_password_for_user(db, user, payload.new_password)  # the strictest password rules of the person's tenants (T-093)
     login_security.record_success(db, email=user.email)
     user.password_hash = hash_password(payload.new_password)
+    user.password_changed_at = utc_now()
     try:
         _user_id, current_token = decode_access_token(session_cookie or "")
     except (jwt.InvalidTokenError, ValueError, KeyError):

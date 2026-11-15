@@ -6,13 +6,16 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { MfaStep } from '../../components/MfaStep'
 import { LanguageSwitch } from '../../i18n/LanguageSwitch'
 
 export function LoginPage({
   onLogin,
+  onMfa,
   error,
 }: {
-  onLogin: (email: string, password: string) => Promise<void>
+  onLogin: (email: string, password: string) => Promise<{ mfaToken: string } | void>
+  onMfa: (mfaToken: string, code: string, recoveryCode: string) => Promise<void>
   error: string
 }) {
   const { t } = useTranslation('auth')
@@ -21,13 +24,15 @@ export function LoginPage({
   const [password, setPassword] = useState(import.meta.env.DEV ? 'Beework-Dev-2026!' : '')
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [mfaToken, setMfaToken] = useState<string | null>(null)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSubmitting(true)
     setFormError('')
     try {
-      await onLogin(email, password)
+      const next = await onLogin(email, password)
+      if (next) setMfaToken(next.mfaToken)
     } catch (loginError) {
       setFormError(loginError instanceof Error ? loginError.message : t('login.failed'))
     } finally {
@@ -73,6 +78,7 @@ export function LoginPage({
             type="button"
           >{t('login.platformTab')}</button>
         </div>
+        {mfaToken ? <MfaStep onCancel={() => setMfaToken(null)} onSubmit={(code, recovery) => onMfa(mfaToken, code, recovery)} /> : (
         <form className="login-form" onSubmit={submit}>
           <label htmlFor="login-email">{loginType === 'platform' ? t('login.emailPlatform') : t('login.emailTenant')}</label>
           <input
@@ -97,6 +103,7 @@ export function LoginPage({
             {submitting ? t('login.submitting') : loginType === 'platform' ? t('login.submitPlatform') : t('login.submitTenant')} <ArrowRight size={16} />
           </button>
         </form>
+        )}
         {import.meta.env.DEV && (
           <div className="login-demo-note">
             <strong>{loginType === 'platform' ? t('login.demoPlatform') : t('login.demoTenant')}</strong>

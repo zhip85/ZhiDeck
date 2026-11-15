@@ -8,7 +8,8 @@
     "rules": "Rule library",
     "glossary": "Glossary",
     "webhooks": "Webhooks",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "security": "Sign-in security"
   },
   "privacy": {
     "title": "Data & privacy",
@@ -181,5 +182,37 @@
     "deleted": "Rule deleted",
     "deleteBody": "Delete the rule for “{{event}}”? Messages waiting for a digest are discarded.",
     "failed": "Action failed"
+  },
+  "security": {
+    "title": "Sign-in security",
+    "subtitle": "Control how members of this company sign in. A change applies from each person's next sign-in.",
+    "sso": "Single sign-on",
+    "ssoOn": "Require SSO",
+    "ssoHint": "Members can then only sign in through SSO; tenant administrators keep the password as an emergency way in.",
+    "ssoMissing": "No SSO identity provider is configured yet, so this cannot be turned on.",
+    "mfa": "Two-step verification (MFA)",
+    "mfaModes": {
+      "off": "Off",
+      "admins": "Required for administrators",
+      "all": "Required for everyone"
+    },
+    "mfaHint": "When on, people who have not set it up are led to do so at their next sign-in and can only reach their profile until they have.",
+    "password": "Password policy",
+    "minLength": "Minimum length (8–64)",
+    "complexity": "Require three of: upper case, lower case, digits, symbols",
+    "maxAge": "Lifetime (days, 30–365)",
+    "never": "Never expires",
+    "session": "Session",
+    "idle": "Idle timeout (minutes, 15–10080)",
+    "platformDefault": "Platform default",
+    "idleHint": "For someone in several companies, the shortest one applies.",
+    "ip": "IP allow-list",
+    "ipHint": "One IP or range (CIDR, e.g. 203.0.113.0/24) per line; empty means no restriction. Your current IP ({{ip}}) is checked before saving so you cannot lock yourself out.",
+    "lockout": "Failed-login lock: {{count}} failures in a row lock the account for {{minutes}} minutes (fixed).",
+    "applies": "Password rules apply to newly set passwords; the lifetime counts from the last change.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Sign-in security saved",
+    "failed": "Save failed"
   }
 }

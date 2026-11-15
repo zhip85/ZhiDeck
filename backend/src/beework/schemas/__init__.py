@@ -412,6 +412,21 @@ class CurrentUserResponse(BaseModel):
     is_platform_admin: bool
     locale: str | None = None
     memberships: list[TenantMembershipResponse]
+    # T-093: set while the session may only fix what blocks it: "mfa_enroll" (the tenant requires two-step sign-in) or "password_expired"
+    restriction: str | None = None
+
+
+class MfaChallenge(BaseModel):
+    """Answer to a correct password when the account has two-step sign-in: nothing is signed in yet."""
+
+    mfa_required: bool = True
+    mfa_token: str
+
+
+class MfaLoginRequest(BaseModel):
+    mfa_token: str = Field(min_length=10, max_length=1000)
+    code: str | None = Field(default=None, max_length=16)
+    recovery_code: str | None = Field(default=None, max_length=32)
 
 
 class UserPreferencesRequest(BaseModel):

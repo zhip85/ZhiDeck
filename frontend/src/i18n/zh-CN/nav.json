@@ -29,5 +29,6 @@
     "run": "发布与运营"
   },
   "aiPortal": "AI 门户",
-  "traces": "调用追踪"
+  "traces": "调用追踪",
+  "profile": "个人资料"
 }

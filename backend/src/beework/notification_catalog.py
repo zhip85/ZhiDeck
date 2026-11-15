@@ -24,7 +24,11 @@ LABELS = {
 APPROVAL_RESULTS = {"approved", "rejected", "withdrawn"}
 APPROVAL_STATES = {"submitted": ("已提交", "submitted"), "level_approved": ("上一级已通过，待你处理", "approved at the previous level"),
                    "approved": ("已通过", "approved"), "rejected": ("已驳回", "rejected"), "withdrawn": ("已撤回", "withdrawn")}
-SECURITY_KINDS = {"login_locked": ("有账号因登录失败次数过多被锁定", "An account was locked after too many failed logins")}
+SECURITY_KINDS = {
+    "login_locked": ("有账号因登录失败次数过多被锁定", "An account was locked after too many failed logins"),
+    "mfa_failed": ("有账号的两步验证码输入错误", "A two-step verification code was entered wrongly"),
+    "ip_denied": ("有请求因不在 IP 白名单内被拒绝", "A request was refused because its IP is not on the allow-list"),
+}
 
 
 def rule_events_of(event_type: str, payload: dict[str, Any]) -> list[str]:

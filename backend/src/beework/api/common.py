@@ -34,11 +34,11 @@ from beework.security import create_access_token
 from beework.tenant_access import tenant_access_mode
 
 
-def create_login_session(db: Session, user: User, response: Response) -> None:
+def create_login_session(db: Session, user: User, response: Response, restricted_reason: str | None = None) -> None:
     token_id = secrets.token_urlsafe(32)
     now = login_security.now()
     expires_at = now + timedelta(minutes=settings.session_max_minutes)
-    db.add(AuthSession(user_id=user.id, token_id=token_id, expires_at=expires_at, last_active_at=now))
+    db.add(AuthSession(user_id=user.id, token_id=token_id, expires_at=expires_at, last_active_at=now, restricted_reason=restricted_reason))
     db.flush()
     session_token = create_access_token(user.id, token_id)
     csrf_token = secrets.token_urlsafe(32)
@@ -93,7 +93,7 @@ def lock_tenant(db: Session, tenant_id: UUID) -> Tenant:
     return tenant
 
 
-def make_current_user_response(db: Session, user: User) -> CurrentUserResponse:
+def make_current_user_response(db: Session, user: User, restriction: str | None = None) -> CurrentUserResponse:
     memberships = list(
         db.execute(
             select(Tenant, Membership, Organization.name, TenantRole)
@@ -117,6 +117,7 @@ def make_current_user_response(db: Session, user: User) -> CurrentUserResponse:
         display_name=user.display_name,
         is_platform_admin=user.is_platform_admin,
         locale=user.locale,
+        restriction=restriction,
         memberships=[
             TenantMembershipResponse(
                 id=tenant.id,

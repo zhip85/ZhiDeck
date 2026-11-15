@@ -4534,3 +4534,13 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .rule-dialog { width: min(560px, 96vw); max-height: 92vh; overflow: auto; }
 .rule-checks { display: grid; gap: 4px; max-height: 140px; overflow: auto; }
 .row-muted { opacity: 0.6; }
+.mfa-setup { display: grid; gap: 8px; max-width: 360px; margin-top: 8px; }
+.recovery-codes { display: block; white-space: pre-wrap; line-height: 1.9; letter-spacing: 0.04em; }
+.profile-language { display: flex; align-items: center; gap: 12px; }
+.profile-page { max-width: 720px; }
+.profile-row { display: flex; align-items: center; gap: 4px; }
+.profile-row .profile-button { flex: 1; min-width: 0; text-decoration: none; color: inherit; }
+.restricted-shell { min-height: 100vh; background: var(--canvas); }
+.restricted-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+.security-form { display: grid; gap: 14px; max-width: 640px; }
+.security-form fieldset { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); }

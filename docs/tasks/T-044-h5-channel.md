@@ -11,8 +11,8 @@
 
 ## 验收标准
 
-- [ ] 非允许域名嵌入（iframe）被拒；路径冲突 409。
-- [ ] Playwright 移动视口：打开 → 发送消息 → 收到流式回复 → 组件渲染。
+- [x] 非允许域名嵌入（iframe）被拒；路径冲突 409。
+- [x] Playwright 移动视口：打开 → 发送消息 → 收到流式回复 → 组件渲染。
 
 ## 完成记录
 
@@ -45,3 +45,8 @@
 **结果（真实栈）**：`scripts/check_open_api_e2e.py` 全部通过，包括新增的 H5 段（页面与 `frame-ancestors` 只有允许域名、本站 Origin 才能开会话、其他 Origin 403、经 H5 令牌完成一次 SSE 对话）；`scripts/check_h5_mobile.mjs` 在**真实 Chromium** 的 iPhone 13（390×664）与 Pixel 5（393×727）设备配置下通过：页面自动打开并显示欢迎语、整屏无悬浮按钮、无横向滚动、输入框字号 ≥ 16px、发送后出现真实的流式回复（LiteLLM mock_response → Worker → 页面）、无页面错误、刷新后可再次打开。**这是桌面 Chromium 的移动模拟，不是真机 iOS / Android；WebKit（Safari）与 Firefox 没有跑。**
 
 **顺带修复的一个真实缺陷**：跑这条真实栈检查时发现，**新建目录模型同步到 LiteLLM 会失败**——`LiteLLMClient.delete_model` 只把 404 当作“已不存在”，而当前的 LiteLLM 对不存在的模型返回 `400 “Model with id=… not found in db”`，而 `upsert_model` 先删后建，于是每个新模型都同步失败（`gateway_sync_status = failed`）。这是 T-014 把“忽略所有 400”收紧为“只忽略 404”时引入的，之前一直没被发现，因为开发栈的 Worker 容器 35 小时没重启、跑的是旧代码。现在 `delete_model` 也接受带 “not found in db” 的 400（其他 400 仍然报错），并加了测试。另外，**开发栈的 Worker 不会自动重载代码**，合并新代码后需要 `docker compose restart worker`（这次已重启）；留意这一点，否则 Worker 会按旧代码校验 API 写入的新字段（这次 `oc.components` 就因此让 e2e 的对话失败过一次）。
+
+## 验收记录（2026-11-15）
+
+非允许域名嵌入被拒、路径冲突、`frame-ancestors`（`test_h5`）；真实 Chromium 的 iPhone 13 / Pixel 5 移动视口检查已在 T-044b 记录中通过（`scripts/check_h5_mobile.mjs`）。真实手机浏览器未验证。
+后端全量测试（sqlite）通过。

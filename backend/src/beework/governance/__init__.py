@@ -264,7 +264,7 @@ def apply_baseline_change(db: Session, operation: str, rule_id: UUID | None, fie
         return rule
     rule = db.get(SecurityBaselineRule, rule_id)
     if rule is None:
-        raise ApiError(404, "not_found", "未找到安全基线规则")
+        raise ApiError(404, "not_found", "未找到平台安全规则")
     if operation == "delete":
         db.delete(rule)
         return None
@@ -343,7 +343,7 @@ def request_or_apply(
 
 
 def _summary(kind: str, operation: str, name: str) -> str:
-    noun = "平台 PII 规则" if kind == "pii_rule" else "安全基线规则"
+    noun = "平台 PII 规则" if kind == "pii_rule" else "平台安全规则"
     verb = {"create": "新增", "update": "修改（停用或下线强制）", "delete": "删除"}[operation]
     return f"{verb}{noun}：{name}"[:300]
 

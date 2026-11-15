@@ -106,7 +106,7 @@
     }
   },
   "piiRules": "PII 规则",
-  "baseline": "安全基线",
+  "baseline": "平台安全规则",
   "glossaries": "行业术语表",
   "skills": "内置 Skill",
   "mailPage": {

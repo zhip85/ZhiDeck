@@ -194,7 +194,7 @@
       "suggestedHint": "Show AI-generated conversation starters to users",
       "feedback": "Thumbs up / down",
       "feedbackHint": "Collect quality feedback on each reply",
-      "ready": "A draft will be created that inherits {{tenant}}'s security baseline."
+      "ready": "A draft will be created that inherits {{tenant}}'s platform security rules."
     },
     "language": {
       "zh-CN": "简体中文",

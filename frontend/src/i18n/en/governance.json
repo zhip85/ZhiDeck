@@ -91,7 +91,7 @@
     "rejectReason": "Reason for rejection"
   },
   "baseline": {
-    "title": "Security baseline",
+    "title": "Platform security rules",
     "subtitle": "Platform rules distributed to tenants by plan, region and industry; drafts are not distributed.",
     "new": "New baseline rule",
     "editTitle": "Edit baseline rule",
@@ -159,7 +159,7 @@
     "new": "New tenant rule",
     "editTitle": "Edit rule",
     "chainLabel": "Inheritance chain",
-    "chainPlatform": "Platform security baseline · read-only",
+    "chainPlatform": "Platform security rules · read-only",
     "chainPlatformCounts": "{{total}} PII rules · {{enforced}} enforced",
     "chainTenant": "{{name}} rule library",
     "chainTenantCounts": "{{inherited}} inherited · {{own}} tenant-level · {{total}} total · {{effective}} in force",

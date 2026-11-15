@@ -194,7 +194,7 @@
       "suggestedHint": "向用户展示 AI 生成的开场问题",
       "feedback": "赞踩反馈",
       "feedbackHint": "收集单条回复的质量反馈",
-      "ready": "将创建继承 {{tenant}} 安全基线的草稿。"
+      "ready": "将创建继承 {{tenant}} 平台安全规则的草稿。"
     },
     "language": {
       "zh-CN": "简体中文",

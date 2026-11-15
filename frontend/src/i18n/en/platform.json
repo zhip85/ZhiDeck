@@ -106,7 +106,7 @@
     }
   },
   "piiRules": "PII rules",
-  "baseline": "Security baseline",
+  "baseline": "Platform security rules",
   "glossaries": "Industry glossaries",
   "skills": "Built-in skills",
   "mailPage": {

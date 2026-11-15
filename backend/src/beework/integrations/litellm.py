@@ -169,6 +169,28 @@ class LiteLLMClient:
         )
         return created["key"]
 
+    def team_exists(self, team_id: str) -> bool:
+        """Whether the gateway still knows the team (a restored gateway database may have lost it, T-122)."""
+        try:
+            self._request("GET", "/team/info", params={"team_id": team_id})
+        except GatewayError as exc:
+            if exc.status_code in (400, 404):
+                return False
+            raise
+        return True
+
+    def key_works(self, key: str) -> bool:
+        """Whether the virtual key is accepted by the gateway (blocked keys still count: they exist and can be unblocked)."""
+        try:
+            self.accessible_models(api_key=key)
+        except GatewayError as exc:
+            if "block" in str(exc).lower():
+                return True  # exists, only blocked on purpose (T-005)
+            if exc.status_code in (401, 403, 404):
+                return False
+            raise
+        return True
+
     def block_key(self, key: str) -> None:
         """Make the virtual key unusable without deleting it, so unblocking restores access (T-005)."""
         self._request("POST", "/key/block", json={"key": key})

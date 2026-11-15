@@ -195,7 +195,7 @@
 | [T-111](./T-111-templates-industry-packs.md) | 助理模板与行业包 | T-110、T-020、T-051、T-053 | 行业包内容需产品确认 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-120](./T-120-kms-envelope-encryption.md) | KMS 信封加密与密钥轮换 | — | 生产 KMS 选型 | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-120-kms`（基于 T-121 分支，需先合 T-121）；Vault 与客户自有密钥只对假服务验证过，云 KMS 适配器未做；重新加密需手动执行一次 `kms_admin.py reencrypt` |
 | [T-121](./T-121-object-storage-scan.md) | 对象存储适配与上传病毒扫描 | T-002 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-121-object-store`；S3 与 ClamAV 没有连过真实服务（只有 mock、离线 boto3 与假 clamd）；新增依赖 boto3 |
-| [T-122](./T-122-backup-restore.md) | 备份与恢复 | T-121、T-124 | — | 待开发 | | |
+| [T-122](./T-122-backup-restore.md) | 备份与恢复 | T-121、T-124 | — | 待验收 | | 分支 `task/T-122-backup-restore`；WAL-G 演练通过（RPO 实测 120 秒）；**RTO 未证明（只有 388 MB 数据）、S3 未连真实存储、演练用 PG16**；调度与告警等 T-124 |
 | [T-123](./T-123-observability.md) | 平台可观测：指标、日志、告警与 SLO | T-002 | — | 已完成 | 2026-11-15 | 自带 Prometheus 导出（未用 OTel）；旅程探测与 Alertmanager 未做 |
 | [T-124](./T-124-deployment.md) | 部署：Helm、单机与私有化开关 | T-120、T-121、T-123 | — | 待开发 | | |
 | [T-125](./T-125-performance-capacity.md) | 性能与容量验证 | T-124 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |

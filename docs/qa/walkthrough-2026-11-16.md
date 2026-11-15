@@ -4,11 +4,13 @@
 再用 `scripts/qa/walkthrough.mjs`（Playwright）逐页访问 58 个页面视图（桌面 1440、手机 390），收集控制台错误、失败请求、溢出、
 未翻译键和截图，之后人工 / 模型读截图与页面文字提质疑。**脚本只收集证据，不判断功能价值。**
 
-重新运行：
+重新运行（开发栈要先 `docker compose up`）：
 
-    ./scripts/seed-qa.sh
-    mkdir -p /tmp/qa-pw && cd /tmp/qa-pw && npm i playwright && npx playwright install chromium
-    NODE_PATH=/tmp/qa-pw/node_modules node scripts/qa/walkthrough.mjs [--only=platform|admin|employee]
+    ./scripts/qa/run.sh          # 种子数据 + 逐页走查 + 流程走查 + 恢复 QA 密码
+    ./scripts/qa/run.sh pages    # 只跑逐页走查（约 1 分钟）
+    ./scripts/qa/run.sh flows    # 只跑点击流程（约 3 分钟）
+
+第一次会把 Playwright 装进 `.local/qa-pw`（被 git 忽略，不是产品依赖）。报告在 `.local/qa-report/<时间>/`。
 
 ## 发现（按优先级）
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Globe, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ApiRequestError, apiRequest } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import type { TenantMembership } from '../../types'
@@ -33,6 +33,8 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
   const [error, setError] = useState('')
   const [notice, setNotice] = useState<{ text: string; approvalId?: string } | null>(null)
   const [editing, setEditing] = useState<Channel | 'new' | null>(null)
+  const [startStep, setStartStep] = useState<1 | 2>(1)
+  const [params, setParams] = useSearchParams()
   const [embedFor, setEmbedFor] = useState<Channel | null>(null)
   const [trying, setTrying] = useState<Channel | null>(null)
   const [deleting, setDeleting] = useState<Channel | null>(null)
@@ -41,6 +43,18 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
   const [reload, setReload] = useState(0)
 
   const refresh = useCallback(() => setReload((value) => value + 1), [])
+
+  // A link from the agent's component orchestration page opens the channel on the components step.
+  const linkedChannel = params.get('channel')
+  useEffect(() => {
+    if (!linkedChannel || !channels) return
+    const found = channels.find((item) => item.id === linkedChannel)
+    if (found && can('channels:edit')) { setStartStep(params.get('step') === 'components' ? 2 : 1); setEditing(found) }
+    const next = new URLSearchParams(params)
+    next.delete('channel'); next.delete('step')
+    setParams(next, { replace: true })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedChannel, channels])
 
   useEffect(() => {
     let active = true
@@ -114,7 +128,7 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
     <section className={embedded ? 'channels-embedded' : 'settings-page'}>
       <div className="page-heading">
         <div>{embedded ? <h2>{t('embeddedTitle')}</h2> : <h1>{t('title')}</h1>}<p>{t('subtitle')}</p></div>
-        {tab === 'instances' && can('channels:edit') && <button className="primary-button" disabled={assistants.length === 0} onClick={() => setEditing('new')} type="button"><Plus size={14} /> {t('new')}</button>}
+        {tab === 'instances' && can('channels:edit') && <button className="primary-button" disabled={assistants.length === 0} onClick={() => { setStartStep(1); setEditing('new') }} type="button"><Plus size={14} /> {t('new')}</button>}
       </div>
       {(!embedded || assistantId) && (
         <div className="channel-tabs" role="tablist">
@@ -160,7 +174,7 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
       {tab === 'instances' && channels && channels.length > 0 && (
         <div className="assistants-table-wrap">
           <table className="assistants-table">
-            <thead><tr><th>{t('columns.channel')}</th><th>{t('columns.assistant')}</th><th>{t('columns.environment')}</th><th>{t('columns.version')}</th><th>{t('columns.status')}</th><th /></tr></thead>
+            <thead><tr><th>{t('columns.channel')}</th><th>{t('columns.assistant')}</th><th>{t('columns.environment')}</th><th>{t('columns.version')}</th><th>{t('columns.components')}</th><th>{t('columns.status')}</th><th /></tr></thead>
             <tbody>
               {channels.map((channel) => (
                 <tr key={channel.id}>
@@ -172,10 +186,15 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
                     {channel.has_unpublished_changes && <small className="tenant-status-note">{t('unpublished')}</small>}
                     {channel.pending_approval_id && <Link className="assistant-status in_progress" to={`/approvals?id=${channel.pending_approval_id}`}>{t('inApproval')}</Link>}
                   </td>
+                  <td>
+                    {can('channels:edit')
+                      ? <button className="text-button" onClick={() => { setStartStep(2); setEditing(channel) }} title={t('componentsCell.edit')} type="button">{channel.component_ids.length > 0 ? t('componentsCell.count', { count: channel.component_ids.length }) : t('componentsCell.none')}</button>
+                      : (channel.component_ids.length > 0 ? t('componentsCell.count', { count: channel.component_ids.length }) : t('componentsCell.none'))}
+                  </td>
                   <td><span className={`approval-status ${channel.status === 'active' ? 'approved' : channel.status === 'disabled' ? 'rejected' : channel.status === 'error' ? 'failed' : 'withdrawn'}`} title={channel.health_error ?? undefined}>{t(`status.${channel.status}`)}</span></td>
                   <td className="row-actions">
                     {channel.assistant_id && <button className="text-button" onClick={() => setTrying(channel)} title={t('trial.hint')} type="button">{t('trial.action')}</button>}
-                    {can('channels:edit') && <button className="text-button" onClick={() => setEditing(channel)} type="button">{t('settings')}</button>}
+                    {can('channels:edit') && <button className="text-button" onClick={() => { setStartStep(1); setEditing(channel) }} type="button">{t('settings')}</button>}
                     {can('channels:publish') && <button className="text-button" onClick={() => setPublishing(channel)} type="button">{t('publish.action')}</button>}
                     {channel.integration && <button className="text-button" onClick={() => setEmbedFor(channel)} type="button">{t('embed.short')}</button>}
                     {(can('channels:publish') || can('channels:edit') || can('channels:delete')) && (
@@ -206,6 +225,7 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); setNotice({ text: t('saved') }); refresh() }}
           presetAssistantId={assistantId}
+          startStep={startStep}
           tenantId={tenantId}
         />
       )}

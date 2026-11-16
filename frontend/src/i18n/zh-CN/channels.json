@@ -42,7 +42,8 @@
     "assistant": "智能体",
     "environment": "环境",
     "version": "已发布版本",
-    "status": "状态"
+    "status": "状态",
+    "components": "组件"
   },
   "dialog": {
     "create": "新建渠道",
@@ -293,5 +294,10 @@
     "placeholder": "输入消息…",
     "send": "发送"
   },
-  "more": "更多"
+  "more": "更多",
+  "componentsCell": {
+    "count": "{{count}} 个",
+    "none": "未选择",
+    "edit": "选择这个渠道使用的组件"
+  }
 }

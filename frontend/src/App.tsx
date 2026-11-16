@@ -47,6 +47,7 @@ import { LiveConversationsPage } from './pages/conversations/LiveConversationsPa
 import { TracesPage } from './pages/traces/TracesPage'
 import { InviteAcceptancePage } from './pages/auth/InviteAcceptancePage'
 import { LoginPage } from './pages/auth/LoginPage'
+import { Copyright } from './components/Copyright'
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/auth/PasswordResetPages'
 import { NoTenantAccessPage } from './pages/auth/NoTenantAccessPage'
 import { Dashboard } from './pages/dashboard/Dashboard'
@@ -484,6 +485,7 @@ function App() {
           </Link>
           <button aria-label={t('common:logout')} className="icon-button" type="button" onClick={handleLogout} title={t('common:logout')}><LogOut size={15} /></button>
         </div>
+        <Copyright className="sidebar-copyright" />
         </div>
       </aside>
 

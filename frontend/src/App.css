@@ -4861,3 +4861,23 @@ tr.selected { background: var(--brand-soft); }
 .ai-label-preview { display: grid; gap: 4px; justify-items: start; padding: 12px; border: 1px dashed var(--border, #d8dedb); border-radius: 10px; }
 .ai-label-preview small { font-size: 11px; color: var(--muted, #6b7571); }
 .ai-label-bubble { padding: 8px 11px; border-radius: 10px; background: #fff; border: 1px solid #e3e8e5; }
+
+.copyright-line {
+  display: block;
+  color: var(--muted, #6b7280);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.sidebar-copyright {
+  padding: 6px 12px 10px;
+  text-align: center;
+}
+
+.sidebar-collapsed .sidebar-copyright {
+  display: none;
+}
+
+.login-copyright {
+  margin-top: 12px;
+}

@@ -391,25 +391,24 @@
     "mode": {
       "plan": {
         "title": "Let the agent plan",
-        "desc": "Recommended. Recognition is only a hint; the agent decides how to call it and whether to combine other capabilities."
+        "desc": "Recommended. Pick it when intent overlaps or several capabilities must combine."
       },
       "direct": {
         "title": "Call directly, a model composes the reply",
-        "desc": "When the intent is clear, skip planning, call it, and have a model turn the result into a reply."
+        "desc": "Pick it when the intent is clear and unambiguous; a model composes the reply."
       },
       "direct_raw": {
         "title": "Call directly, return the result as is",
-        "desc": "For capabilities whose result is already finished text; not for ones that return JSON or raw data."
+        "desc": "Pick it when the result is finished text; not for JSON."
       },
       "direct_dify": {
-        "title": "Call directly; Dify's answer is returned as is",
-        "desc": "When the intent is clear, skip planning, call this flow and reply with Dify's answer as is, without a model rewriting it."
+        "title": "Call directly",
+        "desc": "Pick it when the flow is a complete step and its answer must not be rewritten."
       }
     },
     "notes": {
       "kb": "A knowledge base is never called directly and needs no timeout or retry: only a high-score FAQ hit answers on its own (handled separately); otherwise the agent retrieves and answers.",
-      "write": "This is a write operation: it is never called directly. The agent plans it and asks the user to confirm before it runs.",
-      "dify": "There is no separate return setting: with direct calls, Dify's answer is always returned as is; with “Let the agent plan”, the agent calls it as a tool and composes the result."
+      "write": "This is a write operation: it is never called directly. The agent plans it and asks the user to confirm before it runs."
     },
     "advanced": "Advanced: timeout and retry",
     "advancedHint": "Most capabilities should keep the defaults. Change them only if calls often time out or the downstream fails now and then; retries apply to read-only calls only."

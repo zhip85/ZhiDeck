@@ -219,6 +219,8 @@
   "experience": {
     "title": "{{type}} · 体验配置",
     "chain": "继承链",
+    "chainCaption": "配置逐级继承，后面的层级覆盖前面的：",
+    "editing": "当前编辑",
     "save": "保存更改",
     "restore": "恢复继承",
     "loadFailed": "无法加载体验配置",

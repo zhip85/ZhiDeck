@@ -183,75 +183,83 @@ export function FaqTab({ tenant, kbId, onChanged }: { tenant: TenantMembership; 
       </div>
       {page && page.items.length === 0 && <p className="assistants-empty-filtered">{page.counts.all === 0 ? t('faq.empty0') : t('faq.noMatch')}</p>}
       {page && page.items.length > 0 && (
-        <div className="assistants-table-wrap">
-          <table className="assistants-table">
-            <thead><tr><th>{t('faq.colQuestion')}</th><th>{t('faq.colStatus')}</th><th>{t('faq.colExpires')}</th><th>{t('faq.colHits')}</th><th /></tr></thead>
-            <tbody>
-              {page.items.map((faq) => (
-                <tr key={faq.id}>
-                  <td>
-                    <strong>{faq.question}</strong>
-                    <small className="platform-tenant-slug">{faq.answer.length > 80 ? `${faq.answer.slice(0, 80)}…` : faq.answer}</small>
-                    {faq.similar_questions.length > 0 && <small className="platform-tenant-slug">{t('faq.similarCount', { count: faq.similar_questions.length })}</small>}
-                  </td>
-                  <td>
-                    <span className={`assistant-status knowledge-faq-${faq.status}`}>{t(`faq.statuses.${faq.status}`)}</span>
-                    {faq.status === 'published' && faq.sync_status !== 'synced' && <small className={faq.sync_status === 'failed' || faq.sync_status === 'not_configured' ? 'form-error' : 'platform-tenant-slug'}>{t(`faq.sync.${faq.sync_status}`)}{faq.sync_error ? `：${faq.sync_error}` : ''}</small>}
-                  </td>
-                  <td>{faq.expires_at ?? '—'}</td>
-                  <td>{faq.hits_30d}</td>
-                  <td className="knowledge-doc-actions">
-                    {can('publish') && faq.status === 'published' && faq.sync_status === 'failed' && <button aria-label={t('faq.retry')} className="icon-button" onClick={() => void run(`${faq.id}/retry`, 'POST', t('faq.retried'))} title={t('faq.retry')} type="button"><RefreshCw size={15} /></button>}
-                    {can('publish') && faq.status === 'published' && <button className="text-button" onClick={() => void run(`${faq.id}/unpublish`, 'POST', t('faq.unpublished'))} type="button">{t('faq.unpublish')}</button>}
-                    {can('publish') && faq.status !== 'published' && <button className="text-button" onClick={() => void run(`${faq.id}/publish`, 'POST', t('faq.published'))} type="button">{t('faq.publish')}</button>}
-                    {can('edit') && <button aria-label={t('faq.edit')} className="icon-button" onClick={() => edit(faq)} title={t('faq.edit')} type="button"><Pencil size={15} /></button>}
-                    {can('edit') && <button aria-label={t('faq.copy')} className="icon-button" onClick={() => void run(`${faq.id}/copy`, 'POST', t('faq.copied'))} title={t('faq.copy')} type="button"><Copy size={15} /></button>}
-                    {can('delete') && <button aria-label={t('menuDelete')} className="icon-button" onClick={() => setDeleting(faq)} title={t('menuDelete')} type="button"><Trash2 size={15} /></button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="faq-list">
+          {page.items.map((faq) => (
+            <li className="faq-item" key={faq.id}>
+              <div className="faq-main">
+                <strong>{faq.question}</strong>
+                <p className="faq-answer">{faq.answer}</p>
+                <div className="faq-meta">
+                  {faq.similar_questions.length > 0 && <span>{t('faq.similarCount', { count: faq.similar_questions.length })}</span>}
+                  <span>{t('faq.colExpires')}：{faq.expires_at ?? '—'}</span>
+                  <span>{t('faq.colHits')}：{faq.hits_30d}</span>
+                </div>
+              </div>
+              <div className="faq-state">
+                <span className={`assistant-status knowledge-faq-${faq.status}`}>{t(`faq.statuses.${faq.status}`)}</span>
+                {faq.status === 'published' && faq.sync_status !== 'synced' && <small className={faq.sync_status === 'failed' || faq.sync_status === 'not_configured' ? 'form-error' : 'platform-tenant-slug'}>{t(`faq.sync.${faq.sync_status}`)}{faq.sync_error ? `：${faq.sync_error}` : ''}</small>}
+              </div>
+              <div className="faq-actions">
+                {can('publish') && faq.status === 'published' && faq.sync_status === 'failed' && <button aria-label={t('faq.retry')} className="icon-button" onClick={() => void run(`${faq.id}/retry`, 'POST', t('faq.retried'))} title={t('faq.retry')} type="button"><RefreshCw size={15} /></button>}
+                {can('publish') && faq.status === 'published' && <button className="text-button" onClick={() => void run(`${faq.id}/unpublish`, 'POST', t('faq.unpublished'))} type="button">{t('faq.unpublish')}</button>}
+                {can('publish') && faq.status !== 'published' && <button className="text-button" onClick={() => void run(`${faq.id}/publish`, 'POST', t('faq.published'))} type="button">{t('faq.publish')}</button>}
+                {can('edit') && <button aria-label={t('faq.edit')} className="icon-button" onClick={() => edit(faq)} title={t('faq.edit')} type="button"><Pencil size={15} /></button>}
+                {can('edit') && <button aria-label={t('faq.copy')} className="icon-button" onClick={() => void run(`${faq.id}/copy`, 'POST', t('faq.copied'))} title={t('faq.copy')} type="button"><Copy size={15} /></button>}
+                {can('delete') && <button aria-label={t('menuDelete')} className="icon-button" onClick={() => setDeleting(faq)} title={t('menuDelete')} type="button"><Trash2 size={15} /></button>}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
 
       {draft && (
         <div className="modal-backdrop" onClick={() => !saving && setDraft(null)} role="presentation">
-          <div aria-labelledby="faq-title" aria-modal="true" className="create-modal" onClick={(event) => event.stopPropagation()} role="dialog">
+          <div aria-labelledby="faq-title" aria-modal="true" className="create-modal faq-dialog" onClick={(event) => event.stopPropagation()} role="dialog">
             <button aria-label={t('cancel')} className="modal-close" onClick={() => setDraft(null)} type="button"><X size={18} /></button>
             <h2 id="faq-title">{t(draft.id ? 'faq.editTitle' : 'faq.new')}</h2>
-            <label>{t('faq.question')}
-              <input maxLength={200} onChange={(event) => setDraft({ ...draft, question: event.target.value })} value={draft.question} />
-              <small>{draft.question.length}/200</small>
-            </label>
-            <label>{t('faq.similar')}
-              <div className="knowledge-tags">
-                {draft.similar.map((value) => (
-                  <span className="assistant-status" key={value}>{value} <button aria-label={t('faq.removeTag', { name: value })} onClick={() => setDraft({ ...draft, similar: draft.similar.filter((item) => item !== value) })} type="button"><X size={12} /></button></span>
-                ))}
-              </div>
-              <input
-                onBlur={addTag}
-                onChange={(event) => setTag(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addTag() } }}
-                placeholder={t('faq.similarPlaceholder')}
-                value={tag}
-              />
-            </label>
-            <label>{t('faq.answer')}
-              <textarea maxLength={2000} onChange={(event) => setDraft({ ...draft, answer: event.target.value })} rows={6} value={draft.answer} />
-              <small>{draft.answer.length}/2000</small>
-            </label>
-            <label>{t('faq.expires')}
-              <input onChange={(event) => setDraft({ ...draft, expires_at: event.target.value })} type="date" value={draft.expires_at} />
-              <small>{t('faq.expiresHint')}</small>
-            </label>
-            <label>{t('faq.colStatus')}
-              <select disabled={!can('publish')} onChange={(event) => setDraft({ ...draft, status: event.target.value as 'draft' | 'published' })} value={draft.status}>
-                <option value="draft">{t('faq.statuses.draft')}</option>
-                <option value="published">{t('faq.statuses.published')}</option>
-              </select>
-            </label>
+            <div className="faq-dialog-body">
+              <section className="faq-dialog-main">
+                <label className="kb-field">
+                  <span>{t('faq.question')}<small className="faq-count">{draft.question.length}/200</small></span>
+                  <input maxLength={200} onChange={(event) => setDraft({ ...draft, question: event.target.value })} value={draft.question} />
+                </label>
+                <label className="kb-field">
+                  <span>{t('faq.answer')}<small className="faq-count">{draft.answer.length}/2000</small></span>
+                  <textarea maxLength={2000} onChange={(event) => setDraft({ ...draft, answer: event.target.value })} rows={11} value={draft.answer} />
+                </label>
+              </section>
+              <aside className="faq-dialog-side">
+                <div className="kb-field">
+                  <span>{t('faq.similar')}<small className="faq-count">{draft.similar.length}/10</small></span>
+                  <input
+                    onBlur={addTag}
+                    onChange={(event) => setTag(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addTag() } }}
+                    placeholder={t('faq.similarPlaceholder')}
+                    value={tag}
+                  />
+                  {draft.similar.length > 0 && (
+                    <div className="knowledge-tags">
+                      {draft.similar.map((value) => (
+                        <span className="assistant-status" key={value}>{value} <button aria-label={t('faq.removeTag', { name: value })} onClick={() => setDraft({ ...draft, similar: draft.similar.filter((item) => item !== value) })} type="button"><X size={12} /></button></span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <label className="kb-field">
+                  <span>{t('faq.expires')}</span>
+                  <input onChange={(event) => setDraft({ ...draft, expires_at: event.target.value })} type="date" value={draft.expires_at} />
+                  <small>{t('faq.expiresHint')}</small>
+                </label>
+                <label className="kb-field">
+                  <span>{t('faq.colStatus')}</span>
+                  <select disabled={!can('publish')} onChange={(event) => setDraft({ ...draft, status: event.target.value as 'draft' | 'published' })} value={draft.status}>
+                    <option value="draft">{t('faq.statuses.draft')}</option>
+                    <option value="published">{t('faq.statuses.published')}</option>
+                  </select>
+                </label>
+              </aside>
+            </div>
             {formError && <p className="form-error" role="alert">{formError}</p>}
             <div className="plans-actions">
               <button className="text-button" disabled={saving} onClick={() => setDraft(null)} type="button">{t('cancel')}</button>

@@ -213,6 +213,8 @@ export type PlatformModel = {
   api_key_masked: string
   api_version: string | null
   region: string
+  domestic_filed: boolean
+  filing_number: string | null
   context_window: number | null
   max_output_tokens: number | null
   default_temperature: string | null
@@ -242,6 +244,8 @@ export type ModelDraft = {
   api_key: string
   api_version: string
   region: string
+  domestic_filed: boolean
+  filing_number: string
   context_window: string
   max_output_tokens: string
   default_temperature: string

@@ -177,6 +177,7 @@ class WidgetConfig(BaseModel):
     forms: bool = True
     streaming: bool = True
     suggested_questions: list[str] = Field(default_factory=list)  # shown under the welcome text of an empty conversation
+    ai_label: dict[str, str] | None = None  # T-131: the AI-generated label every reply must show (China-region tenants), else absent
 
 
 class H5SessionRequest(BaseModel):

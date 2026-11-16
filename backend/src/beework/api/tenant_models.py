@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from beework import model_catalog
 from beework.api.conventions import current_environment
 from beework.auth import (
     get_console_membership,
@@ -57,6 +58,8 @@ def _eligible_tenant_models(db: Session, tenant: Tenant) -> list[PlatformModel]:
     ))
     eligible = []
     for model in models:
+        if not model_catalog.region_allows(tenant.region, model):
+            continue  # T-131: a China-region tenant only gets filed models
         if model.availability == "all_plans":
             eligible.append(model)
         elif model.availability == "professional_plus" and tenant.plan in {

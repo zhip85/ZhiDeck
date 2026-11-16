@@ -32,6 +32,7 @@ import { PlatformMailPage } from './PlatformMailPage'
 import { PlatformPlansPage } from './PlatformPlansPage'
 import { PlatformSkillsPage } from './PlatformSkillsPage'
 import { PlatformGlossaryPage } from './glossary/PlatformGlossaryPage'
+import { PlatformAiLabelPage } from './PlatformAiLabelPage'
 import { PlatformBaselinePage } from './governance/PlatformBaselinePage'
 import { PlatformPiiRulesPage } from './governance/PlatformPiiRulesPage'
 import { ProfilePage } from '../account/ProfilePage'
@@ -62,6 +63,7 @@ export function PlatformConsole({
   const isGlossaryPage = location.pathname === '/platform/glossaries'
   const isPiiPage = location.pathname === '/platform/pii-rules'
   const isBaselinePage = location.pathname === '/platform/baseline'
+  const isAiLabelPage = location.pathname === '/platform/ai-label'
   const isSkillsPage = location.pathname === '/platform/skills'
   const isChannelTypesPage = location.pathname === '/platform/channel-types'
   const isWidgetTemplatesPage = location.pathname === '/platform/widget-templates'
@@ -113,6 +115,9 @@ export function PlatformConsole({
         </NavLink>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('baseline') : undefined} to="/platform/baseline">
           <ShieldAlert size={18} strokeWidth={1.8} /><span>{t('baseline')}</span>
+        </NavLink>
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('aiLabel.nav') : undefined} to="/platform/ai-label">
+          <ScanEye size={18} strokeWidth={1.8} /><span>{t('aiLabel.nav')}</span>
         </NavLink>
         <div className="nav-caption">{t('opsAudit')}</div>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('jobs') : undefined} to="/platform/jobs">
@@ -169,6 +174,8 @@ export function PlatformConsole({
                 ? <PlatformPiiRulesPage currentUserId={user.id} />
               : isBaselinePage
                 ? <PlatformBaselinePage currentUserId={user.id} />
+              : isAiLabelPage
+                ? <PlatformAiLabelPage />
               : isSkillsPage
                 ? <PlatformSkillsPage />
               : isChannelTypesPage

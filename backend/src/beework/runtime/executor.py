@@ -635,6 +635,7 @@ def _execute_run(
             reply_message = append_message(
                 db, conversation, "assistant", text,
                 run_id=run.id, trace_id=trace_url.rsplit("/", 1)[-1] if trace_url else None, citations=citations,
+                generator=dsl.model_alias,
             )
             message_id = str(reply_message.id)  # T-080: the visitor rates this message (赞 / 踩) by id
             conversation.tokens += (usage.get("input") or 0) + (usage.get("output") or 0)

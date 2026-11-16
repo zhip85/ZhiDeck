@@ -146,13 +146,14 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
           <h1>{kb.name}</h1>
           <p>{kb.description || t('detailDefaultDescription')}</p>
         </div>
-        <div className="knowledge-badges">
-          <span className="assistant-status">{t(`type.${kb.kb_type}`)}</span>
-          <span className="assistant-status">{t(`engine.${kb.engine}`)}</span>
-          <span className={`assistant-status knowledge-status-${kb.status}`}>{t(`status.${kb.status}`)}</span>
-          {settingsView && <span className="assistant-status">{t('settingsBadge')}</span>}
-          {!settingsView && <Link className="text-button" to={`/knowledge/${kb.id}?view=settings`}>{t('menuSettings')}</Link>}
-        </div>
+        {!settingsView && (
+          <div className="knowledge-badges">
+            <span className="assistant-status">{t(`type.${kb.kb_type}`)}</span>
+            <span className="assistant-status">{t(`engine.${kb.engine}`)}</span>
+            <span className={`assistant-status knowledge-status-${kb.status}`}>{t(`status.${kb.status}`)}</span>
+            <Link className="text-button" to={`/knowledge/${kb.id}?view=settings`}>{t('menuSettings')}</Link>
+          </div>
+        )}
       </div>
       {notice && <p className="assistants-notice" role="status">{notice}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}

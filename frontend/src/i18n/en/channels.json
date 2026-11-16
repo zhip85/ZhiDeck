@@ -163,7 +163,9 @@
   "tabs": {
     "instances": "Channels",
     "types": "Channel types",
-    "components": "Components"
+    "components": "Components",
+    "style": "Channel style",
+    "api": "API access"
   },
   "typeStatus": {
     "enabled": "Enabled"
@@ -217,6 +219,8 @@
   "experience": {
     "title": "{{type}} · Experience",
     "chain": "Inheritance chain",
+    "chainCaption": "Settings are inherited level by level; a later level overrides an earlier one:",
+    "editing": "Editing",
     "save": "Save changes",
     "restore": "Restore inheritance",
     "loadFailed": "Could not load the experience settings",

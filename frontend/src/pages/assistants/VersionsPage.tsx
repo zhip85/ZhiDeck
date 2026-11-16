@@ -140,12 +140,13 @@ export function VersionsPage({ tenant, assistantId: embeddedId, embedded = false
       {data && data.items.length > 0 && (
         <div className="version-compare">
           <h2>{t('compare.title')}</h2>
-          <div className="assistants-toolbar">
+          <div className="version-compare-bar">
             <label>{t('compare.from')}
               <select onChange={(event) => setFrom(event.target.value)} value={from}>
                 {data.items.map((version) => <option key={version.id} value={version.id}>v{version.version}</option>)}
               </select>
             </label>
+            <span aria-hidden="true" className="version-compare-arrow">→</span>
             <label>{t('compare.to')}
               <select onChange={(event) => setTo(event.target.value)} value={to}>
                 <option value="draft">{t('compare.draft')}</option>

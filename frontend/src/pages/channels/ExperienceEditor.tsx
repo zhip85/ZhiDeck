@@ -115,8 +115,13 @@ export function ExperienceEditor({
         <button aria-label={t('close')} className="modal-close" onClick={onClose} type="button"><X size={18} /></button>
         <small>{t(`experience.kicker.${level}`)}</small>
         <h2 id="experience-title">{t('experience.title', { type: view?.channel_type_name ?? channelType })}</h2>
+        <p className="experience-chain-caption">{t('experience.chainCaption')}</p>
         <ol aria-label={t('experience.chain')} className="experience-chain">
-          {LEVELS.map((item, index) => <li aria-current={item === level} className={item === level ? 'current' : ''} key={item}>{String(index + 1).padStart(2, '0')} {t(`experience.level.${item}`)}</li>)}
+          {LEVELS.map((item) => (
+            <li aria-current={item === level ? 'step' : undefined} className={item === level ? 'current' : ''} key={item}>
+              {t(`experience.level.${item}`)}{item === level && <em>{t('experience.editing')}</em>}
+            </li>
+          ))}
         </ol>
         {error && <p className="form-error" role="alert">{error}</p>}
         {!view && !error && <p className="wizard-muted">{t('loading')}</p>}

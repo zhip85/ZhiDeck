@@ -9,6 +9,7 @@ import { ChannelDialog } from './ChannelDialog'
 import type { AssistantOption, Channel, ChannelType } from './ChannelDialog'
 import { ExperienceEditor } from './ExperienceEditor'
 import { ChannelTrialDialog } from './ChannelTrialDialog'
+import { OpenApiCard } from './OpenApiCard'
 import type { Level } from './ExperienceEditor'
 import { PublishDialog } from './PublishDialog'
 import { QrCode } from './QrCode'
@@ -25,7 +26,7 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
   const [assistants, setAssistants] = useState<AssistantOption[]>([])
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
-  const [tab, setTab] = useState<'instances' | 'components' | 'types'>('instances')
+  const [tab, setTab] = useState<'instances' | 'components' | 'types' | 'style' | 'api'>('instances')
   const [types, setTypes] = useState<ChannelType[]>([])
   const [publishing, setPublishing] = useState<Channel | null>(null)
   const [experience, setExperience] = useState<{ level: Level; type: string; channelId?: string } | null>(null)
@@ -113,12 +114,12 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
     <section className={embedded ? 'channels-embedded' : 'settings-page'}>
       <div className="page-heading">
         <div>{embedded ? <h2>{t('embeddedTitle')}</h2> : <h1>{t('title')}</h1>}<p>{t('subtitle')}</p></div>
-        {can('channels:edit') && <button className="primary-button" disabled={assistants.length === 0} onClick={() => setEditing('new')} type="button"><Plus size={14} /> {t('new')}</button>}
+        {tab === 'instances' && can('channels:edit') && <button className="primary-button" disabled={assistants.length === 0} onClick={() => setEditing('new')} type="button"><Plus size={14} /> {t('new')}</button>}
       </div>
-      {!embedded && (
+      {(!embedded || assistantId) && (
         <div className="channel-tabs" role="tablist">
-          {(['instances', 'components', 'types'] as const).map((value) => (
-            <button aria-selected={tab === value} className={tab === value ? 'active' : ''} key={value} onClick={() => setTab(value)} role="tab" type="button">{t(`tabs.${value}`)}</button>
+          {(embedded ? (can('channels:edit') ? ['instances', 'style', 'api'] : ['instances', 'api']) : ['instances', 'components', 'types'] as const).map((value) => (
+            <button aria-selected={tab === value} className={tab === value ? 'active' : ''} key={value} onClick={() => setTab(value as typeof tab)} role="tab" type="button">{t(`tabs.${value}`)}</button>
           ))}
         </div>
       )}
@@ -147,13 +148,14 @@ export function ChannelsPage({ tenant, assistantId, embedded = false }: { tenant
       )}
       {notice && <p className="assistants-notice" role="status">{notice.text} {notice.approvalId && <Link to={`/approvals?id=${notice.approvalId}`}>{t('publish.viewApproval')}</Link>}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      {embedded && assistantId && can('channels:edit') && (
+      {embedded && assistantId && tab === 'style' && can('channels:edit') && (
         <section className="channel-assistant-styles">
           <h3>{t('experience.assistantTitle')}</h3>
           <p className="wizard-muted">{t('experience.assistantHint')}</p>
           <p>{types.filter((item) => item.available).map((item) => <button className="secondary-button" key={item.code} onClick={() => setExperience({ level: 'assistant', type: item.code })} type="button">{item.name} · {t('experience.configure')}</button>)}</p>
         </section>
       )}
+      {embedded && assistantId && tab === 'api' && <OpenApiCard assistantId={assistantId} />}
       {tab === 'instances' && channels && channels.length === 0 && <p className="assistants-empty-filtered">{t('empty')}</p>}
       {tab === 'instances' && channels && channels.length > 0 && (
         <div className="assistants-table-wrap">

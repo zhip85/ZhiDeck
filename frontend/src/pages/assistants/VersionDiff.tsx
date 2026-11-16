@@ -17,11 +17,18 @@ export function ChangeList({ changes }: { changes: VersionChange[] }) {
     <ul className="version-changes">
       {changes.map((change) => (
         <li key={`${change.section}:${change.field}`}>
-          <strong>{t(`compare.sections.${change.section}`, { defaultValue: change.section })}</strong>
-          <small>{change.field}</small>
+          <div className="version-change-head">
+            <strong>{t(`compare.sections.${change.section}`, { defaultValue: change.section })}</strong>
+            <code>{change.field}</code>
+          </div>
           {change.lines && change.lines.length > 0
             ? <pre className="version-lines">{change.lines.join('\n')}</pre>
-            : <p><span className="diff-from">{t('compare.from_label')}: {show(change.from)}</span><span className="diff-to">{t('compare.to_label')}: {show(change.to)}</span></p>}
+            : (
+              <dl className="version-change-values">
+                <dt>{t('compare.from_label')}</dt><dd className="diff-from">{show(change.from)}</dd>
+                <dt>{t('compare.to_label')}</dt><dd className="diff-to">{show(change.to)}</dd>
+              </dl>
+            )}
         </li>
       ))}
     </ul>

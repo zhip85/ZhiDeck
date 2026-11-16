@@ -55,6 +55,8 @@ export function RoutingDialog({ entry, canEdit, tenantId, onClose, onSaved }: { 
   // Only the three-way choice for plain tools sets "return as is"; for the others the stored value is kept.
   const directEnabled = choosable ? mode !== 'plan' : entry.direct_enabled
   const directOutput = choosable && choices.modes.includes('direct_raw') ? mode === 'direct_raw' : entry.direct_output
+  // A Dify flow has no “composed by a model” variant: a direct call always returns its answer as is.
+  const modeKey = (value: AnswerMode, part: 'title' | 'desc' = 'title') => `routing.mode.${value === 'direct' && choices.note === 'dify' ? 'direct_dify' : value}.${part}`
   const hasCustomPolicy = entry.timeout_ms !== null || Boolean(entry.retry)
 
   async function save(event: FormEvent) {
@@ -126,7 +128,7 @@ export function RoutingDialog({ entry, canEdit, tenantId, onClose, onSaved }: { 
                 {choices.modes.map((value) => (
                   <label className={mode === value ? 'selected' : ''} key={value}>
                     <input checked={mode === value} name="answer-mode" onChange={() => setMode(value)} type="radio" />
-                    <span><strong>{t(`routing.mode.${value}.title`)}</strong><small>{t(`routing.mode.${value}.desc`)}</small></span>
+                    <span><strong>{t(modeKey(value))}</strong><small>{t(modeKey(value, 'desc'))}</small></span>
                   </label>
                 ))}
               </div>

@@ -22,13 +22,13 @@ export type ChannelPreviewProps = {
   entry?: string
 }
 
-function Chat({ title, welcome, userText, replyText, cardText, quick, color, radius, dark }: ChannelPreviewProps) {
+function Chat({ type, title, welcome, userText, replyText, cardText, quick, color, radius, dark }: ChannelPreviewProps) {
   return (
     <div className={`pv-chat${dark ? ' dark' : ''}`} style={radius === undefined ? undefined : { borderRadius: radius }}>
       <header style={{ background: color }}>{title}</header>
       <div className="pv-messages">
         <p className="bubble bot">{welcome}</p>
-        <p className="bubble user">{userText}</p>
+        <p className="bubble user" style={type === 'website' ? { background: color, color: '#fff' } : undefined}>{userText}</p>
         {replyText && <p className="bubble bot">{replyText}</p>}
         {cardText && <p className="bubble bot">{cardText}</p>}
         {quick && quick.length > 0 && <p className="pv-quick">{quick.map((text) => <span key={text}>{text}</span>)}</p>}

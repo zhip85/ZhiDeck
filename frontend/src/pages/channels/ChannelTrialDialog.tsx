@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { RotateCcw, Send, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
@@ -107,7 +108,7 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
   }
 
   const chat = (
-    <div className={`trial-phone trial-${channel.type}`} style={typeof channel.effective_experience.radius === 'number' && channel.type === 'website' ? { borderRadius: channel.effective_experience.radius } : undefined}>
+    <div className={`trial-phone trial-${channel.type}`} style={{ '--trial-color': color, ...(typeof channel.effective_experience.radius === 'number' && channel.type === 'website' ? { borderRadius: channel.effective_experience.radius } : {}) } as CSSProperties}>
       <header style={{ background: color }}>
         <strong>{title}</strong>
         <button aria-label={t('trial.restart')} className="trial-restart" disabled={bubbles.length === 0} onClick={reset} title={t('trial.restart')} type="button"><RotateCcw size={14} /></button>
@@ -128,7 +129,7 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
       {blocked && <p className="form-error trial-blocked" role="alert">{blocked}</p>}
       <form className="trial-input" onSubmit={(event) => { event.preventDefault(); void send(input) }}>
         <input aria-label={t('trial.inputLabel')} disabled={Boolean(blocked)} maxLength={2000} onChange={(event) => setInput(event.target.value)} placeholder={t('trial.placeholder')} value={input} />
-        <button aria-label={t('trial.send')} disabled={sending || Boolean(blocked) || !input.trim()} style={{ background: color }} type="submit"><Send size={15} /></button>
+        <button aria-label={t('trial.send')} disabled={sending || Boolean(blocked) || !input.trim()} style={{ background: color }} type="submit">{channel.type === 'website' ? <span>{t('trial.send')}</span> : <Send size={15} />}</button>
       </form>
     </div>
   )

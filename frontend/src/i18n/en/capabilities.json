@@ -402,7 +402,7 @@
         "desc": "For capabilities whose result is already finished text; not for ones that return JSON or raw data."
       },
       "direct_dify": {
-        "title": "Call directly; Dify's answer is returned as is",
+        "title": "Call directly",
         "desc": "When the intent is clear, skip planning, call this flow and reply with Dify's answer as is, without a model rewriting it."
       }
     },

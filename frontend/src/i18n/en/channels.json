@@ -163,7 +163,9 @@
   "tabs": {
     "instances": "Channels",
     "types": "Channel types",
-    "components": "Components"
+    "components": "Components",
+    "style": "Channel style",
+    "api": "API access"
   },
   "typeStatus": {
     "enabled": "Enabled"

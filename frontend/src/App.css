@@ -3887,10 +3887,13 @@
 .publish-note textarea { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 .version-changes { display: grid; gap: 10px; margin: 8px 0; padding: 0; list-style: none; }
 .version-changes li { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: var(--fs-sm); }
-.version-changes small { margin-left: 8px; color: #7d8983; }
-.version-changes p { display: grid; gap: 2px; margin: 4px 0 0; }
-.diff-from { color: #9b2c2c; word-break: break-word; }
-.diff-to { color: #1f6a43; word-break: break-word; }
+.version-change-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.version-change-head code { padding: 1px 6px; border-radius: 6px; background: #f3f6f3; color: #66736d; font-size: var(--fs-xs); }
+.version-change-values { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 10px; align-items: baseline; margin: 8px 0 0; }
+.version-change-values dt { color: #7d8983; font-size: var(--fs-xs); }
+.version-change-values dd { margin: 0; padding: 4px 8px; border-radius: 6px; font-size: var(--fs-xs); word-break: break-word; }
+.diff-from { background: #fdecec; color: #9b2c2c; }
+.diff-to { background: #e2f4ea; color: #1f6a43; }
 .version-lines { max-height: 280px; margin: 6px 0 0; padding: 8px 10px; overflow: auto; border-radius: 8px; background: #f3f6f3; font-size: var(--fs-xs); white-space: pre-wrap; }
 .version-timeline { display: grid; gap: 12px; margin: 12px 0; padding: 0 0 0 4px; list-style: none; border-left: 2px solid var(--line); }
 .version-timeline li { position: relative; display: grid; gap: 4px; margin-left: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
@@ -3898,7 +3901,11 @@
 .version-timeline p { margin: 0; font-size: var(--fs-sm); }
 .version-actions { display: flex; gap: 12px; }
 .version-compare { display: grid; gap: 8px; margin-top: 20px; }
-.version-compare label { display: grid; gap: 4px; font-size: var(--fs-xs); }
+.version-compare label { display: grid; gap: 4px; color: #66736d; font-size: var(--fs-xs); }
+.version-compare-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.version-compare-bar select { width: 168px; height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; font-size: var(--fs-sm); }
+.version-compare-bar .secondary-button { height: 34px; }
+.version-compare-arrow { padding-bottom: 7px; color: #7d8983; }
 
 .assistant-name-link { color: inherit; text-decoration: none; }
 .assistant-name-link:hover { text-decoration: underline; }

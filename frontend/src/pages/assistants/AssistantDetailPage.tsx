@@ -14,7 +14,6 @@ import { CapabilityPicker } from './CapabilityPicker'
 import type { Selection } from './CapabilityPicker'
 import { DependenciesTab } from './DependenciesTab'
 import { ChannelsPage } from '../channels/ChannelsPage'
-import { OpenApiCard } from '../channels/OpenApiCard'
 import { PublishDialog } from './PublishDialog'
 import { ConversationsPage } from './ConversationsPage'
 import { TestCasesTab } from './TestCasesTab'
@@ -278,7 +277,6 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
       {tab === 'channels' && (
         <div className="detail-channels">
           <ChannelsPage assistantId={assistant.id} embedded tenant={tenant} />
-          <OpenApiCard assistantId={assistant.id} />
         </div>
       )}
       {tab === 'dependencies' && <DependenciesTab assistantId={assistant.id} tenantId={tenantId} />}

@@ -163,7 +163,9 @@
   "tabs": {
     "instances": "渠道实例",
     "types": "渠道类型",
-    "components": "组件库"
+    "components": "组件库",
+    "style": "渠道样式",
+    "api": "API 接入"
   },
   "typeStatus": {
     "enabled": "已启用"

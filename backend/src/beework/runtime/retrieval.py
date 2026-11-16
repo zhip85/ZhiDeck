@@ -57,21 +57,26 @@ class EngineRetriever:
     ) -> RetrievalResult:
         if not bases:
             return RetrievalResult(chunks=[], mode="none")
-        faq_hits: list[RetrievedChunk] = []
-        doc_hits: list[RetrievedChunk] = []
         engines: list[str] = []
-        for engine in dict.fromkeys(base.engine for base in bases):
+        # FAQ first: a matching FAQ is the standard answer, so the documents are only searched when no FAQ matches (one engine call saved).
+        chosen = self._search_all(bases, "faq", query, top_k, engines)
+        if not chosen:
+            chosen = self._search_all(bases, "document", query, top_k, engines)
+        chosen.sort(key=lambda chunk: chunk.score, reverse=True)
+        return RetrievalResult(chunks=chosen[:top_k], mode="+".join(dict.fromkeys(engines)))
+
+    def _search_all(self, bases: Sequence[KnowledgeBaseRef], kind: str, query: str, top_k: int, engines: list[str]) -> list[RetrievedChunk]:
+        """One pass over the datasets of ``kind`` ("faq" or "document") of every base; only engines that have such a dataset are opened."""
+        def dataset_of(base: KnowledgeBaseRef) -> str | None:
+            return base.faq_dataset_id if kind == "faq" else base.dataset_id
+
+        found: list[RetrievedChunk] = []
+        for engine in dict.fromkeys(base.engine for base in bases if dataset_of(base)):
             engines.append(engine)
             with self._open(engine) as client:
-                for base in (b for b in bases if b.engine == engine):
-                    if base.faq_dataset_id:
-                        faq_hits += self._search(client, base, base.faq_dataset_id, query, top_k, "faq")
-                    if base.dataset_id:
-                        doc_hits += self._search(client, base, base.dataset_id, query, top_k, "document")
-        # A confident FAQ match is the standard answer; passages are only the fallback.
-        chosen = faq_hits or doc_hits
-        chosen.sort(key=lambda chunk: chunk.score, reverse=True)
-        return RetrievalResult(chunks=chosen[:top_k], mode="+".join(engines))
+                for base in (b for b in bases if b.engine == engine and dataset_of(b)):
+                    found += self._search(client, base, str(dataset_of(base)), query, top_k, kind)
+        return found
 
     @staticmethod
     def _search(

@@ -170,6 +170,7 @@
 | [T-174](./T-174-backup-production-drill.md) | 备份恢复的生产级演练 | T-122、T-124、T-121 | 从 T-122 拆出 | 待开发 | | 2026-11-15 |
 | [T-175](./T-175-capability-routing-inline.md) | 意图与路由设置回到各能力自己的页面，去掉“注册中心”页签 | T-160 | 从使用反馈拆出 | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-175-capability-routing-inline`；仅前端 | 2026-11-16 |
 | [T-176](./T-176-channel-components-entry.md) | 渠道与组件的关联入口：渠道列表“组件”列、编排页“选择组件”直达 | T-040、T-041 | 从使用反馈拆出 | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-176-channel-components-entry`；仅前端 | 2026-11-16 |
+| [T-177](./T-177-faq-first-retrieval.md) | FAQ 优先检索：FAQ 命中就直接用，没有再查文档 | T-032、T-161 | 从使用反馈拆出 | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-177-faq-first-retrieval`；仅后端，无迁移 | 2026-11-16 |
 
 **推荐顺序**：第一批 T-169（最轻）、T-160（地基）、T-163（并行）；第二批 T-161、T-162；第三批 T-164、T-165、T-168；渠道 T-166、T-167 随时可并行（T-041 渠道框架先行）。
 

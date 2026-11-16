@@ -253,7 +253,8 @@ def _intent_runtime(
         ref = refs[0] if refs else None
         if ref is None or not ref.faq_dataset_id:
             return None
-        hits = [c for c in retriever.retrieve(tenant_id=run.tenant_id, query=query, bases=[ref], top_k=3).chunks if c.kind == "faq"]
+        # Only the FAQ dataset is asked: a clear FAQ hit is the reply and must not wait for the documents.
+        hits = [c for c in retriever.retrieve(tenant_id=run.tenant_id, query=query, bases=[ref.model_copy(update={"dataset_id": None})], top_k=3).chunks if c.kind == "faq"]
         if not hits:
             return None
         best, second = hits[0], (hits[1] if len(hits) > 1 else None)

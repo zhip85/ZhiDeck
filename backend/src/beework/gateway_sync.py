@@ -142,8 +142,8 @@ def sync_tenant_environment(db: Session, tenant: Tenant, config: TenantModelEnvi
         select(TenantModelSelection.model_id).where(TenantModelSelection.environment_id == config.id)
     ):
         model = db.get(PlatformModel, model_id)
-        if model is None:
-            continue
+        if model is None or not model_catalog.region_allows(tenant.region, model):
+            continue  # T-131: not in the tenant's region, or not filed for a China region: it leaves the team's scope even if it was chosen earlier
         resolved = model_catalog.resolve_runtime_model(db, model_alias(model_id))
         if model.status == "disabled" and resolved.alias == model_alias(model_id):
             continue  # disabled without a serving target: nothing to allow

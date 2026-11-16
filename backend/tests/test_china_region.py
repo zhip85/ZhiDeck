@@ -2,13 +2,14 @@
 
 import json
 import unittest
+from unittest import mock
 
 from sqlalchemy import select
 
 import beework.main  # noqa: F401  (loads the app first: the modules import each other)
 import test_open_api
 from beework import ai_label
-from beework.models import PlatformModel, Tenant, TenantModelEnvironment, User
+from beework.models import PlatformModel, Tenant, TenantModelEnvironment, TenantModelSelection, User
 from beework.models.conversations import Message
 from beework.regions import CHINA_REGIONS, is_china_region
 from beework.security import hash_password
@@ -42,9 +43,13 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
     def create_model(self, headers, name: str, **overrides):
         return self.client.post("/api/v1/platform/models", json=self.model_body(name, **overrides), headers=headers)
 
-    def make_china(self, tenant: str = "tenant") -> None:
+    def make_china(self, tenant: str = "tenant", *, usable_model: bool = True) -> None:
+        """Move the tenant to Beijing and give it a usable model: the harness chat model becomes a filed Beijing model (a China tenant has no other kind)."""
         with self.session_factory.begin() as db:
             db.get(Tenant, self.ids[tenant]).region = "cn_beijing"
+            if usable_model:
+                chat = db.get(PlatformModel, self.ids["chat"])
+                chat.region, chat.domestic_filed, chat.filing_number = "cn_beijing", True, "F-harness"
 
     # -- the region catalogue ---------------------------------------------------------------------
 
@@ -99,7 +104,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
         filed = {t: self.create_model(headers, f"CN filed {t}", model_type=t, domestic_filed=True, filing_number=f"F-{t}").json() for t in ("chat", "embedding", "rerank")}
         unfiled = self.create_model(headers, "CN unfiled").json()
         elsewhere = self.create_model(headers, "SG model", region="ap_singapore").json()
-        self.make_china()
+        self.make_china(usable_model=False)
         admin = self.login("admin")
         environment = self.client.get("/api/v1/tenant/model-environments/production", headers=admin).json()
         self.assertEqual({m["display_name"] for m in environment["models"]}, {"CN filed chat", "CN filed embedding", "CN filed rerank"})
@@ -138,6 +143,107 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
             model.domestic_filed = False
             self.assertFalse(model_catalog.tenant_may_use(db, self.ids["tenant"], model))
             self.assertTrue(model_catalog.region_allows("ap_singapore", model) is False)  # a different region never matches
+
+    # -- the rule keeps holding after the choice was made ----------------------------------------------
+
+    def enable_for(self, model_id, tenant: str = "tenant") -> None:
+        with self.session_factory.begin() as db:
+            config = db.scalar(select(TenantModelEnvironment).where(TenantModelEnvironment.tenant_id == self.ids[tenant], TenantModelEnvironment.environment == "production"))
+            for selection in db.scalars(select(TenantModelSelection).where(TenantModelSelection.environment_id == config.id)):
+                db.delete(selection)
+            db.flush()
+            db.add(TenantModelSelection(environment_id=config.id, model_id=model_id, model_type="chat", is_default=True))
+
+    def test_a_model_that_loses_its_filing_is_no_longer_enabled_for_a_china_tenant(self) -> None:
+        from uuid import UUID
+
+        from beework.api.assistants import _enabled_chat_models
+
+        headers = self.platform()
+        filed = self.create_model(headers, "CN filed", domestic_filed=True, filing_number="F-1").json()
+        self.make_china()
+        self.enable_for(UUID(filed["id"]))
+        with self.session_factory() as db:
+            self.assertEqual([m.display_name for m, _ in _enabled_chat_models(db, self.ids["tenant"])[0]], ["CN filed"])
+        headers = self.platform()
+        self.assertEqual(self.client.put(f"/api/v1/platform/models/{filed['id']}", json=self.model_body("CN filed", domestic_filed=False), headers=headers).status_code, 200)
+        with self.session_factory() as db:
+            self.assertEqual(_enabled_chat_models(db, self.ids["tenant"])[0], [])  # assistants, checks and publishing no longer see it
+
+    def test_a_tenant_moved_into_a_china_region_loses_models_that_are_not_filed(self) -> None:
+        from uuid import UUID
+
+        from beework.api.assistants import _enabled_chat_models
+
+        headers = self.platform()
+        model = self.create_model(headers, "CN unfiled").json()
+        self.enable_for(UUID(model["id"]))
+        with self.session_factory.begin() as db:
+            db.get(Tenant, self.ids["tenant"]).region = "cn_beijing"
+        with self.session_factory() as db:
+            self.assertEqual(_enabled_chat_models(db, self.ids["tenant"])[0], [])
+
+    def test_the_gateway_scope_of_a_china_tenant_leaves_out_models_that_are_not_filed(self) -> None:
+        from unittest import mock
+
+        from beework import gateway_sync
+
+        class Gateway:
+            def __init__(self) -> None:
+                self.models: list[str] = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc) -> None:
+                return None
+
+            def ensure_team(self, *, team_id, alias, models):
+                self.models = models
+                return "team-1"
+
+            def generate_key(self, *, team_id, alias):
+                return "sk-new"
+
+        headers = self.platform()
+        filed = self.create_model(headers, "CN filed", domestic_filed=True, filing_number="F-1").json()
+        unfiled = self.create_model(headers, "CN unfiled").json()
+        self.make_china()
+        from uuid import UUID
+
+        with self.session_factory.begin() as db:
+            config = db.scalar(select(TenantModelEnvironment).where(TenantModelEnvironment.tenant_id == self.ids["tenant"], TenantModelEnvironment.environment == "production"))
+            for selection in db.scalars(select(TenantModelSelection).where(TenantModelSelection.environment_id == config.id)):
+                db.delete(selection)
+            db.flush()
+            for model in (filed, unfiled):
+                db.add(TenantModelSelection(environment_id=config.id, model_id=UUID(model["id"]), model_type="chat", is_default=model is filed))
+        gateway = Gateway()
+        with mock.patch.object(gateway_sync, "gateway_configured", return_value=True), mock.patch.object(gateway_sync, "LiteLLMClient", lambda: gateway), self.session_factory() as db:
+            tenant = db.get(Tenant, self.ids["tenant"])
+            config = db.scalar(select(TenantModelEnvironment).where(TenantModelEnvironment.tenant_id == tenant.id, TenantModelEnvironment.environment == "production"))
+            gateway_sync.sync_tenant_environment(db, tenant, config)
+        self.assertEqual(gateway.models, [f"bw-{filed['id']}"])
+
+    def test_changing_a_models_filing_or_a_tenants_region_queues_a_re_scope_of_the_environments(self) -> None:
+        from uuid import UUID
+
+        from beework.models.jobs import Job
+
+        headers = self.platform()
+        filed = self.create_model(headers, "CN filed", domestic_filed=True, filing_number="F-1").json()
+        self.enable_for(UUID(filed["id"]))
+        with self.session_factory.begin() as db:
+            for job in db.scalars(select(Job)):
+                db.delete(job)
+        with mock.patch("beework.gateway_sync.gateway_configured", return_value=True), mock.patch("beework.api.platform_models.gateway_configured", return_value=True, create=True):
+            self.client.put(f"/api/v1/platform/models/{filed['id']}", json=self.model_body("CN filed", domestic_filed=False), headers=headers)
+            tenant_id = str(self.ids["tenant"])
+            moved = self.client.patch(f"/api/v1/platform/tenants/{tenant_id}", json={"region": "cn_beijing"}, headers=headers)
+            self.assertEqual(moved.status_code, 200, moved.text)
+        with self.session_factory() as db:
+            kinds = [job.kind for job in db.scalars(select(Job))]
+        self.assertGreaterEqual(kinds.count("gateway.sync_environment"), 2, kinds)
 
     # -- the AI-generated label ---------------------------------------------------------------------
 

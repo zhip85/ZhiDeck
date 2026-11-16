@@ -15,6 +15,7 @@ from beework.auth import (
 from beework.config import settings
 from beework.db import get_db
 from beework.entitlements import change_subscription, create_subscription, portal_grant, seat_usage
+from beework.gateway_sync import request_environment_sync
 from beework.glossary import ensure_industry
 from beework.governance.tenant_glossary import preset_for_tenant
 from beework.mail import MailRateLimited, mask_email, normalize_locale, send_mail
@@ -26,6 +27,7 @@ from beework.models import (
     Organization,
     PlatformOperationRequest,
     Tenant,
+    TenantModelEnvironment,
     User,
 )
 from beework.schemas import (
@@ -265,6 +267,7 @@ def update_tenant(
     if tenant.status == "deleted":
         raise HTTPException(status_code=409, detail="已删除的企业不能编辑")
     changes: dict[str, str] = {}
+    region_changed = False
     if payload.name is not None and payload.name != tenant.name:
         changes["name"] = f"{tenant.name} → {payload.name}"
         # The root organization carries the company name (it is what the tenant side shows): keep it in step.
@@ -287,6 +290,7 @@ def update_tenant(
     if payload.region is not None and payload.region != tenant.region:
         changes["region"] = f"{tenant.region} → {payload.region}"
         tenant.region = payload.region
+        region_changed = True
     if payload.trial_ends_at is not None:
         if tenant.status != "trial":
             raise HTTPException(status_code=409, detail="只有试用中的企业可以修改试用到期时间")
@@ -367,6 +371,10 @@ def update_tenant(
         record_lifecycle_audit(db, actor_id=user.id, tenant=tenant, action="tenant.updated", details=changes)
     db.commit()
     db.refresh(tenant)
+    if region_changed:
+        # T-131: the models the tenant may call depend on its region (a China region needs filed models), so its gateway scope is re-cut.
+        for config in db.scalars(select(TenantModelEnvironment).where(TenantModelEnvironment.tenant_id == tenant.id)).all():
+            request_environment_sync(db, config)
     return _tenant_response(db, tenant)
 
 

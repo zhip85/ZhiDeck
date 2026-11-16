@@ -229,7 +229,7 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
       {tab === 'basics' && (
         <>
           <AssistantBasicsPanel assistant={assistant} canEdit={canEditBasics} onSaved={() => { setNotice(ta('toast.saved')); refresh() }} organizations={organizations} tenant={tenant} />
-          <div className="detail-card"><RoutingPolicy refreshKey={assistant.row_version} sourceId={assistant.id} tenant={tenant} /></div>
+          <RoutingPolicy refreshKey={assistant.row_version} sourceId={assistant.id} tenant={tenant} />
         </>
       )}
 

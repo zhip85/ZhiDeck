@@ -183,7 +183,7 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
           )}
         </form>
       )}
-      {settingsView && <div className="detail-card"><RoutingPolicy sourceId={kb.id} tenant={tenant} /></div>}
+      {settingsView && <RoutingPolicy sourceId={kb.id} tenant={tenant} />}
     </section>
   )
 }

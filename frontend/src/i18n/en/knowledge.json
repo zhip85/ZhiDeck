@@ -252,6 +252,9 @@
     "docs": "Documents",
     "faqs": "FAQs",
     "org": "Organization",
-    "updated": "Last updated"
+    "updated": "Last updated",
+    "intentHint": "Tells the agent when to look in this knowledge base; it only matters once the knowledge base is mounted on an agent, and it is saved together with the settings above.",
+    "intentPending": "Intent and example phrasings can be set once the knowledge base has synced and has searchable content.",
+    "intentFailed": "Knowledge base settings were saved, but the intent and example phrasings could not be: {{message}}"
   }
 }

@@ -4991,3 +4991,7 @@ tr.selected { background: var(--brand-soft); }
 .kb-settings-side .routing-policy { margin-top: 0; }
 @media (max-width: 1000px) { .kb-settings { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .kb-card-grid { grid-template-columns: 1fr; } .kb-savebar { flex-wrap: wrap; } }
+.kb-card .kb-field > span { display: flex; justify-content: space-between; gap: 8px; }
+.kb-count { white-space: nowrap; color: var(--muted); font-weight: 400; }
+.kb-intent-actions { display: flex; gap: 14px; }
+.kb-guide { background: var(--brand-soft, #eef6f1); color: var(--ink-soft); }

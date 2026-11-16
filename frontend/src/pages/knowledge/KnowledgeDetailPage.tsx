@@ -5,10 +5,14 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ApiRequestError, apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
-import { RoutingPolicy } from '../capabilities/RoutingPolicy'
+import type { RegistryEntry, RegistryList } from '../capabilities/types'
 import { DocumentsTab } from './DocumentsTab'
 import { FaqTab } from './FaqTab'
 import type { KnowledgeBase } from './types'
+
+const MAX_EXAMPLES = 10
+const MAX_INTENT = 500
+const lines = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean)
 
 const EMBEDDINGS = ['bge-m3', 'text-embedding-3-large', 'cohere-embed-v3'] as const
 const CHUNKINGS = ['semantic', 'fixed_512', 'by_heading'] as const
@@ -16,6 +20,7 @@ const CHUNKINGS = ['semantic', 'fixed_512', 'by_heading'] as const
 /** Knowledge base detail (KNW-020–022) and its settings view (KNW-032). Documents (T-031) and FAQ (T-032) tabs. */
 export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
   const { t } = useTranslation('knowledge')
+  const { t: tc } = useTranslation('capabilities')
   const { kbId } = useParams()
   const location = useLocation()
   const [search] = useSearchParams()
@@ -28,6 +33,12 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
   const [notice, setNotice] = useState((location.state as { notice?: string } | null)?.notice ?? '')
   const [saving, setSaving] = useState(false)
   const [confirmReindex, setConfirmReindex] = useState(false)
+  // The intent description and example phrasings live on the capability registry entry of this knowledge base (what the router reads).
+  const canSeeIntent = tenant.permissions.includes('capabilities:view')
+  const canEditIntent = tenant.access_mode === 'full' && tenant.permissions.includes('capabilities:edit')
+  const [entry, setEntry] = useState<RegistryEntry | null>(null)
+  const [intent, setIntent] = useState('')
+  const [examples, setExamples] = useState('')
 
   const load = useCallback(() => {
     apiRequest<KnowledgeBase>(`/api/v1/knowledge-bases/${kbId}`, {}, tenant.id)
@@ -35,6 +46,17 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
       .catch((requestError: Error) => setError(requestError.message || t('loadFailed')))
   }, [kbId, tenant.id, t])
   useEffect(() => { load() }, [load])
+  const fetchEntry = useCallback(async () => {
+    const result = await apiRequest<RegistryList>(`/api/v1/registry/entries?source_id=${encodeURIComponent(kbId ?? '')}`, {}, tenant.id)
+    return result.items.find((item) => item.kind === 'kb') ?? null
+  }, [kbId, tenant.id])
+  const loadEntry = useCallback(() => {
+    if (!settingsView || !canSeeIntent || !kbId) return
+    fetchEntry()
+      .then((found) => { setEntry(found); setIntent(found?.intent_description ?? ''); setExamples((found?.intent_examples ?? []).join('\n')) })
+      .catch(() => setEntry(null))
+  }, [settingsView, canSeeIntent, kbId, fetchEntry])
+  useEffect(() => { loadEntry() }, [loadEntry])
   // Dataset work runs in the Worker, so follow the sync state until it settles.
   useEffect(() => {
     if (!kb || (kb.sync_status !== 'pending' && !kb.reindexing)) return
@@ -48,30 +70,53 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
   const isFaq = kb.kb_type === 'faq'
   const indexChanged = !isFaq && form.kb_type === 'standard' && (form.embedding_model !== kb.embedding_model || form.chunking !== kb.chunking)
   const set = <K extends keyof KnowledgeBase>(key: K, value: KnowledgeBase[K]) => setForm({ ...form, [key]: value })
-  const dirty = form.name !== kb.name || form.description !== kb.description || form.language !== kb.language || form.kb_type !== kb.kb_type
+  const kbDirty = form.name !== kb.name || form.description !== kb.description || form.language !== kb.language || form.kb_type !== kb.kb_type
     || form.embedding_model !== kb.embedding_model || form.chunking !== kb.chunking || Number(form.retrieval_threshold) !== Number(kb.retrieval_threshold)
+  const intentDirty = entry !== null && (intent.trim() !== entry.intent_description || lines(examples).join('\n') !== entry.intent_examples.join('\n'))
+  const tooManyExamples = lines(examples).length > MAX_EXAMPLES
+  const dirty = kbDirty || intentDirty
 
   async function save(event: FormEvent, reindexConfirmed = false) {
     event.preventDefault()
     if (!form || !kb) return
-    if (indexChanged && kb.docs_count > 0 && !reindexConfirmed) {
+    if (kbDirty && indexChanged && kb.docs_count > 0 && !reindexConfirmed) {
       setConfirmReindex(true)
       return
     }
+    if (tooManyExamples) return
     setConfirmReindex(false)
     setSaving(true)
     setError('')
     try {
-      await apiRequest(`/api/v1/knowledge-bases/${kb.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          name: form.name, description: form.description, language: form.language, kb_type: form.kb_type,
-          embedding_model: form.embedding_model, chunking: form.chunking, retrieval_threshold: form.retrieval_threshold,
-          row_version: kb.row_version, confirm_reindex: reindexConfirmed,
-        }),
-      }, tenant.id)
-      setNotice(form.kb_type !== kb.kb_type ? t(form.kb_type === 'faq' ? 'switchedToFaq' : 'switchedToStandard') : t('settingsSaved'))
-      load()
+      if (kbDirty) {
+        await apiRequest(`/api/v1/knowledge-bases/${kb.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: form.name, description: form.description, language: form.language, kb_type: form.kb_type,
+            embedding_model: form.embedding_model, chunking: form.chunking, retrieval_threshold: form.retrieval_threshold,
+            row_version: kb.row_version, confirm_reindex: reindexConfirmed,
+          }),
+        }, tenant.id)
+      }
+      if (intentDirty && entry) {
+        try {
+          // Saving the knowledge base re-derives its registry entry, so take the current version before writing the intent.
+          const current = (kbDirty ? await fetchEntry() : entry) ?? entry
+          await apiRequest(`/api/v1/registry/entries/${current.id}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              intent_description: intent.trim(), intent_examples: lines(examples), direct_enabled: current.direct_enabled, direct_output: current.direct_output,
+              timeout_ms: current.timeout_ms, retry: current.retry, row_version: current.row_version,
+            }),
+          }, tenant.id)
+        } catch (intentError) {
+          load(); loadEntry()
+          setError(t('kbSettings.intentFailed', { message: intentError instanceof Error ? intentError.message : t('actionFailed') }))
+          return
+        }
+      }
+      setNotice(kbDirty && form.kb_type !== kb.kb_type ? t(form.kb_type === 'faq' ? 'switchedToFaq' : 'switchedToStandard') : t('settingsSaved'))
+      load(); loadEntry()
     } catch (requestError) {
       if (requestError instanceof ApiRequestError && requestError.code === 'conflict.stale') load()
       setError(requestError instanceof Error ? requestError.message : t('actionFailed'))
@@ -181,13 +226,39 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
               </label>
             </section>
 
+            {canSeeIntent && (
+              <section className="kb-card">
+                <header><h2>{tc('routing.title')}</h2><p>{t('kbSettings.intentHint')}</p></header>
+                {entry === null ? <p className="wizard-muted">{t('kbSettings.intentPending')}</p> : (
+                  <>
+                    <p className="kb-callout kb-guide">{tc('routing.guide.kb.hint')}</p>
+                    <label className="kb-field">
+                      <span>{tc('registry.dialog.intent')}<small className="kb-count">{intent.length}/{MAX_INTENT}</small></span>
+                      <textarea disabled={!canEditIntent} maxLength={MAX_INTENT} onChange={(event) => setIntent(event.target.value)} placeholder={tc('routing.guide.kb.placeholder')} rows={4} value={intent} />
+                      {canEditIntent && (
+                        <small className="kb-intent-actions">
+                          {form.description && form.description !== intent && <button className="text-button" onClick={() => setIntent(form.description.slice(0, MAX_INTENT))} type="button">{tc('routing.useDescription')}</button>}
+                          <button className="text-button" onClick={() => setIntent(tc('routing.guide.kb.template', { name: form.name }).slice(0, MAX_INTENT))} type="button">{tc('routing.useTemplate')}</button>
+                        </small>
+                      )}
+                    </label>
+                    <label className="kb-field">
+                      <span>{tc('registry.dialog.examples')}<small className={tooManyExamples ? 'kb-count form-error' : 'kb-count'}>{lines(examples).length}/{MAX_EXAMPLES}</small></span>
+                      <textarea disabled={!canEditIntent} onChange={(event) => setExamples(event.target.value)} placeholder={tc('routing.guide.kb.examples')} rows={5} value={examples} />
+                      <small>{tc('registry.dialog.examplesHint', { max: MAX_EXAMPLES })}</small>
+                    </label>
+                  </>
+                )}
+              </section>
+            )}
+
             <div className="kb-savebar">
               {canEdit ? (
                 <>
                   <span className={dirty ? 'kb-dirty' : ''}>{dirty ? t('kbSettings.unsaved') : t('kbSettings.noChanges')}</span>
                   <div>
                     <button className="secondary-button" disabled={!dirty || saving} onClick={() => setForm(kb)} type="button">{t('kbSettings.restore')}</button>
-                    <button className="primary-button" disabled={!dirty || saving || !form.name.trim()} type="submit">{saving ? t('saving') : t('save')}</button>
+                    <button className="primary-button" disabled={!dirty || saving || !form.name.trim() || tooManyExamples} type="submit">{saving ? t('saving') : t('save')}</button>
                   </div>
                 </>
               ) : <span>{t('readOnly')}</span>}
@@ -219,7 +290,6 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
                 <dt>{t('kbSettings.updated')}</dt><dd>{new Date(kb.updated_at).toLocaleString()}</dd>
               </dl>
             </section>
-            <RoutingPolicy sourceId={kb.id} tenant={tenant} />
           </aside>
         </div>
       )}

@@ -10,16 +10,14 @@
     "mcp": "MCP",
     "api": "API 插件",
     "chatflow": "Chatflow",
-    "workflow": "Workflow",
-    "registry": "注册中心"
+    "workflow": "Workflow"
   },
   "kindHint": {
     "skill": "可复用的任务指令与专业能力包",
     "mcp": "通过 MCP 服务连接工具与数据",
     "api": "连接 REST 或 GraphQL 业务接口",
     "chatflow": "把对话流程包装成可被智能体调用的连接",
-    "workflow": "把工作流包装成可被智能体调用的连接",
-    "registry": "所有能力的统一视图：意图描述、直达与超时重试策略"
+    "workflow": "把工作流包装成可被智能体调用的连接"
   },
   "create": {
     "skill": "上传 Skill",
@@ -307,43 +305,14 @@
     "savedPending": "已保存，启用申请待审批"
   },
   "registry": {
-    "hint": "智能体能用的一切能力的统一视图，包括子智能体与知识库（它们在各自的页面里管理，这里只补充意图描述与策略）。意图描述与示例帮助 L2 判断“用户想用哪个能力”。",
-    "search": "搜索能力名称、说明或意图…",
-    "filterKind": "类型",
-    "filterStatus": "状态",
-    "all": "全部",
-    "resync": "重新同步",
-    "resyncing": "同步中…",
-    "resynced": "已重新同步，共 {{count}} 项",
-    "empty": "暂无注册项",
-    "emptyFiltered": "没有匹配的注册项",
     "loadFailed": "加载失败",
-    "kind": {
-      "mcp_tool": "MCP 工具",
-      "api_tool": "API 工具",
-      "skill": "Skill",
-      "dify_workflow": "Dify Workflow",
-      "dify_chatflow": "Dify Chatflow",
-      "agent": "子智能体",
-      "kb": "知识库"
-    },
     "status": {
       "available": "可用",
       "disabled": "不可用",
       "invalid": "失效"
     },
-    "owner": "所属：{{name}}",
-    "manageOn": {
-      "capabilities": "在能力里管理",
-      "assistants": "在智能体页管理",
-      "knowledge": "在知识库页管理"
-    },
     "direct": "可直达",
     "notDirect": "不直达",
-    "writes": "写操作",
-    "noIntent": "（未填写意图描述）",
-    "edit": "编辑",
-    "view": "查看",
     "dialog": {
       "title": "{{name}}",
       "intent": "意图描述",
@@ -371,11 +340,61 @@
       "cancel": "取消",
       "saved": "已保存",
       "source": "名称、说明和输入参数由来源决定，不能在这里修改。",
-      "open": "去管理",
       "stats": "近 7 天：{{calls}} 次调用，成功率 {{rate}}%，平均 {{ms}} 毫秒，重试 {{retries}} 次，熔断 {{opened}} 次",
       "noStats": "近 7 天没有调用记录"
     },
     "unstable": "不稳定",
     "unstableHint": "连续多次调用失败，已暂时停止调用，稍后会自动试探恢复。"
+  },
+  "routing": {
+    "title": "意图与路由",
+    "hint": "这项能力的意图描述、示例问法、是否允许直接调用，以及超时与重试。哪些智能体能用它，由智能体的“能力”挂载决定，不在这里设置。",
+    "empty": "还没有可设置的项：先保存并勾选可用的工具（或发布 / 启用该能力）。",
+    "noIntent": "（未填写意图描述）",
+    "edit": "设置",
+    "view": "查看",
+    "sectionIntent": "路由怎么认出它",
+    "sectionCall": "调用方式",
+    "useDescription": "用来源说明填入",
+    "useTemplate": "插入模板",
+    "kind": {
+      "mcp_tool": "MCP 工具",
+      "api_tool": "API 工具",
+      "skill": "Skill",
+      "dify_workflow": "Dify Workflow",
+      "dify_chatflow": "Dify Chatflow",
+      "agent": "子智能体",
+      "kb": "知识库"
+    },
+    "guide": {
+      "kb": {
+        "hint": "知识库按“话题范围”被选中：写清它覆盖哪些主题、适合回答哪类问题，以及哪些问题它答不了（避免被误选）。",
+        "template": "当用户询问{{name}}相关的问题（例如产品条款、办理流程、常见疑问）时使用；不适用于与此无关的闲聊或实时数据查询。",
+        "placeholder": "例如：公司保险产品的条款、保障范围、理赔流程和常见问题。不包含价格报价与保单实时状态。",
+        "examples": "重疾险等待期是多久？\n理赔需要准备哪些材料？\n保险责任里包含意外医疗吗？",
+        "policyNote": "知识库一般不需要直达、超时或重试，保持默认即可；FAQ 高分直答由意图判断单独处理。"
+      },
+      "skill": {
+        "hint": "Skill 按“要完成的任务”被选中：写清它能完成什么、需要用户提供什么、产出什么，以及不适用的情形。",
+        "template": "当用户需要完成{{name}}所描述的任务时使用，需要用户提供必要的输入材料；不适用于该任务以外的请求。",
+        "placeholder": "例如：根据用户给出的客户资料生成回访话术，输出开场、核心提问与结束语。",
+        "examples": "帮我生成一份客户回访话术\n按这份资料写一版跟进提纲",
+        "policyNote": ""
+      },
+      "agent": {
+        "hint": "子智能体按“它擅长的工作”被委派：写清它负责哪类事务、什么时候该交给它。",
+        "template": "当用户的问题属于{{name}}负责的事务时委派给它；其他事务不要交给它。",
+        "placeholder": "例如：负责理赔进度查询与材料指引，不处理保费计算。",
+        "examples": "我的理赔进度到哪了？\n理赔还缺什么材料？",
+        "policyNote": ""
+      },
+      "default": {
+        "hint": "用一两句话写清“用户想做什么时该用它”，召回与意图分类都靠这句话；可再给几条典型问法。",
+        "template": "当用户想要{{name}}相关的操作时使用。",
+        "placeholder": "例如：查询订单的物流状态，需要订单号。",
+        "examples": "帮我查一下订单的物流\n这个订单发货了吗",
+        "policyNote": ""
+      }
+    }
   }
 }

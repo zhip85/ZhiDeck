@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
+import { RoutingPolicy } from './RoutingPolicy'
 import type { Capability, McpDetail, TestResult } from './types'
 
 type Form = {
@@ -198,6 +199,7 @@ export function McpFormPage({ tenant }: { tenant: TenantMembership }) {
             {writable && <button className="primary-button" disabled={!canSubmit} type="submit">{busy ? t('saving') : creating ? t('connect') : t('save')}</button>}
           </div>
         </form>
+        {cap && <RoutingPolicy refreshKey={cap.row_version} sourceId={cap.id} tenant={tenant} />}
       </div>
     </section>
   )

@@ -65,6 +65,7 @@ export function ChannelDialog({
   channel,
   assistants,
   presetAssistantId,
+  startStep = 1,
   environments,
   tenantId,
   onClose,
@@ -73,6 +74,7 @@ export function ChannelDialog({
   channel: Channel | null
   assistants: AssistantOption[]
   presetAssistantId?: string
+  startStep?: 1 | 2  // 2 opens straight on the components and experience step (a deep link from the agent's orchestration page)
   environments: TenantEnvironmentName[]
   tenantId: string
   onClose: () => void
@@ -80,7 +82,7 @@ export function ChannelDialog({
 }) {
   const { t } = useTranslation('channels')
   const [types, setTypes] = useState<ChannelType[]>([])
-  const [step, setStep] = useState<1 | 2>(1)
+  const [step, setStep] = useState<1 | 2>(startStep)
   const [type, setType] = useState(channel?.type ?? 'website')
   const [name, setName] = useState(channel?.name ?? '')
   const [assistantId, setAssistantId] = useState(channel?.assistant_id ?? presetAssistantId ?? assistants[0]?.id ?? '')

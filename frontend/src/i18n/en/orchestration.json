@@ -338,6 +338,8 @@
     "unpublished": "Not published",
     "notPublished": "Not published yet; nothing is injected.",
     "nothingInjected": "Published, but there is nothing to inject (or component orchestration is off).",
-    "goChannel": "Edit in channels"
+    "goChannel": "Edit in channels",
+    "selected": "{{count}} components in use",
+    "pickComponents": "Choose components"
   }
 }

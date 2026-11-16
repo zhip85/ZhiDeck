@@ -42,7 +42,8 @@
     "assistant": "Agent",
     "environment": "Environment",
     "version": "Published version",
-    "status": "Status"
+    "status": "Status",
+    "components": "Components"
   },
   "dialog": {
     "create": "New channel",
@@ -293,5 +294,10 @@
     "placeholder": "Type a message…",
     "send": "Send"
   },
-  "more": "More"
+  "more": "More",
+  "componentsCell": {
+    "count": "{{count}} selected",
+    "none": "None",
+    "edit": "Choose the components this channel uses"
+  }
 }

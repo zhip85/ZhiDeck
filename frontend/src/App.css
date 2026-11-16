@@ -4964,3 +4964,4 @@ tr.selected { background: var(--brand-soft); }
 .assistant-status.knowledge-faq-published { background: #e2f4ea; color: #1f6a43; }
 .assistant-status.knowledge-faq-draft { background: #eef1ee; color: #66736d; }
 .assistant-status.knowledge-faq-expired { background: #fdf0dc; color: #9a5b00; }
+.oc-injection-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 2px 10px 8px; color: var(--muted); font-size: var(--fs-xs); }

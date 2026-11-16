@@ -338,6 +338,8 @@
     "unpublished": "未发布",
     "notPublished": "尚未发布，当前不注入任何组件。",
     "nothingInjected": "已发布，但没有可注入的组件（或组件编排已关闭）。",
-    "goChannel": "前往渠道修改"
+    "goChannel": "前往渠道修改",
+    "selected": "已启用 {{count}} 个组件",
+    "pickComponents": "选择组件"
   }
 }

@@ -62,10 +62,13 @@ export function ComponentsStagePanel({ assistantId, tenant, oc, readOnly, onChan
               <span>{channel.type_name} · {channel.published ? t('components.published', { version: channel.published_version }) : t('components.unpublished')}</span>
               <span className="component-compat">{channel.components.map((item) => <span className={`mode-${item.mode}`} key={item.trigger_tag}>{item.trigger_tag}</span>)}</span>
             </button>
+            <div className="oc-injection-actions">
+              <span>{t('components.selected', { count: channel.components.length })}</span>
+              <Link className="text-button" to={`/assistants/${assistantId}?tab=channels&channel=${channel.channel_id}&step=components`}>{t('components.pickComponents')}</Link>
+            </div>
             {open === channel.channel_id && (
               <div className="oc-injection-body">
                 {channel.prompt ? <pre className="channel-prompt">{channel.prompt}</pre> : <p className="wizard-muted">{channel.published ? t('components.nothingInjected') : t('components.notPublished')}</p>}
-                <Link to="/channels">{t('components.goChannel')}</Link>
               </div>
             )}
           </li>

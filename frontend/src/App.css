@@ -5067,8 +5067,23 @@ button.trial-fab:focus-visible { outline: 2px solid #fff; outline-offset: -4px; 
 /* tenant create / edit: one page for both */
 .tenant-form-page { display: grid; gap: 14px; max-width: 960px; }
 .tenant-form-page .tenant-create-form { margin-top: 0; }
-.tenant-create-form > p, .tenant-create-form > .checkbox-label { grid-column: 1 / -1; }
+.tenant-create-form > p, .tenant-create-form > .tenant-invite-toggle { grid-column: 1 / -1; }
 .tenant-form-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }
 .tenant-form-actions .secondary-button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; text-decoration: none; }
 .tenant-form-actions .primary-button { min-height: 36px; gap: 7px; }
 .platform-page-heading .primary-button { display: inline-flex; align-items: center; }
+/* the AI portal seats group and the selects follow the same field style as the rest of the form */
+.tenant-create-form select { width: 100%; height: 34px; padding: 0 9px; border: 1px solid #e2e8e1; border-radius: 5px; color: #34463e; background: #fff; font-size: var(--fs-2xs); outline: none; }
+.tenant-create-form select:focus { border-color: #819b87; box-shadow: 0 0 0 3px #6c967916; }
+.tenant-create-form .portal-grant-fields { gap: 11px; padding: 14px 16px; border: 1px solid #e2e8e1; border-radius: 8px; background: #fff; }
+.tenant-create-form .portal-grant-fields legend { padding: 0 6px; color: #34463e; font-size: var(--fs-2xs); font-weight: 600; }
+.tenant-create-form .portal-grant-fields legend small { color: #9aa49e; font-weight: 400; }
+.tenant-create-form .portal-grant-fields label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #63736b; font-size: var(--fs-2xs); font-weight: 600; }
+.tenant-create-form .portal-grant-fields label small { color: #9aa49e; font-size: var(--fs-2xs); font-weight: 400; }
+.tenant-create-form .portal-grant-fields > small { color: #9aa49e; font-size: var(--fs-2xs); }
+.tenant-create-form > label.tenant-invite-toggle { flex-direction: row; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid #e2e8e1; border-radius: 8px; background: #fff; color: #34463e; cursor: pointer; }
+.tenant-create-form .tenant-invite-toggle input[type='checkbox'] { flex: none; width: 16px; height: 16px; margin: 2px 0 0; padding: 0; }
+.tenant-create-form .tenant-invite-toggle span { display: grid; gap: 3px; font-size: var(--fs-2xs); }
+.tenant-create-form .tenant-invite-toggle small { color: #9aa49e; font-size: var(--fs-2xs); font-weight: 400; line-height: 1.55; }
+.tenant-create-form .portal-grant-fields { margin: 0; }
+.tenant-create-form .portal-grant-fields legend { display: block; }

@@ -1,8 +1,29 @@
 # BeeWork
 
-BeeWork 企业级 AI SaaS 平台。当前处于基础建设阶段：Docker Compose 提供 React/TypeScript、FastAPI、PostgreSQL、Valkey 和 LiteLLM（AI 网关）本地环境；Dify（知识引擎）与 Langfuse（调用追踪）按地址和密钥接入独立部署的实例；已实现租户/组织/角色管理、审计首版和平台模型目录首版，但尚未形成助理构建、审批、发布、知识检索和真实模型运行的业务闭环。最小 LangGraph 示例仅用于验证依赖，不是产品运行时。
+BeeWork 是面向企业的多租户 AI 智能体平台：企业在租户控制台里搭建智能体，挂载知识库和各类能力，通过编排（OC）完成安全、术语、记忆和路由，经审批发布到网站、H5、开放 API 等渠道，并在同一平台上测试、运营和治理；员工还可以通过独立的 AI 员工门户使用智能体。BeeWork 运营方在平台运营后台管理租户、套餐、模型和平台级规则。
 
-参与开发先读 [`AGENTS.md`](./AGENTS.md)。文档分工：[工程规范](./docs/architecture.md)、[任务看板](./docs/tasks/README.md)、[路线图与决策](./docs/technical-plan.md)、[开发进度](./docs/development-status.md)、[PRD](./docs/BeeWork-PRD.md)。
+核心产品闭环已经可以运行（智能体、知识库、能力、渠道、发布、会话与门户），仍有一批任务待验收或待开发，进度以[任务看板](./docs/tasks/README.md)和[开发进度](./docs/development-status.md)为准，不要只看本页的概述。
+
+参与开发先读 [`AGENTS.md`](./AGENTS.md)。文档分工：[工程规范](./docs/architecture.md)、[任务看板](./docs/tasks/README.md)、[路线图与决策](./docs/technical-plan.md)、[开发进度](./docs/development-status.md)、[PRD](./docs/BeeWork-PRD.md)、[运行时架构](./docs/architecture-runtime-v2.md)。
+
+## 已有的能力
+
+下面是按模块的概述，“有条件”指功能已完成但有未验证的前提（例如缺少真实供应商密钥），细节见任务看板和各任务文件。
+
+| 模块 | 已有 |
+|---|---|
+| 租户控制台：组织与身份 | 组织架构、成员与邀请（邮件）、内置与自定义角色、哈希链审计日志与导出、登录失败锁定与会话超时、MFA、站内通知、通知规则与外部通道、事件 Webhook、租户 API 密钥 |
+| 智能体 | 创建向导、详情与配置检查、测试台与测试用例、审批驱动的发布、不可变版本与对比回滚、多智能体协作（一层叶子智能体）、提示词 AI 生成建议 |
+| 编排（OC） | PII 与安全基线执行、术语表与问题改写、长期记忆、组件编排、L2 意图判断（路径 A 直达 / 路径 B 交给智能体规划）与 L3 规划 |
+| 知识 | 知识库、文档上传与解析、FAQ（发布 / 下架 / 过期）、挂载与运行时检索、回答引用；引擎为 Dify（已用真实环境验证），RAGFlow 为可选实现、未对接真实实例 |
+| 能力 | Skill（上传、安全检查、运行时加载）、MCP 连接、API 插件、Chatflow / Workflow 连接（Dify 应用）；受控工具执行器与统一的超时、重试、熔断策略；每项能力在自己的页面里设置意图描述与调用方式 |
+| 渠道 | 网站挂件、H5、开放 API；平台、租户、智能体、渠道四级体验继承与体验编辑器；租户组件库与组件编辑器；渠道体验窗口按渠道类型呈现。WhatsApp、微信公众号、企业微信暂缓 |
+| 运营 | 实时会话、会话详情、反馈与质量分、调用追踪（Langfuse，待验收） |
+| AI 员工门户 | 管理员端的应用管理、门户设置、成员与席位分配、使用分析；员工端的对话、项目、AI 应用库与个人中心，路由为 `/portal/*` |
+| 平台运营后台 | 租户创建与生命周期（含双人复核）、套餐版本、权益与配额、订阅与用量汇总、模型目录与 LiteLLM 同步、环境模型配置、平台 PII 与安全基线、行业术语、平台审计、集成状态 |
+| 合规与运维 | 中国大陆区域合规（备案模型、生成内容标识，待验收）、KMS 信封加密与密钥轮换、对象存储适配与上传病毒扫描、备份与恢复（WAL-G，已做本机演练，生产级演练待做）、平台可观测（Prometheus / Grafana） |
+
+**还没做或暂缓**（节选）：评测与发布门禁、转人工与坐席工作台、SSO / LDAP / 企业微信登录、WhatsApp 与微信渠道、Skill 步骤编排执行器、Helm 部署与私有化开关、安全加固与供应链门禁、配额告警、BYOK 自有模型密钥。完整清单见[任务看板](./docs/tasks/README.md)。
 
 ## 本地启动
 
@@ -21,8 +42,23 @@ docker compose ps
 
 若 Docker 构建时无法连接默认 Python 包索引，可在 `.env` 中设置可用的 `PIP_INDEX_URL` 镜像地址后重试构建。
 
-前端工作台：<http://localhost:5173>  
-后端 API 文档：<http://localhost:8000/docs>
+默认启动的服务：`web`（前端）、`api`（后端）、`worker`（任务队列与后台任务）、`postgres`、`valkey`、`litellm`（AI 网关）、`mailpit`（本地邮件接收）。`litellm-db-init` 是一次性初始化容器，创建 LiteLLM 使用的 `litellm` 库后退出，退出状态 0 是正常的。其余服务按需用 profile 启动：
+
+| profile | 服务 | 作用 |
+|---|---|---|
+| `pii` | `presidio-analyzer` | PII 识别 |
+| `clamav` | `clamav` | 上传文件病毒扫描 |
+| `observability` | `prometheus`、`grafana` | 平台指标与仪表盘 |
+| `fake-ragflow` | `ragflow-fake` | 本地假的 RAGFlow，仅用于测试 |
+
+例如 `docker compose --profile observability up -d`。
+
+| 地址 | 说明 |
+|---|---|
+| <http://localhost:5173> | 前端工作台；AI 员工门户在 `/portal` |
+| <http://localhost:8000/docs> | 后端 API 文档（OpenAPI） |
+| <http://localhost:8025> | Mailpit，查看邀请等邮件 |
+| <http://localhost:3001> | Grafana（需要 `observability` profile） |
 
 首次启动时，API 会运行 Alembic 数据库迁移，并在开发环境创建一组分离的本地账号：
 
@@ -36,19 +72,17 @@ SaaS 平台管理员：platform@beework.dev / BeeWork-Platform-2026!
 
 以上默认凭据仅用于本地开发。可通过 `BOOTSTRAP_ADMIN_*` 和 `BOOTSTRAP_PLATFORM_ADMIN_*` 环境变量分别配置；两组邮箱必须不同。生产环境必须关闭开发引导（`ENVIRONMENT` 设为 `production`）、设置至少 32 位随机 `AUTH_SECRET` 和独立的 `MODEL_CREDENTIALS_SECRET`、配置 `APP_ORIGIN` 为实际前端源，并启用 `AUTH_COOKIE_SECURE=true`；还应通过安全渠道建立生产平台管理员和企业管理员账号。模型凭证密钥用于解密数据库中的上游模型 API Key，必须存入密钥管理器并纳入备份/轮换流程；密钥丢失会导致已保存的凭证无法解密。
 
-验证服务就绪并运行 LangGraph 示例：
+### 开发中容易踩的两个坑
+
+- **拉到带数据库迁移的代码后要升级数据库**：`docker compose exec api alembic upgrade head`。否则接口会因为缺列返回 500（页面上表现为“内部错误”）。
+- **改了运行时、检索等后端代码后要重启 worker**：`docker compose restart worker`。`api` 会热重载，`worker` 不会；worker 还在跑旧代码时，对话会失败并显示“运行时内部错误”。
+
+### 验证与测试
+
+验证服务就绪：
 
 ```bash
 curl http://localhost:8000/health/ready
-curl -X POST http://localhost:8000/api/v1/runtime/demo \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"hello"}'
-```
-
-预期示例响应：
-
-```json
-{"result":"LangGraph is ready: hello"}
 ```
 
 运行测试：
@@ -63,72 +97,7 @@ docker compose exec api python -m unittest discover -s /app/tests
 docker compose exec web sh -c "npx tsc -b && npm run lint"
 ```
 
-CI（`.github/workflows/ci.yml`）在 push/PR 时执行同样的检查。
-
-身份与租户 API：
-
-- `POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/auth/me`
-- `GET /api/v1/tenants`：当前用户加入的企业
-- `GET /api/v1/members`：列出选定企业成员、邀请及席位使用量（`X-Tenant-ID`）
-- `POST /api/v1/members/invitations`：批量邀请邮箱，返回仅本次可见的邀请链接
-- `POST /api/v1/members/invitations/accept`：使用邀请令牌和密码接受邀请并建立登录会话
-- `POST /api/v1/members/invitations/{invitation_id}/resend`：重新生成 7 天有效的一次性邀请链接
-- `DELETE /api/v1/members/invitations/{invitation_id}`：撤销待处理邀请
-- `PATCH /api/v1/members/{user_id}/role`：企业管理员调整成员内置角色，或指派一个同租户的启用中自定义角色
-- `PATCH /api/v1/members/{user_id}/organization`：将成员调整到同一企业内的部门
-- `PATCH /api/v1/members/{user_id}/status`：暂停或恢复企业成员；暂停会撤销该账号现有登录会话
-- `DELETE /api/v1/members/{user_id}`：移除企业成员关系
-- `GET /api/v1/organizations`：需要 `organizations:view`；部门范围自定义角色只返回授权部门及其下级
-- `POST /api/v1/organizations`、`PATCH /api/v1/organizations/{id}`、`DELETE /api/v1/organizations/{id}`：企业管理员创建、重命名或删除部门
-- `GET /api/v1/roles/catalog`、`GET /api/v1/roles`：企业管理员查看权限目录和内置/自定义角色
-- `POST /api/v1/roles`、`PUT /api/v1/roles/{id}`、`DELETE /api/v1/roles/{id}`：企业管理员创建、更新、停用或删除自定义角色；有成员使用的角色不能停用或删除
-- `GET /api/v1/auth/me`：每个企业成员返回角色信息及有效权限集合，供前端导航和路由守卫使用
-- `GET /api/v1/audit/events`：按分类、操作人/内容、结果和时间范围筛选租户审计记录，支持分页
-- `GET /api/v1/audit/events/export`：按相同筛选条件导出 CSV，需要 `audit:export`
-- `GET /api/v1/audit/integrity`：验证当前租户审计哈希链并报告未纳入哈希链的历史记录数
-- `GET /api/v1/platform/overview`：平台管理员查看租户和成员总览
-- `GET/POST /api/v1/platform/tenants`：平台管理员查看/创建企业；创建时同时设置独立的首位企业管理员
-- `POST /api/v1/platform/tenants/{tenant_id}/lifecycle`：按 PRD 3.12.6 执行生命周期操作（转正式、延长试用、标记欠费、登记回款、转只读、停用、恢复、进入待删除、永久删除）；停用/待删除/永久删除须填写原因并返回 202，等待另一名平台管理员复核
-- `GET /api/v1/platform/operations`、`POST /api/v1/platform/operations/{id}/approve|reject`：待复核高危操作；复核人不能是发起人，72 小时未处理自动驳回
-- `GET /api/v1/platform/integrations`：LiteLLM / Dify（及可选的 RAGFlow）/ Langfuse 的配置与连通状态
-- `GET /api/v1/platform/audit/events`、`GET /api/v1/platform/audit/events/export`：平台管理员独立查询/导出平台操作日志，不包含租户业务审计
-- `GET /api/v1/platform/audit/integrity`：平台管理员验证平台审计链；可传 `tenant_id` 验证指定租户链
-- `GET /api/v1/platform/models`：平台管理员查询模型目录，支持 `search` 和 `status` 筛选
-- `POST /api/v1/platform/models`、`PUT /api/v1/platform/models/{model_id}`：平台管理员新增/编辑模型目录；密钥仅写入、加密存储并以掩码回显；保存后同步为 LiteLLM deployment（别名 `bw-{模型ID}`）
-- `POST /api/v1/platform/models/{model_id}/sync`、`POST /api/v1/platform/models/{model_id}/test`：重试网关同步；经网关做连通性测试（`mock: true` 只验证链路，不调用供应商）
-- `GET /api/v1/tenant/model-environments/{development|staging|production}`：按当前租户套餐、区域和模型目录开放范围查询对应环境的可用模型与启用/默认配置（需 `models:view`）；非企业版只有 `production`（RUL-004）
-- `PUT /api/v1/tenant/model-environments/{environment}`：保存环境启用模型和默认模型；需 `models:edit` 与 CSRF，使用 `expected_version` 检测并发修改；保存后在 LiteLLM 中同步本环境的 team 与虚拟 Key（只放行已启用模型）。响应不含供应商 endpoint 或凭证。
-- `POST /api/v1/tenant/model-environments/{environment}/sync`、`.../test`：重试网关同步；用本环境自己的虚拟 Key 测试调用已启用模型
-- `POST /api/v1/runtime/demo`：需登录，用于验证 LangGraph 示例
-
-浏览器会话使用 HttpOnly Cookie；状态变更请求还需 `X-CSRF-Token`。组织架构和成员管理的写操作须由企业管理员操作；根组织不可删除/重命名，有成员或子部门的部门不可删除。数据库复合外键保证组织、角色范围和成员关联不能跨租户。组织范围角色指派时会校验成员部门，成员调部门或调整角色范围时也会避免成员越出授权范围。
-
-成员邀请链接有效 7 天，令牌只以摘要形式存储；创建或重新发送时链接只在响应中返回一次。项目尚未接入邮件投递服务，因此管理员需手动通过安全渠道转发链接。租户席位上限目前作为租户字段在平台开通时配置，默认界面值为 10，后续套餐权益模块应接管该配置。暂停/移除会撤销该用户的现有会话；个人 API Key 及已有业务资源负责人转移尚未实现，因为对应资源模块还未建立。
-
-成员生命周期迁移建立了持久化会话校验；升级前签发的旧登录 Cookie 不包含会话记录，升级后需要重新登录一次。
-
-自定义角色权限按模块矩阵配置；内置角色权限不可编辑，可复制为自定义角色模板。前端菜单/路由按 `/auth/me` 权限集合控制。组织树读取 API 使用独立的 `organizations:view` 并校验组织范围；审计读取与 CSV 导出分别要求 `audit:view` / `audit:export`。其他尚未实现的业务模块在其 API 落地时仍需接入服务端权限依赖，不能只依靠前端隐藏菜单。
-
-Compose 中的 `worker` 服务从 PostgreSQL 队列取任务，并每日入队清理超过 365 天的审计记录；需要手动执行时可运行 `docker compose exec api python -m beework.audit_maintenance`。生产部署应将 Worker 纳入生产编排、监控和告警，并遵循备份/保留政策。
-
-平台端目前提供独立侧栏、平台总览、租户生命周期管理、独立平台操作审计及平台模型目录首版。平台开通企业时可指定套餐与区域；租户管理员可按环境配置模型启用和默认值。套餐权益/配额、BYOK、审批驱动的跨环境发布、真实网关调用和计量尚未完成。渠道类型、Widget 模板、行业字典、PII/安全基线和运维工单也尚未接入真实业务数据。
-
-成员自助密码重置、SSO/MFA、助理级数据范围和其余业务域 API 尚未实现。审计新事件使用 SHA-256 哈希链；迁移前历史记录不会回填链哈希，验证结果会明确报告未链记录数。`worker` 每日入队清理超过 365 天的事件并保留链 checkpoint；单次手动执行可运行 `docker compose exec api python -m beework.audit_maintenance`。数据库触发器阻止常规 UPDATE/DELETE，不等于外部 WORM 或抗数据库高权限攻击；生产仍需独立不可变存储/签名存证和访问分离。新审计事件捕获请求来源 IP；无法恢复的历史 IP 显示为「—」。
-
-本地开发的 `MODEL_CREDENTIALS_SECRET` 是示例值，不可用于生产。它加密平台模型目录中的上游 API Key；生产部署应为其配置独立随机密钥，持久保管且避免在更换密钥后遗失解密能力。
-
-## 第三方引擎接入
-
-BeeWork 自研控制面和 LangGraph 运行时；模型网关、知识引擎和调用追踪使用开源产品的官方镜像，平台只调用它们的 HTTP API：
-
-| 引擎 | 作用 | 部署 | 配置 |
-|---|---|---|---|
-| LiteLLM 1.106.0 | AI 网关：模型路由、租户虚拟 Key、限流、花费记录 | 本地 Compose 服务 `litellm`（<http://localhost:4000>，镜像按 digest 固定），数据存在同一 PostgreSQL 的 `litellm` 库 | `LITELLM_BASE_URL`、`LITELLM_MASTER_KEY`、`LITELLM_SALT_KEY` |
-| Dify | 知识引擎：解析、切片、向量化、检索 | Dify Cloud（`https://api.dify.ai/v1`，工作区“知识库 API”密钥）或自托管 | `KNOWLEDGE_ENGINE=dify`、`DIFY_BASE_URL`、`DIFY_API_KEY` |
-| RAGFlow（可选） | 另一种知识引擎实现，未对接真实实例 | RAGFlow Cloud（付费版才有 API Key）或自托管 | `RAGFLOW_BASE_URL`、`RAGFLOW_API_KEY` |
-| Langfuse | 调用追踪与评测 | Langfuse Cloud（只用 OpenTelemetry 写入与 `/api/public/v2/*` 读取；旧接口 2026-11-16 下线） | `LANGFUSE_HOST`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY` |
-
-平台总览页显示三者的连接状态。模型目录保存后自动同步到 LiteLLM；“链路检查”用平台或租户的网关凭证请求 LiteLLM `/v1/models`，只校验凭证与模型权限、不调用供应商；“真实调用”需要在模型目录中填写有效的供应商 API Key。整条链路可用 `docker compose exec api python /app/scripts/check_gateway_e2e.py` 验证（会在模型目录留下已停用的 `E2E Mock Chat` 测试条目）。
+`scripts/` 下还有端到端检查脚本（网关、知识库、检索、运行时、开放 API、邮件、用量等，以 `check_` 开头），需要对应的服务或真实密钥。CI（`.github/workflows/ci.yml`）在 push/PR 时执行同样的检查。
 
 停止容器但保留数据库卷：
 
@@ -138,9 +107,40 @@ docker compose down
 
 本地数据库和 Valkey 端口只绑定到 `127.0.0.1`。当前数据库密码默认值仅适用于本地开发；生产环境必须使用密钥管理和专用部署配置。
 
-前端开发依赖 React、React Router、React Flow、Formily 和 Lucide；组织与成员管理已接入真实 API，其余尚未实现的模块页面仍使用开发期示例或占位内容。
+## 接口与约定
+
+完整接口见 <http://localhost:8000/docs>；对外的开放 API 使用版本化路径 `/v1`（文档在 `/v1/docs`），租户用 API 密钥调用。
+
+- **会话**：浏览器使用 HttpOnly Cookie，状态变更请求还需 `X-CSRF-Token`；租户级接口通过 `X-Tenant-ID` 指定企业。
+- **并发控制**：可编辑的资源带 `row_version`，保存时带回，冲突返回 409。
+- **权限**：企业成员的角色与有效权限集合由 `/api/v1/auth/me` 返回，前端据此控制导航；服务端对每个接口做权限校验，不能只依靠前端隐藏菜单。组织范围的角色和数据库复合外键保证组织、角色和成员不会跨租户。
+- **审计**：新事件使用 SHA-256 哈希链，数据库触发器阻止常规 UPDATE / DELETE；这不等于外部 WORM 存储，生产仍需独立的不可变存证与访问分离。
+- **成员与邀请**：邀请链接有效 7 天，令牌只以摘要存储，创建或重发时只返回一次；邀请邮件通过 SMTP 发送（本地进 Mailpit，生产配置真实的 `SMTP_HOST` 并关闭 mailpit）。暂停或移除成员会撤销其现有会话。
+- **后台任务**：`worker` 从 PostgreSQL 队列取任务（文档索引、FAQ 同步、网关同步、保留期清理等）；审计事件每日清理超过 365 天的记录，也可手动执行 `docker compose exec api python -m beework.audit_maintenance`。生产部署应将 Worker 纳入编排、监控和告警。
+
+## 第三方引擎接入
+
+BeeWork 自研控制面和 LangGraph 运行时；模型网关、知识引擎和调用追踪使用开源产品的官方镜像或云服务，平台只调用它们的 HTTP API：
+
+| 引擎 | 作用 | 部署 | 配置 |
+|---|---|---|---|
+| LiteLLM 1.106.0 | AI 网关：模型路由、租户虚拟 Key、限流、花费记录 | 本地 Compose 服务 `litellm`（<http://localhost:4000>，镜像按 digest 固定），数据存在同一 PostgreSQL 的 `litellm` 库 | `LITELLM_BASE_URL`、`LITELLM_MASTER_KEY`、`LITELLM_SALT_KEY` |
+| Dify | 知识引擎：解析、切片、向量化、检索；也可作为 Chatflow / Workflow 应用的来源 | Dify Cloud（`https://api.dify.ai/v1`，工作区“知识库 API”密钥）或自托管 | `KNOWLEDGE_ENGINE=dify`、`DIFY_BASE_URL`、`DIFY_API_KEY` |
+| RAGFlow（可选） | 另一种知识引擎实现，未对接真实实例 | RAGFlow Cloud（付费版才有 API Key）或自托管 | `RAGFLOW_BASE_URL`、`RAGFLOW_API_KEY` |
+| Langfuse | 调用追踪与评测 | Langfuse Cloud（只用 OpenTelemetry 写入与 `/api/public/v2/*` 读取） | `LANGFUSE_HOST`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY` |
+
+平台总览页显示这些引擎的连接状态。模型目录保存后自动同步到 LiteLLM；“链路检查”用平台或租户的网关凭证请求 LiteLLM `/v1/models`，只校验凭证与模型权限、不调用供应商；“真实调用”需要在模型目录中填写有效的供应商 API Key。整条链路可用 `docker compose exec api python /app/scripts/check_gateway_e2e.py` 验证（会在模型目录留下已停用的 `E2E Mock Chat` 测试条目）。
+
+Dify Cloud 对知识库请求有频率限制，批量导入 FAQ 或连续检索时可能返回 403 或超时。
+
+## 运维文档
+
+- [备份与恢复](./docs/ops/backup-restore.md)：WAL-G 基础备份加 WAL 归档、PITR、灾难恢复重建。
+- [可观测](./docs/observability.md)、[KMS 运维](./docs/kms-operations.md)、[Webhook](./docs/webhooks.md)。
 
 ## 许可证
+
+Copyright (c) 2026 LiZhi (Li Zhi)
 
 BeeWork 按 [BeeWork Open Source License](./LICENSE) 发布：以 Apache License 2.0 为基础，附加三条条件。
 

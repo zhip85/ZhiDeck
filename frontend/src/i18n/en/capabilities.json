@@ -391,19 +391,19 @@
     "mode": {
       "plan": {
         "title": "Let the agent plan",
-        "desc": "Recommended. Recognition is only a hint; the agent decides how to call it and whether to combine other capabilities."
+        "desc": "Recommended. Pick it when intent overlaps or several capabilities must combine."
       },
       "direct": {
         "title": "Call directly, a model composes the reply",
-        "desc": "When the intent is clear, skip planning, call it, and have a model turn the result into a reply."
+        "desc": "Pick it when the intent is clear and unambiguous; a model composes the reply."
       },
       "direct_raw": {
         "title": "Call directly, return the result as is",
-        "desc": "For capabilities whose result is already finished text; not for ones that return JSON or raw data."
+        "desc": "Pick it when the result is finished text; not for JSON."
       },
       "direct_dify": {
         "title": "Call directly",
-        "desc": "When the intent is clear, skip planning, call this flow and reply with Dify's answer as is, without a model rewriting it."
+        "desc": "Pick it when the flow is a complete step and its answer must not be rewritten."
       }
     },
     "notes": {

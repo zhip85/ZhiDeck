@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
 import type { TenantEnvironmentName } from '../../types'
+import { ChannelPreview } from './ChannelPreview'
 
 export type ChannelStatus = 'draft' | 'active' | 'error' | 'disabled'
 export type ConnectionParam = { key: string; label: string; kind: 'text' | 'secret' | 'origins' | 'generated'; required: boolean; placeholder?: string }
@@ -325,12 +326,17 @@ export function ChannelDialog({
             {type === 'open-api' ? (
               <pre>{'{\n  "message": "…",\n  "widgets": [],\n  "quick_replies": [],\n  "stream": true\n}'}</pre>
             ) : (
-              <div className="channel-phone">
-                <header style={{ background: shownColor }}>{name || t('preview.unnamed')}</header>
-                <p className="bubble bot">{shownWelcome}</p>
-                <p className="bubble user">{t('preview.user')}</p>
-                <p className="bubble bot">{t('preview.plain')}</p>
-              </div>
+              <ChannelPreview
+                color={shownColor}
+                dark={extra.theme === 'dark'}
+                entry={typeof extra.entry === 'string' ? extra.entry : undefined}
+                radius={typeof extra.radius === 'number' ? extra.radius : undefined}
+                replyText={t('preview.plain')}
+                title={name || t('preview.unnamed')}
+                type={type}
+                userText={t('preview.user')}
+                welcome={shownWelcome}
+              />
             )}
           </aside>
         </div>

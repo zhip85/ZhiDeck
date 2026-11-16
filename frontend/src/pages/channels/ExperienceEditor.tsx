@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
+import { ChannelPreview } from './ChannelPreview'
 
 export type Level = 'platform' | 'tenant' | 'assistant' | 'instance'
 const LEVELS: Level[] = ['platform', 'tenant', 'assistant', 'instance']
@@ -154,13 +155,18 @@ export function ExperienceEditor({
               {channelType === 'open-api' ? (
                 <pre>{JSON.stringify({ message: '…', widgets: values.cards === false ? undefined : [], quick_replies: values.quick_replies === false ? undefined : [], stream: values.streaming === true }, null, 2)}</pre>
               ) : (
-                <div className="channel-phone" style={{ borderRadius: radius + 6, background: dark ? '#1c1c22' : undefined, color: dark ? '#eee' : undefined }}>
-                  <header style={{ background: color }}>{view.channel_type_name}</header>
-                  <p className="bubble bot">{typeof values.welcome === 'string' && values.welcome ? values.welcome : t('preview.defaultWelcome')}</p>
-                  <p className="bubble user">{t('preview.user')}</p>
-                  {values.cards !== false && <p className="bubble bot">{t('experience.sampleCard')}</p>}
-                  {values.quick_replies !== false && <p className="experience-quick"><span>{t('experience.quick1')}</span><span>{t('experience.quick2')}</span></p>}
-                </div>
+                <ChannelPreview
+                  cardText={values.cards !== false ? t('experience.sampleCard') : undefined}
+                  color={color}
+                  dark={dark}
+                  entry={typeof values.entry === 'string' ? values.entry : undefined}
+                  quick={values.quick_replies !== false ? [t('experience.quick1'), t('experience.quick2')] : undefined}
+                  radius={radius}
+                  title={typeof values.assistant_name === 'string' && values.assistant_name ? values.assistant_name : view.channel_type_name}
+                  type={channelType}
+                  userText={t('preview.user')}
+                  welcome={typeof values.welcome === 'string' && values.welcome ? values.welcome : t('preview.defaultWelcome')}
+                />
               )}
             </aside>
           </div>

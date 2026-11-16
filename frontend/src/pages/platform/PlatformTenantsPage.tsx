@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
+  ArrowLeft,
   Plus,
   X,
 } from 'lucide-react'
+import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import type { PlatformOperation, PlatformTenant } from '../../types'
 import { enumLabel } from '../../i18n'
@@ -75,11 +77,17 @@ function TenantFields({ form, onChange, mode, status, memberCount, industries, a
       <label>企业管理员姓名<input maxLength={120} onChange={(event) => onChange({ adminName: event.target.value })} placeholder="例如：Alex Chen" required={!editing} value={form.adminName} /></label>
       <label>企业管理员邮箱<input autoComplete="off" onChange={(event) => onChange({ adminEmail: event.target.value })} placeholder="admin@company.com" required={!editing} type="email" value={form.adminEmail} /></label>
       <label>{editing ? '重置管理员密码' : '初始登录密码'}<input autoComplete="new-password" minLength={12} disabled={form.sendAdminInvitation} onChange={(event) => onChange({ adminPassword: event.target.value })} required={!editing && !form.sendAdminInvitation} type="password" value={form.adminPassword} /><small>{editing ? '留空则不修改；设置后该管理员的现有登录会话会失效，请通过安全渠道交付新密码。' : form.sendAdminInvitation ? '已改为发送开通邀请邮件：管理员将自行设置密码。' : '至少 12 位，请通过安全渠道交付给企业管理员。'}</small></label>
-      {!editing && <label className="checkbox-label"><input checked={form.sendAdminInvitation} onChange={(event) => onChange({ sendAdminInvitation: event.target.checked, adminPassword: event.target.checked ? '' : form.adminPassword })} type="checkbox" />立即发送开通邀请邮件<small>勾选后不设置初始密码：平台向管理员邮箱发送开通邀请（PLT-022），管理员通过邮件链接自行设置姓名与密码。可在「邮件投递」页查看发送状态。</small></label>}
+      {!editing && (
+        <label className="governance-inherit tenant-invite-toggle">
+          <input checked={form.sendAdminInvitation} onChange={(event) => onChange({ sendAdminInvitation: event.target.checked, adminPassword: event.target.checked ? '' : form.adminPassword })} type="checkbox" />
+          <span><strong>立即发送开通邀请邮件</strong><small>勾选后不设置初始密码：平台向管理员邮箱发送开通邀请（PLT-022），管理员通过邮件链接自行设置姓名与密码。可在「邮件投递」页查看发送状态。</small></span>
+        </label>
+      )}
       <label>{editing ? '席位上限' : '初始席位上限'}<input max={100000} min={1} onChange={(event) => onChange({ seatLimit: Number(event.target.value) })} required type="number" value={form.seatLimit} /><small>{editing ? `当前成员与待接受邀请共 ${memberCount ?? 0} 个；不能低于已使用的席位。` : '当前由平台按租户配置；后续套餐权益将接管此上限。'}</small></label>
       <label>套餐<select onChange={(event) => onChange({ plan: event.target.value })} value={form.plan}><option value="standard">标准版</option><option value="professional">专业版</option><option value="enterprise">企业版</option></select>{editing && <small>保存后立即按新套餐的权益生效。</small>}</label>
       <fieldset className="portal-grant-fields">
-        <legend>AI 门户席位<small>员工使用 AI 门户的授权数量，与控制台席位分开计量；由租户管理员分配给员工。</small></legend>
+        <legend>AI 门户席位</legend>
+        <small>员工使用 AI 门户的授权数量，与控制台席位分开计量；由租户管理员分配给员工。</small>
         <label>计费模式<select onChange={(event) => onChange({ portalMode: event.target.value as TenantForm['portalMode'] })} value={form.portalMode}>{PORTAL_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         {form.portalMode === 'unlimited' ? <small>全员不限：不设门户席位上限，也不适用超额策略。</small> : (
           <>
@@ -97,7 +105,57 @@ function TenantFields({ form, onChange, mode, status, memberCount, industries, a
   )
 }
 
+function formOfTenant(tenant: PlatformTenant): TenantForm {
+  return {
+    name: tenant.name, slug: tenant.slug, adminName: tenant.admin_name ?? '', adminEmail: tenant.admin_email ?? '',
+    adminPassword: '', sendAdminInvitation: false, seatLimit: tenant.seat_limit, plan: tenant.plan, region: tenant.region, industry: tenant.industry, provisioning: 'formal',
+    trialDays: 14, trialEndsAt: tenant.trial_ends_at ? tenant.trial_ends_at.slice(0, 10) : '',
+    portalMode: tenant.portal_mode as TenantForm['portalMode'], portalSeats: tenant.portal_seats == null ? '' : String(tenant.portal_seats),
+    portalOverage: (tenant.portal_overage ?? 'hard') as TenantForm['portalOverage'],
+  }
+}
+
+/** One page for both "new tenant" and "edit tenant": the same fields, the same layout, only the title, the password rules and the submit differ. */
+function TenantFormPage({ mode, tenant, form, onChange, industries, error, submitting, onSubmit }: {
+  mode: 'create' | 'edit'
+  tenant?: PlatformTenant
+  form: TenantForm
+  onChange: (patch: Partial<TenantForm>) => void
+  industries: { code: string; name_zh: string }[]
+  error: string
+  submitting: boolean
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+}) {
+  const editing = mode === 'edit'
+  return (
+    <>
+      <Link className="back-link" to="/platform/tenants"><ArrowLeft size={14} /> 返回租户列表</Link>
+      <div className="platform-page-heading">
+        <div>
+          <div className="eyebrow"><span className="eyebrow-dot" />运营数据 · 租户</div>
+          <h1>{editing ? `编辑企业 · ${tenant?.name ?? ''}` : '新建租户'}</h1>
+          <p>{editing ? '修改企业资料、管理员、套餐与席位；保存后立即生效。' : '创建企业工作区并开通首位企业管理员；平台账号不会加入该企业。'}</p>
+        </div>
+        {!editing && <span className="tenant-role-chip">不授予平台账号企业权限</span>}
+      </div>
+      <form className="panel tenant-form-page" onSubmit={onSubmit}>
+        {!editing && <p className="organization-description">初始密码由平台管理员设置，创建后不会再次显示；请先记录并通过安全渠道交付，或改为发送开通邀请邮件。</p>}
+        <div className="tenant-create-form">
+          <TenantFields adminSharedWith={tenant?.admin_shared_with} form={form} industries={industries} memberCount={tenant?.member_count} mode={mode} onChange={onChange} status={tenant?.status} />
+        </div>
+        {error && <p className="members-error" role="alert">{error}</p>}
+        <div className="tenant-form-actions">
+          <Link className="secondary-button" to="/platform/tenants">取消</Link>
+          <button className="primary-button" disabled={submitting} type="submit">{editing ? (submitting ? '保存中…' : '保存') : (<><Plus size={16} />{submitting ? '正在创建…' : '创建企业并开通管理员'}</>)}</button>
+        </div>
+      </form>
+    </>
+  )
+}
+
 export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }) {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [tenants, setTenants] = useState<PlatformTenant[]>([])
   const [createForm, setCreateForm] = useState<TenantForm>(EMPTY_FORM)
   const [loading, setLoading] = useState(true)
@@ -110,7 +168,6 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   const [lifecycleSubmitting, setLifecycleSubmitting] = useState(false)
   const [reviewingOperation, setReviewingOperation] = useState('')
   const [portalDefaults, setPortalDefaults] = useState<PortalDefaults>({})
-  const [editing, setEditing] = useState<PlatformTenant | null>(null)
   const [editForm, setEditForm] = useState<TenantForm>(EMPTY_FORM)
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [editError, setEditError] = useState('')
@@ -141,6 +198,21 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
       active = false
     }
   }, [])
+
+  // /platform/tenants = the list; /platform/tenants/new = create; /platform/tenants/{id}/edit = edit (same page component).
+  const isNew = location.pathname === '/platform/tenants/new'
+  const editId = matchPath('/platform/tenants/:id/edit', location.pathname)?.params.id ?? null
+  const editing = editId ? tenants.find((item) => item.id === editId) ?? null : null
+
+  useEffect(() => {
+    if (isNew) setCreateForm({ ...EMPTY_FORM, ...portalDefaults[EMPTY_FORM.plan] })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNew])
+  useEffect(() => {
+    if (editing) { setEditForm(formOfTenant(editing)); setEditError('') }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.id])
+  useEffect(() => { setError(''); setEditError('') }, [location.pathname])
 
   async function createTenant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -173,6 +245,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
       )
       setTenants((current) => [created, ...current])
       setCreateForm({ ...EMPTY_FORM, ...portalDefaults[EMPTY_FORM.plan] })
+      navigate('/platform/tenants')
       setNotice(createForm.sendAdminInvitation
         ? `已创建 ${created.name}。开通邀请邮件已发送给 ${createForm.adminEmail}，管理员接受邀请后自行设置密码。`
         : `已创建 ${created.name}。首位企业管理员为 ${created.admin_email}；平台账号没有加入该企业。`)
@@ -190,18 +263,6 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
     ])
     setTenants(tenantResult)
     setOperations(operationResult)
-  }
-
-  function openEdit(tenant: PlatformTenant) {
-    setEditing(tenant)
-    setEditForm({
-      name: tenant.name, slug: tenant.slug, adminName: tenant.admin_name ?? '', adminEmail: tenant.admin_email ?? '',
-      adminPassword: '', sendAdminInvitation: false, seatLimit: tenant.seat_limit, plan: tenant.plan, region: tenant.region, industry: tenant.industry, provisioning: 'formal',
-      trialDays: 14, trialEndsAt: tenant.trial_ends_at ? tenant.trial_ends_at.slice(0, 10) : '',
-      portalMode: tenant.portal_mode as TenantForm['portalMode'], portalSeats: tenant.portal_seats == null ? '' : String(tenant.portal_seats),
-      portalOverage: (tenant.portal_overage ?? 'hard') as TenantForm['portalOverage'],
-    })
-    setEditError('')
   }
 
   async function submitEdit(event: FormEvent<HTMLFormElement>) {
@@ -234,13 +295,13 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
         body.trial_ends_at = new Date(`${editForm.trialEndsAt}T23:59:59`).toISOString()
       }
       if (Object.keys(body).length === 0) {
-        setEditing(null)
+        navigate('/platform/tenants')
         return
       }
       const updated = await apiRequest<PlatformTenant>(`/api/v1/platform/tenants/${editing.id}`, { method: 'PATCH', body: JSON.stringify(body) })
       setTenants((current) => current.map((item) => (item.id === updated.id ? updated : item)))
       setNotice(`已更新 ${updated.name}。`)
-      setEditing(null)
+      navigate('/platform/tenants')
     } catch (requestError) {
       setEditError(requestError instanceof Error ? requestError.message : '保存失败')
     } finally {
@@ -316,27 +377,23 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
 
   return (
     <section className="platform-tenants-page">
+      {isNew && <TenantFormPage error={error} form={createForm} industries={industries} mode="create" onChange={(patch) => setCreateForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={createTenant} submitting={submitting} />}
+      {editId && (loading ? <div className="members-empty">正在读取企业…</div> : editing ? (
+        <TenantFormPage error={editError} form={editForm} industries={industries} mode="edit" onChange={(patch) => setEditForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={submitEdit} submitting={editSubmitting} tenant={editing} />
+      ) : (
+        <><Link className="back-link" to="/platform/tenants"><ArrowLeft size={14} /> 返回租户列表</Link><p className="members-error" role="alert">没有找到这个企业，可能已被删除。</p></>
+      ))}
+      {!isNew && !editId && (<>
       <div className="platform-page-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-dot" />运营数据 · 租户</div>
           <h1>租户管理</h1>
-          <p>开通企业工作区、设置首位企业管理员，并管理租户服务状态。</p>
+          <p>所有企业工作区及其服务状态；新建租户、编辑资料或执行生命周期操作。</p>
         </div>
-        <div className="members-count"><strong>{tenants.length}</strong><span>家企业</span></div>
+        <Link className="primary-button" to="/platform/tenants/new"><Plus size={16} /> 新建租户</Link>
       </div>
       {notice && <p className="tenant-success" role="status">{notice}</p>}
       {error && <p className="members-error" role="alert">{error}</p>}
-      <div className="panel tenant-create-panel">
-        <div className="members-table-heading">
-          <div><div className="section-kicker">租户开通</div><h2>创建企业工作区</h2></div>
-          <span className="tenant-role-chip">不授予平台账号企业权限</span>
-        </div>
-        <p className="organization-description">初始密码由平台管理员设置，创建后不会再次显示；请先记录并通过安全渠道交付。</p>
-        <form className="tenant-create-form" onSubmit={createTenant}>
-          <TenantFields form={createForm} industries={industries} mode="create" onChange={(patch) => setCreateForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} />
-          <button className="primary-button tenant-provision-submit" disabled={submitting} type="submit"><Plus size={16} />{submitting ? '正在创建…' : '创建企业并开通管理员'}</button>
-        </form>
-      </div>
       {operations.length > 0 && (
         <div className="panel tenants-list-panel">
           <div className="members-table-heading">
@@ -372,7 +429,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
       )}
       <div className="panel tenants-list-panel">
         <div className="members-table-heading">
-          <div><div className="section-kicker">租户生命周期</div><h2>所有企业</h2></div>
+          <div><div className="section-kicker">租户生命周期</div><h2>所有企业 · {tenants.length}</h2></div>
         </div>
         {loading ? <div className="members-empty">正在读取企业列表…</div> : tenants.length === 0 ? <div className="members-empty">还没有企业工作区。</div> : (
           <div className="members-table-wrap">
@@ -398,7 +455,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
                   <td>{tenant.member_count}</td>
                   <td><span className={`member-status ${['trial', 'active', 'grace'].includes(tenant.status) ? 'active' : 'inactive'}`}><i />{enumLabel('tenantStatus', tenant.status)}</span>{tenant.status === 'trial' && tenant.trial_ends_at && <small className="platform-tenant-slug">试用至 {new Date(tenant.trial_ends_at).toLocaleDateString()}</small>}{tenant.status_note && <small className="tenant-status-note">{tenant.status_note}</small>}</td>
                   <td className="member-actions-cell">
-                    {tenant.status !== 'deleted' && <button className="tenant-status-action" onClick={() => openEdit(tenant)} type="button">编辑</button>}{' '}
+                    {tenant.status !== 'deleted' && <Link className="tenant-status-action" to={`/platform/tenants/${tenant.id}/edit`}>编辑</Link>}{' '}
                     {tenant.available_actions.length ? <button className="tenant-status-action" onClick={() => openLifecycle(tenant)} type="button">生命周期操作</button> : tenant.status === 'deleted' ? <span className="role-text">—</span> : null}
                   </td>
                 </tr>
@@ -407,18 +464,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
           </div>
         )}
       </div>
-      {editing && (
-        <div className="modal-backdrop" role="presentation" onClick={() => !editSubmitting && setEditing(null)}>
-          <form className="create-modal lifecycle-modal tenant-edit-modal" role="dialog" aria-modal="true" aria-labelledby="tenant-edit-title" onClick={(event) => event.stopPropagation()} onSubmit={submitEdit}>
-            <button className="modal-close" type="button" aria-label="关闭" onClick={() => setEditing(null)}><X size={18} /></button>
-            <div className="section-kicker">编辑企业</div>
-            <h2 id="tenant-edit-title">{editing.name}</h2>
-            <TenantFields adminSharedWith={editing.admin_shared_with} form={editForm} industries={industries} memberCount={editing.member_count} mode="edit" onChange={(patch) => setEditForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} status={editing.status} />
-            {editError && <p className="members-error" role="alert">{editError}</p>}
-            <button className="primary-button" disabled={editSubmitting} type="submit">{editSubmitting ? '保存中…' : '保存'}</button>
-          </form>
-        </div>
-      )}
+      </>)}
       {lifecycleTenant && (
         <div className="modal-backdrop" role="presentation" onClick={() => !lifecycleSubmitting && setLifecycleTenant(null)}>
           <form className="create-modal lifecycle-modal" role="dialog" aria-modal="true" aria-labelledby="lifecycle-title" onClick={(event) => event.stopPropagation()} onSubmit={submitLifecycle}>

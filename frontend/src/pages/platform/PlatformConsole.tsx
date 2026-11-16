@@ -54,7 +54,7 @@ export function PlatformConsole({
   const [collapsed, toggleSidebar] = useSidebarCollapsed()
   const sidebarScroll = useSidebarScroll(location.pathname)
   const isProfilePage = location.pathname === '/platform/profile'
-  const isTenantPage = location.pathname === '/platform/tenants'
+  const isTenantPage = location.pathname === '/platform/tenants' || location.pathname.startsWith('/platform/tenants/')
   const isAuditPage = location.pathname === '/platform/audit'
   const isModelPage = location.pathname === '/platform/models'
   const isJobsPage = location.pathname === '/platform/jobs'

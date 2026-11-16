@@ -4987,3 +4987,37 @@ tr.selected { background: var(--brand-soft); }
 .kb-count { white-space: nowrap; color: var(--muted); font-weight: 400; }
 .kb-intent-actions { display: flex; gap: 14px; }
 .kb-guide { background: var(--brand-soft, #eef6f1); color: var(--ink-soft); }
+
+/* channel previews drawn the way the channel really looks (website window, H5 phone) */
+.pv-chat { display: grid; grid-template-rows: auto 1fr; height: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: var(--fs-xs); }
+.pv-chat.dark { background: #1c1c22; color: #eee; }
+.pv-chat > header { padding: 8px 10px; color: #fff; font-weight: 600; }
+.pv-messages { display: flex; flex-direction: column; gap: 5px; padding: 8px; overflow: hidden; }
+.pv-chat .bubble { margin: 0; padding: 5px 9px; border-radius: 11px; max-width: 86%; line-height: 1.45; }
+.pv-chat .bubble.bot { align-self: flex-start; background: var(--surface); }
+.pv-chat.dark .bubble.bot { background: #2a2a33; }
+.pv-chat .bubble.user { align-self: flex-end; background: var(--brand-soft); color: var(--ink); }
+.pv-chat.dark .bubble.user { background: #3b3b4a; color: #eee; }
+.pv-quick { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
+.pv-quick span { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; }
+.pv-page { display: grid; gap: 7px; padding: 12px; }
+.pv-page i { display: block; height: 7px; border-radius: 4px; background: #e6ebe7; }
+
+.pv-site { position: relative; height: 330px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.pv-site-bar { display: flex; gap: 5px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); background: #eef1ee; }
+.pv-site-bar b { width: 8px; height: 8px; border-radius: 50%; background: #cfd8d3; }
+.pv-site-bar span { flex: 1; height: 12px; margin-left: 8px; border-radius: 6px; background: #fff; }
+.pv-panel { position: absolute; right: 10px; bottom: 54px; width: 78%; height: 64%; box-shadow: 0 8px 24px #142e2b30; border-radius: 12px; }
+.pv-panel.left { right: auto; left: 10px; }
+.pv-panel .pv-chat { box-shadow: none; }
+.pv-fab { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #fff; font-size: 15px; box-shadow: 0 4px 12px #142e2b40; }
+.pv-fab.left { right: auto; left: 10px; }
+
+.pv-phone { position: relative; width: 100%; max-width: 210px; height: 360px; margin: 0 auto; overflow: hidden; border: 6px solid #1f2a26; border-radius: 26px; background: #fff; }
+.pv-full { height: 100%; }
+.pv-full .pv-chat { border: 0; border-radius: 0; }
+.pv-sheet { position: absolute; right: 0; bottom: 0; left: 0; height: 74%; box-shadow: 0 -8px 24px #142e2b30; border-radius: 14px 14px 0 0; }
+
+/* the trial window follows the channel too: a floating window for a website, a phone for H5 */
+.trial-phone.trial-website { width: min(360px, 100%); justify-self: center; height: min(520px, 64vh); border-radius: 12px; box-shadow: 0 10px 32px #142e2b30; }
+.trial-phone.trial-h5 { width: min(340px, 100%); justify-self: center; height: min(580px, 68vh); border: 8px solid #1f2a26; border-radius: 30px; }

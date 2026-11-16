@@ -113,7 +113,7 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
           <div><h2 id="trial-title">{t('trial.title', { name: channel.name })}</h2><small>{channel.type_name} · {t(`environments.${channel.environment}`)} · {channel.environment === 'production' ? t('trial.runsPublished') : t('trial.runsDraft')}</small></div>
           <button aria-label={t('cancel')} className="icon-button" onClick={onClose} type="button"><X size={16} /></button>
         </div>
-        <div className="trial-phone">
+        <div className={`trial-phone trial-${channel.type}`} style={typeof channel.effective_experience.radius === 'number' && channel.type === 'website' ? { borderRadius: channel.effective_experience.radius } : undefined}>
           <header style={{ background: color }}>
             <strong>{title}</strong>
             <button aria-label={t('trial.restart')} className="trial-restart" disabled={bubbles.length === 0} onClick={reset} title={t('trial.restart')} type="button"><RotateCcw size={14} /></button>

@@ -232,5 +232,26 @@
       "title": "仅可添加 FAQ",
       "body": "FAQ 知识库不提供文档上传和文档检索。"
     }
+  },
+  "kbSettings": {
+    "basics": "基本信息",
+    "basicsHint": "名称、描述、语言和类型。",
+    "index": "索引",
+    "indexHint": "向量模型和切片策略决定文档怎么被索引；已有文档的情况下改动会触发重新索引。",
+    "retrieval": "检索",
+    "retrievalHint": "控制知识库的片段在什么得分以上才会被召回。",
+    "thresholdHelp": "FAQ 和文档片段的得分达到该值才会被召回。调低更容易命中，也更容易混入不相关内容。",
+    "unsaved": "有未保存的修改",
+    "noChanges": "没有修改",
+    "restore": "撤销修改",
+    "engine": "知识引擎",
+    "engineHint": "只读，知识库的内容存放在这个引擎里。",
+    "engineName": "引擎",
+    "syncState": "同步状态",
+    "synced": "已同步",
+    "docs": "文档数",
+    "faqs": "FAQ 数",
+    "org": "所属组织",
+    "updated": "最近更新"
   }
 }

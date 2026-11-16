@@ -48,6 +48,8 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
   const isFaq = kb.kb_type === 'faq'
   const indexChanged = !isFaq && form.kb_type === 'standard' && (form.embedding_model !== kb.embedding_model || form.chunking !== kb.chunking)
   const set = <K extends keyof KnowledgeBase>(key: K, value: KnowledgeBase[K]) => setForm({ ...form, [key]: value })
+  const dirty = form.name !== kb.name || form.description !== kb.description || form.language !== kb.language || form.kb_type !== kb.kb_type
+    || form.embedding_model !== kb.embedding_model || form.chunking !== kb.chunking || Number(form.retrieval_threshold) !== Number(kb.retrieval_threshold)
 
   async function save(event: FormEvent, reindexConfirmed = false) {
     event.preventDefault()
@@ -127,63 +129,100 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
       )}
 
       {settingsView && (
-        <form className="detail-card knowledge-form" onSubmit={(event) => void save(event)}>
-          <h2>{t('settingsTitle')}</h2>
-          <p className="usage-hint">{t('settingsSubtitle')}</p>
-          <label>{t('name')}<input disabled={!canEdit} maxLength={50} onChange={(event) => set('name', event.target.value)} required value={form.name} /></label>
-          <label>{t('description')}<textarea disabled={!canEdit} maxLength={500} onChange={(event) => set('description', event.target.value)} rows={3} value={form.description} /></label>
-          <label>{t('languageLabel')}
-            <select disabled={!canEdit} onChange={(event) => set('language', event.target.value as KnowledgeBase['language'])} value={form.language}>
-              {(['multilingual', 'zh-CN', 'en'] as const).map((value) => <option key={value} value={value}>{t(`language.${value}`)}</option>)}
-            </select>
-          </label>
-          <label>{t('typeLabel')}
-            <select disabled={!canEdit} onChange={(event) => set('kb_type', event.target.value as KnowledgeBase['kb_type'])} value={form.kb_type}>
-              <option value="standard">{t('type.standard')}</option>
-              <option disabled={kb.docs_count > 0} value="faq">{t('type.faq')}</option>
-            </select>
-            <small>{kb.docs_count > 0 ? t('typeBlocked', { count: kb.docs_count }) : t('typeSwitchHint')}</small>
-          </label>
-          {form.kb_type === 'standard' && (
-            <>
-              <label>{t('embedding')}
-                <select disabled={!canEdit} onChange={(event) => set('embedding_model', event.target.value as KnowledgeBase['embedding_model'])} value={form.embedding_model}>
-                  {EMBEDDINGS.map((value) => <option key={value} value={value}>{value}</option>)}
-                </select>
+        <div className="kb-settings">
+          <form className="kb-settings-main" onSubmit={(event) => void save(event)}>
+            <section className="kb-card">
+              <header><h2>{t('kbSettings.basics')}</h2><p>{t('kbSettings.basicsHint')}</p></header>
+              <label className="kb-field"><span>{t('name')}</span><input disabled={!canEdit} maxLength={50} onChange={(event) => set('name', event.target.value)} required value={form.name} /></label>
+              <label className="kb-field"><span>{t('description')}</span><textarea disabled={!canEdit} maxLength={500} onChange={(event) => set('description', event.target.value)} rows={3} value={form.description} /></label>
+              <div className="kb-card-grid">
+                <label className="kb-field"><span>{t('languageLabel')}</span>
+                  <select disabled={!canEdit} onChange={(event) => set('language', event.target.value as KnowledgeBase['language'])} value={form.language}>
+                    {(['multilingual', 'zh-CN', 'en'] as const).map((value) => <option key={value} value={value}>{t(`language.${value}`)}</option>)}
+                  </select>
+                </label>
+                <label className="kb-field"><span>{t('typeLabel')}</span>
+                  <select disabled={!canEdit} onChange={(event) => set('kb_type', event.target.value as KnowledgeBase['kb_type'])} value={form.kb_type}>
+                    <option value="standard">{t('type.standard')}</option>
+                    <option disabled={kb.docs_count > 0} value="faq">{t('type.faq')}</option>
+                  </select>
+                  <small>{kb.docs_count > 0 ? t('typeBlocked', { count: kb.docs_count }) : t('typeSwitchHint')}</small>
+                </label>
+              </div>
+            </section>
+
+            {form.kb_type === 'standard' && (
+              <section className="kb-card">
+                <header><h2>{t('kbSettings.index')}</h2><p>{t('kbSettings.indexHint')}</p></header>
+                <div className="kb-card-grid">
+                  <label className="kb-field"><span>{t('embedding')}</span>
+                    <select disabled={!canEdit} onChange={(event) => set('embedding_model', event.target.value as KnowledgeBase['embedding_model'])} value={form.embedding_model}>
+                      {EMBEDDINGS.map((value) => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                  </label>
+                  <label className="kb-field"><span>{t('chunkingLabel')}</span>
+                    <select disabled={!canEdit} onChange={(event) => set('chunking', event.target.value as KnowledgeBase['chunking'])} value={form.chunking}>
+                      {CHUNKINGS.map((value) => <option key={value} value={value}>{t(`chunking.${value}`)}</option>)}
+                    </select>
+                  </label>
+                </div>
+                {indexChanged && <p className="kb-callout" role="note">{t('reindexNote')}</p>}
+              </section>
+            )}
+
+            <section className="kb-card">
+              <header><h2>{t('kbSettings.retrieval')}</h2><p>{t('kbSettings.retrievalHint')}</p></header>
+              <label className="kb-field"><span>{t('threshold')}</span>
+                <span className="knowledge-threshold">
+                  <input aria-label={t('threshold')} disabled={!canEdit} max={1} min={0} onChange={(event) => set('retrieval_threshold', event.target.value)} step={0.01} type="range" value={form.retrieval_threshold} />
+                  <input aria-label={t('threshold')} disabled={!canEdit} max={1} min={0} onChange={(event) => set('retrieval_threshold', event.target.value)} step={0.01} type="number" value={form.retrieval_threshold} />
+                </span>
+                <small>{t('kbSettings.thresholdHelp')}</small>
               </label>
-              <label>{t('chunkingLabel')}
-                <select disabled={!canEdit} onChange={(event) => set('chunking', event.target.value as KnowledgeBase['chunking'])} value={form.chunking}>
-                  {CHUNKINGS.map((value) => <option key={value} value={value}>{t(`chunking.${value}`)}</option>)}
-                </select>
-              </label>
-              {indexChanged && <p className="usage-hint" role="note">{t('reindexNote')}</p>}
-            </>
-          )}
-          <label>{t('threshold')}
-            <span className="knowledge-threshold">
-              <input disabled={!canEdit} max={1} min={0} onChange={(event) => set('retrieval_threshold', event.target.value)} step={0.01} type="range" value={form.retrieval_threshold} aria-label={t('threshold')} />
-              <input disabled={!canEdit} max={1} min={0} onChange={(event) => set('retrieval_threshold', event.target.value)} step={0.01} type="number" value={form.retrieval_threshold} />
-            </span>
-            <small>{t('thresholdHint')}</small>
-          </label>
-          {canEdit
-            ? <button className="primary-button" disabled={saving || !form.name.trim()} type="submit">{saving ? t('saving') : t('save')}</button>
-            : <small>{t('readOnly')}</small>}
-          {confirmReindex && (
-            <div className="modal-backdrop" onClick={() => setConfirmReindex(false)} role="presentation">
-              <div aria-labelledby="reindex-title" aria-modal="true" className="create-modal" onClick={(event) => event.stopPropagation()} role="dialog">
-                <h2 id="reindex-title">{t('reindexTitle')}</h2>
-                <p>{t('reindexBody', { count: kb.docs_count })}</p>
-                <div className="plans-actions">
-                  <button className="text-button" onClick={() => setConfirmReindex(false)} type="button">{t('cancel')}</button>
-                  <button className="primary-button" onClick={(event) => void save(event, true)} type="button">{t('reindexConfirm')}</button>
+            </section>
+
+            <div className="kb-savebar">
+              {canEdit ? (
+                <>
+                  <span className={dirty ? 'kb-dirty' : ''}>{dirty ? t('kbSettings.unsaved') : t('kbSettings.noChanges')}</span>
+                  <div>
+                    <button className="secondary-button" disabled={!dirty || saving} onClick={() => setForm(kb)} type="button">{t('kbSettings.restore')}</button>
+                    <button className="primary-button" disabled={!dirty || saving || !form.name.trim()} type="submit">{saving ? t('saving') : t('save')}</button>
+                  </div>
+                </>
+              ) : <span>{t('readOnly')}</span>}
+            </div>
+
+            {confirmReindex && (
+              <div className="modal-backdrop" onClick={() => setConfirmReindex(false)} role="presentation">
+                <div aria-labelledby="reindex-title" aria-modal="true" className="create-modal" onClick={(event) => event.stopPropagation()} role="dialog">
+                  <h2 id="reindex-title">{t('reindexTitle')}</h2>
+                  <p>{t('reindexBody', { count: kb.docs_count })}</p>
+                  <div className="plans-actions">
+                    <button className="text-button" onClick={() => setConfirmReindex(false)} type="button">{t('cancel')}</button>
+                    <button className="primary-button" onClick={(event) => void save(event, true)} type="button">{t('reindexConfirm')}</button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </form>
+            )}
+          </form>
+
+          <aside className="kb-settings-side">
+            <section className="kb-card">
+              <header><h2>{t('kbSettings.engine')}</h2><p>{t('kbSettings.engineHint')}</p></header>
+              <dl className="kb-facts">
+                <dt>{t('kbSettings.engineName')}</dt><dd>{t(`engine.${kb.engine}`)}</dd>
+                <dt>{t('kbSettings.syncState')}</dt><dd><span className={`kb-sync kb-sync-${kb.sync_status}`}>{kb.sync_status === 'synced' ? t('kbSettings.synced') : t(`sync.${kb.sync_status}`)}</span></dd>
+                {!isFaq && <><dt>{t('kbSettings.docs')}</dt><dd>{kb.docs_count}</dd></>}
+                <dt>{t('kbSettings.faqs')}</dt><dd>{kb.faq_count}</dd>
+                <dt>{t('kbSettings.org')}</dt><dd>{kb.organization_name}</dd>
+                <dt>{t('kbSettings.updated')}</dt><dd>{new Date(kb.updated_at).toLocaleString()}</dd>
+              </dl>
+            </section>
+            <RoutingPolicy sourceId={kb.id} tenant={tenant} />
+          </aside>
+        </div>
       )}
-      {settingsView && <RoutingPolicy sourceId={kb.id} tenant={tenant} />}
     </section>
   )
 }

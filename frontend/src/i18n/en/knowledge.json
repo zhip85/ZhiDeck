@@ -232,5 +232,26 @@
       "title": "FAQs only",
       "body": "This type does not provide document upload or document retrieval."
     }
+  },
+  "kbSettings": {
+    "basics": "Basics",
+    "basicsHint": "Name, description, language and type.",
+    "index": "Indexing",
+    "indexHint": "The embedding model and chunking decide how documents are indexed; changing them with documents present triggers a re-index.",
+    "retrieval": "Retrieval",
+    "retrievalHint": "The score a passage must reach to be recalled.",
+    "thresholdHelp": "FAQs and document passages are recalled only at or above this score. Lower is easier to hit but lets in more unrelated content.",
+    "unsaved": "Unsaved changes",
+    "noChanges": "No changes",
+    "restore": "Discard changes",
+    "engine": "Knowledge engine",
+    "engineHint": "Read only. The content of this knowledge base lives in this engine.",
+    "engineName": "Engine",
+    "syncState": "Sync status",
+    "synced": "Synced",
+    "docs": "Documents",
+    "faqs": "FAQs",
+    "org": "Organization",
+    "updated": "Last updated"
   }
 }

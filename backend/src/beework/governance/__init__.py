@@ -21,6 +21,7 @@ from beework.config import settings
 from beework.errors import ApiError
 from beework.models import AuditEvent, Tenant, User
 from beework.models.governance import PlatformChangeRequest, PlatformPiiRule, SecurityBaselineRule
+from beework.regions import CHINA_REGIONS  # noqa: F401  (also importable from here)
 
 MATCH_TYPES = ("regex", "keyword", "classifier", "llm_judge")
 PII_STAGES = ("both", "input", "output")
@@ -33,7 +34,6 @@ STATUSES = ("enabled", "draft")
 RULESET_KINDS = ("all", "enforced", "rules")
 REVIEW_TIMEOUT = timedelta(hours=72)
 FINANCE_INDUSTRIES = frozenset({"banking", "insurance"})
-CHINA_REGIONS = frozenset({"cn_shanghai"})
 MAX_RETENTION_DAYS = 3650
 
 

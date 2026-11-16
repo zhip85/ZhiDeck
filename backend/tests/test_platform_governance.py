@@ -61,7 +61,7 @@ class GovernanceTests(unittest.TestCase):
         self.client = TestClient(app)
         with self.session_factory.begin() as db:
             tenants = {
-                "enterprise_cn": Tenant(name="Ent CN", slug="ent-cn", plan="enterprise", region="cn_shanghai"),
+                "enterprise_cn": Tenant(name="Ent CN", slug="ent-cn", plan="enterprise", region="cn_beijing"),
                 "standard_sg": Tenant(name="Std SG", slug="std-sg", plan="standard", region="ap_singapore"),
             }
             db.add_all(tenants.values())

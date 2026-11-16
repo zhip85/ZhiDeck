@@ -4856,3 +4856,8 @@ tr.selected { background: var(--brand-soft); }
   .settings-page > *, .usage-page > *, .privacy-page > * { min-width: 0; }  /* a grid item as wide as its table would stretch the whole page */
   .assistants-table-wrap { overflow-x: auto; }
 }
+
+/* T-131: preview of the AI-generated label on the platform settings page */
+.ai-label-preview { display: grid; gap: 4px; justify-items: start; padding: 12px; border: 1px dashed var(--border, #d8dedb); border-radius: 10px; }
+.ai-label-preview small { font-size: 11px; color: var(--muted, #6b7571); }
+.ai-label-bubble { padding: 8px 11px; border-radius: 10px; background: #fff; border: 1px solid #e3e8e5; }

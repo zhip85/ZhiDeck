@@ -80,4 +80,4 @@ def create_h5_session(payload: H5SessionRequest, request: Request, db: Session =
     channel = channel_by_path(db, payload.tenant, _normal_path(payload.path))
     channel = _live_channel(db, channel, own_origin(request), request)
     visitor_id = payload.visitor_id or "v_" + secrets.token_urlsafe(18)
-    return _session(channel, visitor_id, own_origin(request))
+    return _session(db, channel, visitor_id, own_origin(request))

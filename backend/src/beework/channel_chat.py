@@ -219,6 +219,17 @@ def start_chat(
 # ---------------------------------------------------------------------------
 
 
+def _label_of(db: Session, run_id: UUID) -> dict[str, str] | None:
+    """T-131: the explicit AI-generated label of the run's tenant, or ``None`` where its region does not require one."""
+    from beework import (
+        ai_label,  # imported here: this module sits in an import cycle with the runtime
+    )
+
+    run = db.get(Run, run_id)
+    label = ai_label.label_for_tenant(db, run.tenant_id) if run is not None else None
+    return label.public() if label else None
+
+
 def _usage(data: dict) -> dict[str, int | None]:
     usage = data.get("usage") or {}
     return {"input_tokens": usage.get("input"), "output_tokens": usage.get("output")}
@@ -234,7 +245,7 @@ def wait_for_reply(bind, run_id: UUID, *, timeout_seconds: int) -> dict:
                 if event["type"] == "token":
                     text += event["data"].get("text", "")
                 elif event["type"] == "done":
-                    return {"content": event["data"].get("text", text), "usage": _usage(event["data"]), "citations": _citations(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id")}
+                    return {"content": event["data"].get("text", text), "usage": _usage(event["data"]), "citations": _citations(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id"), "ai_generated": True, "ai_label": _label_of(db, run_id)}
                 elif event["type"] == "error":
                     raise ApiError(502, "run_failed", event["data"].get("message", "智能体运行失败"))
                 elif event["type"] == "cancelled":
@@ -270,7 +281,7 @@ def relay_events(bind, run_id: UUID, conversation_id: UUID, *, timeout_seconds: 
             elif event["type"] == "token":
                 yield frame("delta", {"text": event["data"].get("text", "")})
             elif event["type"] == "done":
-                yield frame("done", {"message": {"role": "assistant", "content": event["data"].get("text", "")}, "usage": _usage(event["data"]), "citations": _citations(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id")})
+                yield frame("done", {"message": {"role": "assistant", "content": event["data"].get("text", "")}, "usage": _usage(event["data"]), "citations": _citations(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id"), "ai_generated": True, "ai_label": _label_of(db, run_id)})
                 return
             elif event["type"] in ("error", "cancelled"):
                 yield frame("error", {"code": event["data"].get("code", event["type"]), "message": event["data"].get("message", "智能体运行失败")})

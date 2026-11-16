@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from beework import ai_label
 from beework.channel_chat import (
     enforce_qps,
     enforce_visitor_limit,
@@ -153,12 +154,14 @@ def widget_script() -> FileResponse:
 EXPERIENCE_KEYS = ("assistant_name", "welcome", "primary_color", "theme", "radius", "entry", "quick_replies", "cards", "tables", "forms", "streaming", "suggested_questions")
 
 
-def _session(channel: ChannelInstance, visitor_id: str, origin: str) -> WidgetSession:
-    """The visitor token and what the page needs to look right: the experience frozen in the published snapshot (T-042)."""
+def _session(db: Session, channel: ChannelInstance, visitor_id: str, origin: str) -> WidgetSession:
+    """The visitor token and what the page needs to look right: the experience frozen in the published snapshot (T-042),
+    plus the AI-generated label when the tenant's region requires one (T-131: read now, not frozen — the platform can change the wording)."""
     experience = channel.published_snapshot["experience"]
+    label = ai_label.label_for_tenant(db, channel.tenant_id)
     return WidgetSession(
         token=issue_token(channel, visitor_id, origin), expires_in=TOKEN_TTL_SECONDS, visitor_id=visitor_id,
-        config=WidgetConfig(**{k: experience[k] for k in EXPERIENCE_KEYS if k in experience}),
+        config=WidgetConfig(**{k: experience[k] for k in EXPERIENCE_KEYS if k in experience}, ai_label=label.public() if label else None),
     )
 
 
@@ -170,7 +173,7 @@ def create_session(payload: WidgetSessionRequest, request: Request, db: Session 
     channel = db.scalar(select(ChannelInstance).where(ChannelInstance.site_key == payload.site_key, ChannelInstance.type == "website"))
     channel = _live_channel(db, channel, origin, request)
     visitor_id = payload.visitor_id or "v_" + secrets.token_urlsafe(18)
-    return _session(channel, visitor_id, origin)
+    return _session(db, channel, visitor_id, origin)
 
 
 @router.post("/widget/chat", response_model=ChatResponse, summary="访客与智能体对话")
@@ -199,7 +202,8 @@ def widget_chat(
         )
     reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=timeout)
     return ChatResponse(
-        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], widgets=reply["widgets"], message_id=reply["message_id"]
+        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], widgets=reply["widgets"], message_id=reply["message_id"],
+        ai_generated=reply["ai_generated"], ai_label=reply["ai_label"],
     )
 
 

@@ -28,6 +28,8 @@ function emptyModelDraft(): ModelDraft {
     api_key: '',
     api_version: '',
     region: 'us_east',
+    domestic_filed: false,
+    filing_number: '',
     context_window: '',
     max_output_tokens: '',
     default_temperature: '',
@@ -100,6 +102,8 @@ export function PlatformModelsPage() {
       api_key: '',
       api_version: model.api_version ?? '',
       region: model.region,
+      domestic_filed: model.domestic_filed,
+      filing_number: model.filing_number ?? '',
       context_window: model.context_window?.toString() ?? '',
       max_output_tokens: model.max_output_tokens?.toString() ?? '',
       default_temperature: model.default_temperature ?? '',
@@ -122,6 +126,8 @@ export function PlatformModelsPage() {
     const payload = {
       ...draft,
       api_key: draft.api_key.trim() || null,
+      domestic_filed: draft.region === 'cn_beijing' && draft.domestic_filed,
+      filing_number: draft.region === 'cn_beijing' && draft.domestic_filed ? draft.filing_number.trim() || null : null,
       context_window: draft.context_window ? Number(draft.context_window) : null,
       max_output_tokens: draft.max_output_tokens ? Number(draft.max_output_tokens) : null,
       default_temperature: draft.default_temperature || null,
@@ -267,7 +273,7 @@ export function PlatformModelsPage() {
               <tbody>{visibleModels.map((model) => (
                 <tr key={model.id}>
                   <td><span className="model-name-cell"><strong>{model.display_name}</strong><small>{enumLabel('modelProvider', model.provider)} · {model.provider_model_id}</small></span></td>
-                  <td>{enumLabel('modelType', model.model_type)}<small className="platform-tenant-slug">{enumLabel('modelRegion', model.region)}</small></td>
+                  <td>{enumLabel('modelType', model.model_type)}<small className="platform-tenant-slug">{enumLabel('modelRegion', model.region)}{model.region === 'cn_beijing' ? (model.domestic_filed ? ' · 已备案' : ' · 未备案') : ''}</small></td>
                   <td>{enumLabel('modelAvailability', model.availability)}{model.availability === 'allowlist' && <small className="platform-tenant-slug">{model.allowlist_tenant_ids.length} 家企业</small>}</td>
                   <td><span className="model-price-cell">${model.input_price_per_million} / ${model.output_price_per_million}<small>每百万 Token</small></span></td>
                   <td><span className="model-key-mask">{model.credential_configured ? model.api_key_masked : '未配置'}</span></td>
@@ -308,6 +314,15 @@ export function PlatformModelsPage() {
                   <label className="model-editor-wide">HTTPS 接口地址<input onChange={(event) => updateDraft('endpoint_url', event.target.value)} placeholder="https://api.provider.com/v1" required type="url" value={draft.endpoint_url} /></label>
                   <label>API 版本<input maxLength={80} onChange={(event) => updateDraft('api_version', event.target.value)} placeholder="Azure 等供应商可填写" value={draft.api_version} /></label>
                   <label>部署区域<select onChange={(event) => updateDraft('region', event.target.value)} value={draft.region}>{enumOptions('modelRegion').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+                  {draft.region === 'cn_beijing' && (
+                    <>
+                      <label className="governance-inherit model-editor-wide">
+                        <input checked={draft.domestic_filed} onChange={(event) => updateDraft('domestic_filed', event.target.checked)} type="checkbox" />
+                        <span><strong>已在境内完成备案</strong><small>中国大陆区域的企业只能使用已备案的模型；未备案的模型对它们不可见。已备案模型的降级模型也必须已备案。</small></span>
+                      </label>
+                      {draft.domestic_filed && <label className="model-editor-wide">备案号<input maxLength={80} onChange={(event) => updateDraft('filing_number', event.target.value)} required value={draft.filing_number} /></label>}
+                    </>
+                  )}
                 </div>
               </div>
               <div className="model-editor-section">

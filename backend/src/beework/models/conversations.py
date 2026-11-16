@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
@@ -109,6 +110,9 @@ class Message(Base, TenantOwnedMixin):
     trace_id: Mapped[str | None] = mapped_column(String(64))
     run_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), index=True)
     feedback: Mapped[str | None] = mapped_column(String(8))
+    # T-131 implicit AI-generated marking: the record itself says this text was produced by a model, and by which one.
+    ai_generated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    generator: Mapped[str | None] = mapped_column(String(160))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 

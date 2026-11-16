@@ -8,13 +8,13 @@
     "us_east": "US-East",
     "eu_west": "EU-West",
     "ap_singapore": "AP-Singapore",
-    "cn_shanghai": "CN-Shanghai"
+    "cn_beijing": "CN-Beijing"
   },
   "modelRegion": {
     "us_east": "美国东部",
     "eu_west": "欧洲西部",
     "ap_singapore": "亚太新加坡",
-    "cn_shanghai": "中国上海"
+    "cn_beijing": "中国北京"
   },
   "modelTypeLong": {
     "chat": "对话与推理",

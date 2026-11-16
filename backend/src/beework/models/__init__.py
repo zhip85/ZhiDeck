@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     event,
+    false,
     select,
     text,
 )
@@ -313,6 +314,9 @@ class PlatformModel(Base):
     api_key_last_four: Mapped[str] = mapped_column(String(4), nullable=False)
     api_version: Mapped[str | None] = mapped_column(String(80))
     region: Mapped[str] = mapped_column(String(32), nullable=False)
+    # T-131: filed with the authorities for service in mainland China. Only filed models of a China region may be used by China-region tenants.
+    domestic_filed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    filing_number: Mapped[str | None] = mapped_column(String(80))
     context_window: Mapped[int | None] = mapped_column(Integer)
     max_output_tokens: Mapped[int | None] = mapped_column(Integer)
     default_temperature: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))
@@ -808,6 +812,7 @@ def prevent_audit_event_mutation(session, _flush_context, _instances) -> None:
 # Alembic autogenerate and `Base.metadata.create_all` see its tables.
 # from beework.models import assistants  # noqa: E402,F401  (example)
 from beework.models import (  # noqa: E402,F401
+    ai_label,
     approvals,
     assistants,
     capabilities,

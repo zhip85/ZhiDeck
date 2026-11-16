@@ -29,6 +29,7 @@ from beework.models import (
     Tenant,
     User,
 )
+from beework.regions import is_china_region
 from beework.schemas import (
     ModelTestRequest,
     ModelTestResponse,
@@ -58,6 +59,8 @@ def _platform_model_response(model: PlatformModel) -> PlatformModelResponse:
         api_key_masked=f"••••••{model.api_key_last_four}",
         api_version=model.api_version,
         region=model.region,
+        domestic_filed=model.domestic_filed,
+        filing_number=model.filing_number,
         context_window=model.context_window,
         max_output_tokens=model.max_output_tokens,
         default_temperature=model.default_temperature,
@@ -70,6 +73,23 @@ def _platform_model_response(model: PlatformModel) -> PlatformModelResponse:
         gateway_synced_at=model.gateway_synced_at,
         updated_at=model.updated_at,
     )
+
+
+def _validate_filing(db: Session, payload: PlatformModelWriteRequest, model: PlatformModel | None) -> None:
+    """T-131: only a model deployed in a China region can be filed, a filing needs its number, and a model that other filed models degrade to
+    cannot lose its filing (they would hand tenants an unfiled model)."""
+    if payload.domestic_filed:
+        if not is_china_region(payload.region):
+            raise HTTPException(status_code=422, detail="只有部署在中国大陆区域的模型才能标记为已备案")
+        if not payload.filing_number:
+            raise HTTPException(status_code=422, detail="已备案的模型必须填写备案号")
+    if model is not None and model.domestic_filed and not payload.domestic_filed:
+        for referencer in model_catalog.models_referencing_as_fallback(db, model.id):
+            if referencer.domestic_filed:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"已备案模型「{referencer.display_name}」降级到本模型，取消备案前请先调整它的降级配置",
+                )
 
 
 def _validate_platform_model_references(
@@ -89,13 +109,16 @@ def _validate_platform_model_references(
     # Review fix 2: only validate the degradation target when it actually changes — editing an
     # unrelated field must not fail because a legacy target has since been disabled.
     shape_changed = model is not None and (payload.model_type != model.model_type or payload.region != model.region)
-    if model is None or payload.fallback_model_id != model.fallback_model_id or shape_changed:
+    _validate_filing(db, payload, model)
+    filing_changed = model is not None and payload.domestic_filed != model.domestic_filed
+    if model is None or payload.fallback_model_id != model.fallback_model_id or shape_changed or (filing_changed and payload.domestic_filed):
         model_catalog.validate_fallback(
             db,
             model_id=None if model is None else model.id,
             fallback_model_id=payload.fallback_model_id,
             model_type=payload.model_type,
             region=payload.region,
+            domestic_filed=payload.domestic_filed,
         )
     if shape_changed:
         # Review fix 4: a region/type change must not leave referencing models degrading across
@@ -130,6 +153,8 @@ def _write_platform_model(
         model.encrypted_api_key = encrypt_secret(db, payload.api_key)
         model.api_key_last_four = payload.api_key[-4:]
 
+    model.domestic_filed = payload.domestic_filed
+    model.filing_number = payload.filing_number if payload.domestic_filed else None
     for field in (
         "display_name",
         "provider",

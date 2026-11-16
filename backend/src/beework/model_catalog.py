@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from beework.errors import ApiError
 from beework.integrations.litellm import model_alias
 from beework.models import PlatformModel, PlatformModelTenant, Tenant, TenantModelSelection
+from beework.regions import is_china_region
 
 ALIAS_PREFIX = "bw-"
 
@@ -71,8 +72,10 @@ def validate_fallback(
     fallback_model_id: UUID | None,
     model_type: str,
     region: str,
+    domestic_filed: bool = False,
 ) -> PlatformModel | None:
-    """PLT-090: a degradation target is another model of the same type and region, still serving, without cycles."""
+    """PLT-090: a degradation target is another model of the same type and region, still serving, without cycles.
+    T-131: a filed model of a China region may only degrade to another filed model — the fallback is what a tenant gets when it fails."""
     if fallback_model_id is None:
         return None
     if fallback_model_id == model_id:
@@ -84,6 +87,8 @@ def validate_fallback(
         raise ApiError(422, "model.fallback_region_type", "降级模型必须与当前模型类型和区域一致")
     if fallback.status == "disabled":
         raise ApiError(422, "model.fallback_disabled", "降级模型已停用，请选择其他模型")
+    if is_china_region(region) and domestic_filed and not fallback.domestic_filed:
+        raise ApiError(422, "model.fallback_not_filed", "已备案模型的降级模型也必须已备案")
     chain, cyclic = _chain(db, fallback)
     if model_id is not None and any(item.id == model_id for item in chain):
         raise ApiError(422, "model.fallback_cycle", "降级模型不能形成循环引用")
@@ -199,11 +204,18 @@ def resolve_runtime_model(db: Session, alias: str) -> RuntimeModel:
     )
 
 
+def region_allows(tenant_region: str, model: PlatformModel) -> bool:
+    """T-131: a model serves a tenant only from the tenant's own region, and in a China region only when it is filed (备案)."""
+    if model.region != tenant_region:
+        return False
+    return not is_china_region(tenant_region) or bool(model.domestic_filed)
+
+
 def tenant_may_use(db: Session, tenant_id: UUID, model: PlatformModel) -> bool:
     """Whether the tenant's plan / allowlist entitles it to the model (the rule of the tenant model list). A degradation target
     outside it must not be added to the tenant's gateway scope."""
     tenant = db.get(Tenant, tenant_id)
-    if tenant is None or model.region != tenant.region:
+    if tenant is None or not region_allows(tenant.region, model):
         return False
     if model.availability == "all_plans":
         return True

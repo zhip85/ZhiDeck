@@ -33,6 +33,7 @@ from beework.models import (
     Membership,
     Organization,
     PlatformModel,
+    Tenant,
     TenantModelEnvironment,
     TenantModelSelection,
     TenantRole,
@@ -195,7 +196,9 @@ def _enabled_chat_models(
         )
         .order_by(PlatformModel.provider, PlatformModel.display_name)
     ).all()
-    return [(model, bool(is_default)) for model, is_default in rows], environment
+    # T-131: a model that no longer fits the tenant's region (a China region needs a filing) is not enabled any more, whatever was chosen earlier.
+    tenant = db.get(Tenant, tenant_id)
+    return [(model, bool(is_default)) for model, is_default in rows if tenant is None or model_catalog.region_allows(tenant.region, model)], environment
 
 
 def _validate_organization(db: Session, membership: Membership, organization_id: UUID) -> None:

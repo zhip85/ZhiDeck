@@ -103,6 +103,10 @@ class ChatResponse(BaseModel):
     usage: Usage
     widgets: list[dict] = Field(default_factory=list, description="渠道组件的结构化数据（json / native 模式）")
     message_id: UUID | None = Field(default=None, description="这条回复的消息 ID，用于提交赞 / 踩反馈")
+    ai_generated: bool = Field(default=True, description="这条回复由 AI 生成（隐式标识也写入了消息记录）")
+    ai_label: dict[str, str] | None = Field(
+        default=None, description="中国大陆区域的租户必须向用户显示的 AI 生成标识：zh / en 文案与建议位置；其他区域为空"
+    )
 
 
 class MessageOut(BaseModel):

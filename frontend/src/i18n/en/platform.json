@@ -287,5 +287,28 @@
     "statusAttention": "Needs attention (failed / queued / running)",
     "emptyAttention": "Nothing needs attention. All good."
   },
-  "opsAudit": "Operations and audit"
+  "opsAudit": "Operations and audit",
+  "aiLabel": {
+    "nav": "AI-generated label",
+    "title": "AI-generated content label",
+    "subtitle": "For China-region workspaces every AI reply a channel delivers carries an explicit label: a badge on website / H5 bubbles, a field in Open API responses, a text prefix on IM channels. Set the wording and position here.",
+    "textZh": "Label text (Chinese)",
+    "textEn": "Label text (English)",
+    "position": "Position",
+    "positions": {
+      "bubble_footer": "Below the bubble",
+      "bubble_corner": "Above the bubble"
+    },
+    "imPrefix": "IM text prefix",
+    "imPrefixHint": "IM channels cannot show a badge, so this text is put in front of the reply.",
+    "preview": "Preview",
+    "sampleReply": "Hello, this is a sample reply.",
+    "legal": "The exact wording and placement follow the regulations in force at deployment; confirm them with legal before launch.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved. New replies use the new wording at once.",
+    "loading": "Loading…",
+    "loadFailed": "Could not load",
+    "saveFailed": "Could not save"
+  }
 }

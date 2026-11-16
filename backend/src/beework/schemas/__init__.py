@@ -18,7 +18,7 @@ class CreateTenantRequest(BaseModel):
     slug: str = Field(pattern="^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$")
     seat_limit: int = Field(ge=1, le=100000)
     plan: Literal["standard", "professional", "enterprise"] = "standard"
-    region: Literal["us_east", "eu_west", "ap_singapore", "cn_shanghai"] = "ap_singapore"
+    region: Literal["us_east", "eu_west", "ap_singapore", "cn_beijing"] = "ap_singapore"
     industry: str = Field(default="general_office", max_length=32)  # a code of the industry dictionary (T-051)
     admin_email: EmailStr
     admin_name: str = Field(min_length=1, max_length=120)
@@ -58,7 +58,7 @@ class UpdateTenantRequest(BaseModel):
     slug: str | None = Field(default=None, pattern="^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$")
     plan: Literal["standard", "professional", "enterprise"] | None = None
     seat_limit: int | None = Field(default=None, ge=1, le=100000)
-    region: Literal["us_east", "eu_west", "ap_singapore", "cn_shanghai"] | None = None
+    region: Literal["us_east", "eu_west", "ap_singapore", "cn_beijing"] | None = None
     industry: str | None = Field(default=None, max_length=32)
     admin_name: str | None = Field(default=None, min_length=1, max_length=120)
     admin_email: EmailStr | None = None
@@ -198,7 +198,9 @@ class PlatformModelWriteRequest(BaseModel):
     endpoint_url: str = Field(min_length=1, max_length=2048)
     api_key: str | None = Field(default=None, min_length=6, max_length=4096)
     api_version: str | None = Field(default=None, max_length=80)
-    region: Literal["us_east", "eu_west", "ap_singapore", "cn_shanghai"]
+    region: Literal["us_east", "eu_west", "ap_singapore", "cn_beijing"]
+    domestic_filed: bool = False  # T-131: filed for service in mainland China (only meaningful for a China region)
+    filing_number: str | None = Field(default=None, max_length=80)
     context_window: int | None = Field(default=None, ge=1, le=10_000_000)
     max_output_tokens: int | None = Field(default=None, ge=1, le=10_000_000)
     default_temperature: Decimal | None = Field(
@@ -215,6 +217,11 @@ class PlatformModelWriteRequest(BaseModel):
         if not value:
             raise ValueError("该字段不能为空")
         return value
+
+    @field_validator("filing_number")
+    @classmethod
+    def strip_filing_number(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
 
     @field_validator("api_version")
     @classmethod
@@ -258,6 +265,8 @@ class PlatformModelResponse(BaseModel):
     api_key_masked: str
     api_version: str | None
     region: str
+    domestic_filed: bool = False
+    filing_number: str | None = None
     context_window: int | None
     max_output_tokens: int | None
     default_temperature: Decimal | None

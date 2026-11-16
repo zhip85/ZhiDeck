@@ -114,6 +114,7 @@
     '.bw-msg{max-width:85%;padding:8px 11px;border-radius:10px;white-space:pre-wrap;word-break:break-word}',
     '.bw-msg.bot{align-self:flex-start;background:#fff;border:1px solid #e3e8e5}',
     '.bw-msg.user{align-self:flex-end;color:#fff}',
+    '.bw-ai-tag{align-self:flex-start;margin:-4px 2px 0;font-size:11px;line-height:1.2;color:#7a847f}.bw-ai-tag.corner{margin:0 2px -4px}',
     '.bw-msg.err{align-self:center;background:#fbe4e4;color:#9b2c2c;font-size:12.5px}',
     '.bw-form{display:flex;gap:8px;padding:10px;border-top:1px solid #e3e8e5;background:#fff}',
     '.bw-input{flex:1;resize:none;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font:inherit;max-height:90px}',
@@ -178,6 +179,22 @@
     list.appendChild(node)
     list.scrollTop = list.scrollHeight
     return node
+  }
+
+  // -- AI-generated label (T-131): China-region tenants must show it on every model-written reply. -----------------------------------------
+
+  function aiLabelText() {
+    var label = settings.ai_label
+    if (!label) return ''
+    return /^zh/i.test(navigator.language || '') ? label.zh : label.en || label.zh
+  }
+
+  function addAiLabel(reply) {
+    var text = aiLabelText()
+    if (!text) return
+    var corner = settings.ai_label.position === 'bubble_corner'
+    var tag = el('div', 'bw-ai-tag' + (corner ? ' corner' : ''), text)
+    if (corner) list.insertBefore(tag, reply); else list.insertBefore(tag, reply.nextSibling)
   }
 
   // -- Feedback (T-080): 赞 / 踩 on one reply; choosing the same one again takes it back. ----------------------------------------------------
@@ -400,6 +417,7 @@
     send.disabled = true
     addMessage('user', label)
     var reply = addMessage('bot', '…')
+    addAiLabel(reply)
     var received = ''
     try {
       await streamChat(request, {
@@ -439,6 +457,6 @@
   })
 
   document.body.appendChild(host)
-  window.BeeWorkWidget = { open: open, close: hide, version: 5 }
+  window.BeeWorkWidget = { open: open, close: hide, version: 6 }
   if (h5Target) open() // an H5 page is the conversation itself
 })()

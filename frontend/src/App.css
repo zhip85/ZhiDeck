@@ -4966,8 +4966,8 @@ tr.selected { background: var(--brand-soft); }
 .oc-injection-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 2px 10px 8px; color: var(--muted); font-size: var(--fs-xs); }
 
 /* knowledge base settings (T-180): section cards, a read-only side column and a sticky save bar */
-.kb-settings { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; max-width: 1120px; }
-.kb-settings-main, .kb-settings-side { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.kb-settings { max-width: 860px; }
+.kb-settings-main { display: grid; gap: 14px; min-width: 0; align-content: start; }
 .kb-card { display: grid; gap: 14px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .kb-card header { display: grid; gap: 2px; }
 .kb-card h2 { margin: 0; font-size: var(--fs-md, 15px); }
@@ -4979,17 +4979,9 @@ tr.selected { background: var(--brand-soft); }
 .kb-card .knowledge-threshold input[type='range'] { flex: 1; width: auto; padding: 0; }
 .kb-card .knowledge-threshold input[type='number'] { flex: none; width: 88px; }
 .kb-callout { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fdf0dc; color: #9a5b00; font-size: var(--fs-xs); }
-.kb-facts { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: var(--fs-sm); }
-.kb-facts dt { color: var(--muted); }
-.kb-facts dd { margin: 0; overflow-wrap: anywhere; }
-.kb-sync { padding: 1px 8px; border-radius: 999px; background: #e2f4ea; color: #1f6a43; font-size: var(--fs-xs); }
-.kb-sync-pending { background: #e2f0fb; color: #1d5b8a; }
-.kb-sync-failed, .kb-sync-not_configured { background: #fdecec; color: #9b2c2c; }
 .kb-savebar { position: sticky; bottom: 12px; z-index: 2; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 6px 20px #142e2b1a; font-size: var(--fs-sm); color: var(--muted); }
 .kb-savebar > div { display: flex; gap: 8px; }
 .kb-dirty { color: #9a5b00; font-weight: 600; }
-.kb-settings-side .routing-policy { margin-top: 0; }
-@media (max-width: 1000px) { .kb-settings { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .kb-card-grid { grid-template-columns: 1fr; } .kb-savebar { flex-wrap: wrap; } }
 .kb-card .kb-field > span { display: flex; justify-content: space-between; gap: 8px; }
 .kb-count { white-space: nowrap; color: var(--muted); font-weight: 400; }

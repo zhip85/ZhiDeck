@@ -244,17 +244,11 @@
     "unsaved": "Unsaved changes",
     "noChanges": "No changes",
     "restore": "Discard changes",
-    "engine": "Knowledge engine",
-    "engineHint": "Read only. The content of this knowledge base lives in this engine.",
-    "engineName": "Engine",
-    "syncState": "Sync status",
-    "synced": "Synced",
-    "docs": "Documents",
-    "faqs": "FAQs",
-    "org": "Organization",
-    "updated": "Last updated",
-    "intentHint": "Tells the agent when to look in this knowledge base; it only matters once the knowledge base is mounted on an agent, and it is saved together with the settings above.",
+    "intentHint": "The agent uses the description above and the example phrasings below to decide when to look in this knowledge base; it only matters once mounted on an agent, and it is saved together with the settings above.",
     "intentPending": "Intent and example phrasings can be set once the knowledge base has synced and has searchable content.",
-    "intentFailed": "Knowledge base settings were saved, but the intent and example phrasings could not be: {{message}}"
+    "intentFailed": "Knowledge base settings were saved, but the intent and example phrasings could not be: {{message}}",
+    "descriptionHint": "Also tells the agent when to look in this knowledge base: the subjects it covers, the questions it answers well and what it cannot answer.",
+    "legacyIntent": "A separate intent description was set earlier: “{{text}}”. The description and the intent are now one text; fold it into the description, otherwise it keeps applying on its own.",
+    "legacyMerge": "Fold into description and clear"
   }
 }

@@ -37,8 +37,8 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
   const canSeeIntent = tenant.permissions.includes('capabilities:view')
   const canEditIntent = tenant.access_mode === 'full' && tenant.permissions.includes('capabilities:edit')
   const [entry, setEntry] = useState<RegistryEntry | null>(null)
-  const [intent, setIntent] = useState('')
   const [examples, setExamples] = useState('')
+  const [mergeLegacy, setMergeLegacy] = useState(false)  // fold an older separate intent description into the description and clear it
 
   const load = useCallback(() => {
     apiRequest<KnowledgeBase>(`/api/v1/knowledge-bases/${kbId}`, {}, tenant.id)
@@ -53,7 +53,7 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
   const loadEntry = useCallback(() => {
     if (!settingsView || !canSeeIntent || !kbId) return
     fetchEntry()
-      .then((found) => { setEntry(found); setIntent(found?.intent_description ?? ''); setExamples((found?.intent_examples ?? []).join('\n')) })
+      .then((found) => { setEntry(found); setMergeLegacy(false); setExamples((found?.intent_examples ?? []).join('\n')) })
       .catch(() => setEntry(null))
   }, [settingsView, canSeeIntent, kbId, fetchEntry])
   useEffect(() => { loadEntry() }, [loadEntry])
@@ -72,7 +72,9 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
   const set = <K extends keyof KnowledgeBase>(key: K, value: KnowledgeBase[K]) => setForm({ ...form, [key]: value })
   const kbDirty = form.name !== kb.name || form.description !== kb.description || form.language !== kb.language || form.kb_type !== kb.kb_type
     || form.embedding_model !== kb.embedding_model || form.chunking !== kb.chunking || Number(form.retrieval_threshold) !== Number(kb.retrieval_threshold)
-  const intentDirty = entry !== null && (intent.trim() !== entry.intent_description || lines(examples).join('\n') !== entry.intent_examples.join('\n'))
+  // For a knowledge base the description is the one text both people and the router read; only the example phrasings are kept apart.
+  const legacyIntent = entry?.intent_description.trim() ?? ''
+  const intentDirty = entry !== null && (mergeLegacy || lines(examples).join('\n') !== entry.intent_examples.join('\n'))
   const tooManyExamples = lines(examples).length > MAX_EXAMPLES
   const dirty = kbDirty || intentDirty
 
@@ -105,7 +107,7 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
           await apiRequest(`/api/v1/registry/entries/${current.id}`, {
             method: 'PUT',
             body: JSON.stringify({
-              intent_description: intent.trim(), intent_examples: lines(examples), direct_enabled: current.direct_enabled, direct_output: current.direct_output,
+              intent_description: mergeLegacy ? '' : current.intent_description, intent_examples: lines(examples), direct_enabled: current.direct_enabled, direct_output: current.direct_output,
               timeout_ms: current.timeout_ms, retry: current.retry, row_version: current.row_version,
             }),
           }, tenant.id)
@@ -179,7 +181,14 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
             <section className="kb-card">
               <header><h2>{t('kbSettings.basics')}</h2><p>{t('kbSettings.basicsHint')}</p></header>
               <label className="kb-field"><span>{t('name')}</span><input disabled={!canEdit} maxLength={50} onChange={(event) => set('name', event.target.value)} required value={form.name} /></label>
-              <label className="kb-field"><span>{t('description')}</span><textarea disabled={!canEdit} maxLength={500} onChange={(event) => set('description', event.target.value)} rows={3} value={form.description} /></label>
+              <label className="kb-field">
+                <span>{t('description')}<small className="kb-count">{form.description.length}/{MAX_INTENT}</small></span>
+                <textarea disabled={!canEdit} maxLength={MAX_INTENT} onChange={(event) => set('description', event.target.value)} placeholder={tc('routing.guide.kb.placeholder')} rows={4} value={form.description} />
+                <small className="kb-intent-actions">
+                  <span>{t('kbSettings.descriptionHint')}</span>
+                  {canEdit && !form.description.trim() && <button className="text-button" onClick={() => set('description', tc('routing.guide.kb.template', { name: form.name }).slice(0, MAX_INTENT))} type="button">{tc('routing.useTemplate')}</button>}
+                </small>
+              </label>
               <div className="kb-card-grid">
                 <label className="kb-field"><span>{t('languageLabel')}</span>
                   <select disabled={!canEdit} onChange={(event) => set('language', event.target.value as KnowledgeBase['language'])} value={form.language}>
@@ -232,16 +241,12 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
                 {entry === null ? <p className="wizard-muted">{t('kbSettings.intentPending')}</p> : (
                   <>
                     <p className="kb-callout kb-guide">{tc('routing.guide.kb.hint')}</p>
-                    <label className="kb-field">
-                      <span>{tc('registry.dialog.intent')}<small className="kb-count">{intent.length}/{MAX_INTENT}</small></span>
-                      <textarea disabled={!canEditIntent} maxLength={MAX_INTENT} onChange={(event) => setIntent(event.target.value)} placeholder={tc('routing.guide.kb.placeholder')} rows={4} value={intent} />
-                      {canEditIntent && (
-                        <small className="kb-intent-actions">
-                          {form.description && form.description !== intent && <button className="text-button" onClick={() => setIntent(form.description.slice(0, MAX_INTENT))} type="button">{tc('routing.useDescription')}</button>}
-                          <button className="text-button" onClick={() => setIntent(tc('routing.guide.kb.template', { name: form.name }).slice(0, MAX_INTENT))} type="button">{tc('routing.useTemplate')}</button>
-                        </small>
-                      )}
-                    </label>
+                    {legacyIntent && !mergeLegacy && (
+                      <div className="kb-callout" role="note">
+                        <p>{t('kbSettings.legacyIntent', { text: legacyIntent })}</p>
+                        {canEdit && canEditIntent && <button className="text-button" onClick={() => { set('description', [form.description.trim(), legacyIntent].filter(Boolean).join('\n').slice(0, MAX_INTENT)); setMergeLegacy(true) }} type="button">{t('kbSettings.legacyMerge')}</button>}
+                      </div>
+                    )}
                     <label className="kb-field">
                       <span>{tc('registry.dialog.examples')}<small className={tooManyExamples ? 'kb-count form-error' : 'kb-count'}>{lines(examples).length}/{MAX_EXAMPLES}</small></span>
                       <textarea disabled={!canEditIntent} onChange={(event) => setExamples(event.target.value)} placeholder={tc('routing.guide.kb.examples')} rows={5} value={examples} />
@@ -278,19 +283,6 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
             )}
           </form>
 
-          <aside className="kb-settings-side">
-            <section className="kb-card">
-              <header><h2>{t('kbSettings.engine')}</h2><p>{t('kbSettings.engineHint')}</p></header>
-              <dl className="kb-facts">
-                <dt>{t('kbSettings.engineName')}</dt><dd>{t(`engine.${kb.engine}`)}</dd>
-                <dt>{t('kbSettings.syncState')}</dt><dd><span className={`kb-sync kb-sync-${kb.sync_status}`}>{kb.sync_status === 'synced' ? t('kbSettings.synced') : t(`sync.${kb.sync_status}`)}</span></dd>
-                {!isFaq && <><dt>{t('kbSettings.docs')}</dt><dd>{kb.docs_count}</dd></>}
-                <dt>{t('kbSettings.faqs')}</dt><dd>{kb.faq_count}</dd>
-                <dt>{t('kbSettings.org')}</dt><dd>{kb.organization_name}</dd>
-                <dt>{t('kbSettings.updated')}</dt><dd>{new Date(kb.updated_at).toLocaleString()}</dd>
-              </dl>
-            </section>
-          </aside>
         </div>
       )}
     </section>

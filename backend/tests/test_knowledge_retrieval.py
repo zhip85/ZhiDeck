@@ -122,10 +122,11 @@ class EngineRetrieverTests(unittest.TestCase):
             "faq": [EngineChunk("faq", "f1", "FAQ", "Q/A", 0.9)],
             "docs": [EngineChunk("docs", "d1", "manual.md", "passage", 0.95)],
         }
-        retriever, _, _ = self.retriever(hits)
+        retriever, log, _ = self.retriever(hits)
         result = retriever.retrieve(tenant_id=uuid4(), query="q", bases=[self.base()], top_k=3)
         self.assertEqual([(c.kind, c.chunk_id) for c in result.chunks], [("faq", "f1")])
         self.assertEqual(result.mode, "dify")  # the default engine of a knowledge base reference
+        self.assertEqual([ids for ids, *_ in log], [["faq"]])  # FAQ first: with a match the documents are not even searched
 
     def test_documents_are_the_fallback_when_no_faq_matches(self) -> None:
         retriever, log, _ = self.retriever({"docs": [
@@ -135,6 +136,23 @@ class EngineRetrieverTests(unittest.TestCase):
         self.assertEqual([(c.kind, c.chunk_id, c.kb_name) for c in result.chunks], [("document", "d2", "KB")])
         self.assertIn((["faq"], "q", 1, 0.6), log)  # FAQ searched first, with the knowledge base's threshold
         self.assertIn((["docs"], "q", 1, 0.6), log)
+
+    def test_a_faq_hit_in_any_base_means_no_base_searches_its_documents(self) -> None:
+        retriever, log, opened = self.retriever({"faq-b": [EngineChunk("faq-b", "f1", "FAQ", "Q/A", 0.8)], "docs-a": [EngineChunk("docs-a", "d1", "a.md", "t", 0.9)]})
+        bases = [
+            KnowledgeBaseRef(kb_id=uuid4(), engine="ragflow", dataset_id="docs-a", threshold=0.5),
+            KnowledgeBaseRef(kb_id=uuid4(), engine="dify", dataset_id="docs-b", faq_dataset_id="faq-b", threshold=0.5),
+        ]
+        result = retriever.retrieve(tenant_id=uuid4(), query="q", bases=bases, top_k=3)
+        self.assertEqual([(c.kind, c.chunk_id) for c in result.chunks], [("faq", "f1")])
+        self.assertEqual([ids for ids, *_ in log], [["faq-b"]])
+        self.assertEqual((opened, result.mode), (["dify"], "dify"))  # the engine that only holds documents is never opened
+
+    def test_a_reference_without_a_document_dataset_searches_the_faq_only(self) -> None:
+        retriever, log, _ = self.retriever({})
+        base = self.base().model_copy(update={"dataset_id": None})  # what the FAQ fast path passes
+        result = retriever.retrieve(tenant_id=uuid4(), query="q", bases=[base], top_k=3)
+        self.assertEqual(([ids for ids, *_ in log], result.chunks), ([["faq"]], []))
 
     def test_only_the_given_bases_datasets_are_searched_across_engines(self) -> None:
         retriever, log, opened = self.retriever({"a-docs": [EngineChunk("a-docs", "x", "a.md", "t", 0.8)]})

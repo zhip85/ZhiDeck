@@ -292,7 +292,9 @@
     "thinking": "正在思考…",
     "inputLabel": "输入消息",
     "placeholder": "输入消息…",
-    "send": "发送"
+    "send": "发送",
+    "hideChat": "收起聊天窗口",
+    "showChat": "打开聊天窗口"
   },
   "more": "更多",
   "componentsCell": {

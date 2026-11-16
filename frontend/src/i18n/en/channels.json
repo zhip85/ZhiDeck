@@ -292,7 +292,9 @@
     "thinking": "Thinking…",
     "inputLabel": "Message",
     "placeholder": "Type a message…",
-    "send": "Send"
+    "send": "Send",
+    "hideChat": "Hide the chat window",
+    "showChat": "Open the chat window"
   },
   "more": "More",
   "componentsCell": {

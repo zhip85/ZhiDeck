@@ -5060,3 +5060,6 @@ tr.selected { background: var(--brand-soft); }
 .sp-logos span { flex: 1; height: 16px; border-radius: 5px; background: #eef1ee; }
 .sp.compact .sp-cards, .sp.compact .sp-logos { display: none; }
 .trial-site .sp { padding: 18px 22px; }
+button.trial-fab { border: 0; cursor: pointer; }
+button.trial-fab:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.trial-float[hidden] { display: none; }

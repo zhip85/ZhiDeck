@@ -64,7 +64,7 @@ export function ChannelPreview(props: ChannelPreviewProps) {
         <div className="pv-site-bar" aria-hidden="true"><b /><b /><b /><span /></div>
         <SitePage accent={color} compact />
         <div className={`pv-panel${left ? ' left' : ''}`}><Chat {...props} /></div>
-        <span aria-hidden="true" className={`pv-fab${left ? ' left' : ''}`} style={{ background: color }}>✉</span>
+        <span aria-hidden="true" className={`pv-fab${left ? ' left' : ''}`} style={{ background: color }}>💬</span>
       </div>
     )
   }

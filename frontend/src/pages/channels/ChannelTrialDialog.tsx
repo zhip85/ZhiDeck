@@ -135,6 +135,7 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
     </div>
   )
   const site = channel.type === 'website'
+  const [windowOpen, setWindowOpen] = useState(true)  // the launcher shows and hides the chat window, like the real widget
   const left = channel.effective_experience.entry === 'bottom-left'
 
   return (
@@ -148,8 +149,8 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
           <div className="trial-site">
             <div className="pv-site-bar" aria-hidden="true"><b /><b /><b /><span /></div>
             <SitePage accent={color} />
-            <div className={`trial-float${left ? ' left' : ''}`}>{chat}</div>
-            <span aria-hidden="true" className={`trial-fab${left ? ' left' : ''}`} style={{ background: color }}>✉</span>
+            <div className={`trial-float${left ? ' left' : ''}`} hidden={!windowOpen}>{chat}</div>
+            <button aria-expanded={windowOpen} aria-label={windowOpen ? t('trial.hideChat') : t('trial.showChat')} className={`trial-fab${left ? ' left' : ''}`} onClick={() => setWindowOpen((value) => !value)} style={{ background: color }} title={windowOpen ? t('trial.hideChat') : t('trial.showChat')} type="button">💬</button>
           </div>
         ) : chat}
         <p className="wizard-muted">{t('trial.note')}</p>

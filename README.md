@@ -139,3 +139,12 @@ docker compose down
 本地数据库和 Valkey 端口只绑定到 `127.0.0.1`。当前数据库密码默认值仅适用于本地开发；生产环境必须使用密钥管理和专用部署配置。
 
 前端开发依赖 React、React Router、React Flow、Formily 和 Lucide；组织与成员管理已接入真实 API，其余尚未实现的模块页面仍使用开发期示例或占位内容。
+
+## 许可证
+
+BeeWork 按 [BeeWork Open Source License](./LICENSE) 发布：以 Apache License 2.0 为基础，附加三条条件。
+
+- **可以免费使用：** 个人学习研究；企业或集团内部使用；集成商为每个客户独立部署，并保留 BeeWork 标识。
+- **需要商业授权：** 用同一套部署向本企业以外的多个客户提供服务（多租户服务）；去除或替换 BeeWork 标识和版权信息；使用平台版组件（租户开通、套餐、配额与计费）。
+
+详见 [商业授权说明](./COMMERCIAL.md)。参与贡献请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 和 [CLA](./CLA.md)。商业授权联系：zhip85@users.noreply.github.com

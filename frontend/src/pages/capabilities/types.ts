@@ -81,11 +81,10 @@ export function parseKind(value: string | null): CapKind {
 export type FlowKind = 'chatflow' | 'workflow'
 export type FlowSource = 'native' | 'dify' // ``native`` only on leftover connections of the retired canvas (T-169)
 export const FLOW_KINDS: FlowKind[] = ['chatflow', 'workflow']
-export type TabKind = CapKind | FlowKind | 'registry'
-export const TABS: TabKind[] = ['skill', 'mcp', 'api', 'chatflow', 'workflow', 'registry']
+export type TabKind = CapKind | FlowKind
+export const TABS: TabKind[] = ['skill', 'mcp', 'api', 'chatflow', 'workflow']
 export const isFlowKind = (value: string | null): value is FlowKind => value === 'chatflow' || value === 'workflow'
 export function parseTab(value: string | null): TabKind {
-  if (value === 'registry') return 'registry'
   return isFlowKind(value) ? value : parseKind(value)
 }
 

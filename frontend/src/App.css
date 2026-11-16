@@ -4881,3 +4881,11 @@ tr.selected { background: var(--brand-soft); }
 .login-copyright {
   margin-top: 12px;
 }
+
+/* intent & routing block on a capability's own page (T-175) */
+.routing-policy { display: grid; gap: 8px; margin-top: 20px; }
+.routing-policy h3 { margin: 0; }
+.routing-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.routing-list li { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.routing-main { display: flex; flex: 1; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-width: 0; }
+.routing-main p { flex-basis: 100%; margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); word-break: break-word; }

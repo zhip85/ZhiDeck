@@ -13,6 +13,7 @@ import type { NavKey } from './AssistantNav'
 import { CapabilityPicker } from './CapabilityPicker'
 import type { Selection } from './CapabilityPicker'
 import { DependenciesTab } from './DependenciesTab'
+import { RoutingPolicy } from '../capabilities/RoutingPolicy'
 import { ChannelsPage } from '../channels/ChannelsPage'
 import { OpenApiCard } from '../channels/OpenApiCard'
 import { PublishDialog } from './PublishDialog'
@@ -226,7 +227,12 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
         </div>
       )}
 
-      {tab === 'basics' && <AssistantBasicsPanel assistant={assistant} canEdit={canEditBasics} onSaved={() => { setNotice(ta('toast.saved')); refresh() }} organizations={organizations} tenant={tenant} />}
+      {tab === 'basics' && (
+        <>
+          <AssistantBasicsPanel assistant={assistant} canEdit={canEditBasics} onSaved={() => { setNotice(ta('toast.saved')); refresh() }} organizations={organizations} tenant={tenant} />
+          <div className="detail-card"><RoutingPolicy refreshKey={assistant.row_version} sourceId={assistant.id} tenant={tenant} /></div>
+        </>
+      )}
 
       {tab === 'capabilities' && (
         <div className="detail-card">

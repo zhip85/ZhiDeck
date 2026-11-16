@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
+import { RoutingPolicy } from './RoutingPolicy'
 import type { Capability } from './types'
 
 const MAX_BYTES = 20 * 1024 * 1024
@@ -184,6 +185,7 @@ export function SkillFormPage({ tenant }: { tenant: TenantMembership }) {
             )}
           </div>
         </form>
+        {cap && <RoutingPolicy refreshKey={cap.row_version} sourceId={cap.id} tenant={tenant} />}
       </div>
     </section>
   )

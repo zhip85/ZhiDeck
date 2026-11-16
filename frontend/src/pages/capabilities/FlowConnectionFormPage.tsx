@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
+import { RoutingPolicy } from './RoutingPolicy'
 import type { FlowConnection, FlowKind, FlowTestResult } from './types'
 
 type Row = { variable: string; argument: string }
@@ -216,6 +217,7 @@ export function FlowConnectionFormPage({ tenant }: { tenant: TenantMembership })
             {writable && <button className="primary-button" disabled={!canSubmit} type="submit">{busy ? t('saving') : t('save')}</button>}
           </div>
         </form>
+        {conn && <RoutingPolicy refreshKey={conn.parameters_synced_at} sourceId={conn.id} tenant={tenant} />}
       </div>
     </section>
   )

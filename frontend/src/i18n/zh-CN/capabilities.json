@@ -10,16 +10,14 @@
     "mcp": "MCP",
     "api": "API 插件",
     "chatflow": "Chatflow",
-    "workflow": "Workflow",
-    "registry": "注册中心"
+    "workflow": "Workflow"
   },
   "kindHint": {
     "skill": "可复用的任务指令与专业能力包",
     "mcp": "通过 MCP 服务连接工具与数据",
     "api": "连接 REST 或 GraphQL 业务接口",
     "chatflow": "把对话流程包装成可被智能体调用的连接",
-    "workflow": "把工作流包装成可被智能体调用的连接",
-    "registry": "所有能力的统一视图：意图描述、直达与超时重试策略"
+    "workflow": "把工作流包装成可被智能体调用的连接"
   },
   "create": {
     "skill": "上传 Skill",
@@ -307,43 +305,14 @@
     "savedPending": "已保存，启用申请待审批"
   },
   "registry": {
-    "hint": "智能体能用的一切能力的统一视图，包括子智能体与知识库（它们在各自的页面里管理，这里只补充意图描述与策略）。意图描述与示例帮助 L2 判断“用户想用哪个能力”。",
-    "search": "搜索能力名称、说明或意图…",
-    "filterKind": "类型",
-    "filterStatus": "状态",
-    "all": "全部",
-    "resync": "重新同步",
-    "resyncing": "同步中…",
-    "resynced": "已重新同步，共 {{count}} 项",
-    "empty": "暂无注册项",
-    "emptyFiltered": "没有匹配的注册项",
     "loadFailed": "加载失败",
-    "kind": {
-      "mcp_tool": "MCP 工具",
-      "api_tool": "API 工具",
-      "skill": "Skill",
-      "dify_workflow": "Dify Workflow",
-      "dify_chatflow": "Dify Chatflow",
-      "agent": "子智能体",
-      "kb": "知识库"
-    },
     "status": {
       "available": "可用",
       "disabled": "不可用",
       "invalid": "失效"
     },
-    "owner": "所属：{{name}}",
-    "manageOn": {
-      "capabilities": "在能力里管理",
-      "assistants": "在智能体页管理",
-      "knowledge": "在知识库页管理"
-    },
     "direct": "可直达",
     "notDirect": "不直达",
-    "writes": "写操作",
-    "noIntent": "（未填写意图描述）",
-    "edit": "编辑",
-    "view": "查看",
     "dialog": {
       "title": "{{name}}",
       "intent": "意图描述",
@@ -371,11 +340,18 @@
       "cancel": "取消",
       "saved": "已保存",
       "source": "名称、说明和输入参数由来源决定，不能在这里修改。",
-      "open": "去管理",
       "stats": "近 7 天：{{calls}} 次调用，成功率 {{rate}}%，平均 {{ms}} 毫秒，重试 {{retries}} 次，熔断 {{opened}} 次",
       "noStats": "近 7 天没有调用记录"
     },
     "unstable": "不稳定",
     "unstableHint": "连续多次调用失败，已暂时停止调用，稍后会自动试探恢复。"
+  },
+  "routing": {
+    "title": "意图与路由",
+    "hint": "这项能力的意图描述、示例问法、是否允许直接调用，以及超时与重试。哪些智能体能用它，由智能体的“能力”挂载决定，不在这里设置。",
+    "empty": "还没有可设置的项：先保存并勾选可用的工具（或发布 / 启用该能力）。",
+    "noIntent": "（未填写意图描述）",
+    "edit": "设置",
+    "view": "查看"
   }
 }

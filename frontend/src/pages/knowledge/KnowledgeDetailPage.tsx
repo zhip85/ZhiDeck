@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ApiRequestError, apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
+import { RoutingPolicy } from '../capabilities/RoutingPolicy'
 import { DocumentsTab } from './DocumentsTab'
 import { FaqTab } from './FaqTab'
 import type { KnowledgeBase } from './types'
@@ -182,6 +183,7 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
           )}
         </form>
       )}
+      {settingsView && <div className="detail-card"><RoutingPolicy sourceId={kb.id} tenant={tenant} /></div>}
     </section>
   )
 }

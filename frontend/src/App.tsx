@@ -156,7 +156,7 @@ function App() {
       ? t('nav:conversations')
       : location.pathname === '/audit'
       ? t('nav:audit')
-      : location.pathname === '/platform/tenants'
+      : location.pathname === '/platform/tenants' || location.pathname.startsWith('/platform/tenants/')
       ? t('nav:platformTenants')
       : location.pathname === '/notifications'
       ? t('notifications:title')

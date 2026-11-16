@@ -5063,3 +5063,12 @@ tr.selected { background: var(--brand-soft); }
 button.trial-fab { border: 0; cursor: pointer; }
 button.trial-fab:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 .trial-float[hidden] { display: none; }
+
+/* tenant create / edit: one page for both */
+.tenant-form-page { display: grid; gap: 14px; max-width: 960px; }
+.tenant-form-page .tenant-create-form { margin-top: 0; }
+.tenant-create-form > p, .tenant-create-form > .checkbox-label { grid-column: 1 / -1; }
+.tenant-form-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }
+.tenant-form-actions .secondary-button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; text-decoration: none; }
+.tenant-form-actions .primary-button { min-height: 36px; gap: 7px; }
+.platform-page-heading .primary-button { display: inline-flex; align-items: center; }

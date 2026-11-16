@@ -106,37 +106,50 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
     setSending(false)
   }
 
+  const chat = (
+    <div className={`trial-phone trial-${channel.type}`} style={typeof channel.effective_experience.radius === 'number' && channel.type === 'website' ? { borderRadius: channel.effective_experience.radius } : undefined}>
+      <header style={{ background: color }}>
+        <strong>{title}</strong>
+        <button aria-label={t('trial.restart')} className="trial-restart" disabled={bubbles.length === 0} onClick={reset} title={t('trial.restart')} type="button"><RotateCcw size={14} /></button>
+      </header>
+      <div className="trial-messages" ref={scroller}>
+        <p className="bubble bot">{welcome}</p>
+        {bubbles.length === 0 && questions.length > 0 && (
+          <div className="trial-suggest">
+            {questions.map((question) => <button disabled={sending || Boolean(blocked)} key={question} onClick={() => void send(question)} type="button">{question}</button>)}
+          </div>
+        )}
+        {bubbles.map((bubble) => (
+          <p className={`bubble ${bubble.role === 'user' ? 'user' : 'bot'}${bubble.state === 'error' ? ' error' : ''}`} key={bubble.id}>
+            {bubble.text || (bubble.state === 'streaming' ? t('trial.thinking') : '')}
+          </p>
+        ))}
+      </div>
+      {blocked && <p className="form-error trial-blocked" role="alert">{blocked}</p>}
+      <form className="trial-input" onSubmit={(event) => { event.preventDefault(); void send(input) }}>
+        <input aria-label={t('trial.inputLabel')} disabled={Boolean(blocked)} maxLength={2000} onChange={(event) => setInput(event.target.value)} placeholder={t('trial.placeholder')} value={input} />
+        <button aria-label={t('trial.send')} disabled={sending || Boolean(blocked) || !input.trim()} style={{ background: color }} type="submit"><Send size={15} /></button>
+      </form>
+    </div>
+  )
+  const site = channel.type === 'website'
+  const left = channel.effective_experience.entry === 'bottom-left'
+
   return (
     <div className="modal-backdrop confirm-backdrop" onClick={onClose} role="presentation">
-      <div aria-labelledby="trial-title" aria-modal="true" className="create-modal channel-trial" onClick={(event) => event.stopPropagation()} role="dialog">
+      <div aria-labelledby="trial-title" aria-modal="true" className={`create-modal channel-trial${site ? ' site' : ''}`} onClick={(event) => event.stopPropagation()} role="dialog">
         <div className="trial-meta">
           <div><h2 id="trial-title">{t('trial.title', { name: channel.name })}</h2><small>{channel.type_name} · {t(`environments.${channel.environment}`)} · {channel.environment === 'production' ? t('trial.runsPublished') : t('trial.runsDraft')}</small></div>
           <button aria-label={t('cancel')} className="icon-button" onClick={onClose} type="button"><X size={16} /></button>
         </div>
-        <div className={`trial-phone trial-${channel.type}`} style={typeof channel.effective_experience.radius === 'number' && channel.type === 'website' ? { borderRadius: channel.effective_experience.radius } : undefined}>
-          <header style={{ background: color }}>
-            <strong>{title}</strong>
-            <button aria-label={t('trial.restart')} className="trial-restart" disabled={bubbles.length === 0} onClick={reset} title={t('trial.restart')} type="button"><RotateCcw size={14} /></button>
-          </header>
-          <div className="trial-messages" ref={scroller}>
-            <p className="bubble bot">{welcome}</p>
-            {bubbles.length === 0 && questions.length > 0 && (
-              <div className="trial-suggest">
-                {questions.map((question) => <button disabled={sending || Boolean(blocked)} key={question} onClick={() => void send(question)} type="button">{question}</button>)}
-              </div>
-            )}
-            {bubbles.map((bubble) => (
-              <p className={`bubble ${bubble.role === 'user' ? 'user' : 'bot'}${bubble.state === 'error' ? ' error' : ''}`} key={bubble.id}>
-                {bubble.text || (bubble.state === 'streaming' ? t('trial.thinking') : '')}
-              </p>
-            ))}
+        {site ? (
+          <div className="trial-site">
+            <div className="pv-site-bar" aria-hidden="true"><b /><b /><b /><span /></div>
+            <div className="pv-page" aria-hidden="true"><i style={{ width: '34%' }} /><i style={{ width: '62%' }} /><i style={{ width: '48%' }} /><i style={{ width: '70%' }} /><i style={{ width: '40%' }} /></div>
+            <div className={`trial-float${left ? ' left' : ''}`}>{chat}</div>
+            <span aria-hidden="true" className={`trial-fab${left ? ' left' : ''}`} style={{ background: color }}>✉</span>
           </div>
-          {blocked && <p className="form-error trial-blocked" role="alert">{blocked}</p>}
-          <form className="trial-input" onSubmit={(event) => { event.preventDefault(); void send(input) }}>
-            <input aria-label={t('trial.inputLabel')} disabled={Boolean(blocked)} maxLength={2000} onChange={(event) => setInput(event.target.value)} placeholder={t('trial.placeholder')} value={input} />
-            <button aria-label={t('trial.send')} disabled={sending || Boolean(blocked) || !input.trim()} style={{ background: color }} type="submit"><Send size={15} /></button>
-          </form>
-        </div>
+        ) : chat}
         <p className="wizard-muted">{t('trial.note')}</p>
       </div>
     </div>

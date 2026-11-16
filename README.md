@@ -147,4 +147,4 @@ BeeWork 按 [BeeWork Open Source License](./LICENSE) 发布：以 Apache License
 - **可以免费使用：** 个人学习研究；企业或集团内部使用；集成商为每个客户独立部署，并保留 BeeWork 标识。
 - **需要商业授权：** 用同一套部署向本企业以外的多个客户提供服务（多租户服务）；去除或替换 BeeWork 标识和版权信息；使用平台版组件（租户开通、套餐、配额与计费）。
 
-详见 [商业授权说明](./COMMERCIAL.md)。参与贡献请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 和 [CLA](./CLA.md)。商业授权联系：zhip85@users.noreply.github.com
+该许可含有对多租户运营和去除标识的限制，不符合 OSI 对“开源”的定义，属于源码可用（source-available）；对外请按“BeeWork Open Source License 发布”表述。详见 [商业授权说明](./COMMERCIAL.md)。参与贡献请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 和 [CLA](./CLA.md)。商业授权联系：zhip85@users.noreply.github.com

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Copyright } from '../../components/Copyright'
 import { MfaStep } from '../../components/MfaStep'
 import { LanguageSwitch } from '../../i18n/LanguageSwitch'
 
@@ -113,6 +114,7 @@ export function LoginPage({
           </div>
         )}
         <span className="login-footnote">{t('login.footnote')}</span>
+        <Copyright className="login-copyright" />
       </section>
       <aside className="login-aside">
         <div className="login-aside-orbit orbit-one" />

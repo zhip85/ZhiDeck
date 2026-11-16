@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+
 /**
  * A static preview of how a channel looks to its users, drawn the way that channel really appears:
  * - a website channel is a floating chat window with a round launcher in the corner of a web page (bottom right or bottom left);
@@ -37,10 +39,18 @@ function Chat({ type, title, welcome, userText, replyText, cardText, quick, colo
   )
 }
 
-function PageSkeleton() {
+/** A made-up company web page the chat window floats over: navigation, a hero with a picture, three feature cards. It is only
+ * scenery, so it is drawn in grey bars with the channel's brand colour as its accent, so the whole picture reads as one site. */
+export function SitePage({ accent, compact = false }: { accent: string; compact?: boolean }) {
   return (
-    <div className="pv-page" aria-hidden="true">
-      <i style={{ width: '46%' }} /><i style={{ width: '88%' }} /><i style={{ width: '72%' }} /><i style={{ width: '80%' }} /><i style={{ width: '38%' }} />
+    <div aria-hidden="true" className={`sp${compact ? ' compact' : ''}`} style={{ '--sp-accent': accent } as CSSProperties}>
+      <div className="sp-nav"><span className="sp-logo" /><i /><i /><i /><i /><span className="sp-grow" /><span className="sp-btn" /></div>
+      <div className="sp-hero">
+        <div className="sp-hero-copy"><i className="sp-h" style={{ width: '82%' }} /><i className="sp-h" style={{ width: '58%' }} /><i className="sp-p" style={{ width: '94%' }} /><i className="sp-p" style={{ width: '88%' }} /><i className="sp-p" style={{ width: '64%' }} /><span className="sp-btn sp-cta" /></div>
+        <div className="sp-hero-img" />
+      </div>
+      <div className="sp-cards">{[0, 1, 2].map((n) => <div className="sp-card" key={n}><b /><i style={{ width: '60%' }} /><i style={{ width: '88%' }} /><i style={{ width: '72%' }} /></div>)}</div>
+      <div className="sp-logos">{[0, 1, 2, 3, 4].map((n) => <span key={n} />)}</div>
     </div>
   )
 }
@@ -52,7 +62,7 @@ export function ChannelPreview(props: ChannelPreviewProps) {
     return (
       <div className="pv-site" data-entry={left ? 'bottom-left' : 'bottom-right'}>
         <div className="pv-site-bar" aria-hidden="true"><b /><b /><b /><span /></div>
-        <PageSkeleton />
+        <SitePage accent={color} compact />
         <div className={`pv-panel${left ? ' left' : ''}`}><Chat {...props} /></div>
         <span aria-hidden="true" className={`pv-fab${left ? ' left' : ''}`} style={{ background: color }}>✉</span>
       </div>
@@ -62,7 +72,7 @@ export function ChannelPreview(props: ChannelPreviewProps) {
     const drawer = entry === 'drawer'
     return (
       <div className="pv-phone" data-entry={drawer ? 'drawer' : 'fullscreen'}>
-        {drawer && <PageSkeleton />}
+        {drawer && <SitePage accent={color} compact />}
         <div className={drawer ? 'pv-sheet' : 'pv-full'}><Chat {...props} radius={drawer ? 14 : 0} /></div>
       </div>
     )

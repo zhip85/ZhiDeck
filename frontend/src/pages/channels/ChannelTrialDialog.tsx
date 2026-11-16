@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { SitePage } from './ChannelPreview'
 import { RotateCcw, Send, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
@@ -146,7 +147,7 @@ export function ChannelTrialDialog({ channel, tenant, onClose }: { channel: Tria
         {site ? (
           <div className="trial-site">
             <div className="pv-site-bar" aria-hidden="true"><b /><b /><b /><span /></div>
-            <div className="pv-page" aria-hidden="true"><i style={{ width: '34%' }} /><i style={{ width: '62%' }} /><i style={{ width: '48%' }} /><i style={{ width: '70%' }} /><i style={{ width: '40%' }} /></div>
+            <SitePage accent={color} />
             <div className={`trial-float${left ? ' left' : ''}`}>{chat}</div>
             <span aria-hidden="true" className={`trial-fab${left ? ' left' : ''}`} style={{ background: color }}>✉</span>
           </div>

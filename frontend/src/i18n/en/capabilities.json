@@ -352,6 +352,49 @@
     "empty": "Nothing to set yet: save and tick the usable tools first (or publish / enable the capability).",
     "noIntent": "(no intent description)",
     "edit": "Set up",
-    "view": "View"
+    "view": "View",
+    "sectionIntent": "How routing recognises it",
+    "sectionCall": "How it is called",
+    "useDescription": "Use the source description",
+    "useTemplate": "Insert a template",
+    "kind": {
+      "mcp_tool": "MCP tool",
+      "api_tool": "API tool",
+      "skill": "Skill",
+      "dify_workflow": "Dify Workflow",
+      "dify_chatflow": "Dify Chatflow",
+      "agent": "Sub-agent",
+      "kb": "Knowledge base"
+    },
+    "guide": {
+      "kb": {
+        "hint": "A knowledge base is chosen by topic: say which subjects it covers, what kind of question it answers well, and what it cannot answer (so it is not picked by mistake).",
+        "template": "Use when the user asks about {{name}} (for example terms, procedures, common questions); not for small talk or real-time data lookups.",
+        "placeholder": "e.g. Terms, coverage, claim procedure and FAQs of our insurance products. No price quotes or live policy status.",
+        "examples": "How long is the waiting period for critical illness cover?\nWhich documents do I need for a claim?",
+        "policyNote": "A knowledge base rarely needs direct calls, a timeout or retries; keep the defaults. High-score FAQ answers are handled by intent detection separately."
+      },
+      "skill": {
+        "hint": "A Skill is chosen by the task it completes: say what it can do, what the user must provide, what it produces, and when it does not apply.",
+        "template": "Use when the user needs the task described by {{name}} and has provided the required input; not for other requests.",
+        "placeholder": "e.g. Turn the customer profile into a follow-up script: opening, key questions and closing.",
+        "examples": "Write a follow-up script for this customer\nDraft a follow-up outline from these notes",
+        "policyNote": ""
+      },
+      "agent": {
+        "hint": "A sub-agent is chosen by what it is good at: say which kind of work it owns and when to hand a request to it.",
+        "template": "Delegate to it when the request belongs to the work {{name}} owns; do not send other requests.",
+        "placeholder": "e.g. Handles claim-progress lookups and document guidance, not premium calculation.",
+        "examples": "Where is my claim at?\nWhat documents are still missing for my claim?",
+        "policyNote": ""
+      },
+      "default": {
+        "hint": "In a sentence or two: when should the user's request go to it? Recall and intent classification both read this. A few typical phrasings help.",
+        "template": "Use when the user wants an operation related to {{name}}.",
+        "placeholder": "e.g. Look up an order's shipping status; needs the order number.",
+        "examples": "Check the shipping status of my order\nHas this order shipped?",
+        "policyNote": ""
+      }
+    }
   }
 }

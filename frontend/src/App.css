@@ -4889,3 +4889,24 @@ tr.selected { background: var(--brand-soft); }
 .routing-list li { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .routing-main { display: flex; flex: 1; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-width: 0; }
 .routing-main p { flex-basis: 100%; margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); word-break: break-word; }
+
+/* desktop dialog for a capability's intent and routing (T-175) */
+.routing-dialog { display: grid; gap: 10px; width: min(940px, 94vw); max-height: 90vh; overflow-y: auto; padding: 24px 28px; }
+.routing-dialog .modal-close { top: 18px; right: 18px; }
+.routing-dialog-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-right: 36px; }
+.routing-dialog-head h2 { margin: 0; }
+.routing-dialog p { margin: 0; }
+.routing-dialog-note, .routing-dialog-stats { color: var(--ink-soft); font-size: var(--fs-xs); }
+.routing-dialog-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; margin: 6px 0 0; padding: 0; border: 0; }
+.routing-column { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.routing-column h3 { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.routing-guide { padding: 10px 12px; border-radius: 8px; background: var(--brand-soft, #eef6f1); }
+.routing-guide p { color: var(--ink-soft); font-size: var(--fs-xs); line-height: 1.6; }
+.routing-guide-actions { display: flex; gap: 14px; margin-top: 6px; }
+.routing-guide-note { padding: 8px 10px; border-radius: 8px; background: #f3f6f3; color: var(--ink-soft); font-size: var(--fs-xs); }
+.routing-count { margin-left: 8px; color: #7d8983; font-weight: 400; }
+.routing-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.routing-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.routing-checks label { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); }
+.routing-dialog .kb-field > span { font-size: var(--fs-sm); font-weight: 600; }
+@media (max-width: 760px) { .routing-dialog-body { grid-template-columns: 1fr; } }

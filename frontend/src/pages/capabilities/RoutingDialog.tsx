@@ -133,7 +133,6 @@ export function RoutingDialog({ entry, canEdit, tenantId, onClose, onSaved }: { 
                 ))}
               </div>
             )}
-            {choices.note && <p className="routing-guide-note">{t(`routing.notes.${choices.note}`)}</p>}
             {choices.fixed !== 'kb' && (
               <details className="routing-advanced" open={hasCustomPolicy}>
                 <summary>{t('routing.advanced')}</summary>

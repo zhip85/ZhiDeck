@@ -408,8 +408,7 @@
     },
     "notes": {
       "kb": "A knowledge base is never called directly and needs no timeout or retry: only a high-score FAQ hit answers on its own (handled separately); otherwise the agent retrieves and answers.",
-      "write": "This is a write operation: it is never called directly. The agent plans it and asks the user to confirm before it runs.",
-      "dify": "There is no separate return setting: with direct calls, Dify's answer is always returned as is; with “Let the agent plan”, the agent calls it as a tool and composes the result."
+      "write": "This is a write operation: it is never called directly. The agent plans it and asks the user to confirm before it runs."
     },
     "advanced": "Advanced: timeout and retry",
     "advancedHint": "Most capabilities should keep the defaults. Change them only if calls often time out or the downstream fails now and then; retries apply to read-only calls only."

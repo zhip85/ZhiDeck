@@ -319,10 +319,6 @@
       "intentHint": "When does the user want this? One or two sentences; recall and classification work from it.",
       "examples": "Example phrasings",
       "examplesHint": "One per line, at most {{max}}",
-      "direct": "Allow L2 to call it directly (path A)",
-      "directHint": "Off: it is only suggested to the L3 agent; writes still need the user's confirmation.",
-      "directOutput": "Return its result as is",
-      "directOutputHint": "Skips the result-composing step and replies with it directly.",
       "timeout": "Timeout (ms)",
       "timeoutHint": "Leave empty for the default {{default}} ms",
       "attempts": "Max attempts",
@@ -371,30 +367,51 @@
         "hint": "A knowledge base is chosen by topic: say which subjects it covers, what kind of question it answers well, and what it cannot answer (so it is not picked by mistake).",
         "template": "Use when the user asks about {{name}} (for example terms, procedures, common questions); not for small talk or real-time data lookups.",
         "placeholder": "e.g. Terms, coverage, claim procedure and FAQs of our insurance products. No price quotes or live policy status.",
-        "examples": "How long is the waiting period for critical illness cover?\nWhich documents do I need for a claim?",
-        "policyNote": "A knowledge base rarely needs direct calls, a timeout or retries; keep the defaults. High-score FAQ answers are handled by intent detection separately."
+        "examples": "How long is the waiting period for critical illness cover?\nWhich documents do I need for a claim?"
       },
       "skill": {
         "hint": "A Skill is chosen by the task it completes: say what it can do, what the user must provide, what it produces, and when it does not apply.",
         "template": "Use when the user needs the task described by {{name}} and has provided the required input; not for other requests.",
         "placeholder": "e.g. Turn the customer profile into a follow-up script: opening, key questions and closing.",
-        "examples": "Write a follow-up script for this customer\nDraft a follow-up outline from these notes",
-        "policyNote": ""
+        "examples": "Write a follow-up script for this customer\nDraft a follow-up outline from these notes"
       },
       "agent": {
         "hint": "A sub-agent is chosen by what it is good at: say which kind of work it owns and when to hand a request to it.",
         "template": "Delegate to it when the request belongs to the work {{name}} owns; do not send other requests.",
         "placeholder": "e.g. Handles claim-progress lookups and document guidance, not premium calculation.",
-        "examples": "Where is my claim at?\nWhat documents are still missing for my claim?",
-        "policyNote": ""
+        "examples": "Where is my claim at?\nWhat documents are still missing for my claim?"
       },
       "default": {
         "hint": "In a sentence or two: when should the user's request go to it? Recall and intent classification both read this. A few typical phrasings help.",
         "template": "Use when the user wants an operation related to {{name}}.",
         "placeholder": "e.g. Look up an order's shipping status; needs the order number.",
-        "examples": "Check the shipping status of my order\nHas this order shipped?",
-        "policyNote": ""
+        "examples": "Check the shipping status of my order\nHas this order shipped?"
       }
-    }
+    },
+    "mode": {
+      "plan": {
+        "title": "Let the agent plan",
+        "desc": "Recommended. Recognition is only a hint; the agent decides how to call it and whether to combine other capabilities."
+      },
+      "direct": {
+        "title": "Call directly, a model composes the reply",
+        "desc": "When the intent is clear, skip planning, call it, and have a model turn the result into a reply."
+      },
+      "direct_raw": {
+        "title": "Call directly, return the result as is",
+        "desc": "For capabilities whose result is already finished text; not for ones that return JSON or raw data."
+      },
+      "direct_dify": {
+        "title": "Call directly; Dify's answer is returned as is",
+        "desc": "When the intent is clear, skip planning, call this flow and reply with Dify's answer as is, without a model rewriting it."
+      }
+    },
+    "notes": {
+      "kb": "A knowledge base is never called directly and needs no timeout or retry: only a high-score FAQ hit answers on its own (handled separately); otherwise the agent retrieves and answers.",
+      "write": "This is a write operation: it is never called directly. The agent plans it and asks the user to confirm before it runs.",
+      "dify": "There is no separate return setting: with direct calls, Dify's answer is always returned as is; with “Let the agent plan”, the agent calls it as a tool and composes the result."
+    },
+    "advanced": "Advanced: timeout and retry",
+    "advancedHint": "Most capabilities should keep the defaults. Change them only if calls often time out or the downstream fails now and then; retries apply to read-only calls only."
   }
 }

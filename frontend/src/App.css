@@ -4923,3 +4923,11 @@ tr.selected { background: var(--brand-soft); }
 .routing-checks label { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); }
 .routing-dialog .kb-field > span { font-size: var(--fs-sm); font-weight: 600; }
 @media (max-width: 760px) { .routing-dialog-body { grid-template-columns: 1fr; } }
+.routing-modes { display: grid; gap: 8px; }
+.routing-modes label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.routing-modes label.selected { border-color: var(--brand); background: var(--brand-soft); }
+.routing-modes label span { display: grid; gap: 2px; font-size: var(--fs-sm); }
+.routing-modes label small { color: var(--ink-soft); font-size: var(--fs-xs); line-height: 1.5; }
+.routing-advanced { display: grid; gap: 12px; padding-top: 4px; }
+.routing-advanced summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; }
+.routing-advanced[open] > summary { margin-bottom: 8px; }

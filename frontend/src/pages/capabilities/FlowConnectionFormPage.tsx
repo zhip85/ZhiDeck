@@ -175,15 +175,15 @@ export function FlowConnectionFormPage({ tenant }: { tenant: TenantMembership })
                 {kind === 'workflow' && (
                   <label className="kb-field"><span>{t('flowConn.form.outputField')}</span><input onChange={(event) => set('outputField', event.target.value)} value={form.outputField} /><small>{t('flowConn.form.outputFieldHint')}</small></label>
                 )}
-                <label className="kb-field" style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <label className="governance-inherit">
                   <input checked={form.streaming} onChange={(event) => set('streaming', event.target.checked)} type="checkbox" />
-                  <span>{t('flowConn.form.streaming')}</span><small>{t('flowConn.form.streamingHint')}</small>
+                  <span><strong>{t('flowConn.form.streaming')}</strong><small>{t('flowConn.form.streamingHint')}</small></span>
                 </label>
                 {kind === 'chatflow' && (
                   <>
-                    <label className="kb-field" style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    <label className="governance-inherit">
                       <input checked={form.sticky} onChange={(event) => set('sticky', event.target.checked)} type="checkbox" />
-                      <span>{t('flowConn.form.sticky')}</span><small>{t('flowConn.form.stickyHint')}</small>
+                      <span><strong>{t('flowConn.form.sticky')}</strong><small>{t('flowConn.form.stickyHint')}</small></span>
                     </label>
                     <label className="kb-field"><span>{t('flowConn.form.idleTtl')}</span><input disabled={!form.sticky} inputMode="numeric" onChange={(event) => set('idleTtl', event.target.value.replace(/\D/g, ''))} value={form.idleTtl} /></label>
                     <label className="kb-field"><span>{t('flowConn.form.exitWords')}</span><input disabled={!form.sticky} onChange={(event) => set('exitWords', event.target.value)} value={form.exitWords} /><small>{t('flowConn.form.exitWordsHint')}</small></label>

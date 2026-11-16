@@ -405,6 +405,7 @@ table { border-collapse: collapse; }
 .governance-chain li:first-child { background: #f6f8f6; }
 .governance-chain small { color: var(--muted); font-size: var(--fs-xs); }
 .governance-inherit { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: #fff; }
+.governance-inherit input[type='checkbox'], .governance-inherit input[type='radio'] { flex: none; width: 16px; height: 16px; margin: 2px 0 0; }
 .governance-inherit > span { display: flex; flex-direction: column; gap: 2px; }
 .governance-inherit small { color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 .governance-table-title { margin: 12px 0 2px; }

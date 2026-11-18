@@ -1,6 +1,12 @@
 https://{$BEEWORK_DOMAIN:localhost} {
     tls internal
     encode zstd gzip
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+        -Server
+    }
 
     @backend path /api/* /v1/* /h5/* /health/*
     reverse_proxy @backend api:8000

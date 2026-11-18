@@ -1,0 +1,66 @@
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from beework import auth
+from beework.api.conventions import require_platform_admin
+from beework.main import app
+
+TENANT_GUARDS = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
+
+
+def depends_on(dependant, guards) -> bool:
+    return any(dep.call in guards or depends_on(dep, guards) for dep in dependant.dependencies)
+
+
+class SecurityHeaderTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.client = TestClient(app)
+
+    def test_api_responses_have_browser_security_headers(self) -> None:
+        response = self.client.get("/health/live")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(response.headers["x-frame-options"], "DENY")
+        self.assertEqual(response.headers["referrer-policy"], "no-referrer")
+        self.assertIn("script-src 'self'", response.headers["content-security-policy"])
+        self.assertNotIn("'unsafe-eval'", response.headers["content-security-policy"])
+
+    def test_hsts_is_only_sent_outside_development(self) -> None:
+        self.assertNotIn("strict-transport-security", self.client.get("/health/live").headers)
+        with patch("beework.main.settings.environment", "production"):
+            response = self.client.get("/health/live")
+        self.assertEqual(
+            response.headers["strict-transport-security"],
+            "max-age=31536000; includeSubDomains",
+        )
+
+
+class TenantRouteCoverageTests(unittest.TestCase):
+    def test_every_tenant_resource_route_has_a_tenant_scope_guard(self) -> None:
+        """A newly added resource-ID route fails this inventory until it declares its trust boundary."""
+        routes = [
+            context
+            for included in app.routes
+            if hasattr(included, "effective_route_contexts")
+            for context in included.effective_route_contexts()
+        ]
+        uncovered = []
+        for route in routes:
+            if not route.path.startswith("/api/v1/") or not route.dependant.path_params:
+                continue
+            if route.path.startswith(("/api/v1/auth/", "/api/v1/account/")):
+                continue
+            if route.path.startswith("/api/v1/platform/"):
+                if not depends_on(route.dependant, {require_platform_admin}):
+                    uncovered.append(route.path)
+                continue
+            if not depends_on(route.dependant, TENANT_GUARDS):
+                uncovered.append(route.path)
+        self.assertEqual(sorted(set(uncovered)), [], "resource routes without an explicit tenant/platform guard")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -21,8 +21,11 @@ def bootstrap_platform_admin() -> None:
                     is_platform_admin=True,
                 )
             )
-        else:
-            user.is_platform_admin = True
+        elif not user.is_platform_admin:
+            raise RuntimeError(
+                "BOOTSTRAP_PLATFORM_ADMIN_EMAIL belongs to an existing non-platform user; "
+                "refusing to grant platform administrator privileges automatically"
+            )
 
 
 if __name__ == "__main__":

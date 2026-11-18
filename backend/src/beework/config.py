@@ -154,6 +154,13 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "MODEL_CREDENTIALS_SECRET must be at least 32 characters outside development"
                 )
+            if (
+                len(self.bootstrap_platform_admin_password) < 12
+                or self.bootstrap_platform_admin_password == "BeeWork-Platform-2026!"
+            ):
+                raise ValueError(
+                    "BOOTSTRAP_PLATFORM_ADMIN_PASSWORD must be a non-default password of at least 12 characters outside development"
+                )
         return self
 
 

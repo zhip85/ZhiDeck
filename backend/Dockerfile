@@ -7,11 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 ARG PIP_INDEX_URL
-COPY requirements.txt .
+COPY requirements.txt requirements.lock ./
 RUN if [ -n "$PIP_INDEX_URL" ]; then \
-      pip install --no-cache-dir --index-url "$PIP_INDEX_URL" -r requirements.txt; \
+      pip install --no-cache-dir --index-url "$PIP_INDEX_URL" --require-hashes -r requirements.lock; \
     else \
-      pip install --no-cache-dir -r requirements.txt; \
+      pip install --no-cache-dir --require-hashes -r requirements.lock; \
     fi
 
 COPY alembic.ini .

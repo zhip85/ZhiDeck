@@ -55,6 +55,34 @@ app.exception_handler(RequestValidationError)(validation_error_handler)
 app.exception_handler(Exception)(api_error_handler)
 
 
+_SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; "
+        "script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "font-src 'self'; connect-src 'self'"
+    ),
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Browser baseline for API and visitor pages; route-specific CSP (notably H5 frame ancestors) wins."""
+    response = await call_next(request)
+    for name, value in _SECURITY_HEADERS.items():
+        if name == "X-Frame-Options" and request.url.path.startswith("/h5/"):
+            continue
+        if name not in response.headers:
+            response.headers[name] = value
+    if settings.environment != "development":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
 @app.middleware("http")
 async def widget_cors(request: Request, call_next):
     """CORS for the widget: only once a handler has validated the caller's Origin against the channel's allow-list."""

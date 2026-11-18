@@ -206,7 +206,7 @@
 | [T-123](./T-123-observability.md) | 平台可观测：指标、日志、告警与 SLO | T-002 | — | 已完成 | 2026-11-15 | 自带 Prometheus 导出（未用 OTel）；旅程探测与 Alertmanager 未做 |
 | [T-124](./T-124-deployment.md) | 部署：Helm、单机与私有化开关 | T-120、T-121、T-123 | — | 开发中 | Codex | 分支 `task/T-124-deployment`；先做无需服务器的单机生产 Compose，Helm 与真实域名验收后续补齐 |
 | [T-125](./T-125-performance-capacity.md) | 性能与容量验证 | T-124 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
-| [T-126](./T-126-security-hardening.md) | 安全加固与供应链门禁 | — | — | 待开发 | | 可分批提前 |
+| [T-126](./T-126-security-hardening.md) | 安全加固与供应链门禁 | — | — | 待验收 | GPT-5 | Web 安全头、供应链扫描、SBOM、IDOR 路由覆盖与安全文档已完成；Vite 构建期未修复漏洞见任务记录 |
 | [T-127](./T-127-isolation-regions.md) | 增强 / 独享隔离与多区域部署 | T-124、T-120 | 企业客户需求 + 多区域拓扑决策 | 阻塞 | | 已决定 V1.0 只做共享隔离，本任务延后到 V1.0 之后 |
 | [T-128](./T-128-data-import-export.md) | 业务数据导入导出与环境迁移包 | T-110、T-061、T-053 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-129](./T-129-accessibility-i18n-acceptance.md) | 无障碍与国际化全量验收 | 各页面模块 | — | 待开发 | | 发布门禁 |

@@ -79,7 +79,9 @@ class H5Tests(test_channels.ChannelBase):
         self.assertIn('name="viewport"', page.text)
         self.assertIn(f"{ORIGIN}/v1/widget.js", page.text)
         policy = page.headers["content-security-policy"]
-        self.assertEqual(policy, f"frame-ancestors 'self' {EMBEDDER} https://m.example.com")  # nobody else may frame it
+        self.assertIn(f"frame-ancestors 'self' {EMBEDDER} https://m.example.com", policy)  # nobody else may frame it
+        self.assertIn("default-src 'none'", policy)
+        self.assertNotIn("x-frame-options", page.headers)
         self.assertNotIn("evil", policy)
         self.assertEqual(self.client.get("/h5/acme/help/").status_code, 200)  # a trailing slash is the same page
 

@@ -667,3 +667,9 @@
 
 - 平台 Widget 模板库新增“保险产品对比”和“家庭保障计划书”。前者复用 Comparison 展示多款产品的保障、赔付、等待期、除外责任与保费，并支持推荐、选择建议和免责声明；后者新增 Proposal 类型，按家庭成员展示险种、产品、保额、年交保费、小计、家庭合计、规划说明与操作按钮。两种模板均支持网站 / H5 原生渲染、IM 文本降级和开放 API JSON。
 - 验证：组件后端 27 项测试、Ruff、前端组件渲染与 XSS / 中英文标签检查、`widget.js` 的 jsdom 渲染检查、TypeScript、oxlint、i18n 和生产构建通过；平台模板库已在 Chrome 目视检查。SQLite 全量 1753 项中，本次组件用例通过；另有一项既有 Webhook 文档路径错误（测试容器没有挂载 `/docs/webhooks.md`）。
+
+### T-126 安全加固与供应链门禁（2026-11-18，待验收）
+
+- API、生产静态站和 Caddy 增加 CSP / HSTS / 防嗅探 / 防嵌入 / Referrer / Permissions Policy；H5 保留白名单 iframe 嵌入并使用完整动态 CSP。CI 增加锁定的 Python 与全量前端依赖审计、gitleaks、Trivy 密钥 / 许可门禁、API/Web 生产镜像漏洞扫描及 CycloneDX SBOM。
+- 新增安全头与资源路由隔离清单测试：新的带路径参数租户/平台接口缺少隔离依赖会直接失败。补充威胁模型、渗透测试准备和第三方许可复核清单。
+- Vite 构建期的 `picomatch` ReDoS 尚无上游修复，通过 advisory 级、带负责人和到期日的显式例外管理；其他新漏洞或例外过期均阻断，详见任务完成记录。

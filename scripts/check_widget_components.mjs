@@ -14,7 +14,8 @@ const { JSDOM } = require('jsdom')
 const PAYLOAD = '<img src=x onerror="alert(1)"><script>alert(2)</script>'
 const widgets = [
   { tag: 'product_card', type: 'card', mode: 'native', name: '卡片', data: { name: PAYLOAD, subtitle: PAYLOAD, price: PAYLOAD, tags: [PAYLOAD], rating: 4.8, stock: 3, action: { label: PAYLOAD, url: 'javascript:alert(3)' } } },
-  { tag: 'product_comparison', type: 'comparison', mode: 'native', data: { title: PAYLOAD, features: [PAYLOAD], products: [{ name: PAYLOAD, values: [PAYLOAD], recommended: true }] } },
+  { tag: 'product_comparison', type: 'comparison', mode: 'native', data: { title: PAYLOAD, features: [PAYLOAD], products: [{ name: PAYLOAD, values: [PAYLOAD], recommended: true }], summary: PAYLOAD, footnote: PAYLOAD } },
+  { tag: 'family_insurance_plan', type: 'proposal', mode: 'native', data: { title: PAYLOAD, subtitle: PAYLOAD, members: [{ name: PAYLOAD, role: PAYLOAD, age: 35, items: [{ kind: PAYLOAD, product: PAYLOAD, coverage: PAYLOAD, premium: PAYLOAD }], subtotal: PAYLOAD }], total: PAYLOAD, summary: PAYLOAD, footnote: PAYLOAD, action: { label: PAYLOAD, url: 'javascript:alert(4)' } } },
   { tag: 'order_tracking', type: 'timeline', mode: 'native', data: { orderNo: PAYLOAD, status: PAYLOAD, carrier: 'c', trackingNo: 't', eta: 'e', steps: [{ label: PAYLOAD, time: 't', done: false }] } },
   { tag: 'appointment_picker', type: 'form', mode: 'native', data: { title: 'T', service: 'S', confirmLabel: '确认预约', dates: [{ date: '11-15', weekday: '周六', available: true }, { date: '11-16', weekday: '周日', available: false }], slots: [{ time: '10:00', available: true }] } },
 ]
@@ -57,13 +58,20 @@ window.BeeWorkWidget.open()
 await until(() => root.querySelector('.bw-msg.bot'), 'welcome')
 root.querySelector('.bw-input').value = '推荐一款耳机'
 root.querySelector('.bw-form').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }))
-await until(() => root.querySelectorAll('.bw-widget').length === 4, 'four widgets rendered')
+await until(() => root.querySelectorAll('.bw-widget').length === 5, 'five widgets rendered')
 
 const rendered = root.querySelector('.bw-list')
 assert.equal(rendered.querySelectorAll('script, img').length, 0, 'no <script> or <img> element came out of the data')
 assert.ok(![...rendered.querySelectorAll('*')].some((node) => [...node.attributes].some((a) => a.name.startsWith('on'))), 'no event handler attribute')
 assert.ok(rendered.querySelector('.bw-widget').textContent.includes('<img src=x onerror="alert(1)">'), 'the payload is shown as text')
 assert.equal(requests[0].message, '推荐一款耳机')
+
+// the proposal: labels, member table, subtotal and total are there; everything the data carries is text
+const plan = rendered.querySelector('[data-component="family_insurance_plan"]')
+assert.ok(plan.querySelector('.bw-w-member table tfoot'), 'a member has a subtotal row')
+assert.ok(plan.querySelector('.bw-w-total b').textContent.includes('<img'), 'the total is shown as text')
+assert.ok(plan.querySelector('.bw-w-summary') && plan.querySelector('.bw-w-foot'), 'summary and footnote are shown')
+assert.deepEqual([...plan.querySelectorAll('.bw-w-member thead th')].map((th) => th.textContent), ['Cover', 'Product', 'Sum insured', 'Annual premium'])  // jsdom's language is en-US; a zh browser gets the Chinese labels
 
 // a card button: a javascript: URL is never opened, the click is still reported as an event
 const cardButton = rendered.querySelector('[data-component="product_card"] button')

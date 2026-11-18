@@ -660,5 +660,10 @@
 ### T-124 单机生产部署首个切片（2026-11-18，开发中）
 
 - 新增与开发栈分离的 `compose.prod.yaml`，包含 Caddy TLS 入口、静态前端、API、Worker、一次性迁移 / 初始化、PostgreSQL、Valkey 与 LiteLLM。生产密钥无默认值，数据库、上传文件、证书与 Valkey 均使用持久化数据卷；API 和 Worker 只在迁移成功后启动。
-- 新增幂等的首个平台管理员初始化、生产初始密码强校验、`.env.prod.example`、本地内部 CA / 正式域名两套 Caddy 配置、`scripts/check_prod_compose.sh` 和 `docs/ops/deploy.md`。修复渠道试用类型漏掉 `type` 导致生产前端无法编译的问题。
-- 验证：生产 Compose 配置解析、Ruff、部署配置 3 项测试、前端类型检查 / oxlint / i18n / build、生产 Web 与后端镜像构建通过；从空数据卷启动隔离生产模拟栈，迁移、管理员初始化、API / Worker、静态前端、Caddy HTTPS 与健康检查通过，随后已删除测试容器和数据卷。**待完成**：Helm、单租户与计费开关、MCP stdio / 内网白名单、自定义域名流程，以及真实服务器和正式域名验收。
+- 新增幂等的首个平台管理员初始化、生产初始密码强校验、`.env.prod.example`、本地内部 CA / 正式域名两套 Caddy 配置、`scripts/check_prod_compose.sh` 和 `docs/ops/deploy.md`。占位密钥会被拒绝，已有普通用户不会被静默提升为平台管理员；正式域名冒烟测试校验证书，并透传 S3、Vault、ClamAV 等生产配置。修复渠道试用类型漏掉 `type` 导致生产前端无法编译的问题。
+- 验证：生产 Compose 配置解析、Ruff、部署配置 6 项测试、前端类型检查 / oxlint / i18n / build、生产 Web 与后端镜像构建通过；从空数据卷启动隔离生产模拟栈，迁移、管理员初始化、API / Worker、静态前端、Caddy HTTPS 与健康检查通过，随后已删除测试容器和数据卷。**待完成**：Helm、单租户与计费开关、MCP stdio / 内网白名单、自定义域名流程，以及真实服务器和正式域名验收。
+
+### 保险组件模板（2026-11-18）
+
+- 平台 Widget 模板库新增“保险产品对比”和“家庭保障计划书”。前者复用 Comparison 展示多款产品的保障、赔付、等待期、除外责任与保费，并支持推荐、选择建议和免责声明；后者新增 Proposal 类型，按家庭成员展示险种、产品、保额、年交保费、小计、家庭合计、规划说明与操作按钮。两种模板均支持网站 / H5 原生渲染、IM 文本降级和开放 API JSON。
+- 验证：组件后端 27 项测试、Ruff、前端组件渲染与 XSS / 中英文标签检查、`widget.js` 的 jsdom 渲染检查、TypeScript、oxlint、i18n 和生产构建通过；平台模板库已在 Chrome 目视检查。SQLite 全量 1753 项中，本次组件用例通过；另有一项既有 Webhook 文档路径错误（测试容器没有挂载 `/docs/webhooks.md`）。

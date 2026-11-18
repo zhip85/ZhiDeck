@@ -37,7 +37,8 @@
     "card": "Card 商品卡片",
     "comparison": "Comparison 对比",
     "timeline": "Timeline 订单追踪",
-    "form": "Form 预约选择器"
+    "form": "Form 预约选择器",
+    "proposal": "Proposal 计划书"
   },
   "modes": {
     "native": "原生",

@@ -37,7 +37,8 @@
     "card": "Card",
     "comparison": "Comparison",
     "timeline": "Timeline (order tracking)",
-    "form": "Form (appointment picker)"
+    "form": "Form (appointment picker)",
+    "proposal": "Proposal (plan)"
   },
   "modes": {
     "native": "Native",

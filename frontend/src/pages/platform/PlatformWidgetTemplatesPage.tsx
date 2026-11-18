@@ -12,7 +12,7 @@ import type { TypeDefaults, WidgetTemplate } from '../components/types'
 
 /** Platform widget templates (PLT-110–114): the SaaS library tenants copy from. The same editor as the tenant's, with a status and a version. */
 export function PlatformWidgetTemplatesPage() {
-  const { t } = useTranslation('components')
+  const { t, i18n } = useTranslation('components')
   const [templates, setTemplates] = useState<WidgetTemplate[]>([])
   const [editing, setEditing] = useState<WidgetTemplate | 'new' | null>(null)
   const [deleting, setDeleting] = useState<WidgetTemplate | null>(null)
@@ -32,11 +32,11 @@ export function PlatformWidgetTemplatesPage() {
   // A platform admin has no tenant, so the per-type defaults are taken from the templates themselves.
   const defaults = useMemo<TypeDefaults | null>(() => {
     if (templates.length === 0) return null
-    const make = (kind: 'card' | 'comparison' | 'timeline' | 'form') => {
+    const make = (kind: 'card' | 'comparison' | 'timeline' | 'form' | 'proposal') => {
       const base = templates.find((item) => item.type === kind)
       return { trigger_tag: base?.trigger_tag ?? kind, data_schema: base?.data_schema ?? '{}', sample_data: base?.sample_data ?? '{}', compatibility: base?.compatibility ?? {} }
     }
-    return { card: make('card'), comparison: make('comparison'), timeline: make('timeline'), form: make('form') }
+    return { card: make('card'), comparison: make('comparison'), timeline: make('timeline'), form: make('form'), proposal: make('proposal') }
   }, [templates])
 
   async function save(value: EditorValue) {
@@ -69,7 +69,7 @@ export function PlatformWidgetTemplatesPage() {
       <div className="component-grid">
         {templates.map((template) => (
           <article className="component-card" key={template.id} onClick={() => setEditing(template)} onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); setEditing(template) } }} role="button" tabIndex={0}>
-            <div className="component-card-preview"><ComponentRenderer data={parseSample(template.sample_data)} kind={template.type} /></div>
+            <div className="component-card-preview"><ComponentRenderer data={parseSample(template.sample_data)} kind={template.type} locale={i18n.language} /></div>
             <p className="component-badges"><span>{t('badge.saas')}</span><span>{t(`types.${template.type}`)}</span>{template.copies > 0 && <span>{t('platform.copies', { count: template.copies })}</span>}</p>
             <strong>{template.name_zh}</strong>
             <small>{template.description}</small>

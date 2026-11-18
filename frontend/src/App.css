@@ -5087,3 +5087,18 @@ button.trial-fab:focus-visible { outline: 2px solid #fff; outline-offset: -4px; 
 .tenant-create-form .tenant-invite-toggle small { color: #9aa49e; font-size: var(--fs-2xs); font-weight: 400; line-height: 1.55; }
 .tenant-create-form .portal-grant-fields { margin: 0; }
 .tenant-create-form .portal-grant-fields legend { display: block; }
+
+/* proposal (plan) and the optional summary / footnote of a comparison */
+.wr-summary { margin: 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--brand-soft); color: var(--ink); line-height: 1.5; }
+.wr-footnote { color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
+.wr-proposal > header { display: grid; gap: 2px; }
+.wr-proposal > header small { color: var(--muted); }
+.wr-member { display: grid; gap: 4px; }
+.wr-member h4 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 4px 0 0; font-size: var(--fs-sm); }
+.wr-member h4 span { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.wr-member table { width: 100%; border-collapse: collapse; }
+.wr-member th, .wr-member td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 500; font-size: var(--fs-xs); }
+.wr-member thead th { color: var(--muted); font-weight: 400; }
+.wr-member tfoot th, .wr-member tfoot td { border-bottom: 0; font-weight: 600; }
+.wr-total { display: flex; justify-content: space-between; align-items: baseline; margin: 2px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--brand); color: #fff; }
+.wr-total b { font-size: var(--fs-md, 15px); }

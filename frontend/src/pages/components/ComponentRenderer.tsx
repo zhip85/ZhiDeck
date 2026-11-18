@@ -52,14 +52,13 @@ function Comparison({ data }: { data: Record<string, unknown> }) {
   )
 }
 
-const zh = () => typeof navigator === 'undefined' || !navigator.language || navigator.language.toLowerCase().startsWith('zh')
 const proposalLabels = (isZh: boolean) => (isZh
   ? { kind: '险种', product: '产品', coverage: '保额', premium: '年交保费', subtotal: '小计', total: '家庭年交保费合计', age: (n: string) => `${n} 岁` }
   : { kind: 'Cover', product: 'Product', coverage: 'Sum insured', premium: 'Annual premium', subtotal: 'Subtotal', total: 'Total annual premium', age: (n: string) => `age ${n}` })
 
 /** A proposal (plan): members, each with the covers chosen for them, their subtotal, the total and the planning notes. */
-function Proposal({ data, onAction }: { data: Record<string, unknown>; onAction?: RenderAction }) {
-  const labels = proposalLabels(zh())
+function Proposal({ data, locale, onAction }: { data: Record<string, unknown>; locale: string; onAction?: RenderAction }) {
+  const labels = proposalLabels(locale.toLowerCase().startsWith('zh'))
   const members = list<unknown>(data.members).map(record)
   const action = record(data.action)
   const url = safeUrl(action.url)
@@ -124,12 +123,12 @@ function Form({ data, onAction }: { data: Record<string, unknown>; onAction?: Re
 }
 
 /** The built-in renderers (CHN-046). An unknown type falls back to a neutral placeholder. */
-export function ComponentRenderer({ kind, data, placeholder, onAction }: { kind: string; data: unknown; placeholder?: ReactNode; onAction?: RenderAction }) {
+export function ComponentRenderer({ kind, data, locale, placeholder, onAction }: { kind: string; data: unknown; locale?: string; placeholder?: ReactNode; onAction?: RenderAction }) {
   const value = record(data)
   if (kind === 'card') return <Card data={value} onAction={onAction} />
   if (kind === 'comparison') return <Comparison data={value} />
   if (kind === 'timeline') return <Timeline data={value} />
   if (kind === 'form') return <Form data={value} onAction={onAction} />
-  if (kind === 'proposal') return <Proposal data={value} onAction={onAction} />
+  if (kind === 'proposal') return <Proposal data={value} locale={locale ?? 'zh-CN'} onAction={onAction} />
   return <article className="wr wr-generic"><strong>{text(value.title)}</strong><small>{placeholder ?? ''}</small></article>
 }

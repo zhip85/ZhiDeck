@@ -32,7 +32,7 @@ export function ComponentEditor({
   onClose: () => void
   onSave: (value: EditorValue) => Promise<void>
 }) {
-  const { t } = useTranslation('components')
+  const { t, i18n } = useTranslation('components')
   const first = defaults?.card
   const [value, setValue] = useState<EditorValue>(() => initial ?? {
     name_zh: t('editor.newName'), name_en: '', type: 'card', description: '', trigger_tag: first?.trigger_tag ?? 'product_card',
@@ -129,7 +129,7 @@ export function ComponentEditor({
             </fieldset>
             <fieldset>
               <legend>{t('editor.preview')}</legend>
-              {sample === null ? <p className="form-error">{t('editor.badJson')}</p> : <ComponentRenderer data={sample} kind={value.type} placeholder={t('editor.placeholder')} />}
+              {sample === null ? <p className="form-error">{t('editor.badJson')}</p> : <ComponentRenderer data={sample} kind={value.type} locale={i18n.language} placeholder={t('editor.placeholder')} />}
             </fieldset>
           </div>
         </div>

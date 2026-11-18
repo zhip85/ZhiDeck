@@ -15,7 +15,7 @@ try {
     ssr: { noExternal: true },
   })
   const { run } = await import(pathToFileURL(join(out, 'check.mjs')).href)
-  const { markup, urls } = run()
+  const { markup, proposalLocales, urls } = run()
   for (const [name, html] of Object.entries(markup)) {
     assert.ok(!/<script/i.test(html), `${name}: a <script> element was rendered`)
     assert.ok(!/<img/i.test(html), `${name}: an <img> element was rendered from data`)
@@ -24,6 +24,9 @@ try {
     if (name !== 'broken') assert.ok(html.includes('&lt;img'), `${name}: the payload text should appear escaped`)
   }
   assert.deepEqual(urls, [null, null, 'https://ok.example.com/a?b=1', 'http://ok.example.com/', null, null])
+  assert.match(proposalLocales.en, /Total annual premium/)
+  assert.doesNotMatch(proposalLocales.en, /家庭年交保费合计/)
+  assert.match(proposalLocales.zh, /家庭年交保费合计/)
   console.log('component renderer check passed')
 } finally {
   await rm(out, { recursive: true, force: true })

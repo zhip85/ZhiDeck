@@ -23,7 +23,7 @@ function CompatRow({ item }: { item: ComponentContent }) {
 
 /** The component library (CHN-040–046): the tenant's own components and the read-only SaaS templates to copy from. */
 export function ComponentLibrary({ tenantId, canEdit, canDelete }: { tenantId: string; canEdit: boolean; canDelete: boolean }) {
-  const { t } = useTranslation('components')
+  const { t, i18n } = useTranslation('components')
   const [segment, setSegment] = useState<'mine' | 'saas'>('mine')
   const [items, setItems] = useState<TenantComponent[]>([])
   const [templates, setTemplates] = useState<WidgetTemplate[]>([])
@@ -110,7 +110,7 @@ export function ComponentLibrary({ tenantId, canEdit, canDelete }: { tenantId: s
       <div className="component-grid">
         {segment === 'mine' && items.map((item) => (
           <article className="component-card" key={item.id} onClick={() => canEdit && setEditing(item)} onKeyDown={(event) => { if (canEdit && (event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); setEditing(item) } }} role="button" tabIndex={0}>
-            <div className="component-card-preview"><ComponentRenderer data={parseSample(item.sample_data)} kind={item.type} /></div>
+            <div className="component-card-preview"><ComponentRenderer data={parseSample(item.sample_data)} kind={item.type} locale={i18n.language} /></div>
             <p className="component-badges">
               <span>{item.template_id ? t('badge.fromTemplate') : t('badge.selfBuilt')}</span><span>{t(`types.${item.type}`)}</span>
               {item.template_latest && <span className="update">{t('badge.updated', { version: item.template_latest })}</span>}
@@ -129,7 +129,7 @@ export function ComponentLibrary({ tenantId, canEdit, canDelete }: { tenantId: s
         ))}
         {segment === 'saas' && templates.map((template) => (
           <article className="component-card" key={template.id} onClick={() => canEdit && void copy(template)} onKeyDown={(event) => { if (canEdit && (event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); void copy(template) } }} role="button" tabIndex={0}>
-            <div className="component-card-preview"><ComponentRenderer data={parseSample(template.sample_data)} kind={template.type} /></div>
+            <div className="component-card-preview"><ComponentRenderer data={parseSample(template.sample_data)} kind={template.type} locale={i18n.language} /></div>
             <p className="component-badges"><span>{t('badge.saas')}</span><span>{t(`types.${template.type}`)}</span>{template.copies > 0 && <span>{t('badge.copies', { count: template.copies })}</span>}</p>
             <strong>{template.name_zh}</strong>
             <small>{template.description}</small>

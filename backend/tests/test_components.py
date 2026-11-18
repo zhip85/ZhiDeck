@@ -146,9 +146,33 @@ class LibraryTests(ComponentBase):
 class TemplateTests(ComponentBase):
     def test_four_presets_are_installed_with_the_prd_versions_and_matrix(self) -> None:
         items = {t["trigger_tag"]: t for t in self.templates()}
-        self.assertEqual({k: v["version"] for k, v in items.items()}, {"product_card": "1.2", "product_comparison": "1.0", "order_tracking": "2.1", "appointment_picker": "1.4"})
+        self.assertEqual({k: v["version"] for k, v in items.items() if k in ("product_card", "product_comparison", "order_tracking", "appointment_picker")}, {"product_card": "1.2", "product_comparison": "1.0", "order_tracking": "2.1", "appointment_picker": "1.4"})
         self.assertEqual(items["appointment_picker"]["compatibility"], {"website": "native", "h5": "native", "whatsapp": "text", "wechat": "off", "open-api": "json"})
-        self.assertEqual(len(self.templates()), 4)  # installing twice adds nothing
+        self.assertEqual(len(self.templates()), 6)  # the four presets and the two insurance showcase templates; installing twice adds nothing
+
+    def test_the_insurance_showcase_templates_are_installed_and_their_sample_data_fits_their_schema(self) -> None:
+        items = {t["trigger_tag"]: t for t in self.templates()}
+        compare, plan = items["insurance_product_comparison"], items["family_insurance_plan"]
+        self.assertEqual((compare["type"], compare["name_zh"], compare["status"]), ("comparison", "保险产品对比", "published"))
+        self.assertEqual((plan["type"], plan["name_zh"], plan["status"]), ("proposal", "家庭保障计划书", "published"))
+        for template in (compare, plan):
+            self.assertEqual(template["compatibility"], {"website": "native", "h5": "native", "whatsapp": "text", "wechat": "text", "open-api": "json"})
+            self.assertEqual(validate_component_payload(template["data_schema"], json.loads(template["sample_data"])), [])  # the preview and the trial run render the sample
+        sample = json.loads(plan["sample_data"])
+        premium = lambda text: int(text.replace("¥", "").replace(",", ""))  # noqa: E731
+        for member in sample["members"]:
+            self.assertEqual(sum(premium(item["premium"]) for item in member["items"]), premium(member["subtotal"]))
+        self.assertEqual(sum(premium(member["subtotal"]) for member in sample["members"]), premium(sample["total"]))  # the sample adds up
+        names = json.loads(compare["sample_data"])["products"]
+        self.assertGreaterEqual(len(names), 2)
+        self.assertEqual(sum(1 for product in names if product.get("recommended")), 1)
+
+    def test_a_proposal_component_can_be_copied_and_new_tenants_still_start_with_the_same_three_templates(self) -> None:
+        plan = next(t for t in self.templates() if t["trigger_tag"] == "family_insurance_plan")
+        copy = self.client.post(f"/api/v1/components/from-template/{plan['id']}", headers=self.admin)
+        self.assertEqual(copy.status_code, 201, copy.text)
+        self.assertEqual((copy.json()["type"], copy.json()["trigger_tag"], copy.json()["template_version"]), ("proposal", "family_insurance_plan", "1.0"))
+        self.assertEqual(set(component_service.CORE_TAGS), {"product_card", "product_comparison", "order_tracking", "appointment_picker"})  # what a new tenant is provisioned from
 
     def test_copying_a_template_records_its_origin_and_a_second_copy_gets_a_new_tag(self) -> None:
         card = next(t for t in self.templates() if t["trigger_tag"] == "product_card")
@@ -210,7 +234,7 @@ class TemplateTests(ComponentBase):
             self.assertEqual([c.trigger_tag for c in copies], ["product_card", "product_comparison", "order_tracking"])
         with self.session_factory() as db:
             self.assertEqual(len(db.scalars(select(TenantComponent).where(TenantComponent.tenant_id == self.ids["other"])).all()), 3)
-            self.assertEqual(len(db.scalars(select(WidgetTemplate)).all()), 4)
+            self.assertEqual(len(db.scalars(select(WidgetTemplate)).all()), 6)
 
 
 class ChannelComponentTests(ComponentBase):

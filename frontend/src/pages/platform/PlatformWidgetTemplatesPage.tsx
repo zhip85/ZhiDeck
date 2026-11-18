@@ -32,11 +32,11 @@ export function PlatformWidgetTemplatesPage() {
   // A platform admin has no tenant, so the per-type defaults are taken from the templates themselves.
   const defaults = useMemo<TypeDefaults | null>(() => {
     if (templates.length === 0) return null
-    const make = (kind: 'card' | 'comparison' | 'timeline' | 'form') => {
+    const make = (kind: 'card' | 'comparison' | 'timeline' | 'form' | 'proposal') => {
       const base = templates.find((item) => item.type === kind)
       return { trigger_tag: base?.trigger_tag ?? kind, data_schema: base?.data_schema ?? '{}', sample_data: base?.sample_data ?? '{}', compatibility: base?.compatibility ?? {} }
     }
-    return { card: make('card'), comparison: make('comparison'), timeline: make('timeline'), form: make('form') }
+    return { card: make('card'), comparison: make('comparison'), timeline: make('timeline'), form: make('form'), proposal: make('proposal') }
   }, [templates])
 
   async function save(value: EditorValue) {

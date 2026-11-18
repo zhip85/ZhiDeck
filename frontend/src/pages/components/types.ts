@@ -1,6 +1,6 @@
-export type ComponentType = 'card' | 'comparison' | 'timeline' | 'form'
+export type ComponentType = 'card' | 'comparison' | 'timeline' | 'form' | 'proposal'
 export type Mode = 'native' | 'text' | 'json' | 'off'
-export const TYPES: ComponentType[] = ['card', 'comparison', 'timeline', 'form']
+export const TYPES: ComponentType[] = ['card', 'comparison', 'timeline', 'form', 'proposal']
 export const MODES: Mode[] = ['native', 'text', 'json', 'off']
 export const CHANNEL_CODES = ['website', 'h5', 'whatsapp', 'wechat', 'open-api'] as const
 

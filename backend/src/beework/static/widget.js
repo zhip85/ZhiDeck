@@ -133,6 +133,10 @@
     '.bw-w-grid{display:flex;flex-wrap:wrap;gap:4px}.bw-w-grid button{border:1px solid #cfd8d3;border-radius:6px;background:#fff;padding:3px 8px;cursor:pointer;font:inherit}',
     '.bw-w-grid button[disabled]{opacity:.4;cursor:default}.bw-w-grid button.sel{border-color:#6558d9;background:#eef}',
     '.bw-widget table{border-collapse:collapse;width:100%}.bw-widget th,.bw-widget td{padding:3px 6px;border-bottom:1px solid #e3e8e5;text-align:left;font-weight:400}',
+    '.bw-w-summary{margin:0;padding:6px 8px;border-radius:6px;background:#eef;line-height:1.5}.bw-w-foot{color:#889;font-size:11.5px;line-height:1.5}',
+    '.bw-w-member{display:grid;gap:3px}.bw-w-member h4{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;margin:4px 0 0;font-size:13px}.bw-w-member h4 span{color:#889;font-size:11.5px;font-weight:400}',
+    '.bw-w-member table{font-size:12px}.bw-w-member thead th{color:#889}.bw-w-member tfoot th,.bw-w-member tfoot td{border-bottom:0;font-weight:600}',
+    '.bw-w-total{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0 0;padding:6px 8px;border-radius:6px;color:#fff}.bw-w-total b{font-size:15px}',
     '.bw-suggest{align-self:flex-start;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:92%}',
     '.bw-suggest button{border:1px solid #cfd8d3;background:#fff;border-radius:16px;padding:6px 12px;cursor:pointer;font:inherit;text-align:left;color:inherit}',
     '.bw-suggest button:hover{background:#f0f2f0}',
@@ -288,6 +292,68 @@
         table.appendChild(tr)
       })
       box.appendChild(table)
+      if (str(data.summary)) box.appendChild(el('p', 'bw-w-summary', str(data.summary)))
+      if (str(data.footnote)) box.appendChild(el('small', 'bw-w-foot', str(data.footnote)))
+    } else if (widget.type === 'proposal') {
+      var zh = !navigator.language || navigator.language.toLowerCase().indexOf('zh') === 0
+      var L = zh
+        ? { kind: '险种', product: '产品', coverage: '保额', premium: '年交保费', subtotal: '小计', total: '家庭年交保费合计', age: function (n) { return n + ' 岁' } }
+        : { kind: 'Cover', product: 'Product', coverage: 'Sum insured', premium: 'Annual premium', subtotal: 'Subtotal', total: 'Total annual premium', age: function (n) { return 'age ' + n } }
+      box.appendChild(el('strong', '', str(data.title)))
+      if (str(data.subtitle)) box.appendChild(el('small', '', str(data.subtitle)))
+      arr(data.members).map(obj).forEach(function (member) {
+        var sec = el('div', 'bw-w-member')
+        var head = el('h4')
+        head.appendChild(el('b', '', str(member.name)))
+        var meta = [member.role !== undefined ? str(member.role) : '', member.age !== undefined ? L.age(str(member.age)) : ''].filter(Boolean).join(' · ')
+        if (meta) head.appendChild(el('span', '', meta))
+        sec.appendChild(head)
+        var mt = el('table')
+        var thead = el('thead')
+        var hr = el('tr')
+        ;[L.kind, L.product, L.coverage, L.premium].forEach(function (label) { hr.appendChild(el('th', '', label)) })
+        thead.appendChild(hr)
+        mt.appendChild(thead)
+        var tbody = el('tbody')
+        arr(member.items).map(obj).forEach(function (item) {
+          var tr = el('tr')
+          tr.appendChild(el('th', '', str(item.kind)))
+          tr.appendChild(el('td', '', str(item.product)))
+          tr.appendChild(el('td', '', str(item.coverage)))
+          tr.appendChild(el('td', '', str(item.premium)))
+          tbody.appendChild(tr)
+        })
+        mt.appendChild(tbody)
+        if (member.subtotal !== undefined) {
+          var tfoot = el('tfoot')
+          var fr = el('tr')
+          var fh = el('th', '', L.subtotal)
+          fh.setAttribute('colspan', '3')
+          fr.appendChild(fh)
+          fr.appendChild(el('td', '', str(member.subtotal)))
+          tfoot.appendChild(fr)
+          mt.appendChild(tfoot)
+        }
+        sec.appendChild(mt)
+        box.appendChild(sec)
+      })
+      var total = el('p', 'bw-w-total')
+      total.style.background = color
+      total.appendChild(el('span', '', L.total))
+      total.appendChild(el('b', '', str(data.total)))
+      box.appendChild(total)
+      if (str(data.summary)) box.appendChild(el('p', 'bw-w-summary', str(data.summary)))
+      if (str(data.footnote)) box.appendChild(el('small', 'bw-w-foot', str(data.footnote)))
+      var planAction = obj(data.action)
+      if (planAction.label !== undefined) {
+        var planGo = button(planAction.label, 'bw-w-btn', function () {
+          var planUrl = safeUrl(planAction.url)
+          if (planUrl) window.open(planUrl, '_blank', 'noopener')
+          onEvent(widget.tag, 'open', { url: planUrl }, str(planAction.label))
+        })
+        planGo.style.background = color
+        box.appendChild(planGo)
+      }
     } else if (widget.type === 'timeline') {
       box.appendChild(el('strong', '', str(data.orderNo) + ' · ' + str(data.status)))
       box.appendChild(el('small', '', str(data.carrier) + ' ' + str(data.trackingNo) + ' · ' + str(data.eta)))
@@ -457,6 +523,6 @@
   })
 
   document.body.appendChild(host)
-  window.BeeWorkWidget = { open: open, close: hide, version: 6 }
+  window.BeeWorkWidget = { open: open, close: hide, version: 7 }
   if (h5Target) open() // an H5 page is the conversation itself
 })()

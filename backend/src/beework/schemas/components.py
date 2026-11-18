@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-ComponentType = Literal["card", "comparison", "timeline", "form"]
+ComponentType = Literal["card", "comparison", "timeline", "form", "proposal"]
 Mode = Literal["native", "text", "json", "off"]
 
 

@@ -25,7 +25,7 @@ from beework.errors import ApiError
 from beework.models.channels import ChannelInstance
 from beework.models.components import TenantComponent, WidgetTemplate
 
-TYPES = ("card", "comparison", "timeline", "form")
+TYPES = ("card", "comparison", "timeline", "form", "proposal")
 MODES = ("native", "text", "json", "off")
 # CHN-041: a new component is native on website / H5, text in IM, JSON for the open API.
 DEFAULT_COMPATIBILITY = {"website": "native", "h5": "native", "whatsapp": "text", "wechat": "text", "open-api": "json"}
@@ -61,11 +61,43 @@ FORM_SAMPLE = {
     "dates": [{"date": "11-15", "weekday": "周六", "available": True}, {"date": "11-16", "weekday": "周日", "available": False}],
     "slots": [{"time": "10:00", "available": True}, {"time": "14:00", "available": True}], "selectedDate": "11-15",
 }
+PROPOSAL_SCHEMA = {
+    "title": "string", "subtitle?": "string",
+    "members": "{ name: string; role?: string; age?: number; items: { kind: string; product: string; coverage: string; premium: string }[]; subtotal?: string }[]",
+    "total": "string", "summary?": "string", "footnote?": "string", "action?": "{ label: string; url: string }",
+}
+PROPOSAL_SAMPLE = {
+    "title": "张先生一家 · 家庭保障计划书", "subtitle": "家庭年收入约 28 万 · 有房贷 · 子女 5 岁",
+    "members": [
+        {"name": "张先生", "role": "家庭经济支柱", "age": 35, "items": [
+            {"kind": "重疾险", "product": "惠安重疾险（多次赔付）", "coverage": "50 万", "premium": "¥8,600"},
+            {"kind": "医疗险", "product": "安心百万医疗", "coverage": "400 万", "premium": "¥420"},
+            {"kind": "意外险", "product": "守护意外险", "coverage": "100 万", "premium": "¥680"},
+            {"kind": "定期寿险", "product": "顶梁定期寿险", "coverage": "200 万", "premium": "¥1,980"},
+        ], "subtotal": "¥11,680"},
+        {"name": "李女士", "role": "配偶", "age": 33, "items": [
+            {"kind": "重疾险", "product": "惠安重疾险（多次赔付）", "coverage": "40 万", "premium": "¥5,900"},
+            {"kind": "医疗险", "product": "安心百万医疗", "coverage": "400 万", "premium": "¥380"},
+            {"kind": "意外险", "product": "守护意外险", "coverage": "80 万", "premium": "¥520"},
+        ], "subtotal": "¥6,800"},
+        {"name": "张小宝", "role": "子女", "age": 5, "items": [
+            {"kind": "少儿重疾险", "product": "成长守护少儿重疾", "coverage": "30 万", "premium": "¥2,300"},
+            {"kind": "少儿医疗险", "product": "小宝安心医疗", "coverage": "200 万", "premium": "¥330"},
+            {"kind": "少儿意外险", "product": "成长意外险", "coverage": "30 万", "premium": "¥180"},
+            {"kind": "教育金", "product": "教育年金", "coverage": "每年领取 3 万", "premium": "¥12,000"},
+        ], "subtotal": "¥14,810"},
+    ],
+    "total": "¥33,290",
+    "summary": "先补足家庭经济支柱的重疾与寿险保额，孩子先配齐医疗与意外，再规划教育金；年交保费合计约占家庭年收入的 12%（示例）。",
+    "footnote": "示例数据，产品与保费以保险合同条款及核保结果为准；本计划书不构成投保要约。",
+    "action": {"label": "预约顾问一对一讲解", "url": "https://www.example.com/advisor"},
+}
 TYPE_DEFAULTS: dict[str, dict[str, Any]] = {
     "card": {"tag": "product_card", "schema": CARD_SCHEMA, "sample": CARD_SAMPLE},
     "comparison": {"tag": "product_comparison", "schema": COMPARISON_SCHEMA, "sample": COMPARISON_SAMPLE},
     "timeline": {"tag": "order_tracking", "schema": TIMELINE_SCHEMA, "sample": TIMELINE_SAMPLE},
     "form": {"tag": "appointment_picker", "schema": FORM_SCHEMA, "sample": FORM_SAMPLE},
+    "proposal": {"tag": "family_insurance_plan", "schema": PROPOSAL_SCHEMA, "sample": PROPOSAL_SAMPLE},
 }
 
 
@@ -81,9 +113,34 @@ PRESETS = [
     ("预约时间选择器", "Appointment picker", "form", "选择可用日期、时段并确认预约", "1.4", ("native", "native", "text", "off", "json")),
 ]
 
+# Insurance showcase templates (not part of PLT-114's four): a product comparison for two or more insurance products, and a family plan
+# proposal. The comparison reuses the ``comparison`` layout (with an optional summary and footnote); the plan is the ``proposal`` layout.
+INSURANCE_COMPARISON_SCHEMA = {
+    "title": "string", "features": "string[]", "products": "{ name: string; values: string[]; recommended?: boolean }[]",
+    "summary?": "string", "footnote?": "string",
+}
+INSURANCE_COMPARISON_SAMPLE = {
+    "title": "重疾险产品对比 · 30 岁男性 · 基本保额 50 万",
+    "features": ["产品类型", "保障期间 / 缴费期", "重疾赔付", "轻症 / 中症赔付", "等待期", "身故责任", "主要除外责任", "年交保费（示例）"],
+    "products": [
+        {"name": "惠安重疾险（多次赔付）", "recommended": True, "values": ["重大疾病保险", "保至 70 岁 / 30 年交", "120 种 · 最多赔付 3 次，每次间隔 365 天", "轻症 30% · 中症 50%，各 3 次", "90 天", "已交保费与现金价值较大者", "故意犯罪、酒驾、战争等（以条款为准）", "¥8,600"]},
+        {"name": "康守重疾险（单次赔付）", "values": ["重大疾病保险", "保终身 / 20 年交", "100 种 · 赔付 1 次", "轻症 20% · 无中症", "90 天", "基本保额", "故意犯罪、酒驾、战争等（以条款为准）", "¥9,800"]},
+        {"name": "百岁健康守护（含返还）", "values": ["重大疾病保险（含身故返还）", "保至 100 岁 / 30 年交", "110 种 · 赔付 1 次", "轻症 25% · 中症 50%，各 2 次", "180 天", "已交保费 × 160% 与现金价值较大者", "故意犯罪、酒驾、战争等（以条款为准）", "¥15,200"]},
+    ],
+    "summary": "预算有限、希望多次赔付时优先惠安；看重终身保障可选康守；有返还需求且预算充足可选百岁健康守护。",
+    "footnote": "示例数据，保障责任与保费以保险合同条款及核保结果为准。",
+}
+EXTRA_PRESETS = [
+    ("保险产品对比", "Insurance product comparison", "comparison", "对比两款或多款保险产品的保障责任、赔付、等待期、除外责任和保费，可标出推荐产品并给出选择建议",
+     "insurance_product_comparison", INSURANCE_COMPARISON_SCHEMA, INSURANCE_COMPARISON_SAMPLE, "1.0", ("native", "native", "text", "text", "json")),
+    ("家庭保障计划书", "Family insurance plan", "proposal", "按家庭成员列出险种、产品、保额与年交保费，含成员小计和家庭合计、规划要点；也可只放一位成员作为个人计划书",
+     "family_insurance_plan", PROPOSAL_SCHEMA, PROPOSAL_SAMPLE, "1.0", ("native", "native", "text", "text", "json")),
+]
+CORE_TAGS = tuple(TYPE_DEFAULTS[kind]["tag"] for kind in ("card", "comparison", "timeline", "form"))
+
 
 def ensure_default_templates(db: Session) -> None:
-    """Install the four preset templates once (by trigger tag); a platform edit is never overwritten."""
+    """Install the preset templates once (by trigger tag); a platform edit is never overwritten."""
     existing = set(db.scalars(select(WidgetTemplate.trigger_tag)))
     for name_zh, name_en, kind, description, version, modes in PRESETS:
         base = TYPE_DEFAULTS[kind]
@@ -93,6 +150,13 @@ def ensure_default_templates(db: Session) -> None:
             name_zh=name_zh, name_en=name_en, type=kind, description=description, trigger_tag=base["tag"], schema_text=pretty(base["schema"]),
             sample_data=pretty(base["sample"]), compatibility=dict(zip(("website", "h5", "whatsapp", "wechat", "open-api"), modes, strict=True)),
             version=version, status="published",
+        ))
+    for name_zh, name_en, kind, description, tag, schema, sample, version, modes in EXTRA_PRESETS:
+        if tag in existing:
+            continue
+        db.add(WidgetTemplate(
+            name_zh=name_zh, name_en=name_en, type=kind, description=description, trigger_tag=tag, schema_text=pretty(schema), sample_data=pretty(sample),
+            compatibility=dict(zip(("website", "h5", "whatsapp", "wechat", "open-api"), modes, strict=True)), version=version, status="published",
         ))
     db.flush()
 
@@ -192,7 +256,7 @@ def sync_component(db: Session, component: TenantComponent, template: WidgetTemp
 def provision_tenant_components(db: Session, tenant_id: UUID) -> list[TenantComponent]:
     """New tenants start with the first three templates copied (PLT-114). Called by the tenant provisioning flow (T-100)."""
     ensure_default_templates(db)
-    templates = list(db.scalars(select(WidgetTemplate).where(WidgetTemplate.status == "published").order_by(WidgetTemplate.created_at, WidgetTemplate.trigger_tag).limit(3)))
+    templates = list(db.scalars(select(WidgetTemplate).where(WidgetTemplate.status == "published", WidgetTemplate.trigger_tag.in_(CORE_TAGS)).order_by(WidgetTemplate.created_at, WidgetTemplate.trigger_tag).limit(3)))
     return [copy_template(db, tenant_id, template, None) for template in templates]
 
 

@@ -17,7 +17,7 @@ class WidgetTemplate(Base, TimestampMixin):
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     name_zh: Mapped[str] = mapped_column(String(80), nullable=False)
     name_en: Mapped[str] = mapped_column(String(80), nullable=False, default="")
-    type: Mapped[str] = mapped_column(String(16), nullable=False)  # card | comparison | timeline | form
+    type: Mapped[str] = mapped_column(String(16), nullable=False)  # card | comparison | timeline | form | proposal
     description: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     trigger_tag: Mapped[str] = mapped_column(String(40), nullable=False)
     schema_text: Mapped[str] = mapped_column("schema", Text, nullable=False)

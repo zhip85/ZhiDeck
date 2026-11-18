@@ -11,6 +11,7 @@ import type { TenantMembership } from '../../types'
 type TrialChannel = {
   id: string
   name: string
+  type: string
   type_name: string
   assistant_id: string | null
   assistant_name: string | null

@@ -138,6 +138,22 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Tenant and platform bootstrap administrators must be different accounts")
         if self.environment != "development":
+            production_secrets = {
+                "AUTH_SECRET": self.auth_secret,
+                "MODEL_CREDENTIALS_SECRET": self.model_credentials_secret,
+                "BOOTSTRAP_PLATFORM_ADMIN_PASSWORD": self.bootstrap_platform_admin_password,
+                "LITELLM_MASTER_KEY": self.litellm_master_key,
+                "METRICS_TOKEN": self.metrics_token,
+            }
+            placeholders = [
+                name
+                for name, value in production_secrets.items()
+                if "CHANGE_ME" in value.upper()
+            ]
+            if placeholders:
+                raise ValueError(
+                    "Production secrets still contain placeholders: " + ", ".join(placeholders)
+                )
             if (
                 len(self.auth_secret) < 32
                 or self.auth_secret == "local-only-change-this-secret-before-deploying"
@@ -153,6 +169,13 @@ class Settings(BaseSettings):
             ):
                 raise ValueError(
                     "MODEL_CREDENTIALS_SECRET must be at least 32 characters outside development"
+                )
+            if (
+                len(self.bootstrap_platform_admin_password) < 12
+                or self.bootstrap_platform_admin_password == "BeeWork-Platform-2026!"
+            ):
+                raise ValueError(
+                    "BOOTSTRAP_PLATFORM_ADMIN_PASSWORD must be a non-default password of at least 12 characters outside development"
                 )
         return self
 

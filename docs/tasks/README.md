@@ -204,7 +204,7 @@
 | [T-121](./T-121-object-storage-scan.md) | 对象存储适配与上传病毒扫描 | T-002 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-121-object-store`；S3 与 ClamAV 没有连过真实服务（只有 mock、离线 boto3 与假 clamd）；新增依赖 boto3 |
 | [T-122](./T-122-backup-restore.md) | 备份与恢复 | T-121、T-124 | — | 部分待验收 | | 已验收：演练 / RPO 120 秒 / 手册 / 重建任务（见任务文件）；**RTO、真实存储、PG17、真实引擎重建拆到 T-174** |
 | [T-123](./T-123-observability.md) | 平台可观测：指标、日志、告警与 SLO | T-002 | — | 已完成 | 2026-11-15 | 自带 Prometheus 导出（未用 OTel）；旅程探测与 Alertmanager 未做 |
-| [T-124](./T-124-deployment.md) | 部署：Helm、单机与私有化开关 | T-120、T-121、T-123 | — | 待开发 | | |
+| [T-124](./T-124-deployment.md) | 部署：Helm、单机与私有化开关 | T-120、T-121、T-123 | — | 开发中 | Codex | 分支 `task/T-124-deployment`；先做无需服务器的单机生产 Compose，Helm 与真实域名验收后续补齐 |
 | [T-125](./T-125-performance-capacity.md) | 性能与容量验证 | T-124 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-126](./T-126-security-hardening.md) | 安全加固与供应链门禁 | — | — | 待开发 | | 可分批提前 |
 | [T-127](./T-127-isolation-regions.md) | 增强 / 独享隔离与多区域部署 | T-124、T-120 | 企业客户需求 + 多区域拓扑决策 | 阻塞 | | 已决定 V1.0 只做共享隔离，本任务延后到 V1.0 之后 |

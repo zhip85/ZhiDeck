@@ -1,0 +1,9 @@
+https://{$BEEWORK_DOMAIN:localhost} {
+    tls internal
+    encode zstd gzip
+
+    @backend path /api/* /v1/* /h5/* /health/*
+    reverse_proxy @backend api:8000
+    reverse_proxy web:80
+}
+

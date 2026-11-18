@@ -1,0 +1,204 @@
+x-app-environment: &app-environment
+  ENVIRONMENT: production
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env.prod}
+  VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
+  AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env.prod}
+  MODEL_CREDENTIALS_SECRET: ${MODEL_CREDENTIALS_SECRET:?set MODEL_CREDENTIALS_SECRET in .env.prod}
+  AUTH_COOKIE_SECURE: "true"
+  APP_ORIGIN: https://${BEEWORK_DOMAIN:?set BEEWORK_DOMAIN in .env.prod}
+  PUBLIC_API_URL: https://${BEEWORK_DOMAIN}
+  BOOTSTRAP_PLATFORM_ADMIN_EMAIL: ${BOOTSTRAP_PLATFORM_ADMIN_EMAIL:?set BOOTSTRAP_PLATFORM_ADMIN_EMAIL}
+  BOOTSTRAP_PLATFORM_ADMIN_NAME: ${BOOTSTRAP_PLATFORM_ADMIN_NAME:-BeeWork Platform Admin}
+  BOOTSTRAP_PLATFORM_ADMIN_PASSWORD: ${BOOTSTRAP_PLATFORM_ADMIN_PASSWORD:?set BOOTSTRAP_PLATFORM_ADMIN_PASSWORD}
+  LITELLM_BASE_URL: http://litellm:4000
+  LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY}
+  KNOWLEDGE_ENGINE: dify
+  DIFY_BASE_URL: ${DIFY_BASE_URL:-}
+  DIFY_API_KEY: ${DIFY_API_KEY:-}
+  LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  MAIL_TRANSPORT: ${MAIL_TRANSPORT:-console}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+  SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+  MAIL_FROM: ${MAIL_FROM:-BeeWork <no-reply@localhost>}
+  OBJECT_STORE: ${OBJECT_STORE:-local}
+  S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_REGION: ${S3_REGION:-}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+  S3_ADDRESSING_STYLE: ${S3_ADDRESSING_STYLE:-virtual}
+  SIGNED_URL_TTL_SECONDS: ${SIGNED_URL_TTL_SECONDS:-300}
+  KMS_PROVIDER: ${KMS_PROVIDER:-local}
+  KMS_LOCAL_KEYS: ${KMS_LOCAL_KEYS:-}
+  VAULT_ADDR: ${VAULT_ADDR:-}
+  VAULT_TOKEN: ${VAULT_TOKEN:-}
+  VAULT_TRANSIT_KEY: ${VAULT_TRANSIT_KEY:-beework}
+  MALWARE_SCANNER: ${MALWARE_SCANNER:-off}
+  CLAMD_HOST: ${CLAMD_HOST:-clamav}
+  CLAMD_PORT: ${CLAMD_PORT:-3310}
+  SCAN_UNAVAILABLE: ${SCAN_UNAVAILABLE:-block}
+  LOG_FORMAT: json
+  METRICS_ENABLED: "true"
+  METRICS_TOKEN: ${METRICS_TOKEN:?set METRICS_TOKEN}
+  REGION: ${REGION:-cn-beijing}
+
+services:
+  proxy:
+    image: caddy:2.8.4-alpine
+    environment:
+      BEEWORK_DOMAIN: ${BEEWORK_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ${CADDYFILE_PATH:-./config/caddy/Caddyfile.local}:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    expose:
+      - "80"
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    command: sh -c "alembic upgrade head && python -m beework.bootstrap_production"
+    environment: *app-environment
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ./backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    command: uvicorn beework.main:app --host 0.0.0.0 --port 8000 --workers ${API_WORKERS:-2}
+    environment: *app-environment
+    expose:
+      - "8000"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    command: python -m beework.worker
+    environment: *app-environment
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    restart: unless-stopped
+
+  litellm:
+    image: docker.litellm.ai/berriai/litellm@sha256:2e4c0371f3a8c28e4da131d77abaa8341cd3b0c2fcc4d34d7c5900431af7b9d0
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set LITELLM_SALT_KEY}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-beework}:${POSTGRES_PASSWORD}@postgres:5432/litellm
+      STORE_MODEL_IN_DB: "True"
+    volumes:
+      - ./config/litellm/config.yaml:/app/config.yaml:ro
+    depends_on:
+      litellm-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+  litellm-db-init:
+    image: postgres:17-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      PGUSER: ${POSTGRES_USER:-beework}
+    command: >-
+      sh -c "psql -h postgres -d postgres -tAc \"SELECT 1 FROM pg_database WHERE datname = 'litellm'\" | grep -q 1
+      || psql -h postgres -d postgres -c 'CREATE DATABASE litellm'"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-beework}
+      POSTGRES_USER: ${POSTGRES_USER:-beework}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: valkey-server --appendonly yes
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
+  uploads:
+  postgres_data:
+  valkey_data:
+

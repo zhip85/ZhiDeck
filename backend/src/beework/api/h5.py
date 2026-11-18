@@ -64,9 +64,15 @@ def h5_page(tenant: str, path: str, request: Request, db: Session = Depends(get_
         return HTMLResponse("<!doctype html><meta charset=utf-8><title>404</title><p>页面不存在或已停用。</p>", status_code=404)
     base = (settings.public_api_url or str(request.base_url)).rstrip("/")
     ancestors = " ".join(["'self'", *(snapshot.get("allowed_origins") or [])])
+    csp = (
+        "default-src 'none'; base-uri 'none'; "
+        f"frame-ancestors {ancestors}; "
+        "script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; "
+        "font-src 'self'; connect-src 'self'"
+    )
     return HTMLResponse(
         PAGE.format(title=html.escape(str(snapshot.get("name") or "")), base=html.escape(base, quote=True), target=html.escape(f"{tenant}{_normal_path(path)}", quote=True)),
-        headers={"Content-Security-Policy": f"frame-ancestors {ancestors}", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        headers={"Content-Security-Policy": csp, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
 

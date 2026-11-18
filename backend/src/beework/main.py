@@ -74,6 +74,8 @@ async def security_headers(request: Request, call_next):
     """Browser baseline for API and visitor pages; route-specific CSP (notably H5 frame ancestors) wins."""
     response = await call_next(request)
     for name, value in _SECURITY_HEADERS.items():
+        if name == "X-Frame-Options" and request.url.path.startswith("/h5/"):
+            continue
         if name not in response.headers:
             response.headers[name] = value
     if settings.environment != "development":

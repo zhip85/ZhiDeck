@@ -25,7 +25,7 @@ def main() -> None:
     )
     require(
         ".github/workflows/ci.yml",
-        ("pip-audit", "npm audit", "gitleaks", "trivy-action", "sbom-action"),
+        ("pip-audit", "check_npm_audit.py", "gitleaks", "image-ref", "sbom-action"),
     )
     env_example = (ROOT / ".env.prod.example").read_text(encoding="utf-8")
     if "CHANGE_ME" not in env_example:

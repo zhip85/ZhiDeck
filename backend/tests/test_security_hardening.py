@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -37,8 +38,25 @@ class SecurityHeaderTests(unittest.TestCase):
             "max-age=31536000; includeSubDomains",
         )
 
+    @patch("beework.api.h5.channel_by_path")
+    def test_embeddable_h5_uses_complete_dynamic_csp_without_x_frame_options(self, channel_by_path) -> None:
+        channel_by_path.return_value = SimpleNamespace(
+            status="active",
+            published_snapshot={
+                "name": "Support",
+                "allowed_origins": ["https://customer.example.com"],
+            },
+        )
+        response = self.client.get("/h5/acme/support")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("x-frame-options", response.headers)
+        policy = response.headers["content-security-policy"]
+        self.assertIn("frame-ancestors 'self' https://customer.example.com", policy)
+        self.assertIn("script-src 'self'", policy)
+        self.assertIn("base-uri 'none'", policy)
 
-class TenantRouteCoverageTests(unittest.TestCase):
+
+class TenantRouteGuardInventoryTests(unittest.TestCase):
     def test_every_tenant_resource_route_has_a_tenant_scope_guard(self) -> None:
         """A newly added resource-ID route fails this inventory until it declares its trust boundary."""
         routes = [

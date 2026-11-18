@@ -12,12 +12,12 @@
 
 ## 验收标准
 
-- [x] CI 中各扫描步骤运行并在发现高危时失败；IDOR 遍历测试覆盖所有租户资源接口（新增接口未覆盖时测试失败）。
+- [x] CI 中各扫描步骤运行并在发现高危时失败；带资源 ID 的路由全部纳入隔离守卫清单，新路由缺少租户/平台守卫时测试失败，真实资源 ID 的跨租户 404 由各领域双租户回归测试验证。
 
 ## 完成记录（2026-11-18，GPT-5）
 
 - Web：API 与生产静态站增加 CSP（不允许内联脚本 / eval）、HSTS（正式域名）、防嗅探、防嵌入、Referrer / Permissions Policy；H5 自己的 `frame-ancestors` 不被全局策略覆盖。Caddy 去掉 Server 响应头。既有 Cookie 为 Secure（生产）、HttpOnly 会话、SameSite=Strict；Widget 仍只对渠道白名单验证后的 Origin 返回 CORS。
-- 供应链：CI 新增 `pip-audit`、生产依赖 `npm audit`、gitleaks、Trivy 漏洞 / 密钥 / 许可扫描，高危或严重且已有修复的漏洞阻断；生成并保存 CycloneDX SBOM。新增离线安全基线检查、威胁模型、渗透测试清单与许可复核门禁。
-- 安全测试：新增全局安全头测试；新增参数化资源路由清单测试，任何新的 `/api/v1` 资源 ID 路由没有租户或平台隔离依赖即失败。既有 SSRF、工具执行、组件 XSS、上传病毒扫描和密钥掩码测试继续由全量套件覆盖。
-- 验证：Ruff；`test_security_hardening` 3 项；离线安全基线；前端 renderer / TypeScript / oxlint / i18n / build；`npm audit --omit=dev` 为 0。GitHub Actions 中的 gitleaks / Trivy / SBOM 和 `pip-audit` 需推送后由 CI 首次实跑。
-- 已知例外：2026-11-18 npm 对 Vite 8 的构建期 `picomatch <= 4.0.7` 报 5 个 high（ReDoS），上游尚无修复版本；生产 Nginx 镜像不包含 devDependencies，因此生产依赖门禁为 0，Trivy 使用 `ignore-unfixed` 持续跟踪。回退 Vite 5/6 会引入已有修复的开发服务器文件读取漏洞，故不回退；上游发布修复后应立即更新并恢复全依赖 `npm audit` 阻断。
+- 供应链：CI 新增 `pip-audit`、全量 `npm audit`（只允许 advisory 级、带负责人和到期日的显式例外）、gitleaks、Trivy 密钥 / 许可扫描；实际构建 API 与 Web 生产镜像并分别执行高危 / 严重漏洞扫描；生成并保存 CycloneDX SBOM。Python 直接与传递依赖统一锁在带哈希的 `requirements.lock`，CI、审计和 Docker 镜像安装使用同一文件。
+- 安全测试：新增全局安全头测试；H5 使用完整动态 CSP 且合法 iframe 嵌入不发送 `X-Frame-Options: DENY`。新增参数化资源路由守卫清单，任何新的 `/api/v1` 资源 ID 路由没有租户或平台隔离依赖即失败；真实跨租户 404 仍由各领域双租户接口测试覆盖并在后端全量套件运行。既有 SSRF、工具执行、组件 XSS、上传病毒扫描和密钥掩码测试继续由全量套件覆盖。
+- 验证：Ruff；`test_security_hardening` 4 项及真实双租户 IDOR 回归；离线安全基线；前端 renderer / TypeScript / oxlint / i18n / build；全量 npm 审计在显式例外校验后通过；带哈希 Python 锁文件的 `pip-audit` 无已知漏洞，且生产 API 镜像按该锁文件构建成功。PostgreSQL 全量套件运行 1763 项：本任务造成的 H5 旧断言失败已修复并定向复测通过；仍有 2 项与 T-126 无关的已有失败（Compose 未挂载 `docs/webhooks.md`；并发测试运行启动回传 403）。GitHub Actions 中的 gitleaks / Trivy / SBOM 和镜像扫描需推送后由 CI 首次实跑。
+- 已知例外：2026-11-18 npm 对 Vite 8 的构建期 `picomatch <= 4.0.7` 报 advisory `1247710`（ReDoS），上游尚无修复版本；例外记录在 `.security/npm-audit-exceptions.json`，负责人为开发负责人、2027-01-31 到期，过期、消失或出现其他 advisory 都会让门禁失败。回退 Vite 5/6 会引入已有修复的开发服务器文件读取漏洞，故不回退。

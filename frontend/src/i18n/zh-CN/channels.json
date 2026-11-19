@@ -236,6 +236,7 @@
     "assistantHint": "这些设置只对这个智能体的渠道生效，覆盖租户默认；渠道自己的“体验”还可以再覆盖。",
     "configure": "配置",
     "note": "修改后需要重新发布，已发布的渠道才会使用新体验。",
+    "sourcePreview": "引用来源（1） · 产品知识库 · 使用指南.pdf",
     "kicker": {
       "platform": "PLATFORM",
       "tenant": "TENANT",
@@ -258,7 +259,8 @@
       "cards": "卡片",
       "tables": "表格",
       "forms": "表单",
-      "streaming": "流式输出"
+      "streaming": "流式输出",
+      "show_sources": "展示回答来源"
     },
     "options": {
       "theme": {

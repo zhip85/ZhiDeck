@@ -114,7 +114,7 @@ class H5Tests(test_channels.ChannelBase):
         response = self.session()
         self.assertEqual(response.status_code, 200, response.text)
         config = response.json()["config"]
-        self.assertEqual((config["entry"], config["radius"], config["tables"], config["welcome"], config["streaming"]), ("drawer", 8, False, "你好，H5", True))
+        self.assertEqual((config["entry"], config["radius"], config["tables"], config["welcome"], config["streaming"], config["show_sources"]), ("drawer", 8, False, "你好，H5", True, False))
         self.assertEqual(config["primary_color"], "#3568d4")  # the H5 platform default
 
     def test_the_session_only_works_from_the_pages_own_origin(self) -> None:

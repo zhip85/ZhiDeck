@@ -236,6 +236,7 @@
     "assistantHint": "These apply to this agent's channels and override the tenant default; a channel's own Experience can override them again.",
     "configure": "Configure",
     "note": "Changes reach published channels only after they are published again.",
+    "sourcePreview": "Sources (1) · Product knowledge · Guide.pdf",
     "kicker": {
       "platform": "PLATFORM",
       "tenant": "TENANT",
@@ -258,7 +259,8 @@
       "cards": "Cards",
       "tables": "Tables",
       "forms": "Forms",
-      "streaming": "Streaming"
+      "streaming": "Streaming",
+      "show_sources": "Show answer sources"
     },
     "options": {
       "theme": {

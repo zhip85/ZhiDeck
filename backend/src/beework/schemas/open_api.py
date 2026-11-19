@@ -96,11 +96,20 @@ class Usage(BaseModel):
     output_tokens: int | None
 
 
+class PublicCitation(BaseModel):
+    knowledge_base: str
+    source_type: Literal["document", "faq"]
+    document_title: str
+
+
 class ChatResponse(BaseModel):
     conversation_id: UUID
     run_id: UUID
     message: ChatMessage
     usage: Usage
+    citations: list[PublicCitation] | None = Field(
+        default=None, exclude_if=lambda value: value is None, description="开启来源展示时返回的脱敏来源；关闭时不返回此字段"
+    )
     widgets: list[dict] = Field(default_factory=list, description="渠道组件的结构化数据（json / native 模式）")
     message_id: UUID | None = Field(default=None, description="这条回复的消息 ID，用于提交赞 / 踩反馈")
     ai_generated: bool = Field(default=True, description="这条回复由 AI 生成（隐式标识也写入了消息记录）")

@@ -82,7 +82,7 @@
         var payload = JSON.parse(data)
         if (name === 'start') { conversationId = payload.conversation_id; write(STORE.conversation, conversationId) }
         else if (name === 'delta') handlers.delta(payload.text)
-        else if (name === 'done') { handlers.done(payload.message.content, payload.widgets || [], payload.message_id || null); return }
+        else if (name === 'done') { handlers.done(payload.message.content, payload.widgets || [], payload.message_id || null, payload.citations || []); return }
         else if (name === 'error') throw new Error(payload.message || '智能体暂时无法回答')
       }
     }
@@ -141,6 +141,7 @@
     '.bw-suggest button{border:1px solid #cfd8d3;background:#fff;border-radius:16px;padding:6px 12px;cursor:pointer;font:inherit;text-align:left;color:inherit}',
     '.bw-suggest button:hover{background:#f0f2f0}',
     '.bw-panel.dark .bw-suggest button{background:#1c1c22;border-color:#33333b}.bw-panel.dark .bw-suggest button:hover{background:#262630}',
+    '.bw-sources{align-self:flex-start;max-width:92%;font-size:12px;color:#667}.bw-sources summary{cursor:pointer}.bw-sources ul{margin:5px 0 0;padding-left:18px}.bw-sources li{margin:2px 0}.bw-panel.dark .bw-sources{color:#aab}',
     '.bw-widget .rec{background:#eef}.bw-widget ol{margin:0;padding-left:16px}.bw-widget li.done{color:#222}.bw-widget li{color:#889}.bw-widget li.cur{color:#6558d9;font-weight:600}',
   ].join('')
 
@@ -434,6 +435,21 @@
     return settings.cards !== false
   }
 
+  function renderSources(citations) {
+    if (!settings.show_sources || !citations.length) return
+    var zh = !navigator.language || /^zh/i.test(navigator.language)
+    var details = el('details', 'bw-sources')
+    details.appendChild(el('summary', '', zh ? '引用来源（' + citations.length + '）' : 'Sources (' + citations.length + ')'))
+    var items = el('ul')
+    citations.forEach(function (citation) {
+      var base = str(citation.knowledge_base)
+      var title = str(citation.document_title)
+      items.appendChild(el('li', '', [base, title].filter(Boolean).join(' · ')))
+    })
+    details.appendChild(items)
+    list.appendChild(details)
+  }
+
   // The agent's suggested questions, offered once under the welcome text of an empty conversation; a click sends one, then they go away.
   function showSuggestions(questions) {
     var texts = questions.map(str).filter(Boolean).slice(0, 4)
@@ -493,12 +509,13 @@
           reply.textContent = shown(received)
           list.scrollTop = list.scrollHeight
         },
-        done: function (full, widgets, messageId) {
+        done: function (full, widgets, messageId, citations) {
           var finalText = full || received
           if (finalText) reply.textContent = shown(finalText); else if (widgets.length) reply.remove()
           widgets.filter(allowed).forEach(function (widget) {
             list.appendChild(renderWidget(widget, function (tag, action, data, text) { converse(text, { event: { tag: tag, action: action, data: data } }) }))
           })
+          renderSources(citations)
           if (messageId) addFeedback(messageId)
           list.scrollTop = list.scrollHeight
         },

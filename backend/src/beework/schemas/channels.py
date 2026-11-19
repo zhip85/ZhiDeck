@@ -24,6 +24,7 @@ class ExperienceOverrides(BaseModel):
     tables: bool | None = None
     forms: bool | None = None
     streaming: bool | None = None
+    show_sources: bool | None = None
 
     @field_validator("primary_color")
     @classmethod
@@ -176,6 +177,7 @@ class WidgetConfig(BaseModel):
     tables: bool = True
     forms: bool = True
     streaming: bool = True
+    show_sources: bool = False
     suggested_questions: list[str] = Field(default_factory=list)  # shown under the welcome text of an empty conversation
     ai_label: dict[str, str] | None = None  # T-131: the AI-generated label every reply must show (China-region tenants), else absent
 

@@ -23,7 +23,7 @@ ENTRIES = {
     "wechat": ("official-account",),
     "open-api": ("endpoint",),
 }
-SWITCHES = ("quick_replies", "cards", "tables", "forms", "streaming")
+SWITCHES = ("quick_replies", "cards", "tables", "forms", "streaming", "show_sources")
 MAX_WELCOME = 200
 
 

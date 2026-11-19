@@ -153,20 +153,23 @@ export function ExperienceEditor({
             <aside aria-label={t('experience.preview')} className="channel-preview">
               <strong>{t('experience.preview')}</strong>
               {channelType === 'open-api' ? (
-                <pre>{JSON.stringify({ message: '…', widgets: values.cards === false ? undefined : [], quick_replies: values.quick_replies === false ? undefined : [], stream: values.streaming === true }, null, 2)}</pre>
+                <pre>{JSON.stringify({ message: '…', citations: values.show_sources === true ? [] : undefined, widgets: values.cards === false ? undefined : [], quick_replies: values.quick_replies === false ? undefined : [], stream: values.streaming === true }, null, 2)}</pre>
               ) : (
-                <ChannelPreview
-                  cardText={values.cards !== false ? t('experience.sampleCard') : undefined}
-                  color={color}
-                  dark={dark}
-                  entry={typeof values.entry === 'string' ? values.entry : undefined}
-                  quick={values.quick_replies !== false ? [t('experience.quick1'), t('experience.quick2')] : undefined}
-                  radius={radius}
-                  title={typeof values.assistant_name === 'string' && values.assistant_name ? values.assistant_name : view.channel_type_name}
-                  type={channelType}
-                  userText={t('preview.user')}
-                  welcome={typeof values.welcome === 'string' && values.welcome ? values.welcome : t('preview.defaultWelcome')}
-                />
+                <>
+                  <ChannelPreview
+                    cardText={values.cards !== false ? t('experience.sampleCard') : undefined}
+                    color={color}
+                    dark={dark}
+                    entry={typeof values.entry === 'string' ? values.entry : undefined}
+                    quick={values.quick_replies !== false ? [t('experience.quick1'), t('experience.quick2')] : undefined}
+                    radius={radius}
+                    title={typeof values.assistant_name === 'string' && values.assistant_name ? values.assistant_name : view.channel_type_name}
+                    type={channelType}
+                    userText={t('preview.user')}
+                    welcome={typeof values.welcome === 'string' && values.welcome ? values.welcome : t('preview.defaultWelcome')}
+                  />
+                  {values.show_sources === true && <small>{t('experience.sourcePreview')}</small>}
+                </>
               )}
             </aside>
           </div>

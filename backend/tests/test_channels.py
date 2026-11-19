@@ -513,7 +513,42 @@ class ChannelTests(ChannelBase):
         self.assertTrue(script.headers["content-type"].startswith("application/javascript"))
         self.assertEqual(script.headers["access-control-allow-origin"], "*")
         self.assertIn("data-site-key", script.text)
+        self.assertIn("payload.citations", script.text)
+        self.assertIn("bw-sources", script.text)
+        self.assertIn("document_title", script.text)
         self.assertNotIn("innerHTML", script.text.replace("never innerHTML", ""))  # replies are rendered as text only
+
+    def test_widget_sources_are_absent_by_default_and_returned_when_enabled(self) -> None:
+        hidden_channel = self.live_channel(name="Hidden sources")
+        shown_channel = self.live_channel(name="Shown sources", experience={"show_sources": True})
+        hidden_channel, hidden_session = self.open_widget(hidden_channel)
+        shown_channel, shown_session = self.open_widget(shown_channel)
+        self.assertFalse(hidden_session["config"]["show_sources"])
+        self.assertTrue(shown_session["config"]["show_sources"])
+
+        def reply(_bind, _run_id, *, timeout_seconds, show_sources):
+            result = {"content": "same answer", "usage": {"input_tokens": 1, "output_tokens": 2}, "widgets": [], "message_id": None, "ai_generated": True, "ai_label": None}
+            if show_sources:
+                result["citations"] = [{"knowledge_base": "产品库", "source_type": "document", "document_title": "manual.pdf"}]
+            return result
+
+        with mock.patch("beework.api.widget.wait_for_reply", side_effect=reply):
+            hidden = self.widget_chat(hidden_session["token"], "same").json()
+            shown = self.widget_chat(shown_session["token"], "same").json()
+        self.assertEqual(hidden["message"], shown["message"])
+        self.assertNotIn("citations", hidden)
+        self.assertEqual(shown["citations"], [{"knowledge_base": "产品库", "source_type": "document", "document_title": "manual.pdf"}])
+        self.assertNotEqual(hidden_channel["id"], shown_channel["id"])
+
+    def test_a_widget_token_cannot_move_a_conversation_to_another_channel(self) -> None:
+        first = self.live_channel(name="First")
+        second = self.live_channel(name="Second", allowed_origins=[self.ORIGIN])
+        visitor_id = "same-visitor-123"
+        _, first_session = self.open_widget(first, visitor_id=visitor_id)
+        _, second_session = self.open_widget(second, visitor_id=visitor_id)
+        conversation_id = self.widget_chat(first_session["token"], "hello").json()["conversation_id"]
+        moved = self.widget_chat(second_session["token"], "continue", conversation_id=conversation_id)
+        self.assertEqual((moved.status_code, moved.json()["error"]["code"]), (404, "conversation_not_found"))
 
     def test_widget_traffic_is_rate_limited_per_visitor_address_and_per_tenant(self) -> None:
         channel, opened = self.open_widget()

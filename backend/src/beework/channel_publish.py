@@ -100,7 +100,13 @@ def has_unpublished_changes(channel: ChannelInstance, components: list[tuple[str
         return True
     # A change in a higher layer (platform, tenant, the agent's channel settings) changes what a publish would freeze, too.
     frozen = channel.published_snapshot.get("experience") or {}
-    return any(key in frozen and frozen[key] != value for key, value in (effective or {}).items())
+    for key, value in (effective or {}).items():
+        if key == "show_sources":
+            if frozen.get(key, False) != value:  # snapshots from before T-179 have the same secure default as an explicit false
+                return True
+        elif key in frozen and frozen[key] != value:
+            return True
+    return False
 
 
 def version_label(seq: int) -> str:

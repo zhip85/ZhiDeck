@@ -12,6 +12,7 @@ const require = createRequire(resolve(process.env.NODE_PATH ?? '.', 'x.js'))
 const { JSDOM } = require('jsdom')
 
 const PAYLOAD = '<img src=x onerror="alert(1)"><script>alert(2)</script>'
+const SOURCE_PAYLOAD = '<img src=x onerror="source(1)"><script>source(2)</script>'
 const widgets = [
   { tag: 'product_card', type: 'card', mode: 'native', name: '卡片', data: { name: PAYLOAD, subtitle: PAYLOAD, price: PAYLOAD, tags: [PAYLOAD], rating: 4.8, stock: 3, action: { label: PAYLOAD, url: 'javascript:alert(3)' } } },
   { tag: 'product_comparison', type: 'comparison', mode: 'native', data: { title: PAYLOAD, features: [PAYLOAD], products: [{ name: PAYLOAD, values: [PAYLOAD], recommended: true }], summary: PAYLOAD, footnote: PAYLOAD } },
@@ -27,7 +28,7 @@ function fakeFetch(url, options = {}) {
   const path = new URL(url).pathname
   const body = options.body ? JSON.parse(options.body) : {}
   if (path === '/v1/widget/session') {
-    return Promise.resolve(new Response(JSON.stringify({ token: 't', expires_in: 3600, visitor_id: 'visitor-0001', config: { assistant_name: '客服', welcome: '您好', primary_color: '#6558d9' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    return Promise.resolve(new Response(JSON.stringify({ token: 't', expires_in: 3600, visitor_id: 'visitor-0001', config: { assistant_name: '客服', welcome: '您好', primary_color: '#6558d9', show_sources: true } }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
   }
   if (path.endsWith('/feedback')) {
     feedback.push({ path, body })
@@ -35,7 +36,7 @@ function fakeFetch(url, options = {}) {
   }
   requests.push(body)
   const sse = frame('start', { conversation_id: 'c1', run_id: 'r1' }) + frame('delta', { text: '推荐如下' })
-    + frame('done', { message: { role: 'assistant', content: '推荐如下' }, usage: {}, citations: [], widgets: body.event ? [] : widgets, message_id: `m-${requests.length}` })
+    + frame('done', { message: { role: 'assistant', content: '推荐如下' }, usage: {}, citations: [{ knowledge_base: SOURCE_PAYLOAD, source_type: 'document', document_title: SOURCE_PAYLOAD }], widgets: body.event ? [] : widgets, message_id: `m-${requests.length}` })
   return Promise.resolve(new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }))
 }
 
@@ -64,6 +65,12 @@ const rendered = root.querySelector('.bw-list')
 assert.equal(rendered.querySelectorAll('script, img').length, 0, 'no <script> or <img> element came out of the data')
 assert.ok(![...rendered.querySelectorAll('*')].some((node) => [...node.attributes].some((a) => a.name.startsWith('on'))), 'no event handler attribute')
 assert.ok(rendered.querySelector('.bw-widget').textContent.includes('<img src=x onerror="alert(1)">'), 'the payload is shown as text')
+const sources = rendered.querySelector('.bw-sources')
+assert.ok(sources instanceof window.HTMLDetailsElement, 'sources are rendered as a collapsible details element')
+assert.equal(sources.open, false, 'sources start collapsed')
+assert.match(sources.querySelector('summary').textContent, /^Sources \(1\)$/)
+assert.ok(sources.querySelector('li').textContent.includes(SOURCE_PAYLOAD), 'source names are shown as text')
+assert.equal(sources.querySelectorAll('script, img').length, 0, 'hostile source names never become elements')
 assert.equal(requests[0].message, '推荐一款耳机')
 
 // the proposal: labels, member table, subtotal and total are there; everything the data carries is text

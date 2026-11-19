@@ -48,9 +48,9 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(values["welcome"], "渠道自己的")
 
     def test_the_open_api_has_no_colour_radius_entry_or_welcome(self) -> None:
-        self.assertEqual({f.key for f in rules.fields_for("open-api")}, {"quick_replies", "cards", "tables", "forms", "streaming"})
-        values, _ = rules.resolve("open-api", platform={"primary_color": "#000000", "cards": True, "streaming": True}, tenant={"radius": 8})
-        self.assertEqual(values, {"cards": True, "streaming": True})  # what does not apply is never reported
+        self.assertEqual({f.key for f in rules.fields_for("open-api")}, {"quick_replies", "cards", "tables", "forms", "streaming", "show_sources"})
+        values, _ = rules.resolve("open-api", platform={"primary_color": "#000000", "cards": True, "streaming": True, "show_sources": False}, tenant={"radius": 8})
+        self.assertEqual(values, {"cards": True, "streaming": True, "show_sources": False})  # what does not apply is never reported
         self.assertEqual([f.options for f in rules.fields_for("h5") if f.key == "entry"], [("fullscreen", "drawer")])
         self.assertEqual([f.options for f in rules.fields_for("website") if f.key == "entry"], [("bottom-right", "bottom-left")])
 
@@ -85,7 +85,7 @@ class ExperienceApiTests(test_components.ComponentBase):
     def test_the_editor_payload_has_the_fields_the_layers_and_the_merge(self) -> None:
         view = self.view()
         self.assertEqual(view["channel_type_name"], "网站")
-        self.assertEqual({f["key"] for f in view["fields"]}, {"primary_color", "theme", "radius", "entry", "welcome", "quick_replies", "cards", "tables", "forms", "streaming"})
+        self.assertEqual({f["key"] for f in view["fields"]}, {"primary_color", "theme", "radius", "entry", "welcome", "quick_replies", "cards", "tables", "forms", "streaming", "show_sources"})
         self.assertEqual((view["values"]["primary_color"], view["sources"]["primary_color"], view["layers"]["tenant"]), ("#6558d9", "platform", {}))
         self.assertEqual(self.client.get("/api/v1/experience/telegram", headers=self.admin).status_code, 404)
         self.assertEqual(self.client.get("/api/v1/experience/h5", params={"channel_id": self.channel()["id"]}, headers=self.admin).status_code, 409)  # wrong type
@@ -102,6 +102,16 @@ class ExperienceApiTests(test_components.ComponentBase):
         )
         shown = self.client.get(f"/api/v1/channels/{channel['id']}", headers=self.admin).json()
         self.assertEqual((shown["effective_experience"]["radius"], shown["experience_sources"]["radius"]), (8, "tenant"))
+
+    def test_show_sources_is_off_by_default_and_inherits_through_all_four_layers(self) -> None:
+        view = self.view()
+        self.assertEqual((view["values"]["show_sources"], view["sources"]["show_sources"]), (False, "platform"))
+        self.put("/api/v1/channel-types/website/tenant-experience", {"show_sources": True})
+        agent = self.put(f"/api/v1/assistants/{self.assistant_id}/channel-experience/website", {"show_sources": False})
+        self.assertEqual((agent.json()["values"]["show_sources"], agent.json()["sources"]["show_sources"]), (False, "assistant"))
+        channel = self.channel(experience={"show_sources": True})
+        stacked = self.view(channel_id=channel["id"])
+        self.assertEqual((stacked["values"]["show_sources"], stacked["sources"]["show_sources"]), (True, "instance"))
 
     def test_restoring_inheritance_removes_the_override(self) -> None:
         self.put("/api/v1/channel-types/website/tenant-experience", {"radius": 8})
@@ -138,6 +148,22 @@ class ExperienceApiTests(test_components.ComponentBase):
         with self.session_factory() as db:
             frozen = db.scalar(select(ChannelInstance.published_snapshot).where(ChannelInstance.site_key == channel["site_key"]))["experience"]
         self.assertEqual((frozen["primary_color"], frozen["radius"], frozen["theme"], frozen["cards"]), ("#123456", 16, "light", True))  # every applicable setting is frozen
+
+    def test_a_legacy_snapshot_treats_missing_show_sources_as_false_when_higher_layers_change(self) -> None:
+        channel = self.channel()
+        self.client.post(f"/api/v1/channels/{channel['id']}/publish", json={}, headers=self.admin)
+        with self.session_factory.begin() as db:
+            from beework.models.channels import ChannelInstance
+
+            row = db.scalar(select(ChannelInstance).where(ChannelInstance.site_key == channel["site_key"]))
+            snapshot = dict(row.published_snapshot)
+            snapshot["experience"] = {k: v for k, v in snapshot["experience"].items() if k != "show_sources"}
+            row.published_snapshot = snapshot
+        legacy = self.client.get(f"/api/v1/channels/{channel['id']}", headers=self.admin).json()
+        self.assertFalse(legacy["has_unpublished_changes"])
+        self.put("/api/v1/channel-types/website/tenant-experience", {"show_sources": True})
+        changed = self.client.get(f"/api/v1/channels/{channel['id']}", headers=self.admin).json()
+        self.assertTrue(changed["has_unpublished_changes"])
 
     def test_the_channel_experience_action_writes_only_the_channel_layer_with_a_version_check(self) -> None:
         channel = self.channel()

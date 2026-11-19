@@ -25,7 +25,7 @@ from beework.conversations import set_feedback
 from beework.db import get_db
 from beework.errors import ApiError
 from beework.models.channels import ChannelInstance
-from beework.models.conversations import Conversation, Message
+from beework.models.conversations import Conversation, EndUser, Message
 from beework.schemas.open_api import (
     ChatRequest,
     ChatResponse,
@@ -45,7 +45,7 @@ OPEN_API_DESCRIPTION = (
 
 
 
-def _open_api_channel(db: Session, tenant_id: UUID, assistant_id: UUID, environment: str, channel_id: UUID | None) -> UUID | None:
+def _open_api_channel(db: Session, tenant_id: UUID, assistant_id: UUID, environment: str, channel_id: UUID | None) -> ChannelInstance | None:
     """An API caller may name one of the tenant's published open-API channels to get that channel's components (T-059)."""
     if channel_id is None:
         return None
@@ -53,7 +53,7 @@ def _open_api_channel(db: Session, tenant_id: UUID, assistant_id: UUID, environm
     snapshot = channel.published_snapshot if channel is not None else None
     if channel is None or not snapshot or channel.status not in ("active", "error") or snapshot.get("assistant_id") != str(assistant_id) or snapshot.get("environment") != environment:
         raise ApiError(404, "channel_not_found", "未找到该渠道，或它没有发布、没有绑定这个智能体与环境")
-    return channel.id
+    return channel
 
 
 @router.post(
@@ -71,22 +71,44 @@ def chat(
     key, tenant = authenticate(db, authorization)
     require_scope(key, "chat")
     enforce_qps(db, tenant)
-    channel_id = _open_api_channel(db, tenant.id, assistant_id, key.environment, payload.channel_id)
+    channel = _open_api_channel(db, tenant.id, assistant_id, key.environment, payload.channel_id)
+    if payload.conversation_id is not None:
+        existing = db.execute(
+            select(Conversation.channel_instance_id)
+            .join(EndUser, EndUser.id == Conversation.end_user_id)
+            .where(
+                Conversation.id == payload.conversation_id,
+                Conversation.tenant_id == tenant.id,
+                Conversation.assistant_id == assistant_id,
+                Conversation.source == "api",
+                Conversation.environment == key.environment,
+                EndUser.tenant_id == tenant.id,
+                EndUser.channel_type == "open-api",
+                EndUser.external_id == payload.end_user.id,
+            )
+        ).first()
+        if existing is not None:
+            bound_channel_id = existing[0]
+            if channel is not None and channel.id != bound_channel_id:
+                raise ApiError(404, "conversation_not_found", "未找到指定会话")
+            if channel is None and bound_channel_id is not None:
+                channel = _open_api_channel(db, tenant.id, assistant_id, key.environment, bound_channel_id)
+    show_sources = bool(channel and (channel.published_snapshot.get("experience") or {}).get("show_sources", False))
     target = resolve_target(db, tenant, assistant_id, key.environment, payload.message)
     run, conversation = start_chat(
-        db, target, source="api", channel_type="open-api", channel_instance_id=channel_id, external_id=payload.end_user.id,
+        db, target, source="api", channel_type="open-api", channel_instance_id=channel.id if channel else None, external_id=payload.end_user.id,
         end_user_name=payload.end_user.name, message=payload.message, conversation_id=payload.conversation_id,
     )
     timeout = target.dsl.limits.timeout_seconds
     if payload.stream:
         return StreamingResponse(
-            relay_events(db.get_bind(), run.id, conversation.id, timeout_seconds=timeout),
+            relay_events(db.get_bind(), run.id, conversation.id, timeout_seconds=timeout, show_sources=show_sources),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
-    reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=timeout)
+    reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=timeout, show_sources=show_sources)
     return ChatResponse(
-        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], widgets=reply["widgets"], message_id=reply["message_id"],
+        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], citations=reply.get("citations"), widgets=reply["widgets"], message_id=reply["message_id"],
         ai_generated=reply["ai_generated"], ai_label=reply["ai_label"],
     )
 

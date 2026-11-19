@@ -176,6 +176,10 @@ def start_chat(
         )
         if conversation is None:
             raise ApiError(404, "conversation_not_found", "未找到指定会话")
+        if conversation.channel_instance_id != channel_instance_id:
+            # A conversation keeps the channel snapshot it started with. Apart from preventing components and experience
+            # settings from changing mid-conversation, treating a mismatched channel as missing avoids exposing its identity.
+            raise ApiError(404, "conversation_not_found", "未找到指定会话")
         in_flight = db.scalar(
             select(Run.id).where(Run.conversation_id == conversation.id, Run.status.in_(("queued", "running"))).limit(1)
         )
@@ -235,7 +239,7 @@ def _usage(data: dict) -> dict[str, int | None]:
     return {"input_tokens": usage.get("input"), "output_tokens": usage.get("output")}
 
 
-def wait_for_reply(bind, run_id: UUID, *, timeout_seconds: int) -> dict:
+def wait_for_reply(bind, run_id: UUID, *, timeout_seconds: int, show_sources: bool | None = None) -> dict:
     """Block until the run ends and return the public reply; used by non-streaming requests."""
     deadline = time.monotonic() + timeout_seconds + WAIT_MARGIN_SECONDS
     text = ""
@@ -245,7 +249,12 @@ def wait_for_reply(bind, run_id: UUID, *, timeout_seconds: int) -> dict:
                 if event["type"] == "token":
                     text += event["data"].get("text", "")
                 elif event["type"] == "done":
-                    return {"content": event["data"].get("text", text), "usage": _usage(event["data"]), "citations": _citations(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id"), "ai_generated": True, "ai_label": _label_of(db, run_id)}
+                    reply = {"content": event["data"].get("text", text), "usage": _usage(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id"), "ai_generated": True, "ai_label": _label_of(db, run_id)}
+                    if show_sources is True:
+                        reply["citations"] = _citations(event["data"])
+                    elif show_sources is None:
+                        reply["citations"] = _portal_citations(event["data"])
+                    return reply
                 elif event["type"] == "error":
                     raise ApiError(502, "run_failed", event["data"].get("message", "智能体运行失败"))
                 elif event["type"] == "cancelled":
@@ -256,14 +265,34 @@ def wait_for_reply(bind, run_id: UUID, *, timeout_seconds: int) -> dict:
 
 
 def _citations(done: dict) -> list[dict]:
-    """Knowledge passages the answer was based on, as shown to API callers (no internal scores of other kinds)."""
+    """A deliberately small public projection: no IDs, snippets, paths, scores or raw FAQ questions."""
+    public: list[dict] = []
+    seen: set[tuple[str, str, str]] = set()
+    for citation in (done.get("retrieval") or {}).get("citations", []):
+        source_type = "faq" if citation.get("kind") == "faq" else "document"
+        raw_title = str(citation.get("document_name") or "知识库文档").replace("\\", "/")
+        title = "来自标准问答" if source_type == "faq" else raw_title.rsplit("/", 1)[-1]
+        item = {
+            "knowledge_base": str(citation.get("kb_name") or "知识库"),
+            "source_type": source_type,
+            "document_title": title,
+        }
+        key = (item["knowledge_base"], item["source_type"], item["document_title"])
+        if key not in seen:
+            public.append(item)
+            seen.add(key)
+    return public
+
+
+def _portal_citations(done: dict) -> list[dict]:
+    """The existing employee-portal shape; internal users keep snippets and are not governed by the channel switch."""
     return [
         {"document": c.get("document_name"), "snippet": c.get("snippet"), "kind": c.get("kind", "document")}
         for c in (done.get("retrieval") or {}).get("citations", [])
     ]
 
 
-def relay_events(bind, run_id: UUID, conversation_id: UUID, *, timeout_seconds: int) -> Iterator[str]:
+def relay_events(bind, run_id: UUID, conversation_id: UUID, *, timeout_seconds: int, show_sources: bool | None = None) -> Iterator[str]:
     """Server-sent events for ``stream=true``: ``start``, ``delta``…, then ``done`` or ``error``.
 
     Internal pipeline ``step`` events are not exposed to external callers.
@@ -281,7 +310,12 @@ def relay_events(bind, run_id: UUID, conversation_id: UUID, *, timeout_seconds: 
             elif event["type"] == "token":
                 yield frame("delta", {"text": event["data"].get("text", "")})
             elif event["type"] == "done":
-                yield frame("done", {"message": {"role": "assistant", "content": event["data"].get("text", "")}, "usage": _usage(event["data"]), "citations": _citations(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id"), "ai_generated": True, "ai_label": _label_of(db, run_id)})
+                payload = {"message": {"role": "assistant", "content": event["data"].get("text", "")}, "usage": _usage(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id"), "ai_generated": True, "ai_label": _label_of(db, run_id)}
+                if show_sources is True:
+                    payload["citations"] = _citations(event["data"])
+                elif show_sources is None:
+                    payload["citations"] = _portal_citations(event["data"])
+                yield frame("done", payload)
                 return
             elif event["type"] in ("error", "cancelled"):
                 yield frame("error", {"code": event["data"].get("code", event["type"]), "message": event["data"].get("message", "智能体运行失败")})

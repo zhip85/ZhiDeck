@@ -58,7 +58,7 @@ const RADII = [0, 8, 12, 16] as const
 const ENTRIES: Record<string, readonly string[]> = {
   website: ['bottom-right', 'bottom-left'], h5: ['fullscreen', 'drawer'], whatsapp: ['conversation'], wechat: ['official-account'], 'open-api': ['endpoint'],
 }
-const SWITCHES = ['quick_replies', 'cards', 'tables', 'forms', 'streaming'] as const
+const SWITCHES = ['quick_replies', 'cards', 'tables', 'forms', 'streaming', 'show_sources'] as const
 const OWN_KEYS = ['primary_color', 'assistant_name', 'welcome']  // edited in the main fields; everything else is under “more”
 
 /** The channel wizard (T-041, CHN-010/011): step 1 basics and connection, step 2 components and quick experience, with a live preview. */
@@ -99,6 +99,7 @@ export function ChannelDialog({
   const [picks, setPicks] = useState<PickItem[]>([])
   const [picked, setPicked] = useState<string[] | null>(channel ? channel.component_ids : null)
   const [componentsOff, setComponentsOff] = useState(false)
+  const [sourceInheritance, setSourceInheritance] = useState<{ key: string; value: boolean } | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const locked = channel !== null && channel.status !== 'draft' ? true : (channel?.published_version ?? '—') !== '—'
@@ -133,11 +134,35 @@ export function ChannelDialog({
     return () => { active = false }
   }, [assistantId, picked, tenantId])
 
+  useEffect(() => {
+    let active = true
+    const platformDefault = types.find((item) => item.code === type)?.default_experience.show_sources === true
+    if (!assistantId) return () => { active = false }
+    const inheritanceKey = `${type}:${assistantId}:${channel?.id ?? ''}`
+    const params = new URLSearchParams()
+    if (channel && channel.type === type && channel.assistant_id === assistantId) params.set('channel_id', channel.id)
+    else params.set('assistant_id', assistantId)
+    apiRequest<{ layers: Record<'platform' | 'tenant' | 'assistant' | 'instance', Record<string, unknown>> }>(`/api/v1/experience/${type}?${params}`, {}, tenantId)
+      .then((view) => {
+        if (!active) return
+        let inherited = false
+        for (const level of ['platform', 'tenant', 'assistant'] as const) {
+          if (typeof view.layers[level].show_sources === 'boolean') inherited = view.layers[level].show_sources as boolean
+        }
+        setSourceInheritance({ key: inheritanceKey, value: inherited })
+      })
+      .catch(() => { if (active) setSourceInheritance({ key: inheritanceKey, value: platformDefault }) })
+    return () => { active = false }
+  }, [assistantId, channel, tenantId, type, types])
+
   const current = types.find((item) => item.code === type)
   const params = current?.connection_params ?? []
   const defaults = current?.default_experience ?? {}
   const shownColor = color || (typeof defaults.primary_color === 'string' ? defaults.primary_color : '#6558d9')
   const shownWelcome = welcome || (typeof defaults.welcome === 'string' ? defaults.welcome : t('preview.defaultWelcome'))
+  const inheritanceKey = `${type}:${assistantId}:${channel?.id ?? ''}`
+  const inheritedSources = sourceInheritance?.key === inheritanceKey ? sourceInheritance.value : defaults.show_sources === true
+  const shownSources = typeof extra.show_sources === 'boolean' ? extra.show_sources : inheritedSources
   const stored = useMemo(() => channel?.secret_masks ?? {}, [channel])
 
   function switchType(next: string) {
@@ -324,19 +349,22 @@ export function ChannelDialog({
           <aside aria-label={t('preview.title', { type: current?.name ?? type })} className="channel-preview">
             <strong>{t('preview.title', { type: current?.name ?? type })}</strong>
             {type === 'open-api' ? (
-              <pre>{'{\n  "message": "…",\n  "widgets": [],\n  "quick_replies": [],\n  "stream": true\n}'}</pre>
+              <pre>{JSON.stringify({ message: '…', citations: shownSources ? [] : undefined, widgets: [], quick_replies: [], stream: true }, null, 2)}</pre>
             ) : (
-              <ChannelPreview
-                color={shownColor}
-                dark={extra.theme === 'dark'}
-                entry={typeof extra.entry === 'string' ? extra.entry : undefined}
-                radius={typeof extra.radius === 'number' ? extra.radius : undefined}
-                replyText={t('preview.plain')}
-                title={name || t('preview.unnamed')}
-                type={type}
-                userText={t('preview.user')}
-                welcome={shownWelcome}
-              />
+              <>
+                <ChannelPreview
+                  color={shownColor}
+                  dark={extra.theme === 'dark'}
+                  entry={typeof extra.entry === 'string' ? extra.entry : undefined}
+                  radius={typeof extra.radius === 'number' ? extra.radius : undefined}
+                  replyText={t('preview.plain')}
+                  title={name || t('preview.unnamed')}
+                  type={type}
+                  userText={t('preview.user')}
+                  welcome={shownWelcome}
+                />
+                {shownSources && <small>{t('experience.sourcePreview')}</small>}
+              </>
             )}
           </aside>
         </div>

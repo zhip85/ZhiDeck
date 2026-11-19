@@ -151,7 +151,7 @@ def widget_script() -> FileResponse:
     )
 
 
-EXPERIENCE_KEYS = ("assistant_name", "welcome", "primary_color", "theme", "radius", "entry", "quick_replies", "cards", "tables", "forms", "streaming", "suggested_questions")
+EXPERIENCE_KEYS = ("assistant_name", "welcome", "primary_color", "theme", "radius", "entry", "quick_replies", "cards", "tables", "forms", "streaming", "show_sources", "suggested_questions")
 
 
 def _session(db: Session, channel: ChannelInstance, visitor_id: str, origin: str) -> WidgetSession:
@@ -188,6 +188,7 @@ def widget_chat(
     enforce_visitor_limit(ip, f"chat:{channel.id}", per_second=0.5, burst=10)
     enforce_qps(db, tenant)
     snapshot = channel.published_snapshot
+    show_sources = bool((snapshot.get("experience") or {}).get("show_sources", False))
     target = resolve_target(db, tenant, UUID(snapshot["assistant_id"]), snapshot["environment"], payload.message)
     run, conversation = start_chat(
         db, target, source=channel.type, channel_type=channel.type, channel_instance_id=channel.id, external_id=visitor_id,
@@ -196,13 +197,13 @@ def widget_chat(
     timeout = target.dsl.limits.timeout_seconds
     if payload.stream:
         return StreamingResponse(
-            relay_events(db.get_bind(), run.id, conversation.id, timeout_seconds=timeout),
+            relay_events(db.get_bind(), run.id, conversation.id, timeout_seconds=timeout, show_sources=show_sources),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
-    reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=timeout)
+    reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=timeout, show_sources=show_sources)
     return ChatResponse(
-        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], widgets=reply["widgets"], message_id=reply["message_id"],
+        conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"], citations=reply.get("citations"), widgets=reply["widgets"], message_id=reply["message_id"],
         ai_generated=reply["ai_generated"], ai_label=reply["ai_label"],
     )
 

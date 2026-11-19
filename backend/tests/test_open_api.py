@@ -312,6 +312,102 @@ class OpenApiTests(unittest.TestCase):
         done = json.loads(frames[-1].splitlines()[1].removeprefix("data: "))
         self.assertEqual(done["message"]["content"], "[You are helpful.] echo: stream me")
         self.assertIn("echo: stream me", deltas or done["message"]["content"])
+        self.assertNotIn("citations", done)  # no channel selected: the secure default is off
+
+    def test_public_citations_are_sanitized_and_faq_questions_are_hidden(self) -> None:
+        done = {"retrieval": {"citations": [
+            {"document_name": "/private/contracts/refund.pdf", "chunk_id": "secret-1", "snippet": "private text", "kind": "document", "kb_name": "售后知识库", "score": 0.9876},
+            {"document_name": "FAQ · 用户输入的原始问题", "chunk_id": "secret-2", "snippet": "raw answer", "kind": "faq", "kb_name": "客服知识库", "score": 0.9},
+        ]}}
+        citations = channel_chat._citations(done)
+        self.assertEqual(citations, [
+            {"knowledge_base": "售后知识库", "source_type": "document", "document_title": "refund.pdf"},
+            {"knowledge_base": "客服知识库", "source_type": "faq", "document_title": "来自标准问答"},
+        ])
+        rendered = str(citations)
+        for secret in ("chunk_id", "snippet", "score", "/private", "用户输入的原始问题"):
+            self.assertNotIn(secret, rendered)
+
+    def test_stream_done_frames_follow_the_source_switch(self) -> None:
+        event = {"type": "done", "data": {"text": "answer", "retrieval": {"citations": [
+            {"document_name": "guide.pdf", "kb_name": "帮助中心", "kind": "document", "chunk_id": "internal", "snippet": "secret", "score": 0.8}
+        ]}}}
+        run_id = UUID("00000000-0000-4000-8000-000000000101")
+        conversation_id = UUID("00000000-0000-4000-8000-000000000102")
+        payloads = []
+        for enabled in (False, True, None):
+            with mock.patch.object(channel_chat, "stream_run_events", return_value=iter([event])):
+                frames = list(channel_chat.relay_events(self.engine, run_id, conversation_id, timeout_seconds=1, show_sources=enabled))
+            import json
+
+            payloads.append(json.loads(frames[-1].splitlines()[1].removeprefix("data: ")))
+        self.assertNotIn("citations", payloads[0])
+        self.assertEqual(payloads[1]["citations"], [{"knowledge_base": "帮助中心", "source_type": "document", "document_title": "guide.pdf"}])
+        self.assertEqual(payloads[2]["citations"], [{"document": "guide.pdf", "snippet": "secret", "kind": "document"}])
+
+    def test_the_same_reply_only_exposes_sources_on_an_enabled_open_api_channel(self) -> None:
+        with self.session_factory.begin() as db:
+            ensure_policies(db, self.ids["tenant"])["channel"].enabled = False
+        channel_ids = []
+        for enabled in (False, True):
+            created = self.client.post(
+                "/api/v1/channels",
+                json={"type": "open-api", "name": f"API {enabled}", "assistant_id": self.assistant_id, "environment": "production", "experience": {"show_sources": enabled}},
+                headers=self.admin,
+            )
+            self.assertEqual(created.status_code, 201, created.text)
+            self.admin = self.login("admin")
+            channel_id = created.json()["id"]
+            published = self.client.post(f"/api/v1/channels/{channel_id}/publish", json={}, headers=self.admin)
+            self.assertEqual(published.status_code, 200, published.text)
+            self.admin = self.login("admin")
+            channel_ids.append(channel_id)
+        key = self.create_key()["key"]
+
+        def reply(_bind, _run_id, *, timeout_seconds, show_sources):
+            result = {"content": "same answer", "usage": {"input_tokens": 1, "output_tokens": 2}, "widgets": [], "message_id": None, "ai_generated": True, "ai_label": None}
+            if show_sources:
+                result["citations"] = [{"knowledge_base": "产品库", "source_type": "document", "document_title": "manual.pdf"}]
+            return result
+
+        with mock.patch("beework.api.open_api.wait_for_reply", side_effect=reply):
+            hidden = self.chat(key, message="same", channel_id=channel_ids[0]).json()
+            visible = self.chat(key, message="same", channel_id=channel_ids[1]).json()
+        self.assertEqual(hidden["message"], visible["message"])
+        self.assertNotIn("citations", hidden)
+        self.assertEqual(visible["citations"], [{"knowledge_base": "产品库", "source_type": "document", "document_title": "manual.pdf"}])
+
+    def test_a_continued_conversation_keeps_its_original_channel_experience(self) -> None:
+        with self.session_factory.begin() as db:
+            ensure_policies(db, self.ids["tenant"])["channel"].enabled = False
+        channels = []
+        for enabled in (False, True):
+            created = self.client.post(
+                "/api/v1/channels",
+                json={"type": "open-api", "name": f"Bound {enabled}", "assistant_id": self.assistant_id, "environment": "production", "experience": {"show_sources": enabled}},
+                headers=self.admin,
+            ).json()
+            self.admin = self.login("admin")
+            published = self.client.post(f"/api/v1/channels/{created['id']}/publish", json={}, headers=self.admin)
+            self.assertEqual(published.status_code, 200, published.text)
+            self.admin = self.login("admin")
+            channels.append(created["id"])
+        key = self.create_key()["key"]
+        flags = []
+        original_wait = channel_chat.wait_for_reply
+
+        def capture(*args, **kwargs):
+            flags.append(kwargs["show_sources"])
+            return original_wait(*args, **kwargs)
+
+        with mock.patch("beework.api.open_api.wait_for_reply", side_effect=capture):
+            hidden = self.chat(key, channel_id=channels[0]).json()
+            self.assertEqual(self.chat(key, conversation_id=hidden["conversation_id"]).status_code, 200)
+            switched = self.chat(key, conversation_id=hidden["conversation_id"], channel_id=channels[1])
+            self.assertEqual((switched.status_code, switched.json()["error"]["code"]), (404, "conversation_not_found"))
+            visible = self.chat(key, channel_id=channels[1]).json()
+            self.assertEqual(self.chat(key, conversation_id=visible["conversation_id"]).status_code, 200)
+        self.assertEqual(flags, [False, False, True, True])
 
     def test_production_serves_the_published_version_and_development_the_latest_draft(self) -> None:
         live_key = self.create_key(environment="production")["key"]

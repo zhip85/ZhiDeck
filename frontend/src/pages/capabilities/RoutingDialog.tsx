@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
-import type { RegistryEntry, ToolStat } from './types'
+import type { ApprovalMode, RegistryEntry, ToolStat } from './types'
 
 const RETRY_ON = ['network', 'timeout', '5xx', '429'] as const
 const MAX_EXAMPLES = 10
@@ -33,6 +33,7 @@ export function RoutingDialog({ entry, canEdit, tenantId, onClose, onSaved }: { 
   const [examples, setExamples] = useState(entry.intent_examples.join('\n'))
   // One choice instead of two checkboxes: who answers once the capability is recognised.
   const [mode, setMode] = useState<AnswerMode>(entry.direct_enabled ? (entry.direct_output ? 'direct_raw' : 'direct') : 'plan')
+  const [approval, setApproval] = useState<ApprovalMode>(entry.approval_mode ?? 'none')
   const [timeout, setTimeoutMs] = useState(entry.timeout_ms ? String(entry.timeout_ms) : '')
   const [attempts, setAttempts] = useState(String(entry.retry?.max_attempts ?? 1))
   const [backoff, setBackoff] = useState(String(entry.retry?.backoff_ms ?? 0))
@@ -70,6 +71,7 @@ export function RoutingDialog({ entry, canEdit, tenantId, onClose, onSaved }: { 
         method: 'PUT',
         body: JSON.stringify({
           intent_description: intent.trim(), intent_examples: lines, direct_enabled: directEnabled, direct_output: directEnabled && directOutput,
+          approval_mode: approval,
           timeout_ms: timeout.trim() ? Number(timeout) : null,
           retry: customRetry ? { max_attempts: attemptsNumber, backoff_ms: Math.max(0, Number(backoff) || 0), retry_on: retryOn } : null,
           row_version: entry.row_version,
@@ -132,6 +134,17 @@ export function RoutingDialog({ entry, canEdit, tenantId, onClose, onSaved }: { 
                   </label>
                 ))}
               </div>
+            )}
+            {choices.fixed !== 'kb' && entry.kind !== 'agent' && (
+              <label className="kb-field">
+                <span>{t('routing.approval.label')}</span>
+                <select onChange={(event) => setApproval(event.target.value as ApprovalMode)} value={approval}>
+                  <option value="none">{t('routing.approval.none')}</option>
+                  <option value="writes">{t('routing.approval.writes')}</option>
+                  <option value="always">{t('routing.approval.always')}</option>
+                </select>
+                <small>{t('routing.approval.hint')}</small>
+              </label>
             )}
             {choices.fixed !== 'kb' && (
               <details className="routing-advanced" open={hasCustomPolicy}>

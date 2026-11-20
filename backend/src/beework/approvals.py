@@ -34,6 +34,7 @@ POLICY_DEFAULTS: dict[str, tuple[str, str, int, bool]] = {
     "skill": ("capability_access", "tenant_admin", 1, True),
     "rule": ("rule_change", "security_officer", 1, True),
     "export": ("data_export", "tenant_admin", 1, False),
+    "tool_call": ("capability_access", "tenant_admin", 1, True),
 }
 APPROVER_ROLES = ("tenant_admin", "security_officer", "knowledge_owner", "assistant_owner")
 APPROVER_TAGS = ("security_officer", "knowledge_owner")

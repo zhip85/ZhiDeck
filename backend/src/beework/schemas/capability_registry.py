@@ -28,6 +28,7 @@ class EntryUpdate(BaseModel):
     intent_examples: list[str] = Field(default_factory=list, max_length=MAX_EXAMPLES)
     direct_enabled: bool
     direct_output: bool = False
+    approval_mode: Literal["none", "always", "writes"] | None = None  # None leaves it unchanged
     timeout_ms: int | None = Field(default=None, ge=1_000, le=300_000)  # empty = the default
     retry: RetryPolicy | None = None
     row_version: int
@@ -60,6 +61,7 @@ class EntryResponse(BaseModel):
     writes: bool
     direct_enabled: bool
     direct_output: bool
+    approval_mode: str = "none"
     timeout_ms: int | None
     retry: dict[str, Any] | None
     policy: dict[str, Any]  # resolved: the entry's own over the platform default

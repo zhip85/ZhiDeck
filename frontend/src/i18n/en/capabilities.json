@@ -350,6 +350,7 @@
     "edit": "Set up",
     "view": "View",
     "sectionIntent": "How routing recognises it",
+    "approval": {"label": "Human approval", "none": "Not required", "writes": "Writes only", "always": "Every call", "hint": "When approval is required, an agent call does not run at once: an approval request is opened and the call runs once after it is approved; a rejected or expired request never runs."},
     "sectionCall": "How it is called",
     "useDescription": "Use the source description",
     "useTemplate": "Insert a template",

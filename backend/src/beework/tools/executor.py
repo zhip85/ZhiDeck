@@ -7,7 +7,8 @@ through :func:`invoke_tool`. The order of checks is fixed:
 2. the tool is among those the current agent mounted and ticked (``ctx.allowed``);
 3. the call depth is within the limit (RUL-014);
 4. the arguments satisfy the tool's JSON schema;
-5. a write needs the end user's confirmation — without it :class:`ToolConfirmationRequired` is raised so the graph can
+5. a tool whose registry entry requires approval is turned into an approval request (T-181, ``approval_gate``) and not run;
+   a write needs the end user's confirmation — without it :class:`ToolConfirmationRequired` is raised so the graph can
    interrupt and ask, and a call that is resumed with ``confirmed=True`` carries a stable idempotency key;
 6. the provider executes, using ``ctx.http`` (the safe client); credentials are decrypted by the provider and
    registered with ``ctx.register_secret`` so they are scrubbed from everything that leaves the executor;
@@ -112,6 +113,8 @@ class ToolContext:
     # The run's time budget (T-165): the monotonic time after which no attempt may start and no wait may reach; None = unlimited.
     deadline: float | None = None
     sleep: Callable[[float], None] = time.sleep  # a seam for the retry waits
+    # Set when the call is the execution of an approved request (T-181): it is the idempotency key and stands for the confirmation.
+    approval_id: UUID | None = None
     secrets: set[str] = field(default_factory=set)
     _calls: int = 0
 
@@ -199,9 +202,15 @@ def invoke_tool(
     if problems:
         return _deny(db, ctx, name, source, spec, "tool.invalid_arguments", "参数不正确：" + "；".join(problems[:5]), index, started)
 
+    if ctx.approval_id is None and not ctx.allow_unavailable:
+        from beework.tools import approval_gate  # late: the gate reads the approval engine
+
+        if approval_gate.required(db, ctx, spec, name):
+            return approval_gate.request_approval(db, ctx, spec, name, args, index, started)
+
     key = None
     if spec.writes:
-        key = idempotency_key(ctx, index)
+        key = f"approval:{ctx.approval_id}" if ctx.approval_id is not None else idempotency_key(ctx, index)
         if confirmed is None:
             raise ToolConfirmationRequired(
                 {"tool": name, "description": spec.description, "call_index": index, "idempotency_key": key}

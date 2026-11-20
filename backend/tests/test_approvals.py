@@ -162,7 +162,7 @@ class ApprovalTests(unittest.TestCase):
         headers = self.login("admin")
         body = self.client.get("/api/v1/tenant/approval-policies", headers=headers).json()
         by_event = {item["event"]: item for item in body["items"]}
-        self.assertEqual(list(by_event), ["publish", "channel", "byok", "kb", "skill", "rule", "export"])
+        self.assertEqual(list(by_event), ["publish", "channel", "byok", "kb", "skill", "rule", "export", "tool_call"])
         self.assertEqual((by_event["publish"]["approver_role"], by_event["publish"]["levels"], by_event["publish"]["enabled"]), ("tenant_admin", 1, True))
         self.assertEqual((by_event["byok"]["approver_role"], by_event["byok"]["levels"]), ("security_officer", 2))
         self.assertEqual([k for k, v in by_event.items() if not v["enabled"]], ["kb", "export"])

@@ -1,0 +1,35 @@
+{
+  "eyebrow": "运营 · 会话标注",
+  "title": "会话标注",
+  "subtitle": "搜索、处理会话质量问题，并转为知识或评测资产",
+  "new": "选择会话新建",
+  "search": "搜索备注或会话 ID",
+  "status": "状态",
+  "label": "标签",
+  "allStatus": "全部状态",
+  "allLabels": "全部标签",
+  "assistant": "智能体",
+  "allAssistants": "全部智能体",
+  "pending": "待处理",
+  "resolved": "已解决",
+  "resolve": "标记已解决",
+  "delete": "删除",
+  "failed": "操作失败",
+  "empty": "暂无标注",
+  "pagination": "第 {{page}} / {{pages}} 页",
+  "prev": "上一页",
+  "next": "下一页",
+  "columns": {
+    "assistant": "智能体 / 会话",
+    "label": "标签",
+    "note": "备注",
+    "status": "状态",
+    "created": "标注时间"
+  },
+  "labels": {
+    "correct": "正确",
+    "incorrect_answer": "回答错误",
+    "unsafe": "不安全",
+    "missing_knowledge": "缺少知识"
+  }
+}

@@ -127,6 +127,8 @@ export type FlowTestResult = { ok: boolean; error: string | null; error_category
 // The unified capability registry (T-160): one list of everything an agent can use — sub-agents and knowledge bases included.
 export type EntryKind = 'mcp_tool' | 'api_tool' | 'skill' | 'dify_workflow' | 'dify_chatflow' | 'agent' | 'kb'
 export type EntryStatus = 'available' | 'disabled' | 'invalid'
+export type ApprovalMode = 'none' | 'always' | 'writes'
+
 export type RegistryEntry = {
   id: string
   kind: EntryKind
@@ -138,6 +140,7 @@ export type RegistryEntry = {
   writes: boolean
   direct_enabled: boolean
   direct_output: boolean
+  approval_mode: ApprovalMode
   timeout_ms: number | null
   retry: { max_attempts?: number; backoff_ms?: number; retry_on?: string[] } | null
   policy: { timeout_ms: number; max_attempts: number; backoff_ms: number; retry_on: string[] }

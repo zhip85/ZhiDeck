@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-Event = Literal["publish", "channel", "byok", "kb", "skill", "rule", "export"]
+Event = Literal["publish", "channel", "byok", "kb", "skill", "rule", "export", "tool_call"]
 ApproverRole = Literal["tenant_admin", "security_officer", "knowledge_owner", "assistant_owner"]
 
 

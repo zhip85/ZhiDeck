@@ -90,6 +90,7 @@ class Message(Base, TenantOwnedMixin):
     __tablename__ = "messages"
     __table_args__ = (
         UniqueConstraint("conversation_id", "seq", name="uq_messages_conversation_seq"),
+        UniqueConstraint("id", "tenant_id", name="uq_messages_id_tenant"),
         ForeignKeyConstraint(
             ["conversation_id", "tenant_id"],
             ["conversations.id", "conversations.tenant_id"],

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from beework.api.assistants import _visible_statement
+from beework.api.assistants import _can_edit, _visible_statement
 from beework.api.conventions import ApiError, Page, Pagination, get_pagination  # noqa: F401
 from beework.auth import require_csrf
 from beework.db import get_db
@@ -203,6 +203,10 @@ def detail(conversation_id: UUID, membership: Membership = Depends(require_tenan
         messages=[DetailMessage(id=m.id, seq=m.seq, role=m.role, content=_see(membership, m.content) or "", feedback=m.feedback, run_id=m.run_id, trace_id=m.trace_id, citations=m.citations, created_at=m.created_at) for m in rows],
         can_intervene=membership_can(db, membership, "conversations:intervene"), can_export=membership_can(db, membership, "conversations:export"),
         can_delete_memory=membership_can(db, membership, "conversations:intervene"),
+        can_annotate=membership_can(db, membership, "annotations:edit"),
+        can_delete_annotation=membership_can(db, membership, "annotations:delete"),
+        can_create_faq=membership_can(db, membership, "annotations:edit") and membership_can(db, membership, "faq:edit"),
+        can_create_test_case=membership_can(db, membership, "annotations:edit") and _can_edit(membership, assistant, db) and membership_can(db, membership, "assistants:edit") and membership_can(db, membership, "evaluations:edit"),
     )
 
 

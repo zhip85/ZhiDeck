@@ -40,6 +40,7 @@ class CapabilityEntry(Base, TenantOwnedMixin, TimestampMixin, VersionedMixin):
     writes: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     direct_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # may path A (L2) call it directly
     direct_output: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # path A returns its result as is
+    approval_mode: Mapped[str] = mapped_column(String(8), nullable=False, default="none", server_default="none")  # none | always | writes (T-181)
     timeout_ms: Mapped[int | None] = mapped_column(Integer)
     retry: Mapped[dict | None] = mapped_column(JSON)  # {max_attempts, backoff_ms, retry_on}
     meta: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # kind-specific facts, e.g. the source's name

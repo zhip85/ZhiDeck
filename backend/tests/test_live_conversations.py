@@ -19,6 +19,7 @@ from beework.models.conversations import Conversation, EndUser, Message
 from beework.models.jobs import Job, RunEvent
 from beework.models.memory import EndUserMemory
 from beework.models.runtime import Run
+from beework.models.testcases import AssistantTestCase
 from beework.security import hash_password
 from test_webhooks import PASSWORD, Base_
 
@@ -47,7 +48,7 @@ class Fixture(Base_):
             db.add(theirs)
             db.flush()
             self.agents["theirs"] = theirs.id
-            role = TenantRole(tenant_id=tenant, name="org-a-only", scope="organization", scope_organization_id=org_a.id, permissions={"conversations": ["view"], "assistants": ["view"]})
+            role = TenantRole(tenant_id=tenant, name="org-a-only", scope="organization", scope_organization_id=org_a.id, permissions={"conversations": ["view"], "assistants": ["view"], "annotations": ["view", "edit"]})
             db.add(role)
             db.flush()
             scoped = User(email="scoped@mine.example.com", display_name="scoped", password_hash=hash_password(PASSWORD))
@@ -226,6 +227,175 @@ class PreviewAndDetailTests(Fixture):
         viewer = self.login("viewer")
         self.assertEqual(self.client.delete(f"/api/v1/live-conversations/{c.id}/memory/{items[1]['id']}", headers=viewer).status_code, 403)
         self.assertEqual(self.client.delete(f"/api/v1/live-conversations/{c.id}/memory/{uuid4()}", headers=self.login()).status_code, 404)
+
+
+class AnnotationTests(Fixture):
+    def test_create_list_filter_resolve_and_delete_annotation(self) -> None:
+        admin = self.login()
+        conversation = self.conversation(status="resolved")
+        reply = self.say(conversation, "assistant", "错误的回答")
+        created = self.client.post("/api/v1/annotations", headers=admin, json={
+            "conversation_id": str(conversation.id),
+            "message_id": str(reply.id),
+            "label": "incorrect_answer",
+            "note": "应该说明退货条件",
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        item = created.json()
+        self.assertEqual((item["label"], item["status"], item["assistant_name"]), ("incorrect_answer", "pending", "alpha"))
+
+        page = self.get(admin, "/annotations", label="incorrect_answer", status="pending")
+        self.assertEqual(page.status_code, 200, page.text)
+        self.assertEqual(page.json()["total"], 1)
+        detail = self.get(admin, f"/live-conversations/{conversation.id}/annotations")
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json()[0]["message_id"], str(reply.id))
+
+        resolved = self.client.post(f"/api/v1/annotations/{item['id']}/resolve", headers=admin)
+        self.assertEqual(resolved.status_code, 200, resolved.text)
+        self.assertEqual(resolved.json()["status"], "resolved")
+        deleted = self.client.delete(f"/api/v1/annotations/{item['id']}", headers=admin)
+        self.assertEqual(deleted.status_code, 204, deleted.text)
+        self.assertEqual(self.get(admin, "/annotations").json()["total"], 0)
+
+    def test_permissions_and_cross_tenant_are_enforced(self) -> None:
+        conversation = self.conversation()
+        reply = self.say(conversation, "assistant", "回答")
+        payload = {"conversation_id": str(conversation.id), "message_id": str(reply.id), "label": "correct", "note": None}
+
+        viewer = self.login("viewer")
+        self.assertEqual(self.client.post("/api/v1/annotations", headers=viewer, json=payload).status_code, 403)
+        self.assertEqual(self.get(viewer, "/annotations").status_code, 200)
+
+        theirs = self.conversation("theirs", code="other")
+        other_reply = self.say(theirs, "assistant", "别人的回答")
+        other_payload = {"conversation_id": str(theirs.id), "message_id": str(other_reply.id), "label": "correct"}
+        admin = self.login()
+        self.assertEqual(self.client.post("/api/v1/annotations", headers=admin, json=other_payload).status_code, 404)
+        detail = self.get(admin, f"/live-conversations/{conversation.id}")
+        self.assertTrue(detail.json()["can_annotate"])
+
+    def test_wrong_message_role_and_wrong_message_conversation_are_rejected(self) -> None:
+        admin = self.login()
+        conversation = self.conversation()
+        user_message = self.say(conversation, "user", "用户问题")
+        user_payload = {"conversation_id": str(conversation.id), "message_id": str(user_message.id), "label": "correct"}
+        self.assertEqual(self.client.post("/api/v1/annotations", headers=admin, json=user_payload).status_code, 422)
+
+        other = self.conversation()
+        other_reply = self.say(other, "assistant", "另一会话回复")
+        wrong_payload = {"conversation_id": str(conversation.id), "message_id": str(other_reply.id), "label": "incorrect_answer"}
+        self.assertEqual(self.client.post("/api/v1/annotations", headers=admin, json=wrong_payload).status_code, 404)
+
+    def test_incorrect_answer_can_create_a_test_case(self) -> None:
+        admin = self.login()
+        conversation = self.conversation()
+        self.say(conversation, "user", "退款多久到账")
+        reply = self.say(conversation, "assistant", "可能三天")
+        created = self.client.post("/api/v1/annotations", headers=admin, json={
+            "conversation_id": str(conversation.id), "message_id": str(reply.id),
+            "label": "incorrect_answer", "note": "时效答错",
+        }).json()
+        test_case = self.client.post(f"/api/v1/annotations/{created['id']}/test-case", headers=admin, json={
+            "name": "退款时效回归",
+            "expected": "应说明正式退款时效",
+        })
+        self.assertEqual(test_case.status_code, 201, test_case.text)
+        body = test_case.json()
+        self.assertEqual((body["input"], body["expected"], body["type"]), ("退款多久到账", "应说明正式退款时效", "knowledge"))
+
+    def test_organization_scoped_member_cannot_list_or_process_other_org_annotation(self) -> None:
+        admin = self.login()
+        beta = self.conversation("beta")
+        beta_reply = self.say(beta, "assistant", "beta 回复")
+        created = self.client.post("/api/v1/annotations", headers=admin, json={
+            "conversation_id": str(beta.id),
+            "message_id": str(beta_reply.id),
+            "label": "missing_knowledge",
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+
+        scoped = self.login("scoped")
+        page = self.get(scoped, "/annotations")
+        self.assertEqual(page.status_code, 200, page.text)
+        self.assertEqual(page.json()["total"], 0)
+        self.assertEqual(self.client.post(f"/api/v1/annotations/{created.json()['id']}/resolve", headers=scoped).status_code, 404)
+
+    def test_test_case_generation_enforces_assistant_limit(self) -> None:
+        admin = self.login()
+        conversation = self.conversation()
+        self.say(conversation, "user", "退款问题")
+        reply = self.say(conversation, "assistant", "错误回答")
+        created = self.client.post("/api/v1/annotations", headers=admin, json={
+            "conversation_id": str(conversation.id),
+            "message_id": str(reply.id),
+            "label": "incorrect_answer",
+        }).json()
+        with self.session_factory.begin() as db:
+            from beework.test_cases import MAX_CASES_PER_ASSISTANT
+            for index in range(MAX_CASES_PER_ASSISTANT):
+                db.add(AssistantTestCase(
+                    tenant_id=self.ids["mine"],
+                    assistant_id=self.agents["alpha"],
+                    name=f"existing-{index}",
+                    input="x",
+                    expected="y",
+                    type="knowledge",
+                ))
+        response = self.client.post(
+            f"/api/v1/annotations/{created['id']}/test-case",
+            headers=admin,
+            json={"expected": "正确答案"},
+        )
+        self.assertEqual(response.status_code, 409, response.text)
+
+    def test_generated_assets_are_idempotent_and_resolve_the_annotation(self) -> None:
+        admin = self.login()
+        conversation = self.conversation()
+        self.say(conversation, "user", "什么是退款")
+        reply = self.say(conversation, "assistant", "不知道")
+        created = self.client.post("/api/v1/annotations", headers=admin, json={
+            "conversation_id": str(conversation.id),
+            "message_id": str(reply.id),
+            "label": "missing_knowledge",
+        }).json()
+        with self.session_factory.begin() as db:
+            from beework.models import Organization
+            root = db.scalar(select(Organization.id).where(Organization.tenant_id == self.ids["mine"]))
+            from beework.models.knowledge import KnowledgeBase
+            kb = KnowledgeBase(
+                tenant_id=self.ids["mine"], organization_id=root, name="退款知识",
+                description="退款", kb_type="standard", engine="dify",
+            )
+            db.add(kb)
+            db.flush()
+            kb_id = kb.id
+        first = self.client.post(f"/api/v1/annotations/{created['id']}/faq-draft", headers=admin, json={"kb_id": str(kb_id)})
+        self.assertEqual(first.status_code, 201, first.text)
+        second = self.client.post(f"/api/v1/annotations/{created['id']}/faq-draft", headers=admin, json={"kb_id": str(kb_id)})
+        self.assertEqual(second.status_code, 409, second.text)
+        detail = self.get(admin, f"/live-conversations/{conversation.id}/annotations").json()
+        self.assertEqual(detail[0]["status"], "resolved")
+        self.assertEqual(detail[0]["generated_faq_id"], first.json()["id"])
+
+    def test_test_case_generation_is_idempotent(self) -> None:
+        admin = self.login()
+        conversation = self.conversation()
+        self.say(conversation, "user", "退款多久")
+        reply = self.say(conversation, "assistant", "不知道")
+        created = self.client.post("/api/v1/annotations", headers=admin, json={
+            "conversation_id": str(conversation.id),
+            "message_id": str(reply.id),
+            "label": "incorrect_answer",
+        }).json()
+        first = self.client.post(f"/api/v1/annotations/{created['id']}/test-case", headers=admin, json={
+            "expected": "说明退款时效",
+        })
+        self.assertEqual(first.status_code, 201, first.text)
+        second = self.client.post(f"/api/v1/annotations/{created['id']}/test-case", headers=admin, json={
+            "expected": "说明退款时效",
+        })
+        self.assertEqual(second.status_code, 409, second.text)
 
 
 class FeedbackTests(test_channels.ChannelBase):

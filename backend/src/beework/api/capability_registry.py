@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import beework.capability_registry as registry  # noqa: F401  (also registers the flush listener that keeps the entries derived)
+import beework.tools.approval_gate  # noqa: F401  (registers the "tool.call" approval action, T-181)
 from beework.api.assistants import _actor_name, _load
 from beework.api.conventions import ApiError, check_row_version
 from beework.auth import require_csrf
@@ -53,7 +54,7 @@ def _response(entry: CapabilityEntry, status: str, *, with_schema: bool = False,
         unstable=_unstable(entry) if unstable is None else unstable,
         id=entry.id, kind=entry.kind, identifier=entry.identifier, name=entry.name, description=entry.description,  # type: ignore[arg-type]
         intent_description=entry.intent_description, intent_examples=list(entry.intent_examples or []), writes=entry.writes,
-        direct_enabled=entry.direct_enabled, direct_output=entry.direct_output, timeout_ms=entry.timeout_ms, retry=entry.retry,
+        direct_enabled=entry.direct_enabled, direct_output=entry.direct_output, approval_mode=entry.approval_mode, timeout_ms=entry.timeout_ms, retry=entry.retry,
         policy=registry.resolve_policy(entry), status=status,  # type: ignore[arg-type]
         owner=EntryOwner(page=registry.OWNER_PAGE[entry.kind], id=entry.source_id, name=str((entry.meta or {}).get("source_name") or entry.name)),  # type: ignore[arg-type]
         meta=entry.meta or {}, row_version=entry.row_version, updated_at=entry.updated_at,
@@ -170,6 +171,8 @@ def update_entry(
     entry.intent_examples = payload.intent_examples
     entry.direct_enabled = payload.direct_enabled
     entry.direct_output = payload.direct_output and payload.direct_enabled
+    if payload.approval_mode is not None:
+        entry.approval_mode = payload.approval_mode
     entry.timeout_ms = payload.timeout_ms
     entry.retry = payload.retry.model_dump() if payload.retry is not None else None
     entry.row_version += 1
@@ -177,7 +180,7 @@ def update_entry(
     entry.updated_at = utc_now()
     db.add(AuditEvent(
         tenant_id=membership.tenant_id, actor_user_id=membership.user_id, action="registry_entry.updated",
-        details={"entry_id": str(entry.id), "kind": entry.kind, "name": entry.name, "direct_enabled": str(entry.direct_enabled)},
+        details={"entry_id": str(entry.id), "kind": entry.kind, "name": entry.name, "direct_enabled": str(entry.direct_enabled), "approval_mode": entry.approval_mode},
     ))
     db.commit()
     return _response(entry, registry.effective_status(db, membership.tenant_id, [entry])[entry.id], with_schema=True)

@@ -101,7 +101,8 @@
       "kb": "Publish knowledge base updates",
       "skill": "Enable third-party Skill / MCP",
       "rule": "Agent rule changes (OC / rule library / glossary)",
-      "export": "Data export"
+      "export": "Data export",
+      "tool_call": "Agent tool call"
     },
     "roles": {
       "tenant_admin": "Tenant admin",

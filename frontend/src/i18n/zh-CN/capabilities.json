@@ -351,6 +351,7 @@
     "view": "查看",
     "sectionIntent": "路由怎么认出它",
     "sectionCall": "调用方式",
+    "approval": {"label": "人工审批", "none": "不需要", "writes": "仅写操作需要", "always": "每次调用都需要", "hint": "需要审批时，智能体调用不会立即执行：系统创建审批单，通过后才执行一次；驳回或过期则不执行。"},
     "useDescription": "用来源说明填入",
     "useTemplate": "插入模板",
     "kind": {

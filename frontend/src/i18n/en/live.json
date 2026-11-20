@@ -96,6 +96,27 @@
   },
   "actions": {
     "title": "Actions",
-    "pending": "Taking over, annotating, adding to an evaluation set and exporting arrive with handoff (T-081), annotations (T-082), evaluations (T-083) and data export (T-086)."
+    "annotate": "Annotate reply",
+    "noAnnotations": "No annotations",
+    "pendingStatus": "Pending",
+    "resolved": "Resolved",
+    "resolve": "Mark resolved",
+    "delete": "Delete",
+    "label": "Annotation label",
+    "note": "Notes (500 characters max)",
+    "cancel": "Cancel",
+    "save": "Save annotation",
+    "createFaq": "Create FAQ draft",
+    "createTestCase": "Add test case",
+    "knowledgeBase": "Knowledge base",
+    "selectKnowledgeBase": "Select a knowledge base",
+    "expected": "Expected behavior (1000 characters max)",
+    "create": "Create",
+    "labels": {
+      "correct": "Correct",
+      "incorrect_answer": "Incorrect answer",
+      "unsafe": "Unsafe",
+      "missing_knowledge": "Missing knowledge"
+    }
   }
 }

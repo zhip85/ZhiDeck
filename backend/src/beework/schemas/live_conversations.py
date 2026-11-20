@@ -111,6 +111,10 @@ class LiveConversationDetail(BaseModel):
     can_intervene: bool
     can_export: bool
     can_delete_memory: bool
+    can_annotate: bool
+    can_delete_annotation: bool
+    can_create_faq: bool
+    can_create_test_case: bool
 
 
 class MemoryItem(BaseModel):

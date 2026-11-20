@@ -459,6 +459,7 @@ class PostgresIntegrationTests(unittest.TestCase):
         from test_runtime import make_model
 
         with self.session_factory.begin() as db:
+            db.get(Tenant, self.tenant_id).plan = "enterprise"
             model = make_model(f"Concurrent {uuid4().hex[:8]}")
             db.add(model)
             environment = TenantModelEnvironment(

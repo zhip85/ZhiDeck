@@ -44,6 +44,7 @@ class CompliancePolicyResponse(BaseModel):
     retention_days: int
     redact_pii: bool
     allow_export: bool
+    require_evaluation_pass: bool = False
     row_version: int
     retention_choices: list[int]
     max_retention_days: int | None
@@ -53,5 +54,6 @@ class CompliancePolicyWriteRequest(BaseModel):
     retention_days: int = Field(ge=1, le=3650)
     redact_pii: bool
     allow_export: bool
+    require_evaluation_pass: bool = False
     # 0 when no policy has been saved yet.
     row_version: int = Field(ge=0)

@@ -321,6 +321,15 @@ def decide(db: Session, request: ApprovalRequest, actor_id: UUID, *, approve: bo
     if actor_id == request.requester_id or actor_id not in current_approvers(request):
         raise ApiError(403, "approval.not_approver", "你不是当前级别的审批人")
     comment = comment.strip()
+    if approve and request.policy_event == "publish":
+        from beework.compliance import get_policy
+
+        if get_policy(db, request.tenant_id).require_evaluation_pass:
+            gate = next((check for check in request.checks if check.get("kind") == "test_cases"), None)
+            if gate is None:
+                raise ApiError(409, "evaluation.gate_missing", "评测门禁已开启，但还没有回归测试，请先新增测试用例再发布")
+            if gate.get("level") != "ok":
+                raise ApiError(409, "evaluation.gate_failed", str(gate.get("label") or "评测尚未通过，请先等待通过后再批准"))
     if not approve and not comment:
         raise ApiError(422, "validation.invalid", "驳回必须填写意见")
     now = utc_now()

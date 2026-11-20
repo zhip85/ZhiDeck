@@ -30,7 +30,9 @@
     "saving": "Saving…",
     "saved": "Saved",
     "readOnly": "You do not have permission to change these settings.",
-    "conflict": "The settings were changed by someone else; they have been reloaded."
+    "conflict": "The settings were changed by someone else; they have been reloaded.",
+    "requireEvaluationPass": "Block publish unless regression tests pass",
+    "requireEvaluationPassHint": "Publishing will require an approval request and approvers cannot approve before regression tests pass."
   },
   "usage": {
     "title": "Subscription & usage",

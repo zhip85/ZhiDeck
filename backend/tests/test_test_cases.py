@@ -24,7 +24,7 @@ from beework.models import (
     User,
 )
 from beework.models.approvals import ApprovalRequest
-from beework.models.conversations import Conversation
+from beework.models.conversations import Conversation, TenantCompliancePolicy
 from beework.models.runtime import Run
 from beework.models.testcases import AssistantTestCase, AssistantTestRun
 from beework.security import hash_password
@@ -449,6 +449,46 @@ class TestCaseTests(unittest.TestCase):
 
     def approval(self, approval_id: str) -> dict:
         return self.client.get(f"/api/v1/approvals/{approval_id}", headers=self.admin).json()
+
+    def require_gate(self) -> None:
+        with self.session_factory.begin() as db:
+            row = db.scalar(select(TenantCompliancePolicy).where(TenantCompliancePolicy.tenant_id == self.ids["tenant"]))
+            if row is None:
+                row = TenantCompliancePolicy(tenant_id=self.ids["tenant"])
+                db.add(row)
+            row.require_evaluation_pass = True
+
+    def test_publish_gate_blocks_until_regression_tests_pass(self) -> None:
+        self.add_case("ok")
+        self.add_case("bad", expected="never said")
+        self.require_approval()
+        self.require_gate()
+        approval_id = self.client.post(self.url("publish"), json={}, headers=self.admin).json()["approval_id"]
+        approver = self.login("admin2")
+        running = self.client.post(f"/api/v1/approvals/{approval_id}/approve", json={}, headers=approver)
+        self.assertEqual((running.status_code, running.json()["code"]), (409, "evaluation.gate_failed"))
+        with self.session_factory() as db:
+            batch_id = db.scalar(select(AssistantTestRun.id).where(AssistantTestRun.approval_id == UUID(approval_id)))
+        self.work(str(batch_id))
+        failed = self.client.post(f"/api/v1/approvals/{approval_id}/approve", json={}, headers=approver)
+        self.assertEqual((failed.status_code, failed.json()["code"]), (409, "evaluation.gate_failed"))
+
+    def test_publish_gate_accepts_passing_regression_tests(self) -> None:
+        self.add_case("ok")
+        self.require_approval()
+        self.require_gate()
+        approval_id = self.client.post(self.url("publish"), json={}, headers=self.admin).json()["approval_id"]
+        with self.session_factory() as db:
+            batch_id = db.scalar(select(AssistantTestRun.id).where(AssistantTestRun.approval_id == UUID(approval_id)))
+        self.work(str(batch_id))
+        approver = self.login("admin2")
+        self.assertEqual(self.client.post(f"/api/v1/approvals/{approval_id}/approve", json={}, headers=approver).status_code, 200)
+
+    def test_publish_gate_requires_publish_approval_to_be_enabled(self) -> None:
+        self.add_case("ok")
+        self.require_gate()
+        blocked = self.client.post(self.url("publish"), json={}, headers=self.admin)
+        self.assertEqual((blocked.status_code, blocked.json()["code"]), (409, "evaluation.policy_required"))
 
     def test_publish_for_approval_runs_the_cases_and_attaches_the_result(self) -> None:
         self.add_case("a")

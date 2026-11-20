@@ -104,7 +104,7 @@ class PolicyTests(unittest.TestCase):
         self.slept: list[float] = []
 
     def entry_with(self, *, timeout_ms=None, retry=None):
-        self.entry = SimpleNamespace(id=uuid4(), name="Tool X", timeout_ms=timeout_ms, retry=retry)
+        self.entry = SimpleNamespace(id=uuid4(), name="Tool X", timeout_ms=timeout_ms, retry=retry, approval_mode="none")
 
     def ctx(self, **kwargs) -> ToolContext:
         kwargs.setdefault("sleep", self.slept.append)

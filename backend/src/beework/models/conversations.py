@@ -127,6 +127,7 @@ class TenantCompliancePolicy(Base, TenantOwnedMixin):
     retention_days: Mapped[int] = mapped_column(Integer, nullable=False, default=180)
     redact_pii: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     allow_export: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    require_evaluation_pass: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     row_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     updated_by: Mapped[str | None] = mapped_column(String(64))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)

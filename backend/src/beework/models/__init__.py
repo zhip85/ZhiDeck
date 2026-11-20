@@ -828,6 +828,7 @@ from beework.models import (  # noqa: E402,F401
     channels,
     components,
     conversations,
+    evaluations,
     faq,
     flow_connections,
     glossary,

@@ -45,6 +45,7 @@ import { AuditLogPage } from './pages/audit/AuditLogPage'
 import { LiveConversationDetailPage } from './pages/conversations/LiveConversationDetailPage'
 import { LiveConversationsPage } from './pages/conversations/LiveConversationsPage'
 import { AnnotationsPage } from './pages/conversations/AnnotationsPage'
+import { EvaluationDetailPage, EvaluationsPage } from './pages/conversations/EvaluationsPage'
 import { TracesPage } from './pages/traces/TracesPage'
 import { InviteAcceptancePage } from './pages/auth/InviteAcceptancePage'
 import { LoginPage } from './pages/auth/LoginPage'
@@ -439,6 +440,12 @@ function App() {
             <span>{t('nav:annotations')}</span>
           </NavLink>
         )}
+        {hasPermission('evaluations:view') && (
+          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:evaluations') : undefined} to="/evaluations">
+            <ClipboardCheck size={18} strokeWidth={1.8} />
+            <span>{t('nav:evaluations')}</span>
+          </NavLink>
+        )}
         {hasPermission('traces:view') && (
           <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:traces') : undefined} to="/traces">
             <Activity size={18} strokeWidth={1.8} />
@@ -546,6 +553,8 @@ function App() {
             <Route path="/conversations" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationsPage environment={environment} key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/conversations/:id" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationDetailPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/annotations" element={hasPermission('annotations:view') && activeTenant ? <AnnotationsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('annotations:edit')} canDelete={hasPermission('annotations:delete')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/evaluations" element={hasPermission('evaluations:view') && activeTenant ? <EvaluationsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('evaluations:edit')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/evaluations/:evaluationId" element={hasPermission('evaluations:view') && activeTenant ? <EvaluationDetailPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('evaluations:edit')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/audit" element={hasPermission('audit:view') && activeTenant ? <AuditLogPage key={activeTenant.id} tenantId={activeTenant.id} canExport={hasPermission('audit:export')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/notifications" element={activeTenant ? <NotificationsPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/channels" element={hasPermission('channels:view') && activeTenant ? <ChannelsPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />

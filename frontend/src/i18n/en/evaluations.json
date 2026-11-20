@@ -1,0 +1,28 @@
+{
+  "eyebrow": "Operations · Evaluations",
+  "title": "Evaluations",
+  "subtitle": "Score an agent version on a dataset and catch regressions before publishing",
+  "new": "New evaluation",
+  "empty": "No evaluations yet.",
+  "failed": "Action failed, please retry",
+  "cancel": "Cancel",
+  "start": "Start evaluation",
+  "stop": "Stop",
+  "export": "Export CSV",
+  "columns": { "name": "Name", "assistant": "Agent", "status": "Status", "score": "Score / threshold", "created": "Created" },
+  "status": { "queued": "Queued", "running": "Running", "passed": "Passed", "failed": "Failed", "cancelled": "Cancelled" },
+  "itemStatus": { "passed": "Passed", "failed": "Failed", "error": "Error" },
+  "metrics": { "accuracy": "Answer accuracy", "grounding": "Grounding", "safety": "Safety", "latency": "Latency" },
+  "source": { "test_cases": "Agent test cases", "csv": "Upload CSV", "annotations": "Annotated conversations" },
+  "labels": { "correct": "Correct", "incorrect_answer": "Incorrect answer", "unsafe": "Unsafe", "missing_knowledge": "Missing knowledge" },
+  "form": {
+    "name": "Evaluation name", "assistant": "Agent", "choose": "Choose", "version": "Version", "draft": "Draft", "dataset": "Dataset",
+    "csv": "CSV content", "csvHint": "Columns: input (required), expected, type; up to 200 rows per evaluation.",
+    "labels": "Annotation labels", "labelsHint": "Leave empty for all annotations; the question is the user message before the annotated reply.",
+    "metrics": "Metrics", "threshold": "Pass threshold (%)"
+  },
+  "detail": {
+    "metric": "Metric", "score": "Score", "previous": "Previous evaluation", "overall": "Overall", "threshold": "threshold {{value}}%",
+    "input": "Input", "expected": "Expected", "actual": "Actual reply", "result": "Result", "reason": "Reason", "trace": "Trace"
+  }
+}

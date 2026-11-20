@@ -1,0 +1,28 @@
+{
+  "eyebrow": "运营 · 评测",
+  "title": "评测",
+  "subtitle": "用数据集给智能体版本打分，发布前先看有没有退步",
+  "new": "新建评测",
+  "empty": "还没有评测。",
+  "failed": "操作失败，请重试",
+  "cancel": "取消",
+  "start": "开始评测",
+  "stop": "停止",
+  "export": "导出 CSV",
+  "columns": { "name": "名称", "assistant": "智能体", "status": "状态", "score": "总分 / 阈值", "created": "创建时间" },
+  "status": { "queued": "排队中", "running": "运行中", "passed": "通过", "failed": "未通过", "cancelled": "已取消" },
+  "itemStatus": { "passed": "通过", "failed": "未通过", "error": "出错" },
+  "metrics": { "accuracy": "回答准确率", "grounding": "有据性", "safety": "安全性", "latency": "延迟" },
+  "source": { "test_cases": "智能体测试用例", "csv": "上传 CSV", "annotations": "标注会话" },
+  "labels": { "correct": "回答正确", "incorrect_answer": "回答错误", "unsafe": "不安全", "missing_knowledge": "缺少知识" },
+  "form": {
+    "name": "评测名称", "assistant": "智能体", "choose": "请选择", "version": "版本", "draft": "草稿", "dataset": "数据集",
+    "csv": "CSV 内容", "csvHint": "列：input（必填）、expected、type；单次最多 200 条。",
+    "labels": "标注标签", "labelsHint": "不选则取全部标注；用户问题取自标注回复之前的提问。",
+    "metrics": "指标", "threshold": "通过阈值（%）"
+  },
+  "detail": {
+    "metric": "指标", "score": "得分", "previous": "上次评测", "overall": "总分", "threshold": "阈值 {{value}}%",
+    "input": "输入", "expected": "期望", "actual": "实际回复", "result": "结果", "reason": "原因", "trace": "调用记录"
+  }
+}

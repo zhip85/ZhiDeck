@@ -26,6 +26,7 @@ from beework import (
 from beework import (
     documents as _documents,  # noqa: F401  (registers knowledge.*_document jobs and hooks)
 )
+from beework import evaluations as _evaluations  # noqa: F401  (registers the evaluations.run job)
 from beework import events as _events  # noqa: F401  (registers events.dispatch)
 from beework import (
     faqs as _faqs,  # noqa: F401  (registers knowledge.*_faq jobs and hooks)

@@ -9,6 +9,7 @@ type Policy = {
   retention_days: number
   redact_pii: boolean
   allow_export: boolean
+  require_evaluation_pass: boolean
   row_version: number
   retention_choices: number[]
   max_retention_days: number | null
@@ -58,6 +59,7 @@ export function DataPrivacyPage({ tenantId, canEdit }: { tenantId: string; canEd
             retention_days: draft.retention_days,
             redact_pii: draft.redact_pii,
             allow_export: draft.allow_export,
+            require_evaluation_pass: draft.require_evaluation_pass,
             row_version: draft.row_version,
           }),
         },
@@ -82,6 +84,7 @@ export function DataPrivacyPage({ tenantId, canEdit }: { tenantId: string; canEd
     policy.retention_days !== draft.retention_days
     || policy.redact_pii !== draft.redact_pii
     || policy.allow_export !== draft.allow_export
+    || policy.require_evaluation_pass !== draft.require_evaluation_pass
   )
 
   return (
@@ -112,6 +115,10 @@ export function DataPrivacyPage({ tenantId, canEdit }: { tenantId: string; canEd
           <label className="privacy-toggle">
             <input checked={draft.allow_export} disabled={!canEdit} onChange={(event) => setDraft({ ...draft, allow_export: event.target.checked })} type="checkbox" />
             <span><strong>{t('privacy.export')}</strong><small>{t('privacy.exportHint')}</small></span>
+          </label>
+          <label className="privacy-toggle">
+            <input checked={draft.require_evaluation_pass} disabled={!canEdit} onChange={(event) => setDraft({ ...draft, require_evaluation_pass: event.target.checked })} type="checkbox" />
+            <span><strong>{t('privacy.requireEvaluationPass')}</strong><small>{t('privacy.requireEvaluationPassHint')}</small></span>
           </label>
           {canEdit
             ? <button className="primary-button" disabled={saving || !dirty} onClick={() => void save()} type="button">{saving ? t('privacy.saving') : t('privacy.save')}</button>

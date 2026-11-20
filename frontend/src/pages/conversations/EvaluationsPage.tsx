@@ -81,10 +81,14 @@ function CreateDialog({ tenantId, onClose, onCreated }: { tenantId: string; onCl
   const [labels, setLabels] = useState<string[]>([])
   const [metrics, setMetrics] = useState<Metric[]>(['accuracy'])
   const [threshold, setThreshold] = useState('85')
+  const [models, setModels] = useState<{ id: string; display_name: string; provider: string }[]>([])
+  const [judgeModelId, setJudgeModelId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    apiRequest<{ models: { id: string; display_name: string; provider: string }[]; default_model_id: string | null }>('/api/v1/assistants/model-options', {}, tenantId)
+      .then((value) => { setModels(value.models); setJudgeModelId(value.default_model_id || value.models[0]?.id || '') }).catch(() => setModels([]))
     apiRequest<{ items: AssistantOption[] }>('/api/v1/assistants?limit=100&sort=name_asc', {}, tenantId).then((value) => setAssistants(value.items)).catch(() => setAssistants([]))
   }, [tenantId])
   useEffect(() => {
@@ -98,7 +102,7 @@ function CreateDialog({ tenantId, onClose, onCreated }: { tenantId: string; onCl
     try {
       const created = await apiRequest<Summary>('/api/v1/evaluations', {
         method: 'POST',
-        body: JSON.stringify({ name: name.trim(), assistant_id: assistantId, version_id: versionId || null, source, csv: source === 'csv' ? csv : null, labels: source === 'annotations' ? labels : [], metrics, threshold: Math.min(100, Math.max(1, Number(threshold) || 85)) }),
+        body: JSON.stringify({ name: name.trim(), assistant_id: assistantId, version_id: versionId || null, source, csv: source === 'csv' ? csv : null, labels: source === 'annotations' ? labels : [], metrics, judge_model_id: judgeModelId || null, threshold: Math.min(100, Math.max(1, Number(threshold) || 85)) }),
       }, tenantId)
       onCreated(created.id)
     } catch (failure) {
@@ -126,13 +130,20 @@ function CreateDialog({ tenantId, onClose, onCreated }: { tenantId: string; onCl
             <select onChange={(event) => setSource(event.target.value as typeof source)} value={source}>
               <option value="test_cases">{t('source.test_cases')}</option><option value="csv">{t('source.csv')}</option><option value="annotations">{t('source.annotations')}</option>
             </select></label>
-          {source === 'csv' && <label className="kb-field"><span>{t('form.csv')}</span><textarea onChange={(event) => setCsv(event.target.value)} placeholder="input,expected,type" rows={5} value={csv} /><small>{t('form.csvHint')}</small></label>}
+          {source === 'csv' && <label className="kb-field"><span>{t('form.csv')}</span><input accept=".csv,text/csv" onChange={async (event) => {
+            const file = event.target.files?.[0]
+            if (file) setCsv(await file.text())
+          }} type="file" /><textarea onChange={(event) => setCsv(event.target.value)} placeholder="input,expected,type" rows={5} value={csv} /><small>{t('form.csvHint')}</small></label>}
           {source === 'annotations' && <div className="kb-field"><span>{t('form.labels')}</span><div className="routing-checks">
             {['correct', 'incorrect_answer', 'unsafe', 'missing_knowledge'].map((value) => <label key={value}><input checked={labels.includes(value)} onChange={() => toggle(labels, value, setLabels)} type="checkbox" />{t(`labels.${value}`)}</label>)}
           </div><small>{t('form.labelsHint')}</small></div>}
           <div className="kb-field"><span>{t('form.metrics')}</span><div className="routing-checks">
             {METRICS.map((value) => <label key={value}><input checked={metrics.includes(value)} onChange={() => toggle(metrics, value, setMetrics)} type="checkbox" />{t(`metrics.${value}`)}</label>)}
           </div></div>
+          <label className="kb-field"><span>{t('form.judge')}</span>
+            <select onChange={(event) => setJudgeModelId(event.target.value)} required value={judgeModelId}>
+              {models.map((model) => <option key={model.id} value={model.id}>{model.display_name} ({model.provider})</option>)}
+            </select><small>{t('form.judgeHint')}</small></label>
           <label className="kb-field"><span>{t('form.threshold')}</span><input inputMode="numeric" onChange={(event) => setThreshold(event.target.value.replace(/\D/g, ''))} value={threshold} /></label>
         </fieldset>
         {error && <p className="form-error" role="alert">{error}</p>}

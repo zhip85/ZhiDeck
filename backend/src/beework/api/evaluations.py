@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from beework.api.assistants import _audit, _load, _visible_statement
+from beework.api.assistants import _audit, _enabled_chat_models, _load, _visible_statement
 from beework.api.conventions import ApiError
 from beework.api.runs import _admit
 from beework.auth import require_csrf
@@ -90,6 +90,7 @@ def create(
     assistant = _load(db, membership, payload.assistant_id)
     ensure_entitlement(db, assistant.tenant_id, "evaluations")
     _admit(db, membership, assistant)
+    db.refresh(assistant, with_for_update=True)
     expire_stale(db, membership.tenant_id)
     busy = db.scalar(
         select(func.count()).select_from(Evaluation).where(
@@ -116,6 +117,10 @@ def create(
         _, _, label = resolve_target(db, assistant, target)
     except RuntimeFailure as exc:
         raise ApiError(409, exc.code, exc.message) from exc
+    if payload.judge_model_id is not None:
+        models, _environment = _enabled_chat_models(db, assistant.tenant_id)
+        if payload.judge_model_id not in {model.id for model, _default in models}:
+            raise ApiError(422, "evaluation.judge_model", "请选择当前环境已启用的对话模型")
     enforce_quota(db, membership.tenant_id, "monthly_points", 1, "本月模型点数已用完，请联系平台升级或等待下月重置")
     evaluation = create_evaluation(
         db, assistant, name=payload.name, target=target, target_label=label,

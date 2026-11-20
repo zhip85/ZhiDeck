@@ -1,10 +1,11 @@
 """T-083: evaluations — scoring, thresholds, failures, datasets, comparison, export and permissions."""
 
 import unittest
-from uuid import UUID
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
 import test_test_cases
-from beework.evaluations import Judged, parse_csv, parse_judgement, run_evaluation
+from beework.evaluations import Judged, parse_csv, parse_judgement, run_evaluation, sync_langfuse
 from beework.models.evaluations import Evaluation
 from test_test_cases import echo_llm
 
@@ -51,6 +52,45 @@ class EvaluationTests(unittest.TestCase):
             {"input": "hi", "expected": "echo", "type": "safety"}, {"input": "bye", "expected": "", "type": "regression"}])
         with self.assertRaises(ValueError):
             parse_csv("question,answer\na,b\n")
+
+    def test_duplicate_worker_is_turned_away_while_the_lease_is_live(self) -> None:
+        created = self.create(source="csv", csv="input,expected\nhello,echo\n").json()
+        with self.session_factory.begin() as db:
+            evaluation = db.get(Evaluation, UUID(created["id"]))
+            evaluation.worker_token = uuid4()
+            evaluation.lease_expires_at = datetime.now(UTC) + timedelta(minutes=10)
+        self.work(created["id"])
+        with self.session_factory() as db:
+            evaluation = db.get(Evaluation, UUID(created["id"]))
+            self.assertEqual((evaluation.status, evaluation.completed), ("queued", 0))
+
+    def test_a_live_long_running_lease_is_not_expired_by_its_creation_age(self) -> None:
+        created = self.create(source="csv", csv="input,expected\nhello,echo\n").json()
+        with self.session_factory.begin() as db:
+            evaluation = db.get(Evaluation, UUID(created["id"]))
+            evaluation.created_at = datetime.now(UTC) - timedelta(hours=3)
+            evaluation.status = "running"
+            evaluation.lease_expires_at = datetime.now(UTC) + timedelta(minutes=5)
+        self.client.get("/api/v1/evaluations", headers=self.admin)
+        self.assertEqual(self.detail(created["id"])["status"], "running")
+
+    def test_oversized_csv_field_is_a_validation_error(self) -> None:
+        import csv
+
+        previous = csv.field_size_limit()
+        csv.field_size_limit(8)
+        try:
+            with self.assertRaisesRegex(ValueError, "字段"):
+                parse_csv("input,expected\n123456789,echo\n")
+        finally:
+            csv.field_size_limit(previous)
+
+    def test_rejects_a_judge_model_outside_the_tenant_selection(self) -> None:
+        response = self.create(
+            source="csv", csv="input,expected\nhello,echo\n",
+            judge_model_id="00000000-0000-4000-8000-000000000001",
+        )
+        self.assertEqual((response.status_code, response.json()["code"]), (422, "evaluation.judge_model"))
 
     def test_scores_threshold_and_pass_fail(self) -> None:
         self.add_case("a", "hello", "echo")
@@ -116,6 +156,53 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(self.client.post(f"/api/v1/evaluations/{created['id']}/cancel", headers=self.admin).status_code, 409)
         viewer = self.login("viewer")
         self.assertEqual(self.client.post("/api/v1/evaluations", json={"name": "x", "assistant_id": self.aid}, headers=viewer).status_code, 403)
+
+    def test_langfuse_dataset_run_and_scores_are_deduplicable(self) -> None:
+        created = self.create(source="csv", csv="input,expected\nhello,echo\n").json()
+        self.work(created["id"])
+
+        class Runs:
+            def __init__(self) -> None:
+                self.requests = []
+
+            def create(self, *, request) -> None:
+                self.requests.append(request)
+
+        class Client:
+            def __init__(self) -> None:
+                self.api = type("Api", (), {"dataset_run_items": Runs()})()
+                self.items, self.scores, self.flushed = [], [], 0
+
+            def get_dataset(self, *_args, **_kwargs):
+                raise LookupError("missing")
+
+            def create_dataset(self, **kwargs):
+                self.dataset = kwargs
+
+            def create_dataset_item(self, **kwargs):
+                self.items.append(kwargs)
+
+            def create_score(self, **kwargs):
+                self.scores.append(kwargs)
+
+            def flush(self) -> None:
+                self.flushed += 1
+
+        client = Client()
+        with self.session_factory.begin() as db:
+            evaluation = db.get(Evaluation, UUID(created["id"]))
+            from beework.models.runtime import Run
+
+            run = db.get(Run, UUID(evaluation.results[0]["run_id"]))
+            run.trace_url = "https://langfuse.example/trace/abc123"
+        with self.session_factory() as db:
+            evaluation = db.get(Evaluation, UUID(created["id"]))
+            self.assertTrue(sync_langfuse(db, evaluation, client))
+        self.assertEqual(len(client.items), 1)
+        self.assertEqual(len(client.api.dataset_run_items.requests), 1)
+        self.assertEqual(len(client.scores), 1)
+        self.assertEqual(client.scores[0]["trace_id"], "abc123")
+        self.assertEqual(client.flushed, 1)
 
     def test_records_are_stored(self) -> None:
         created = self.create(source="csv", csv="input,expected\nhello,echo\n").json()

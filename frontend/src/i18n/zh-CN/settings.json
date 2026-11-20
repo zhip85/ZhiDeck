@@ -30,7 +30,9 @@
     "saving": "保存中…",
     "saved": "已保存",
     "readOnly": "你没有修改这些设置的权限。",
-    "conflict": "设置已被他人修改，已为你刷新。"
+    "conflict": "设置已被他人修改，已为你刷新。",
+    "requireEvaluationPass": "评测未通过时禁止发布",
+    "requireEvaluationPassHint": "开启后发布必须走审批流程；回归测试通过前，审批人不能批准。"
   },
   "usage": {
     "title": "订阅与用量",

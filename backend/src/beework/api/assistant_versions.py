@@ -179,6 +179,14 @@ def _submit_publish(
     source_version_id: UUID | None = None,
 ) -> AssistantVersion | PendingApproval:
     """Hand the publish to the approval engine: applied now when the policy is off, otherwise a pending request."""
+    from beework.compliance import get_policy
+
+    if get_policy(db, assistant.tenant_id).require_evaluation_pass and not ensure_policies(db, assistant.tenant_id)["publish"].enabled:
+        raise ApiError(
+            409,
+            "evaluation.policy_required",
+            "开启“未通过不可发布”后，必须开启发布审批策略，以便等待回归测试完成",
+        )
     warnings = [{"label": i.message, "level": "warn"} for i in issues if i.severity != "blocker"]
     result = submit_change(
         db,

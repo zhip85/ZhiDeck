@@ -21,6 +21,7 @@ def _response(db: Session, membership: Membership) -> CompliancePolicyResponse:
         retention_days=policy.retention_days,
         redact_pii=policy.redact_pii,
         allow_export=policy.allow_export,
+        require_evaluation_pass=policy.require_evaluation_pass,
         row_version=policy.row_version,
         retention_choices=allowed_retention_choices(policy.max_retention_days),
         max_retention_days=policy.max_retention_days,
@@ -59,6 +60,7 @@ def update_compliance(
         "retention_days": str(current.retention_days),
         "redact_pii": str(current.redact_pii),
         "allow_export": str(current.allow_export),
+        "require_evaluation_pass": str(current.require_evaluation_pass),
     }
     if row is None:
         if payload.row_version != 0:
@@ -71,6 +73,7 @@ def update_compliance(
     row.retention_days = payload.retention_days
     row.redact_pii = payload.redact_pii
     row.allow_export = payload.allow_export
+    row.require_evaluation_pass = payload.require_evaluation_pass
     row.updated_by = actor.display_name if actor else None
     db.add(
         AuditEvent(
@@ -82,6 +85,7 @@ def update_compliance(
                 "retention_days": str(payload.retention_days),
                 "redact_pii": str(payload.redact_pii),
                 "allow_export": str(payload.allow_export),
+                "require_evaluation_pass": str(payload.require_evaluation_pass),
             },
         )
     )

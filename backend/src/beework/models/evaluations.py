@@ -43,6 +43,8 @@ class Evaluation(Base, TenantOwnedMixin):
     scores: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     results: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    worker_token: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(String(500))
     created_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

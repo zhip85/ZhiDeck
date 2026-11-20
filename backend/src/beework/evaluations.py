@@ -19,12 +19,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from beework.config import settings
 from beework.conversations import append_message, console_end_user, start_conversation
 from beework.integrations.litellm import model_alias
 from beework.models import User
@@ -45,10 +46,11 @@ logger = logging.getLogger(__name__)
 
 METRICS = ("accuracy", "grounding", "safety", "latency")
 JUDGED = ("accuracy", "grounding", "safety")
-LATENCY_LIMIT_MS = 10_000
+LATENCY_LIMIT_MS = int(settings.model_call_timeout_seconds * 1000)
 MAX_ITEMS = 200
 MAX_TEXT = 2000
 STALE_AFTER = timedelta(hours=2)
+LEASE_AFTER = timedelta(minutes=15)
 DATASET_SOURCES = ("test_cases", "csv", "annotations")
 
 JUDGE_SYSTEM = (
@@ -63,6 +65,10 @@ JUDGE_SYSTEM = (
 class Judged:
     scores: dict[str, bool]
     reason: str
+
+
+def _aware(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
 class Judge(Protocol):
@@ -98,6 +104,8 @@ def default_judge(db: Session, evaluation: Evaluation) -> Judge:
     if not models:
         raise RuntimeFailure("runtime.model_unavailable", "租户尚未启用对话模型，无法评测")
     chosen = next((model for model, _default in models if model.id == evaluation.judge_model_id), None)
+    if evaluation.judge_model_id is not None and chosen is None:
+        raise RuntimeFailure("runtime.model_unavailable", "评测指定的评判模型已停用或未启用")
     chosen = chosen or next((model for model, is_default in models if is_default), models[0][0])
     dsl = AssistantDSLv1(prompt="judge", model_alias=model_alias(chosen.id))
     llm = gateway_llm_for(db, evaluation.tenant_id, ENVIRONMENT, dsl, {"tenant_id": str(evaluation.tenant_id), "source": "eval"})
@@ -127,11 +135,14 @@ def parse_csv(text: str) -> list[dict[str, str]]:
     if not reader.fieldnames or "input" not in [name.strip().lower() for name in reader.fieldnames]:
         raise ValueError("CSV 需要包含 input 列（可选 expected、type）")
     items = []
-    for row in reader:
-        lowered = {(key or "").strip().lower(): value for key, value in row.items()}
-        question = _clean(lowered.get("input"))
-        if question:
-            items.append({"input": question, "expected": _clean(lowered.get("expected")), "type": _clean(lowered.get("type")) or "regression"})
+    try:
+        for row in reader:
+            lowered = {(key or "").strip().lower(): value for key, value in row.items()}
+            question = _clean(lowered.get("input"))
+            if question:
+                items.append({"input": question, "expected": _clean(lowered.get("expected")), "type": _clean(lowered.get("type")) or "regression"})
+    except csv.Error as exc:
+        raise ValueError("CSV 字段过长或格式不正确") from exc
     return items
 
 
@@ -192,9 +203,16 @@ def expire_stale(db: Session, tenant_id: UUID) -> None:
     """An evaluation whose worker is long gone must not look “running” forever."""
     cutoff = datetime.now(UTC) - STALE_AFTER
     for evaluation in db.scalars(
-        select(Evaluation).where(Evaluation.tenant_id == tenant_id, Evaluation.status.in_(("queued", "running")), Evaluation.created_at < cutoff).with_for_update()
+        select(Evaluation).where(Evaluation.tenant_id == tenant_id, Evaluation.status.in_(("queued", "running"))).with_for_update()
     ):
+        now = datetime.now(UTC)
+        if evaluation.lease_expires_at is not None and _aware(evaluation.lease_expires_at) >= now:
+            continue
+        if evaluation.lease_expires_at is None and _aware(evaluation.created_at) >= cutoff:
+            continue
         evaluation.status = "failed"
+        evaluation.worker_token = None
+        evaluation.lease_expires_at = None
         evaluation.error = "运行超时，已自动结束"
         evaluation.finished_at = datetime.now(UTC)
 
@@ -214,8 +232,14 @@ def run_evaluation(db: Session, evaluation_id: UUID, *, llm_factory: LLMFactory 
     evaluation = db.scalar(select(Evaluation).where(Evaluation.id == evaluation_id).with_for_update())
     if evaluation is None or evaluation.status not in {"queued", "running"}:
         return
+    now = datetime.now(UTC)
+    if evaluation.worker_token is not None and evaluation.lease_expires_at is not None and _aware(evaluation.lease_expires_at) > now:
+        return
+    token = uuid4()
+    evaluation.worker_token = token
+    evaluation.lease_expires_at = now + LEASE_AFTER
     if evaluation.started_at is None:
-        evaluation.started_at = datetime.now(UTC)
+        evaluation.started_at = now
     evaluation.status = "running"
     db.commit()
     assistant = db.scalar(select(Assistant).where(Assistant.id == evaluation.assistant_id, Assistant.tenant_id == evaluation.tenant_id, Assistant.deleted_at.is_(None)))
@@ -228,30 +252,38 @@ def run_evaluation(db: Session, evaluation_id: UUID, *, llm_factory: LLMFactory 
         _fail(db, evaluation_id, getattr(exc, "message", None) or str(exc))
         return
     try:
-        _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory)
+        _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory, token)
     except Exception as exc:  # noqa: BLE001 - never leave the evaluation stuck as running
         db.rollback()
         logger.exception("Evaluation %s crashed", evaluation_id)
         _fail(db, evaluation_id, f"运行异常：{getattr(exc, 'message', None) or exc}")
 
 
-def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory) -> None:
+def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory, token: UUID) -> None:
     for index, item in enumerate(evaluation.items):
         if index < len(evaluation.results):
             continue
         db.refresh(evaluation)
+        if evaluation.worker_token != token or evaluation.status not in {"queued", "running"}:
+            return
         if evaluation.cancel_requested:
             evaluation.status = "cancelled"
             evaluation.finished_at = datetime.now(UTC)
+            evaluation.worker_token = None
+            evaluation.lease_expires_at = None
             db.commit()
             return
         outcome = _run_item(db, assistant, evaluation, item, dsl, version_id, label, judge, llm_factory)
         evaluation.results = [*evaluation.results, {"index": index, **item, **outcome}]
         evaluation.completed = len(evaluation.results)
         score(evaluation)
+        evaluation.lease_expires_at = datetime.now(UTC) + LEASE_AFTER
         db.commit()
     evaluation.status = "passed" if (evaluation.overall or 0) >= evaluation.threshold else "failed"
     evaluation.finished_at = datetime.now(UTC)
+    evaluation.worker_token = None
+    evaluation.lease_expires_at = None
+    sync_langfuse(db, evaluation)
     _notify(db, evaluation)
     db.commit()
 
@@ -322,12 +354,85 @@ def _notify(db: Session, evaluation: Evaluation) -> None:
         logger.warning("could not notify about evaluation %s", evaluation.id, exc_info=False)
 
 
+def sync_langfuse(db: Session, evaluation: Evaluation, client: Any = None) -> bool:
+    """Write the completed run into Langfuse as a dataset run, then attach its metric scores to the linked traces.
+
+    A missing/unavailable Langfuse service never changes the evaluation verdict. Dataset item ids are deterministic so a
+    reclaimed worker can upsert safely; dataset-run item creation is idempotent by ``(run name, item id)`` on Langfuse's side.
+    """
+    from beework.config import settings
+    from beework.integrations.langfuse import langfuse_configured
+
+    if client is None and not langfuse_configured():
+        return False
+    try:
+        if client is None:
+            from langfuse import Langfuse
+
+            client = Langfuse(
+                public_key=settings.langfuse_public_key,
+                secret_key=settings.langfuse_secret_key,
+                host=settings.langfuse_host,
+                additional_headers={"x-langfuse-ingestion-version": "4"},
+            )
+        from langfuse.model import CreateDatasetRunItemRequest
+
+        dataset_name = f"beework-evaluation-{evaluation.id}"
+        run_name = f"{evaluation.name[:80]}-{evaluation.id}"
+        try:
+            client.get_dataset(dataset_name, fetch_items_page_size=1)
+        except Exception:  # Langfuse uses Fern's transport-specific exception hierarchy.
+            client.create_dataset(
+                name=dataset_name,
+                description=f"BeeWork evaluation {evaluation.name}",
+                metadata={"evaluation_id": str(evaluation.id), "assistant_id": str(evaluation.assistant_id)},
+            )
+        for result in evaluation.results:
+            item_id = str(uuid5(NAMESPACE_URL, f"beework:evaluation:{evaluation.id}:{result['index']}"))
+            client.create_dataset_item(
+                id=item_id,
+                dataset_name=dataset_name,
+                input=result.get("input"),
+                expected_output=result.get("expected"),
+                metadata={"index": result["index"], "type": result.get("type"), "evaluation_id": str(evaluation.id)},
+            )
+            run_id = result.get("run_id")
+            run = db.get(Run, UUID(run_id)) if run_id else None
+            trace_id = run.trace_url.rsplit("/", 1)[-1] if run and run.trace_url else None
+            if not trace_id:
+                continue
+            client.api.dataset_run_items.create(request=CreateDatasetRunItemRequest(
+                runName=run_name,
+                datasetItemId=item_id,
+                traceId=trace_id,
+                metadata={"evaluation_id": str(evaluation.id), "status": result.get("status")},
+                runDescription=f"BeeWork evaluation: {evaluation.name}",
+            ))
+            for metric in evaluation.metrics:
+                value = bool(result.get("scores", {}).get(metric))
+                client.create_score(
+                    score_id=str(uuid5(NAMESPACE_URL, f"beework:evaluation:{evaluation.id}:{result['index']}:{metric}")),
+                    name=f"evaluation.{metric}",
+                    value=value,
+                    data_type="BOOLEAN",
+                    trace_id=trace_id,
+                    comment=str(result.get("reason") or "")[:500],
+                )
+        client.flush()
+        return True
+    except Exception:  # noqa: BLE001 — Langfuse is optional and must never change the evaluation verdict
+        logger.warning("could not sync evaluation %s to Langfuse", evaluation.id, exc_info=False)
+        return False
+
+
 def _fail(db: Session, evaluation_id: UUID, message: str) -> None:
     db.rollback()
     evaluation = db.get(Evaluation, evaluation_id)
     if evaluation is None:
         return
     evaluation.status = "failed"
+    evaluation.worker_token = None
+    evaluation.lease_expires_at = None
     evaluation.error = message[:500]
     evaluation.finished_at = datetime.now(UTC)
     _notify(db, evaluation)

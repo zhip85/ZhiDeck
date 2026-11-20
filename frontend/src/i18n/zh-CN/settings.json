@@ -32,7 +32,10 @@
     "readOnly": "你没有修改这些设置的权限。",
     "conflict": "设置已被他人修改，已为你刷新。",
     "requireEvaluationPass": "评测未通过时禁止发布",
-    "requireEvaluationPassHint": "开启后发布必须走审批流程；回归测试通过前，审批人不能批准。"
+    "requireEvaluationPassHint": "开启后发布必须走审批流程；回归测试通过前，审批人不能批准。",
+    "requireRouteEvaluationPass": "路由准确率不足时禁止发布",
+    "requireRouteEvaluationPassHint": "当前草稿和 JEV 模型的最新路由评测必须达到设定准确率。",
+    "routeAccuracyThreshold": "最低路由准确率（%）"
   },
   "usage": {
     "title": "订阅与用量",

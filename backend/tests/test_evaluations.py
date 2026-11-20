@@ -4,12 +4,28 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from threading import Event, Thread
 from time import sleep
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import test_test_cases
-from beework.evaluations import Judged, parse_csv, parse_judgement, run_evaluation, sync_langfuse
+from sqlalchemy import select
+from beework.approvals import ensure_policies
+from beework.evaluations import (
+    Judged,
+    _run_route_item,
+    parse_csv,
+    parse_judgement,
+    route_analysis,
+    route_evaluation_gate,
+    run_evaluation,
+    sync_langfuse,
+)
+from beework.models.assistants import Assistant
+from beework.models.conversations import TenantCompliancePolicy
 from beework.models.evaluations import Evaluation
+from beework.runtime.intent import Candidate, ClassifyResult, Scored
+from beework.runtime.oc import IntentConfig
 from test_test_cases import echo_llm
 
 
@@ -31,7 +47,7 @@ def fake_judge(_db, _evaluation):
 
 class EvaluationTests(unittest.TestCase):
     __test__ = True
-    for _name in ("setUpClass", "tearDownClass", "setUp", "login", "url", "add_case"):
+    for _name in ("setUpClass", "tearDownClass", "setUp", "login", "url", "add_case", "approval"):
         locals()[_name] = test_test_cases.TestCaseTests.__dict__[_name]
     del _name
 
@@ -39,9 +55,12 @@ class EvaluationTests(unittest.TestCase):
         payload = {"name": "Nightly", "assistant_id": self.aid, "metrics": ["accuracy"], **body}
         return self.client.post("/api/v1/evaluations", json=payload, headers=self.admin)
 
-    def work(self, evaluation_id: str, judge=fake_judge) -> None:
+    def work(self, evaluation_id: str, judge=fake_judge, route_classifier_factory=None) -> None:
         with self.session_factory() as db:
-            run_evaluation(db, UUID(evaluation_id), llm_factory=echo_llm, judge_factory=judge)
+            run_evaluation(
+                db, UUID(evaluation_id), llm_factory=echo_llm, judge_factory=judge,
+                route_classifier_factory=route_classifier_factory,
+            )
 
     def detail(self, evaluation_id: str) -> dict:
         return self.client.get(f"/api/v1/evaluations/{evaluation_id}", headers=self.admin).json()
@@ -244,33 +263,51 @@ class EvaluationTests(unittest.TestCase):
         viewer = self.login("viewer")
         self.assertEqual(self.client.post("/api/v1/evaluations", json={"name": "x", "assistant_id": self.aid}, headers=viewer).status_code, 403)
 
-    def test_langfuse_dataset_run_and_scores_are_deduplicable(self) -> None:
+    def test_langfuse_experiment_and_scores_are_deduplicable(self) -> None:
         created = self.create(source="csv", csv="input,expected\nhello,echo\n").json()
         self.work(created["id"])
 
-        class Runs:
+        class Dataset:
             def __init__(self) -> None:
-                self.requests = []
+                self.items = []
+                self.experiments = []
 
-            def create(self, *, request) -> None:
-                self.requests.append(request)
+            def run_experiment(self, **kwargs):
+                self.experiments.append(kwargs)
+                results = []
+                for item in self.items:
+                    output = kwargs["task"](item=item)
+                    scores = kwargs["evaluators"][0](
+                        input=item.input,
+                        output=output,
+                        expected_output=item.expected_output,
+                        metadata=item.metadata,
+                    )
+                    results.append(SimpleNamespace(item=item, output=output, evaluations=scores))
+                return SimpleNamespace(item_results=results)
 
         class Client:
             def __init__(self) -> None:
-                self.api = type("Api", (), {"dataset_run_items": Runs()})()
-                self.items, self.scores, self.flushed = [], [], 0
+                self.dataset = Dataset()
+                self.datasets_created = []
+                self.items_created = []
+                self.scores = {}
+                self.flushed = 0
 
             def get_dataset(self, *_args, **_kwargs):
-                raise LookupError("missing")
+                if not self.datasets_created:
+                    raise LookupError("missing")
+                return self.dataset
 
             def create_dataset(self, **kwargs):
-                self.dataset = kwargs
+                self.datasets_created.append(kwargs)
 
             def create_dataset_item(self, **kwargs):
-                self.items.append(kwargs)
+                self.items_created.append(kwargs)
+                self.dataset.items.append(SimpleNamespace(**kwargs))
 
             def create_score(self, **kwargs):
-                self.scores.append(kwargs)
+                self.scores[kwargs["score_id"]] = kwargs
 
             def flush(self) -> None:
                 self.flushed += 1
@@ -280,16 +317,38 @@ class EvaluationTests(unittest.TestCase):
             evaluation = db.get(Evaluation, UUID(created["id"]))
             from beework.models.runtime import Run
 
+            expected_run_id = evaluation.results[0]["run_id"]
             run = db.get(Run, UUID(evaluation.results[0]["run_id"]))
             run.trace_url = "https://langfuse.example/trace/abc123"
         with self.session_factory() as db:
             evaluation = db.get(Evaluation, UUID(created["id"]))
             self.assertTrue(sync_langfuse(db, evaluation, client))
-        self.assertEqual(len(client.items), 1)
-        self.assertEqual(len(client.api.dataset_run_items.requests), 1)
+            client.dataset.items[0].metadata.pop("beework_run_id")
+            client.dataset.items[0].metadata.pop("beework_trace_id")
+            self.assertTrue(sync_langfuse(db, evaluation, client))
+        self.assertEqual(len(client.datasets_created), 1)
+        self.assertEqual(len(client.items_created), 1)
+        self.assertEqual(len(client.dataset.experiments), 2)
+        self.assertEqual(
+            client.dataset.experiments[0]["experiment_id"],
+            client.dataset.experiments[1]["experiment_id"],
+        )
+        self.assertEqual(client.dataset.experiments[0]["max_concurrency"], 1)
+        self.assertEqual(client.dataset.experiments[0]["metadata"]["evaluation_id"], created["id"])
+        experiment_output = client.dataset.experiments[1]["task"](item=client.dataset.items[0])
+        self.assertEqual(experiment_output, {
+            "output": "echo: hello",
+            "beework_run_id": expected_run_id,
+            "beework_trace_id": "abc123",
+        })
+        experiment_score = client.dataset.experiments[1]["evaluators"][0](
+            metadata=client.dataset.items[0].metadata
+        )[0]
+        self.assertTrue(experiment_score["value"])
+        self.assertEqual(experiment_score["metadata"]["beework_trace_id"], "abc123")
         self.assertEqual(len(client.scores), 1)
-        self.assertEqual(client.scores[0]["trace_id"], "abc123")
-        self.assertEqual(client.flushed, 1)
+        self.assertEqual(next(iter(client.scores.values()))["trace_id"], "abc123")
+        self.assertEqual(client.flushed, 2)
 
     def test_records_are_stored(self) -> None:
         created = self.create(source="csv", csv="input,expected\nhello,echo\n").json()
@@ -297,6 +356,189 @@ class EvaluationTests(unittest.TestCase):
         with self.session_factory() as db:
             row = db.get(Evaluation, UUID(created["id"]))
             self.assertEqual(row.results[0]["run_id"] is not None, True)
+
+    def test_route_evaluations_use_route_cases_without_running_the_assistant(self) -> None:
+        self.add_case("answer", "hello", "echo")
+        route_case = self.add_case("route", "who am I", "", expected_route="l3")
+        self.assertEqual(route_case["expected_route"], "l3")
+
+        reply_eval = self.create(name="Replies").json()
+        self.assertEqual(reply_eval["total"], 1)
+        self.work(reply_eval["id"])
+
+        created = self.create(name="Routes", mode="route")
+        self.assertEqual(created.status_code, 202, created.text)
+        self.assertEqual((created.json()["threshold"], created.json()["mode"], created.json()["metrics"]), (95, "route", ["route_accuracy"]))
+
+        class NoCandidateClassifier:
+            def classify(self, *_args):
+                raise AssertionError("an empty candidate scope should not call the model")
+
+        with self.session_factory() as db:
+            run_evaluation(
+                db,
+                UUID(created.json()["id"]),
+                route_classifier_factory=lambda *_args: NoCandidateClassifier(),
+            )
+        detail = self.detail(created.json()["id"])
+        self.assertEqual((detail["status"], detail["scores"]["route_accuracy"]), ("passed", 100.0))
+        self.assertEqual(
+            (detail["results"][0]["expected_route"], detail["results"][0]["predicted_route"]),
+            ("l3", "l3"),
+        )
+        self.assertIsNone(detail["results"][0]["run_id"])
+        with self.session_factory() as db:
+            assistant = db.get(Assistant, UUID(self.aid))
+            self.assertEqual(route_evaluation_gate(db, assistant, 95)["level"], "ok")
+            assistant.row_version += 1
+            db.commit()
+        with self.session_factory() as db:
+            assistant = db.get(Assistant, UUID(self.aid))
+            self.assertEqual(route_evaluation_gate(db, assistant, 95)["level"], "warn")
+
+    def test_route_calibration_uses_direct_accuracy_and_confusion_counts(self) -> None:
+        analysis = route_analysis([
+            {
+                "expected_route": "a", "expected_route_name": "A", "predicted_route": "a", "predicted_route_name": "A",
+                "direct_route": "a", "confidence": 0.9, "second_confidence": 0.1, "direct_eligible": True, "margin": 0.15,
+            },
+            {
+                "expected_route": "b", "expected_route_name": "B", "predicted_route": "a", "predicted_route_name": "A",
+                "direct_route": "a", "confidence": 0.8, "second_confidence": 0.2, "direct_eligible": True, "margin": 0.15,
+            },
+            {
+                "expected_route": "l3", "expected_route_name": "L3", "predicted_route": "l3", "predicted_route_name": "L3",
+                "confidence": None, "second_confidence": None, "direct_eligible": False, "margin": 0.15,
+            },
+            {
+                "expected_route": "a", "expected_route_name": "A", "predicted_route": "l3", "predicted_route_name": "L3",
+                "direct_route": "a", "confidence": 0.65, "second_confidence": 0.2, "direct_eligible": True, "margin": 0.15,
+            },
+            {
+                "expected_route": "l3", "expected_route_name": "L3", "predicted_route": "l3", "predicted_route_name": "L3",
+                "direct_route": "a", "confidence": 0.65, "second_confidence": 0.2, "direct_eligible": True, "margin": 0.15,
+            },
+        ])
+        self.assertEqual(analysis["recommended_threshold"], 0.85)
+        first = analysis["calibration"][0]
+        self.assertEqual((first["direct_count"], first["direct_accuracy"], first["false_direct"]), (4, 50.0, 2))
+        at_065 = next(row for row in analysis["calibration"] if row["threshold"] == 0.65)
+        self.assertEqual((at_065["direct_count"], at_065["direct_accuracy"], at_065["false_direct"]), (4, 50.0, 2))
+        self.assertEqual(analysis["per_route"][0]["precision"], 50.0)
+        self.assertEqual(analysis["confidence_distribution"][-1], {"range": "unknown", "count": 1})
+        matrix = {row["expected_route"]: row for row in analysis["confusion_matrix"]}
+        self.assertEqual(matrix["b"]["predictions"], [{"route": "a", "route_name": "A", "count": 1}])
+
+    def test_route_classifier_predicts_a_direct_capability_without_executing_it(self) -> None:
+        candidate = Candidate(id="capability-1", kind="api_tool", name="Lookup", direct=True)
+
+        class Classifier:
+            confidence = 0.9
+
+            def classify(self, _query, _history, candidates):
+                self.seen_ids = [item.id for item in candidates]
+                return ClassifyResult(scored=[Scored("capability-1", self.confidence)], ms=12)
+
+        classifier = Classifier()
+        dsl = SimpleNamespace(oc=SimpleNamespace(intent=IntentConfig()))
+        evaluation = SimpleNamespace(tenant_id=uuid4())
+        with (
+            patch("beework.evaluations.intent_service.config_from_dsl", return_value={}),
+            patch("beework.evaluations.intent_service.build_candidates", return_value=[candidate]),
+        ):
+            result = _run_route_item(
+                None,
+                evaluation,
+                {"input": "look this up", "expected_route": "capability-1", "expected_route_name": "Lookup"},
+                dsl,
+                classifier,
+                SimpleNamespace(),
+            )
+            classifier.confidence = 0.6
+            low_confidence = _run_route_item(
+                None,
+                evaluation,
+                {"input": "look this up", "expected_route": "capability-1", "expected_route_name": "Lookup"},
+                dsl,
+                classifier,
+                SimpleNamespace(),
+            )
+        self.assertEqual((result["status"], result["predicted_route"], result["confidence"], result["latency_ms"]), ("passed", "capability-1", 0.9, 12))
+        self.assertEqual((low_confidence["predicted_route"], low_confidence["direct_route"]), ("l3", "capability-1"))
+        self.assertEqual(classifier.seen_ids, ["capability-1"])
+
+    def configure_route_gate(self) -> None:
+        with self.session_factory.begin() as db:
+            ensure_policies(db, self.ids["tenant"])["publish"].enabled = True
+            row = db.scalar(select(TenantCompliancePolicy).where(TenantCompliancePolicy.tenant_id == self.ids["tenant"]))
+            if row is None:
+                row = TenantCompliancePolicy(tenant_id=self.ids["tenant"])
+                db.add(row)
+            row.require_route_evaluation_pass = True
+
+    def test_route_publish_gate_blocks_without_a_matching_evaluation(self) -> None:
+        self.configure_route_gate()
+        pending = self.client.post(self.url("publish"), json={}, headers=self.admin)
+        self.assertEqual(pending.status_code, 202, pending.text)
+        approval_id = pending.json()["approval_id"]
+        checks = {check["kind"]: check for check in self.approval(approval_id)["checks"] if check.get("kind")}
+        self.assertEqual(checks["route_evaluation"]["level"], "warn")
+        approver = self.login("admin2")
+        blocked = self.client.post(f"/api/v1/approvals/{approval_id}/approve", json={}, headers=approver)
+        self.assertEqual((blocked.status_code, blocked.json()["code"]), (409, "evaluation.route_gate_failed"))
+
+    def test_route_publish_gate_allows_matching_high_accuracy_evaluation(self) -> None:
+        self.configure_route_gate()
+        self.add_case("l3", "tell me something", "", expected_route="l3")
+        created = self.create(mode="route").json()
+
+        class NoCandidateClassifier:
+            def classify(self, *_args):
+                raise AssertionError("an empty candidate scope should not call the model")
+
+        self.work(created["id"], route_classifier_factory=lambda *_args: NoCandidateClassifier())
+        pending = self.client.post(self.url("publish"), json={}, headers=self.admin)
+        self.assertEqual(pending.status_code, 202, pending.text)
+        approval_id = pending.json()["approval_id"]
+        checks = {check["kind"]: check for check in self.approval(approval_id)["checks"] if check.get("kind")}
+        self.assertEqual(checks["route_evaluation"]["level"], "ok")
+        approver = self.login("admin2")
+        accepted = self.client.post(f"/api/v1/approvals/{approval_id}/approve", json={}, headers=approver)
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+
+    def test_route_publish_gate_finds_matching_evaluation_after_newer_reply_evaluations(self) -> None:
+        self.configure_route_gate()
+        self.add_case("l3", "tell me something", "", expected_route="l3")
+        created = self.create(mode="route").json()
+
+        class NoCandidateClassifier:
+            def classify(self, *_args):
+                raise AssertionError("an empty candidate scope should not call the model")
+
+        self.work(created["id"], route_classifier_factory=lambda *_args: NoCandidateClassifier())
+        with self.session_factory.begin() as db:
+            route_evaluation = db.get(Evaluation, UUID(created["id"]))
+            db.add_all([
+                Evaluation(
+                    tenant_id=self.ids["tenant"],
+                    assistant_id=UUID(self.aid),
+                    name=f"Reply {index}",
+                    target={"kind": "draft"},
+                    target_label="draft",
+                    dataset={"source": "test_cases"},
+                    items=[],
+                    metrics=["accuracy"],
+                    threshold=85,
+                    status="failed",
+                    total=0,
+                    completed=0,
+                    created_at=route_evaluation.created_at + timedelta(seconds=index + 1),
+                )
+                for index in range(101)
+            ])
+        with self.session_factory() as db:
+            assistant = db.get(Assistant, UUID(self.aid))
+            self.assertEqual(route_evaluation_gate(db, assistant, 95)["level"], "ok")
 
 
 if __name__ == "__main__":

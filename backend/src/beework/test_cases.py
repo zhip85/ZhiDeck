@@ -209,7 +209,11 @@ def start_gate(db: Session, assistant: Assistant, approval: ApprovalRequest) -> 
     cases = list(
         db.scalars(
             select(AssistantTestCase)
-            .where(AssistantTestCase.assistant_id == assistant.id, AssistantTestCase.tenant_id == assistant.tenant_id)
+            .where(
+                AssistantTestCase.assistant_id == assistant.id,
+                AssistantTestCase.tenant_id == assistant.tenant_id,
+                AssistantTestCase.expected_route.is_(None),
+            )
             .order_by(AssistantTestCase.created_at, AssistantTestCase.id)
         )
     )

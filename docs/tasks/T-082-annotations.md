@@ -20,3 +20,8 @@
 - 接口：标注列表、详情标注列表、创建、更新、解决、删除、FAQ 草稿生成、测试用例生成。
 - 验证：Ruff 全通过；前端 `tsc -b`、`npm run lint`、`npm run build` 全通过（保留既有 lint warnings）；`./scripts/test-postgres.sh` 的迁移升降级、`alembic check` 和全量 PostgreSQL 测试通过。
 - 遗留问题：T-085 尚未读取标注数据生成助手概览质量指标和工作台待办；未目视验收前端页面；未真实连通 Dify 生成 FAQ 草稿或真实供应商生成测试用例判定。
+
+## 验收记录（2026-11-20）
+
+- `test_live_conversations.py` 30 项通过；会话标注页已在浏览器打开并确认筛选、分页与空状态正常。
+- 验收标准通过，任务标为有条件完成；T-085 指标接入及真实 Dify / 模型服务验证仍是独立遗留项。

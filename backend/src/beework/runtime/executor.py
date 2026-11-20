@@ -156,12 +156,16 @@ def gateway_rewrite_llm(db: Session, run: Run, dsl: AssistantDSLv1) -> BaseChatM
 
 
 def gateway_intent_llm(db: Session, run: Run, dsl: AssistantDSLv1) -> BaseChatModel:
-    """The L2 classifier model (T-161): the configured one, or the assistant's own when none is chosen.
+    return gateway_intent_llm_for(db, run.tenant_id, run.environment, dsl, run_metadata(run))
 
-    Resolved through the catalog like the rewrite model (T-014 review fix 5)."""
+
+def gateway_intent_llm_for(
+    db: Session, tenant_id: UUID, environment_name: str, dsl: AssistantDSLv1, metadata: dict[str, str]
+) -> BaseChatModel:
+    """Build the catalog-backed L2 model for a runtime or evaluation."""
     environment = db.scalar(
         select(TenantModelEnvironment).where(
-            TenantModelEnvironment.tenant_id == run.tenant_id, TenantModelEnvironment.environment == run.environment
+            TenantModelEnvironment.tenant_id == tenant_id, TenantModelEnvironment.environment == environment_name
         )
     )
     if environment is None:
@@ -170,7 +174,7 @@ def gateway_intent_llm(db: Session, run: Run, dsl: AssistantDSLv1) -> BaseChatMo
         db,
         model_alias(UUID(dsl.oc.intent.model_id)) if dsl.oc.intent.model_id else dsl.model_alias,
     )
-    info = {**run_metadata(run), "purpose": "intent"}
+    info = {**metadata, "purpose": "intent"}
     if resolved.switched_from:
         info["model_fallback_from"] = resolved.switched_from
     return build_intent_model(

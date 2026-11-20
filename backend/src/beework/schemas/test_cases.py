@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 CaseType = Literal["regression", "safety", "knowledge"]
 
@@ -14,17 +14,39 @@ class TestCaseWrite(BaseModel):
 
     name: str = Field(min_length=1, max_length=100)
     input: str = Field(min_length=1, max_length=2000)
-    expected: str = Field(min_length=1, max_length=1000)
+    expected: str = Field(default="", max_length=1000)
+    expected_route: str | None = Field(default=None, max_length=64)
     type: CaseType = "regression"
     row_version: int | None = None
 
-    @field_validator("name", "input", "expected")
+    @field_validator("name", "input")
     @classmethod
     def not_blank(cls, value: str) -> str:
         value = value.strip()
         if not value:
             raise ValueError("不能为空")
         return value
+
+    @field_validator("expected")
+    @classmethod
+    def clean_expected(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("expected_route")
+    @classmethod
+    def clean_expected_route(cls, value: str | None) -> str | None:
+        if value is None or value == "l3":
+            return value
+        try:
+            return str(UUID(value))
+        except ValueError as exc:
+            raise ValueError("期望路由必须是 l3 或有效的注册项编号") from exc
+
+    @model_validator(mode="after")
+    def require_expected_or_route(self) -> "TestCaseWrite":
+        if not self.expected and self.expected_route is None:
+            raise ValueError("回答评测需要填写期望；路由评测需要选择期望路由")
+        return self
 
 
 class TestCaseResponse(BaseModel):
@@ -34,6 +56,7 @@ class TestCaseResponse(BaseModel):
     name: str
     input: str
     expected: str
+    expected_route: str | None
     type: str
     status: str
     run_state: str

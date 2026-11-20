@@ -81,6 +81,7 @@
   },
   "overview": {
     "title": "Routing overview (last 7 days)",
+    "empty": "No route activity in the last 7 days.",
     "pathA": "Path A share",
     "pathB": "Path B share",
     "confidence": "Avg confidence",

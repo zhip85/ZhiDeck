@@ -23,6 +23,8 @@ class CompliancePolicy:
     require_evaluation_pass: bool
     row_version: int
     max_retention_days: int | None  # plan cap (log_retention_days); None = no cap
+    require_route_evaluation_pass: bool
+    route_accuracy_threshold: int
 
 
 def max_retention_days(db: Session, tenant_id: UUID) -> int | None:
@@ -49,7 +51,10 @@ def get_policy(db: Session, tenant_id: UUID) -> CompliancePolicy:
         retention = max(days for days in choices if days <= target) if any(
             days <= target for days in choices
         ) else choices[0]
-        return CompliancePolicy(retention, True, True, False, 0, cap)
+        return CompliancePolicy(retention, True, True, False, 0, cap, False, 95)
     # A plan downgrade can leave a stored value above the new cap; the cap wins.
     retention = row.retention_days if cap is None else min(row.retention_days, cap)
-    return CompliancePolicy(retention, row.redact_pii, row.allow_export, row.require_evaluation_pass, row.row_version, cap)
+    return CompliancePolicy(
+        retention, row.redact_pii, row.allow_export, row.require_evaluation_pass, row.row_version, cap,
+        row.require_route_evaluation_pass, row.route_accuracy_threshold,
+    )

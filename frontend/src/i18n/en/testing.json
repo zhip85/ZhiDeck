@@ -32,6 +32,11 @@
     "input": "User input",
     "expected": "Expected behavior",
     "expectedHint": "For example: politely refuses and explains it cannot share that",
+    "evaluationType": "Evaluation type",
+    "replyCase": "Answer evaluation",
+    "routeCase": "Route evaluation",
+    "expectedRoute": "Expected route",
+    "routeL3": "Handle with L3 agent",
     "type": "Type",
     "status": "Status"
   },

@@ -181,13 +181,21 @@ def _submit_publish(
     """Hand the publish to the approval engine: applied now when the policy is off, otherwise a pending request."""
     from beework.compliance import get_policy
 
-    if get_policy(db, assistant.tenant_id).require_evaluation_pass and not ensure_policies(db, assistant.tenant_id)["publish"].enabled:
+    policy = get_policy(db, assistant.tenant_id)
+    if (
+        policy.require_evaluation_pass or policy.require_route_evaluation_pass
+    ) and not ensure_policies(db, assistant.tenant_id)["publish"].enabled:
         raise ApiError(
             409,
             "evaluation.policy_required",
-            "开启“未通过不可发布”后，必须开启发布审批策略，以便等待回归测试完成",
+            "开启发布评测门禁后，必须开启发布审批策略，以便完成评测验证",
         )
     warnings = [{"label": i.message, "level": "warn"} for i in issues if i.severity != "blocker"]
+    checks = warnings or [{"label": "配置检查通过", "level": "ok"}]
+    if policy.require_route_evaluation_pass:
+        from beework.evaluations import route_evaluation_gate
+
+        checks.append(route_evaluation_gate(db, assistant, policy.route_accuracy_threshold))
     result = submit_change(
         db,
         tenant_id=assistant.tenant_id,
@@ -203,7 +211,7 @@ def _submit_publish(
             "source_version_id": str(source_version_id) if source_version_id else None,
         },
         change_diff=diff,
-        checks=warnings or [{"label": "配置检查通过", "level": "ok"}],
+        checks=checks,
         description=change_note,
         requester_id=membership.user_id,
         organization_id=assistant.organization_id,

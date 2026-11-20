@@ -22,6 +22,8 @@ def _response(db: Session, membership: Membership) -> CompliancePolicyResponse:
         redact_pii=policy.redact_pii,
         allow_export=policy.allow_export,
         require_evaluation_pass=policy.require_evaluation_pass,
+        require_route_evaluation_pass=policy.require_route_evaluation_pass,
+        route_accuracy_threshold=policy.route_accuracy_threshold,
         row_version=policy.row_version,
         retention_choices=allowed_retention_choices(policy.max_retention_days),
         max_retention_days=policy.max_retention_days,
@@ -61,6 +63,8 @@ def update_compliance(
         "redact_pii": str(current.redact_pii),
         "allow_export": str(current.allow_export),
         "require_evaluation_pass": str(current.require_evaluation_pass),
+        "require_route_evaluation_pass": str(current.require_route_evaluation_pass),
+        "route_accuracy_threshold": str(current.route_accuracy_threshold),
     }
     if row is None:
         if payload.row_version != 0:
@@ -74,6 +78,8 @@ def update_compliance(
     row.redact_pii = payload.redact_pii
     row.allow_export = payload.allow_export
     row.require_evaluation_pass = payload.require_evaluation_pass
+    row.require_route_evaluation_pass = payload.require_route_evaluation_pass
+    row.route_accuracy_threshold = payload.route_accuracy_threshold
     row.updated_by = actor.display_name if actor else None
     db.add(
         AuditEvent(
@@ -86,6 +92,8 @@ def update_compliance(
                 "redact_pii": str(payload.redact_pii),
                 "allow_export": str(payload.allow_export),
                 "require_evaluation_pass": str(payload.require_evaluation_pass),
+                "require_route_evaluation_pass": str(payload.require_route_evaluation_pass),
+                "route_accuracy_threshold": str(payload.route_accuracy_threshold),
             },
         )
     )

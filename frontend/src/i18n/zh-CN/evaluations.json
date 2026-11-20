@@ -23,6 +23,10 @@
     "failed": "未通过",
     "cancelled": "已取消"
   },
+  "mode": {
+    "reply": "回答评测",
+    "route": "路由评测"
+  },
   "itemStatus": {
     "passed": "通过",
     "failed": "未通过",
@@ -32,7 +36,8 @@
     "accuracy": "回答准确率",
     "grounding": "有据性",
     "safety": "安全性",
-    "latency": "延迟"
+    "latency": "延迟",
+    "route_accuracy": "路径准确率"
   },
   "source": {
     "test_cases": "智能体测试用例",
@@ -59,7 +64,12 @@
     "metrics": "指标",
     "threshold": "通过阈值（%）",
     "judge": "评判模型",
-    "judgeHint": "选择当前租户生产环境已启用的对话模型。"
+    "judgeHint": "选择当前租户生产环境已启用的对话模型。",
+    "mode": "评测内容",
+    "routeDatasetHint": "使用已标注期望路由的测试用例；运行时只分类，不会执行能力。",
+    "routeModel": "JEV 路由模型",
+    "routeModelDefault": "使用草稿中的 JEV 模型",
+    "routeModelHint": "选择当前租户生产环境已启用的模型；留空时使用草稿中的 JEV 模型。"
   },
   "detail": {
     "metric": "指标",
@@ -72,6 +82,40 @@
     "actual": "实际回复",
     "result": "结果",
     "reason": "原因",
-    "trace": "调用记录"
+    "trace": "调用记录",
+    "expectedRoute": "期望路由",
+    "predictedRoute": "实际路由",
+    "confidence": "置信度"
+  },
+  "route": {
+    "analysis": "路由分析",
+    "noRecommendation": "没有阈值达到 {{target}}% 的直达准确率",
+    "recommendation": "建议阈值 {{threshold}}（目标准确率 {{target}}%）",
+    "perRoute": "各路由精确率 / 召回率",
+    "target": "路由",
+    "precision": "精确率",
+    "recall": "召回率",
+    "support": "标注数",
+    "confusion": "混淆矩阵",
+    "expected": "期望路由",
+    "calibration": "阈值校准",
+    "threshold": "置信度阈值",
+    "directShare": "直达占比",
+    "directAccuracy": "直达准确率",
+    "falseDirect": "误直达数",
+    "confidence": "置信度分布",
+    "range": "置信度区间",
+    "count": "用例数"
+  },
+  "routeReason": {
+    "no_candidates": "没有候选能力",
+    "classifier_failed": "分类器未能判断",
+    "low_confidence": "置信度不足",
+    "ambiguous": "候选能力不明确",
+    "not_direct": "能力不允许直达",
+    "write": "写入能力需由智能体处理",
+    "disabled": "路由未启用",
+    "classifier": "分类器直达",
+    "l3": "L3 智能体处理"
   }
 }

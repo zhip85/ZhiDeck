@@ -11,6 +11,7 @@ threshold (PRD 5.1).
 """
 
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -39,7 +40,9 @@ from beework.models.runtime import Run
 from beework.models.testcases import AssistantTestCase
 from beework.runtime.dsl import AssistantDSLv1
 from beework.runtime.errors import RuntimeFailure
+from beework.runtime.intent import ClassifyResult, IntentClassifier, LlmJsonClassifier, decide
 from beework.runtime.executor import LLMFactory, execute_run, gateway_llm_for
+from beework import intent_service
 from beework.test_cases import ENVIRONMENT, _content_text, resolve_target
 from beework.worker.events import publish_run_event
 from beework.worker.queue import enqueue, job_handler
@@ -54,6 +57,7 @@ MAX_TEXT = 2000
 STALE_AFTER = timedelta(hours=2)
 LEASE_AFTER = timedelta(minutes=15)
 DATASET_SOURCES = ("test_cases", "csv", "annotations")
+ROUTE_THRESHOLDS = tuple(round(0.3 + index * 0.05, 2) for index in range(14))
 
 JUDGE_SYSTEM = (
     "你是严格的 AI 助理评测员。根据【用户输入】和【期望行为】评判【助理的实际回复】。"
@@ -78,6 +82,24 @@ class Judge(Protocol):
 
 
 JudgeFactory = Callable[[Session, Evaluation], Judge]
+RouteClassifierFactory = Callable[[Session, Evaluation, AssistantDSLv1], IntentClassifier]
+
+
+def default_route_classifier(db: Session, evaluation: Evaluation, dsl: AssistantDSLv1) -> IntentClassifier:
+    """Build the same catalog-backed JEV model used at runtime, optionally with an evaluation-specific model override."""
+    from beework.runtime.executor import gateway_intent_llm_for
+
+    if evaluation.route_model_id is not None:
+        dsl.oc.intent.model_id = str(evaluation.route_model_id)
+    metadata = {
+        "tenant_id": str(evaluation.tenant_id),
+        "assistant_id": str(evaluation.assistant_id),
+        "run_id": str(evaluation.id),
+        "source": "eval",
+        "environment": ENVIRONMENT,
+        "version": f"draft:{evaluation.target.get('draft_row_version', 'unknown')}",
+    }
+    return LlmJsonClassifier(gateway_intent_llm_for(db, evaluation.tenant_id, ENVIRONMENT, dsl, metadata), dsl.oc.intent)
 
 
 def parse_judgement(text: str, metrics: list[str]) -> Judged:
@@ -149,10 +171,59 @@ def parse_csv(text: str) -> list[dict[str, str]]:
 
 
 def items_from_test_cases(db: Session, assistant: Assistant, case_type: str | None) -> list[dict[str, str]]:
-    statement = select(AssistantTestCase).where(AssistantTestCase.assistant_id == assistant.id, AssistantTestCase.tenant_id == assistant.tenant_id)
+    statement = select(AssistantTestCase).where(
+        AssistantTestCase.assistant_id == assistant.id,
+        AssistantTestCase.tenant_id == assistant.tenant_id,
+        AssistantTestCase.expected_route.is_(None),
+    )
     if case_type:
         statement = statement.where(AssistantTestCase.type == case_type)
     return [{"input": case.input, "expected": case.expected, "type": case.type} for case in db.scalars(statement.order_by(AssistantTestCase.created_at, AssistantTestCase.id))]
+
+
+def items_from_route_cases(db: Session, assistant: Assistant) -> list[dict[str, Any]]:
+    scope = intent_service.load_scope(db, assistant.tenant_id, assistant.draft_config or {})
+    cases = db.scalars(
+        select(AssistantTestCase).where(
+            AssistantTestCase.assistant_id == assistant.id,
+            AssistantTestCase.tenant_id == assistant.tenant_id,
+            AssistantTestCase.expected_route.is_not(None),
+        ).order_by(AssistantTestCase.created_at, AssistantTestCase.id)
+    )
+    items = []
+    for case in cases:
+        expected_route = case.expected_route or "l3"
+        if expected_route == "l3":
+            expected_name = "L3"
+        else:
+            entry = scope.entries.get(expected_route)
+            if entry is None or entry.writes or (entry.kind != "kb" and not entry.direct_enabled):
+                raise ValueError(f"用例“{case.name}”的期望路由已不在当前草稿的可直达范围内")
+            expected_name = entry.name
+        items.append({
+            "case_id": str(case.id),
+            "case_row_version": case.row_version,
+            "input": case.input,
+            "expected": case.expected,
+            "type": case.type,
+            "expected_route": expected_route,
+            "expected_route_name": expected_name,
+        })
+    return items
+
+
+def route_cases_fingerprint(db: Session, assistant: Assistant) -> str:
+    rows = db.execute(
+        select(AssistantTestCase.id, AssistantTestCase.row_version, AssistantTestCase.input, AssistantTestCase.expected_route)
+        .where(
+            AssistantTestCase.assistant_id == assistant.id,
+            AssistantTestCase.tenant_id == assistant.tenant_id,
+            AssistantTestCase.expected_route.is_not(None),
+        )
+        .order_by(AssistantTestCase.id)
+    ).all()
+    payload = [[str(case_id), row_version, question, expected_route] for case_id, row_version, question, expected_route in rows]
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
 def items_from_annotations(db: Session, assistant: Assistant, labels: list[str]) -> list[dict[str, str]]:
@@ -186,11 +257,13 @@ def items_from_annotations(db: Session, assistant: Assistant, labels: list[str])
 
 def create_evaluation(
     db: Session, assistant: Assistant, *, name: str, target: dict[str, Any], target_label: str, dataset: dict[str, Any],
-    items: list[dict[str, str]], metrics: list[str], threshold: int, judge_model_id: UUID | None, user_id: UUID | None,
+    items: list[dict[str, Any]], metrics: list[str], threshold: int, judge_model_id: UUID | None,
+    route_model_id: UUID | None, user_id: UUID | None,
 ) -> Evaluation:
     evaluation = Evaluation(
         tenant_id=assistant.tenant_id, assistant_id=assistant.id, name=name, target=target, target_label=target_label, dataset=dataset,
-        items=items, metrics=metrics, threshold=threshold, judge_model_id=judge_model_id, total=len(items), created_by=user_id,
+        items=items, metrics=metrics, threshold=threshold, judge_model_id=judge_model_id,
+        route_model_id=route_model_id, total=len(items), created_by=user_id,
     )
     db.add(evaluation)
     db.flush()
@@ -229,7 +302,129 @@ def score(evaluation: Evaluation) -> None:
     evaluation.overall = round(100 * passed / len(results), 1) if results else 0.0
 
 
-def run_evaluation(db: Session, evaluation_id: UUID, *, llm_factory: LLMFactory | None = None, judge_factory: JudgeFactory | None = None) -> None:
+def route_analysis(results: list[dict[str, Any]], *, target_accuracy: int = 95) -> dict[str, Any]:
+    routed = [item for item in results if item.get("predicted_route") is not None]
+    labels: dict[str, str] = {}
+    matrix: dict[str, dict[str, int]] = {}
+    for item in routed:
+        expected = item["expected_route"]
+        predicted = item["predicted_route"]
+        labels[expected] = item.get("expected_route_name") or expected
+        labels[predicted] = item.get("predicted_route_name") or predicted
+        row = matrix.setdefault(expected, {})
+        row[predicted] = row.get(predicted, 0) + 1
+
+    calibration = []
+    for threshold in ROUTE_THRESHOLDS:
+        direct = [
+            item for item in routed
+            if item.get("direct_eligible")
+            and item.get("confidence") is not None
+            and item["confidence"] >= threshold
+            and (item.get("second_confidence") is None or item["confidence"] - item["second_confidence"] >= item.get("margin", 0))
+        ]
+        correct = sum(item.get("direct_route", item["predicted_route"]) == item["expected_route"] for item in direct)
+        calibration.append({
+            "threshold": threshold,
+            "direct_count": len(direct),
+            "direct_share": round(len(direct) * 100 / len(routed), 1) if routed else 0.0,
+            "direct_accuracy": round(correct * 100 / len(direct), 1) if direct else None,
+            "false_direct": len(direct) - correct,
+        })
+
+    bins = [{"range": f"{index / 10:.1f}-{(index + 1) / 10:.1f}", "count": 0} for index in range(10)]
+    unknown_confidence = 0
+    for item in routed:
+        confidence = item.get("confidence")
+        if confidence is not None:
+            bins[min(9, int(confidence * 10))]["count"] += 1
+        else:
+            unknown_confidence += 1
+    bins.append({"range": "unknown", "count": unknown_confidence})
+
+    recommended = next(
+        (row["threshold"] for row in calibration if row["direct_count"] and row["direct_accuracy"] >= target_accuracy),
+        None,
+    )
+    confusion = [
+        {
+            "expected_route": expected,
+            "expected_route_name": labels[expected],
+            "predictions": [
+                {"route": predicted, "route_name": labels[predicted], "count": count}
+                for predicted, count in sorted(predictions.items(), key=lambda entry: labels[entry[0]].lower())
+            ],
+        }
+        for expected, predictions in sorted(matrix.items(), key=lambda entry: labels[entry[0]].lower())
+    ]
+    per_route = []
+    for route, name in sorted(labels.items(), key=lambda entry: entry[1].lower()):
+        true_positive = sum(
+            item["expected_route"] == route and item["predicted_route"] == route for item in routed
+        )
+        actual = sum(item["expected_route"] == route for item in routed)
+        predicted = sum(item["predicted_route"] == route for item in routed)
+        per_route.append({
+            "route": route,
+            "route_name": name,
+            "precision": round(true_positive * 100 / predicted, 1) if predicted else None,
+            "recall": round(true_positive * 100 / actual, 1) if actual else None,
+            "support": actual,
+        })
+    return {
+        "target_accuracy": target_accuracy,
+        "recommended_threshold": recommended,
+        "per_route": per_route,
+        "confusion_matrix": confusion,
+        "confidence_distribution": bins,
+        "calibration": calibration,
+    }
+
+
+def route_evaluation_gate(db: Session, assistant: Assistant, threshold: int) -> dict[str, str]:
+    """Return a publish-approval check for the latest route evaluation matching this exact draft and JEV model."""
+    intent = ((assistant.draft_config or {}).get("oc") or {}).get("intent") or {}
+    configured_model = str(intent.get("model_id")) if intent.get("model_id") else None
+    cases_fingerprint = route_cases_fingerprint(db, assistant)
+    model_filter = (
+        Evaluation.route_model_id.is_(None)
+        if configured_model is None
+        else Evaluation.route_model_id == UUID(configured_model)
+    )
+    latest = db.scalar(
+        select(Evaluation)
+        .where(
+            Evaluation.tenant_id == assistant.tenant_id,
+            Evaluation.assistant_id == assistant.id,
+            Evaluation.dataset["mode"].as_string() == "route",
+            Evaluation.target["kind"].as_string() == "draft",
+            Evaluation.target["draft_row_version"].as_integer() == assistant.row_version,
+            Evaluation.target["route_cases_fingerprint"].as_string() == cases_fingerprint,
+            model_filter,
+        )
+        .order_by(Evaluation.created_at.desc(), Evaluation.id.desc())
+        .limit(1)
+    )
+    if latest is None:
+        return {"kind": "route_evaluation", "label": f"尚无当前草稿的路由评测（需达到 {threshold}%）", "level": "warn"}
+    accuracy = latest.scores.get("route_accuracy")
+    if latest.status in {"queued", "running"} or latest.error or latest.completed != latest.total or accuracy is None:
+        label = "当前草稿的路由评测尚未完成"
+        level = "warn"
+    else:
+        label = f"路由准确率 {accuracy:.1f}%（要求 {threshold}%）"
+        level = "ok" if accuracy >= threshold else "warn"
+    return {"kind": "route_evaluation", "label": label, "level": level}
+
+
+def run_evaluation(
+    db: Session,
+    evaluation_id: UUID,
+    *,
+    llm_factory: LLMFactory | None = None,
+    judge_factory: JudgeFactory | None = None,
+    route_classifier_factory: RouteClassifierFactory | None = None,
+) -> None:
     """Execute an evaluation to a terminal state; one reclaimed after a worker crash continues where it stopped."""
     evaluation = db.scalar(select(Evaluation).where(Evaluation.id == evaluation_id).with_for_update())
     if evaluation is None or evaluation.status not in {"queued", "running"}:
@@ -248,8 +443,14 @@ def run_evaluation(db: Session, evaluation_id: UUID, *, llm_factory: LLMFactory 
     try:
         if assistant is None:
             raise RuntimeFailure("not_found", "智能体已被删除")
+        route_mode = evaluation.dataset.get("mode") == "route"
+        if route_mode and evaluation.target.get("draft_row_version") != assistant.row_version:
+            raise RuntimeFailure("evaluation.route_stale", "智能体草稿已变更，请基于当前草稿重新运行路由评测")
+        if route_mode and evaluation.target.get("route_cases_fingerprint") != route_cases_fingerprint(db, assistant):
+            raise RuntimeFailure("evaluation.route_cases_stale", "路由测试用例已变更，请重新运行路由评测")
         dsl, version_id, label = resolve_target(db, assistant, evaluation.target)
-        judge = (judge_factory or default_judge)(db, evaluation)
+        judge = None if route_mode else (judge_factory or default_judge)(db, evaluation)
+        route_classifier = (route_classifier_factory or default_route_classifier)(db, evaluation, dsl) if route_mode else None
     except Exception as exc:  # noqa: BLE001 - the evaluation records why nothing ran
         _fail(db, evaluation_id, getattr(exc, "message", None) or str(exc), token)
         return
@@ -262,7 +463,7 @@ def run_evaluation(db: Session, evaluation_id: UUID, *, llm_factory: LLMFactory 
     )
     heartbeat.start()
     try:
-        _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory, token)
+        _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory, token, route_classifier)
     except Exception as exc:  # noqa: BLE001 - never leave the evaluation stuck as running
         db.rollback()
         logger.exception("Evaluation %s crashed", evaluation_id)
@@ -303,7 +504,11 @@ def _lease_heartbeat(bind, evaluation_id: UUID, token: UUID, stop: threading.Eve
             logger.exception("Could not renew lease for evaluation %s", evaluation_id)
 
 
-def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory, token: UUID) -> None:
+def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory, token: UUID, route_classifier=None) -> None:
+    route_mode = evaluation.dataset.get("mode") == "route"
+    route_scope = None
+    if route_mode:
+        route_scope = intent_service.load_scope(db, assistant.tenant_id, intent_service.config_from_dsl(dsl))
     for index, item in enumerate(evaluation.items):
         if index < len(evaluation.results):
             continue
@@ -331,7 +536,11 @@ def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_fac
             evaluation.lease_expires_at = None
             db.commit()
             return
-        outcome = _run_item(db, assistant, evaluation, item, dsl, version_id, label, judge, llm_factory)
+        outcome = (
+            _run_route_item(db, evaluation, item, dsl, route_classifier, route_scope)
+            if route_mode
+            else _run_item(db, assistant, evaluation, item, dsl, version_id, label, judge, llm_factory)
+        )
         if not _renew_lease(db, evaluation.id, token, commit=False):
             return
         evaluation.results = [*evaluation.results, {"index": index, **item, **outcome}]
@@ -366,6 +575,46 @@ def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_fac
     sync_langfuse(db, evaluation)
     _notify(db, evaluation)
     db.commit()
+
+
+def _run_route_item(db, evaluation, item, dsl, classifier, scope) -> dict[str, Any]:
+    candidates = intent_service.build_candidates(
+        db, evaluation.tenant_id, intent_service.config_from_dsl(dsl), scope, item["input"], dsl.oc.intent.recall_k
+    )
+    classification = classifier.classify(item["input"], [], candidates) if candidates else ClassifyResult()
+    config = dsl.oc.intent.model_copy(update={"enabled": True, "priority_rules_enabled": False, "rules": []})
+    decision = decide(
+        text=item["input"],
+        candidates=candidates,
+        config=config,
+        classify=lambda _text: classification,
+    )
+    candidate = decision.target
+    predicted_route = candidate.id if decision.path == "A" and candidate is not None else "l3"
+    top = classification.scored[0] if classification.scored else None
+    second = classification.scored[1].confidence if len(classification.scored) > 1 else None
+    direct_eligible = bool(candidate and not candidate.writes and (candidate.kind == "kb" or candidate.direct))
+    direct_route = candidate.id if direct_eligible and candidate is not None else None
+    expected_route = item["expected_route"]
+    correct = predicted_route == expected_route
+    reason = decision.reason or (decision.handoff if decision.path == "B" else decision.source)
+    return {
+        "status": "passed" if correct else "failed",
+        "scores": {"route_accuracy": correct},
+        "output": candidate.name if predicted_route != "l3" and candidate else "L3",
+        "reason": reason,
+        "run_id": None,
+        "latency_ms": classification.ms,
+        "expected_route": expected_route,
+        "expected_route_name": item["expected_route_name"],
+        "predicted_route": predicted_route,
+        "predicted_route_name": candidate.name if predicted_route != "l3" and candidate else "L3",
+        "confidence": top.confidence if top else None,
+        "second_confidence": second,
+        "direct_eligible": direct_eligible,
+        "direct_route": direct_route,
+        "margin": dsl.oc.intent.margin,
+    }
 
 
 def _start_run(db: Session, assistant: Assistant, evaluation: Evaluation, item: dict[str, str], dsl: AssistantDSLv1, version_id: UUID | None, label: str) -> Run:
@@ -435,17 +684,16 @@ def _notify(db: Session, evaluation: Evaluation) -> None:
 
 
 def sync_langfuse(db: Session, evaluation: Evaluation, client: Any = None) -> bool:
-    """Write the completed run into Langfuse as a dataset run, then attach its metric scores to the linked traces.
-
-    A missing/unavailable Langfuse service never changes the evaluation verdict. Dataset item ids are deterministic so a
-    reclaimed worker can upsert safely; dataset-run item creation is idempotent by ``(run name, item id)`` on Langfuse's side.
-    """
+    """Record persisted evaluation results as a Langfuse dataset experiment without rerunning the model."""
     from beework.config import settings
     from beework.integrations.langfuse import langfuse_configured
 
     if client is None and not langfuse_configured():
         return False
     try:
+        if not evaluation.results:
+            logger.warning("could not sync evaluation %s to Langfuse: no item results", evaluation.id)
+            return False
         if client is None:
             from langfuse import Langfuse
 
@@ -455,39 +703,104 @@ def sync_langfuse(db: Session, evaluation: Evaluation, client: Any = None) -> bo
                 host=settings.langfuse_host,
                 additional_headers={"x-langfuse-ingestion-version": "4"},
             )
-        from langfuse.model import CreateDatasetRunItemRequest
 
         dataset_name = f"beework-evaluation-{evaluation.id}"
         run_name = f"{evaluation.name[:80]}-{evaluation.id}"
+        item_page_size = len(evaluation.results)
         try:
-            client.get_dataset(dataset_name, fetch_items_page_size=1)
+            dataset = client.get_dataset(dataset_name, fetch_items_page_size=item_page_size)
         except Exception:  # Langfuse uses Fern's transport-specific exception hierarchy.
             client.create_dataset(
                 name=dataset_name,
                 description=f"BeeWork evaluation {evaluation.name}",
                 metadata={"evaluation_id": str(evaluation.id), "assistant_id": str(evaluation.assistant_id)},
             )
+            dataset = client.get_dataset(dataset_name, fetch_items_page_size=item_page_size)
+        existing_item_ids = {item.id for item in dataset.items}
+        results_by_index: dict[int, dict[str, Any]] = {}
+        trace_ids_by_index: dict[int, str | None] = {}
         for result in evaluation.results:
             item_id = str(uuid5(NAMESPACE_URL, f"beework:evaluation:{evaluation.id}:{result['index']}"))
-            client.create_dataset_item(
-                id=item_id,
-                dataset_name=dataset_name,
-                input=result.get("input"),
-                expected_output=result.get("expected"),
-                metadata={"index": result["index"], "type": result.get("type"), "evaluation_id": str(evaluation.id)},
-            )
+            index = int(result["index"])
+            results_by_index[index] = result
             run_id = result.get("run_id")
             run = db.get(Run, UUID(run_id)) if run_id else None
             trace_id = run.trace_url.rsplit("/", 1)[-1] if run and run.trace_url else None
+            trace_ids_by_index[index] = trace_id
+            if item_id not in existing_item_ids:
+                client.create_dataset_item(
+                    id=item_id,
+                    dataset_name=dataset_name,
+                    input=result.get("input"),
+                    expected_output=result.get("expected"),
+                    metadata={
+                        "index": index,
+                        "type": result.get("type"),
+                        "evaluation_id": str(evaluation.id),
+                        "beework_run_id": run_id,
+                        "beework_trace_id": trace_id,
+                    },
+                )
+
+        dataset = client.get_dataset(dataset_name, fetch_items_page_size=item_page_size)
+        loaded_item_ids = {item.id for item in dataset.items}
+        expected_item_ids = {
+            str(uuid5(NAMESPACE_URL, f"beework:evaluation:{evaluation.id}:{result['index']}"))
+            for result in evaluation.results
+        }
+        if not expected_item_ids.issubset(loaded_item_ids):
+            raise RuntimeError("Langfuse dataset is missing evaluation items")
+
+        def replay_output(*, item: Any, **_kwargs: Any) -> Any:
+            metadata = item.metadata or {}
+            index = metadata.get("index")
+            if not isinstance(index, int) or index not in results_by_index:
+                raise ValueError("Langfuse dataset item is not part of this evaluation")
+            return {
+                "output": results_by_index[index].get("output"),
+                "beework_run_id": results_by_index[index].get("run_id"),
+                "beework_trace_id": trace_ids_by_index[index],
+            }
+
+        def persisted_scores(*, metadata: dict[str, Any] | None = None, **_kwargs: Any) -> list[dict[str, Any]]:
+            index = (metadata or {}).get("index")
+            if not isinstance(index, int) or index not in results_by_index:
+                raise ValueError("Langfuse dataset item is not part of this evaluation")
+            result = results_by_index[index]
+            comment = str(result.get("reason") or "")[:500]
+            return [
+                {
+                    "name": f"evaluation.{metric}",
+                    "value": bool(result.get("scores", {}).get(metric)),
+                    "data_type": "BOOLEAN",
+                    "comment": comment,
+                    "metadata": {
+                        "evaluation_id": str(evaluation.id),
+                        "beework_run_id": result.get("run_id"),
+                        "beework_trace_id": trace_ids_by_index[index],
+                    },
+                }
+                for metric in evaluation.metrics
+            ]
+
+        experiment_id = uuid5(NAMESPACE_URL, f"beework:evaluation-experiment:{evaluation.id}").hex
+        experiment = dataset.run_experiment(
+            name=evaluation.name[:80],
+            run_name=run_name,
+            description=f"BeeWork evaluation {evaluation.name}",
+            task=replay_output,
+            evaluators=[persisted_scores],
+            max_concurrency=1,
+            metadata={"evaluation_id": str(evaluation.id), "assistant_id": str(evaluation.assistant_id)},
+            experiment_id=experiment_id,
+        )
+        if len(experiment.item_results) != len(evaluation.results):
+            raise RuntimeError("Langfuse experiment did not process every evaluation item")
+
+        for result in evaluation.results:
+            trace_id = trace_ids_by_index[int(result["index"])]
             if not trace_id:
                 continue
-            client.api.dataset_run_items.create(request=CreateDatasetRunItemRequest(
-                runName=run_name,
-                datasetItemId=item_id,
-                traceId=trace_id,
-                metadata={"evaluation_id": str(evaluation.id), "status": result.get("status")},
-                runDescription=f"BeeWork evaluation: {evaluation.name}",
-            ))
             for metric in evaluation.metrics:
                 value = bool(result.get("scores", {}).get(metric))
                 client.create_score(
@@ -520,18 +833,32 @@ def _fail(db: Session, evaluation_id: UUID, message: str, token: UUID) -> None:
 
 
 def previous_of(db: Session, evaluation: Evaluation) -> Evaluation | None:
-    """The last finished evaluation of the same assistant that was created before this one (for the comparison)."""
-    return db.scalar(
+    """The last finished evaluation of the same assistant and mode (for the comparison)."""
+    mode = evaluation.dataset.get("mode", "reply")
+    candidates = db.scalars(
         select(Evaluation).where(
             Evaluation.tenant_id == evaluation.tenant_id, Evaluation.assistant_id == evaluation.assistant_id,
             Evaluation.id != evaluation.id, Evaluation.created_at < evaluation.created_at, Evaluation.status.in_(("passed", "failed")),
-        ).order_by(Evaluation.created_at.desc()).limit(1)
+        ).order_by(Evaluation.created_at.desc()).limit(100)
     )
+    return next((candidate for candidate in candidates if candidate.dataset.get("mode", "reply") == mode), None)
 
 
 def export_csv(evaluation: Evaluation) -> str:
     out = io.StringIO()
     writer = csv.writer(out)
+    if evaluation.dataset.get("mode") == "route":
+        writer.writerow(["input", "expected_route", "predicted_route", "confidence", "status", "reason"])
+        for item in evaluation.results:
+            writer.writerow([
+                _safe(item.get("input")),
+                _safe(item.get("expected_route_name") or item.get("expected_route")),
+                _safe(item.get("predicted_route_name") or item.get("predicted_route")),
+                item.get("confidence"),
+                item.get("status"),
+                _safe(item.get("reason")),
+            ])
+        return out.getvalue()
     writer.writerow(["input", "expected", "actual", "status", *evaluation.metrics, "latency_ms", "reason", "run_id"])
     for item in evaluation.results:
         cells = [_safe(item.get("input")), _safe(item.get("expected")), _safe(item.get("output")), item.get("status")]

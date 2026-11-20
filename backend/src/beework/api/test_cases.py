@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from beework.api.assistants import _actor_name, _audit, _load, _load_for_write
 from beework.api.conventions import ApiError, check_row_version
 from beework.api.runs import _admit
+from beework import intent_service
 from beework.auth import require_csrf
 from beework.db import get_db
 from beework.entitlements import enforce_quota, ensure_entitlement
@@ -81,6 +82,15 @@ def _audit_case(db: Session, membership: Membership, action: str, assistant: Ass
     _audit(db, membership, action, assistant, test_case_id=str(case.id), case_name=case.name)
 
 
+def _validate_expected_route(db: Session, assistant: Assistant, expected_route: str | None) -> None:
+    if expected_route is None or expected_route == "l3":
+        return
+    scope = intent_service.load_scope(db, assistant.tenant_id, assistant.draft_config or {})
+    entry = scope.entries.get(expected_route)
+    if entry is None or entry.writes or (entry.kind != "kb" and not entry.direct_enabled):
+        raise ApiError(422, "test_case.expected_route", "期望路由必须是当前智能体范围内可直达的能力")
+
+
 @router.get("/assistants/{assistant_id}/test-cases", response_model=TestCaseListResponse)
 def list_test_cases(
     assistant_id: UUID,
@@ -104,12 +114,13 @@ def list_test_cases(
         and (not q or q.strip().lower() in f"{case.name}\n{case.input}".lower())
     ]
     active = _active_run(db, assistant)
+    reply_cases = [case for case in everything if case.expected_route is None]
     return TestCaseListResponse(
         items=[_case_response(case) for case in items],
         total=len(everything),
-        passed=sum(case.status == "passed" for case in everything),
-        failed=sum(case.status == "failed" for case in everything),
-        not_run=sum(case.status == "not_run" for case in everything),
+        passed=sum(case.status == "passed" for case in reply_cases),
+        failed=sum(case.status == "failed" for case in reply_cases),
+        not_run=sum(case.status == "not_run" for case in reply_cases),
         active_run=_run_response(active) if active else None,
         limit=MAX_CASES_PER_ASSISTANT,
     )
@@ -125,11 +136,12 @@ def create_test_case(
 ) -> TestCaseResponse:
     assistant = _load_for_write(db, membership, assistant_id)
     ensure_entitlement(db, assistant.tenant_id, "evaluations")  # T-170: the plan decides; existing cases stay readable and deletable
+    _validate_expected_route(db, assistant, payload.expected_route)
     if _count(db, assistant) >= MAX_CASES_PER_ASSISTANT:
         raise ApiError(409, "test_case.limit", f"每个智能体最多 {MAX_CASES_PER_ASSISTANT} 个测试用例")
     case = AssistantTestCase(
         tenant_id=assistant.tenant_id, assistant_id=assistant.id, name=payload.name, input=payload.input,
-        expected=payload.expected, type=payload.type, created_by=_actor_name(db, membership),
+        expected=payload.expected, expected_route=payload.expected_route, type=payload.type, created_by=_actor_name(db, membership),
     )
     db.add(case)
     db.flush()
@@ -149,13 +161,16 @@ def update_test_case(
 ) -> TestCaseResponse:
     assistant = _load_for_write(db, membership, assistant_id)
     ensure_entitlement(db, assistant.tenant_id, "evaluations")
+    _validate_expected_route(db, assistant, payload.expected_route)
     case = _case_of(db, assistant, case_id, lock=True)
     if payload.row_version is not None:
         check_row_version(case, payload.row_version, db)
     if case.run_state != "idle":
         raise ApiError(409, "test_case.running", "该用例正在运行，请等待结束后再修改")
-    changed = (case.input, case.expected) != (payload.input, payload.expected)
-    case.name, case.input, case.expected, case.type = payload.name, payload.input, payload.expected, payload.type
+    changed = (case.input, case.expected, case.expected_route) != (payload.input, payload.expected, payload.expected_route)
+    case.name, case.input, case.expected, case.expected_route, case.type = (
+        payload.name, payload.input, payload.expected, payload.expected_route, payload.type
+    )
     if changed and case.status != "not_run":
         # The stored verdict was for the old wording, so it no longer says anything about this case.
         case.status, case.last_output, case.last_reason, case.last_run_id, case.last_run_at, case.last_target = (
@@ -180,11 +195,12 @@ def copy_test_case(
     assistant = _load_for_write(db, membership, assistant_id)
     ensure_entitlement(db, assistant.tenant_id, "evaluations")
     source = _case_of(db, assistant, case_id)
+    _validate_expected_route(db, assistant, source.expected_route)
     if _count(db, assistant) >= MAX_CASES_PER_ASSISTANT:
         raise ApiError(409, "test_case.limit", f"每个智能体最多 {MAX_CASES_PER_ASSISTANT} 个测试用例")
     copy = AssistantTestCase(
         tenant_id=assistant.tenant_id, assistant_id=assistant.id, name=f"{source.name}（副本）"[:100], input=source.input,
-        expected=source.expected, type=source.type, created_by=_actor_name(db, membership),
+        expected=source.expected, expected_route=source.expected_route, type=source.type, created_by=_actor_name(db, membership),
     )
     db.add(copy)
     db.flush()
@@ -227,6 +243,7 @@ def start_test_run(
     )
     if payload.case_ids is not None:
         statement = statement.where(AssistantTestCase.id.in_(payload.case_ids))
+    statement = statement.where(AssistantTestCase.expected_route.is_(None))
     cases = list(db.scalars(statement.order_by(AssistantTestCase.created_at, AssistantTestCase.id).with_for_update()))
     if payload.case_ids is not None and len(cases) != len(set(payload.case_ids)):
         raise ApiError(404, "not_found", "未找到指定测试用例")

@@ -36,6 +36,7 @@ class Evaluation(Base, TenantOwnedMixin):
     metrics: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # accuracy | grounding | safety | latency
     threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=85)
     judge_model_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    route_model_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="queued")  # queued/running/passed/failed/cancelled
     total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     completed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

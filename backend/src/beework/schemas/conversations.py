@@ -45,6 +45,8 @@ class CompliancePolicyResponse(BaseModel):
     redact_pii: bool
     allow_export: bool
     require_evaluation_pass: bool = False
+    require_route_evaluation_pass: bool = False
+    route_accuracy_threshold: int = 95
     row_version: int
     retention_choices: list[int]
     max_retention_days: int | None
@@ -55,5 +57,7 @@ class CompliancePolicyWriteRequest(BaseModel):
     redact_pii: bool
     allow_export: bool
     require_evaluation_pass: bool = False
+    require_route_evaluation_pass: bool = False
+    route_accuracy_threshold: int = Field(default=95, ge=50, le=100)
     # 0 when no policy has been saved yet.
     row_version: int = Field(ge=0)

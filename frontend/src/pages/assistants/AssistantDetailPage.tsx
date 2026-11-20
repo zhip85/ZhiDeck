@@ -21,6 +21,7 @@ import { TestCasesTab } from './TestCasesTab'
 import { VersionsPage } from './VersionsPage'
 import { TestConsole } from './TestConsole'
 import type { Assistant, OrganizationOption } from './types'
+import { RouteOverview } from '../traces/TracesPage'
 
 type CheckIssue = { code: string; severity: 'blocker' | 'high' | 'info'; message: string; target: string }
 type Checks = { issues: CheckIssue[]; blockers: number; high_impact: number; info: number }
@@ -190,40 +191,43 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
       <div className="assistant-workspace-content">
 
       {tab === 'overview' && (
-        <div className="detail-overview-split">
-        <div className="detail-overview">
-          <div className="detail-card">
-            <h2>{t('checks.title')}</h2>
-            {checks && checks.issues.length === 0 && <p className="assistants-notice">{t('checks.allClear')}</p>}
-            {checks && checks.issues.length > 0 && (
-              <ul className="check-list">
-                {checks.issues.map((issue) => (
-                  <li className={`check-${issue.severity}`} key={issue.code + issue.message}>
-                    <span className="check-badge">{t(`checks.severity.${issue.severity}`)}</span>
-                    <span>{issue.message}</span>
-                    {issue.target === 'basic' && canEditBasics && <button className="text-button" onClick={() => setTab('basics')} type="button">{t('checks.fix')}</button>}
-                    {issue.target === 'capabilities' && <button className="text-button" onClick={() => setTab('capabilities')} type="button">{t('checks.fix')}</button>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+        <>
+          <div className="detail-overview-split">
+            <div className="detail-overview">
+              <div className="detail-card">
+                <h2>{t('checks.title')}</h2>
+                {checks && checks.issues.length === 0 && <p className="assistants-notice">{t('checks.allClear')}</p>}
+                {checks && checks.issues.length > 0 && (
+                  <ul className="check-list">
+                    {checks.issues.map((issue) => (
+                      <li className={`check-${issue.severity}`} key={issue.code + issue.message}>
+                        <span className="check-badge">{t(`checks.severity.${issue.severity}`)}</span>
+                        <span>{issue.message}</span>
+                        {issue.target === 'basic' && canEditBasics && <button className="text-button" onClick={() => setTab('basics')} type="button">{t('checks.fix')}</button>}
+                        {issue.target === 'capabilities' && <button className="text-button" onClick={() => setTab('capabilities')} type="button">{t('checks.fix')}</button>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
 
-          <div className="detail-card">
-            <header className="detail-card-head">
-              <h2>{t('basic.title')}</h2>
-              {assistant.config.prompt_ai_optimized && <span className="assistants-ai-optimized">{t('basic.aiOptimized')}</span>}
-            </header>
-            <div className="assistant-prompt-summary">
-              <strong>{t('basic.prompt')}</strong>
-              <p>{promptPreview}</p>
+              <div className="detail-card">
+                <header className="detail-card-head">
+                  <h2>{t('basic.title')}</h2>
+                  {assistant.config.prompt_ai_optimized && <span className="assistants-ai-optimized">{t('basic.aiOptimized')}</span>}
+                </header>
+                <div className="assistant-prompt-summary">
+                  <strong>{t('basic.prompt')}</strong>
+                  <p>{promptPreview}</p>
+                </div>
+              </div>
+
+              <p className="wizard-muted">{t('metricsPending')}</p>
             </div>
+            <TestConsole assistant={assistant} key={assistant.id + ':' + assistant.live_version_id} tenant={tenant} />
           </div>
-
-          <p className="wizard-muted">{t('metricsPending')}</p>
-        </div>
-        <TestConsole assistant={assistant} key={assistant.id + ':' + assistant.live_version_id} tenant={tenant} />
-        </div>
+          {tenant.permissions.includes('traces:view') && <RouteOverview assistant={assistant.id} showEmpty tenantId={tenantId} />}
+        </>
       )}
 
       {tab === 'basics' && (

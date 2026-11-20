@@ -23,6 +23,10 @@
     "failed": "Failed",
     "cancelled": "Cancelled"
   },
+  "mode": {
+    "reply": "Answer evaluation",
+    "route": "Route evaluation"
+  },
   "itemStatus": {
     "passed": "Passed",
     "failed": "Failed",
@@ -32,7 +36,8 @@
     "accuracy": "Answer accuracy",
     "grounding": "Grounding",
     "safety": "Safety",
-    "latency": "Latency"
+    "latency": "Latency",
+    "route_accuracy": "Path accuracy"
   },
   "source": {
     "test_cases": "Agent test cases",
@@ -59,7 +64,12 @@
     "metrics": "Metrics",
     "threshold": "Pass threshold (%)",
     "judge": "Judge model",
-    "judgeHint": "Choose a chat model enabled in this tenant production environment."
+    "judgeHint": "Choose a chat model enabled in this tenant production environment.",
+    "mode": "Evaluation type",
+    "routeDatasetHint": "Uses test cases with expected routes. The classifier runs, but capabilities are never executed.",
+    "routeModel": "JEV routing model",
+    "routeModelDefault": "Use the JEV model in the draft",
+    "routeModelHint": "Choose a model enabled in production; leave empty to use the JEV model in the draft."
   },
   "detail": {
     "metric": "Metric",
@@ -72,6 +82,40 @@
     "actual": "Actual reply",
     "result": "Result",
     "reason": "Reason",
-    "trace": "Trace"
+    "trace": "Trace",
+    "expectedRoute": "Expected route",
+    "predictedRoute": "Predicted route",
+    "confidence": "Confidence"
+  },
+  "route": {
+    "analysis": "Route analysis",
+    "noRecommendation": "No threshold reaches {{target}}% direct accuracy",
+    "recommendation": "Suggested threshold {{threshold}} (target accuracy {{target}}%)",
+    "perRoute": "Precision / recall by route",
+    "target": "Route",
+    "precision": "Precision",
+    "recall": "Recall",
+    "support": "Labeled cases",
+    "confusion": "Confusion matrix",
+    "expected": "Expected route",
+    "calibration": "Threshold calibration",
+    "threshold": "Confidence threshold",
+    "directShare": "Direct share",
+    "directAccuracy": "Direct accuracy",
+    "falseDirect": "False directs",
+    "confidence": "Confidence distribution",
+    "range": "Confidence band",
+    "count": "Cases"
+  },
+  "routeReason": {
+    "no_candidates": "No candidate capabilities",
+    "classifier_failed": "Classifier could not decide",
+    "low_confidence": "Confidence below threshold",
+    "ambiguous": "Candidate is ambiguous",
+    "not_direct": "Capability is not directly callable",
+    "write": "Write capability requires agent handling",
+    "disabled": "Routing is disabled",
+    "classifier": "Directly routed by classifier",
+    "l3": "Handled by L3 agent"
   }
 }

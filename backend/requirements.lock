@@ -763,9 +763,9 @@ langchain-protocol==0.0.21 \
     # via
     #   langchain-core
     #   langgraph-sdk
-langfuse==3.15.0 \
-    --hash=sha256:4b6453c82c8159e5f0655ced24b145ed8279b47382a6b4a6d7a57111ef922181 \
-    --hash=sha256:66a3c2b75af9402ffc13690fce73181325d6f78e723463e38844b317d37279ac
+langfuse==5.2.0 \
+    --hash=sha256:4763cbad358960f1036078a4c6e9f86f04690ea566541709c2c40aa1998e2b0f \
+    --hash=sha256:8cde9e91b44b53444906af9b37efa9c29c647a9f45f9f8435a638026cb3d4693
     # via -r requirements.txt
 langgraph==1.2.22 \
     --hash=sha256:0f8ebec55a58667e40474a0e55bdb4f06a8c7a1d98cde2b7c8d996a2ee78fe3f \
@@ -953,9 +953,7 @@ markupsafe==3.0.4 \
 openai==3.55.0 \
     --hash=sha256:376608c04596a8add1c049ccae8e0818849ccecd598b385c38dfdfba6275f5f1 \
     --hash=sha256:82f8df6cbe8caf6042cee8c5bf6d6f4289602d01dc0d5a6b948a51cb2fc07cdf
-    # via
-    #   langchain-openai
-    #   langfuse
+    # via langchain-openai
 opentelemetry-api==1.45.2 \
     --hash=sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34 \
     --hash=sha256:d7b0008e21e5fd61cbe7a7f34ca3b6905a78ab677d9bc395e299359c75cda6b4
@@ -1777,6 +1775,7 @@ typing-extensions==4.16.0 \
     #   httpx2
     #   langchain-core
     #   langchain-protocol
+    #   langfuse
     #   langsmith
     #   openai
     #   opentelemetry-api

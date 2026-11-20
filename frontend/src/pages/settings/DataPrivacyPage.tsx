@@ -10,6 +10,8 @@ type Policy = {
   redact_pii: boolean
   allow_export: boolean
   require_evaluation_pass: boolean
+  require_route_evaluation_pass: boolean
+  route_accuracy_threshold: number
   row_version: number
   retention_choices: number[]
   max_retention_days: number | null
@@ -60,6 +62,8 @@ export function DataPrivacyPage({ tenantId, canEdit }: { tenantId: string; canEd
             redact_pii: draft.redact_pii,
             allow_export: draft.allow_export,
             require_evaluation_pass: draft.require_evaluation_pass,
+            require_route_evaluation_pass: draft.require_route_evaluation_pass,
+            route_accuracy_threshold: draft.route_accuracy_threshold,
             row_version: draft.row_version,
           }),
         },
@@ -85,6 +89,8 @@ export function DataPrivacyPage({ tenantId, canEdit }: { tenantId: string; canEd
     || policy.redact_pii !== draft.redact_pii
     || policy.allow_export !== draft.allow_export
     || policy.require_evaluation_pass !== draft.require_evaluation_pass
+    || policy.require_route_evaluation_pass !== draft.require_route_evaluation_pass
+    || policy.route_accuracy_threshold !== draft.route_accuracy_threshold
   )
 
   return (
@@ -119,6 +125,14 @@ export function DataPrivacyPage({ tenantId, canEdit }: { tenantId: string; canEd
           <label className="privacy-toggle">
             <input checked={draft.require_evaluation_pass} disabled={!canEdit} onChange={(event) => setDraft({ ...draft, require_evaluation_pass: event.target.checked })} type="checkbox" />
             <span><strong>{t('privacy.requireEvaluationPass')}</strong><small>{t('privacy.requireEvaluationPassHint')}</small></span>
+          </label>
+          <label className="privacy-toggle">
+            <input checked={draft.require_route_evaluation_pass} disabled={!canEdit} onChange={(event) => setDraft({ ...draft, require_route_evaluation_pass: event.target.checked })} type="checkbox" />
+            <span><strong>{t('privacy.requireRouteEvaluationPass')}</strong><small>{t('privacy.requireRouteEvaluationPassHint')}</small></span>
+          </label>
+          <label>
+            <span>{t('privacy.routeAccuracyThreshold')}</span>
+            <input disabled={!canEdit || !draft.require_route_evaluation_pass} max={100} min={50} onChange={(event) => setDraft({ ...draft, route_accuracy_threshold: Number(event.target.value) })} type="number" value={draft.route_accuracy_threshold} />
           </label>
           {canEdit
             ? <button className="primary-button" disabled={saving || !dirty} onClick={() => void save()} type="button">{saving ? t('privacy.saving') : t('privacy.save')}</button>

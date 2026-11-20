@@ -16,11 +16,14 @@ from beework.evaluations import (
     expire_stale,
     export_csv,
     items_from_annotations,
+    items_from_route_cases,
     items_from_test_cases,
     parse_csv,
     previous_of,
+    route_analysis,
+    route_cases_fingerprint,
 )
-from beework.models import Membership
+from beework.models import Membership, PlatformModel
 from beework.models.assistants import Assistant
 from beework.models.evaluations import Evaluation
 from beework.rbac import require_tenant_permission
@@ -43,7 +46,8 @@ def _summary(evaluation: Evaluation, assistant_name: str) -> EvaluationSummary:
     return EvaluationSummary(
         id=evaluation.id, name=evaluation.name, assistant_id=evaluation.assistant_id, assistant_name=assistant_name,
         target_label=evaluation.target_label, status=evaluation.status, total=evaluation.total, completed=evaluation.completed,
-        overall=evaluation.overall, threshold=evaluation.threshold, metrics=list(evaluation.metrics), scores=dict(evaluation.scores),
+        overall=evaluation.overall, threshold=evaluation.threshold, metrics=list(evaluation.metrics),
+        mode=evaluation.dataset.get("mode", "reply"), scores=dict(evaluation.scores),
         error=evaluation.error, created_at=evaluation.created_at, finished_at=evaluation.finished_at,
     )
 
@@ -99,7 +103,12 @@ def create(
     )
     if busy:
         raise ApiError(409, "evaluation.busy", "该智能体已有评测正在运行，请等待结束")
-    if payload.source == "csv":
+    if payload.mode == "route":
+        try:
+            items = items_from_route_cases(db, assistant)
+        except ValueError as exc:
+            raise ApiError(422, "evaluation.route_target", str(exc)) from exc
+    elif payload.source == "csv":
         try:
             items = parse_csv(payload.csv or "")
         except ValueError as exc:
@@ -113,19 +122,40 @@ def create(
     if len(items) > MAX_ITEMS:
         raise ApiError(422, "evaluation.too_large", f"单次评测最多 {MAX_ITEMS} 条")
     target = {"kind": "version", "version_id": str(payload.version_id)} if payload.version_id else {"kind": "draft"}
+    if payload.mode == "route":
+        target["draft_row_version"] = assistant.row_version
+        target["route_cases_fingerprint"] = route_cases_fingerprint(db, assistant)
     try:
         _, _, label = resolve_target(db, assistant, target)
     except RuntimeFailure as exc:
         raise ApiError(409, exc.code, exc.message) from exc
-    if payload.judge_model_id is not None:
+    if payload.mode == "route" and payload.judge_model_id is not None:
+        raise ApiError(422, "evaluation.judge_model", "路由评测请选择路由模型")
+    if payload.mode == "reply" and payload.route_model_id is not None:
+        raise ApiError(422, "evaluation.route_model", "回答评测不能指定路由模型")
+    if payload.mode == "route" and payload.route_model_id is not None:
+        models, _environment = _enabled_chat_models(db, assistant.tenant_id)
+        if payload.route_model_id not in {model.id for model, _default in models}:
+            raise ApiError(422, "evaluation.route_model", "请选择当前环境已启用的对话模型")
+    if payload.mode == "reply" and payload.judge_model_id is not None:
         models, _environment = _enabled_chat_models(db, assistant.tenant_id)
         if payload.judge_model_id not in {model.id for model, _default in models}:
             raise ApiError(422, "evaluation.judge_model", "请选择当前环境已启用的对话模型")
     enforce_quota(db, membership.tenant_id, "monthly_points", 1, "本月模型点数已用完，请联系平台升级或等待下月重置")
     evaluation = create_evaluation(
         db, assistant, name=payload.name, target=target, target_label=label,
-        dataset={"source": payload.source, "case_type": payload.case_type, "labels": list(payload.labels)}, items=items,
-        metrics=list(payload.metrics), threshold=payload.threshold, judge_model_id=payload.judge_model_id, user_id=membership.user_id,
+        dataset={
+            "source": payload.source,
+            "case_type": payload.case_type,
+            "labels": list(payload.labels),
+            **({"mode": "route"} if payload.mode == "route" else {}),
+        },
+        items=items,
+        metrics=["route_accuracy"] if payload.mode == "route" else list(payload.metrics),
+        threshold=payload.threshold,
+        judge_model_id=payload.judge_model_id if payload.mode == "reply" else None,
+        route_model_id=payload.route_model_id if payload.mode == "route" else None,
+        user_id=membership.user_id,
     )
     _audit(db, membership, "evaluation.started", assistant, evaluation_id=str(evaluation.id), items=str(len(items)), target=label)
     db.commit()
@@ -138,8 +168,12 @@ def detail(
 ) -> EvaluationDetail:
     evaluation, assistant = _load_evaluation(db, membership, evaluation_id)
     previous = previous_of(db, evaluation)
+    route_model = db.get(PlatformModel, evaluation.route_model_id) if evaluation.route_model_id else None
     return EvaluationDetail(
         **_summary(evaluation, assistant.name).model_dump(), dataset=dict(evaluation.dataset), judge_model_id=evaluation.judge_model_id,
+        route_model_id=evaluation.route_model_id,
+        route_model_name=route_model.display_name if route_model else None,
+        route_analysis=route_analysis(evaluation.results) if evaluation.dataset.get("mode") == "route" else None,
         results=[EvaluationItem.model_validate(item) for item in evaluation.results],
         previous=Comparison(
             evaluation_id=previous.id, name=previous.name, overall=previous.overall, scores=dict(previous.scores), created_at=previous.created_at

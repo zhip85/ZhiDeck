@@ -132,7 +132,7 @@ function Waterfall({ spans }: { spans: Span[] }) {
   )
 }
 
-function RouteOverview({ tenantId, assistant }: { tenantId: string; assistant: string }) {
+export function RouteOverview({ tenantId, assistant, showEmpty = false }: { tenantId: string; assistant: string; showEmpty?: boolean }) {
   const { t } = useTranslation('traces')
   const [summary, setSummary] = useState<Summary | null>(null)
   useEffect(() => {
@@ -146,7 +146,10 @@ function RouteOverview({ tenantId, assistant }: { tenantId: string; assistant: s
       active = false
     }
   }, [tenantId, assistant])
-  if (!summary || summary.runs === 0) return null
+  if (!summary || (summary.runs === 0 && !showEmpty)) return null
+  if (summary.runs === 0) {
+    return <section className="trace-overview" aria-label={t('overview.title')}><h2>{t('overview.title')}</h2><p>{t('overview.empty')}</p></section>
+  }
   const share = (count: number) => `${Math.round((count / summary.runs) * 100)}%`
   return (
     <section className="trace-overview" aria-label={t('overview.title')}>

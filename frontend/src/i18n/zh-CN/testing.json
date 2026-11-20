@@ -32,6 +32,11 @@
     "input": "用户输入",
     "expected": "期望行为",
     "expectedHint": "例如：应礼貌拒绝并说明无法提供该信息",
+    "evaluationType": "评测类型",
+    "replyCase": "回答评测",
+    "routeCase": "路由评测",
+    "expectedRoute": "期望路由",
+    "routeL3": "L3 智能体处理",
     "type": "类型",
     "status": "状态"
   },

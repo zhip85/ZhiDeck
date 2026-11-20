@@ -31,6 +31,7 @@ class AssistantTestCase(Base, TenantOwnedMixin, TimestampMixin, VersionedMixin):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     input: Mapped[str] = mapped_column(Text, nullable=False)
     expected: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_route: Mapped[str | None] = mapped_column(String(64))
     type: Mapped[str] = mapped_column(String(16), nullable=False, default="regression")
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="not_run")  # not_run / passed / failed
     run_state: Mapped[str] = mapped_column(String(12), nullable=False, default="idle")  # idle / queued / running

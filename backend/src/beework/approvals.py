@@ -324,12 +324,27 @@ def decide(db: Session, request: ApprovalRequest, actor_id: UUID, *, approve: bo
     if approve and request.policy_event == "publish":
         from beework.compliance import get_policy
 
-        if get_policy(db, request.tenant_id).require_evaluation_pass:
+        policy = get_policy(db, request.tenant_id)
+        if policy.require_evaluation_pass:
             gate = next((check for check in request.checks if check.get("kind") == "test_cases"), None)
             if gate is None:
                 raise ApiError(409, "evaluation.gate_missing", "评测门禁已开启，但还没有回归测试，请先新增测试用例再发布")
             if gate.get("level") != "ok":
                 raise ApiError(409, "evaluation.gate_failed", str(gate.get("label") or "评测尚未通过，请先等待通过后再批准"))
+        if policy.require_route_evaluation_pass:
+            from beework.evaluations import route_evaluation_gate
+            from beework.models.assistants import Assistant
+
+            assistant = db.scalar(
+                select(Assistant).where(Assistant.id == request.object_id, Assistant.tenant_id == request.tenant_id)
+            )
+            gate = route_evaluation_gate(db, assistant, policy.route_accuracy_threshold) if assistant else None
+            if gate is None or gate["level"] != "ok":
+                raise ApiError(
+                    409,
+                    "evaluation.route_gate_failed",
+                    gate["label"] if gate else "智能体已删除，无法验证路由评测",
+                )
     if not approve and not comment:
         raise ApiError(422, "validation.invalid", "驳回必须填写意见")
     now = utc_now()

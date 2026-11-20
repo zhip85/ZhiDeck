@@ -5,7 +5,7 @@
 ## 设计（已定）
 
 - BeeWork 保存评测任务、数据集与逐用例结果（业务事实，供详情与对比）；执行由 Worker 调用运行时（`source=eval`）对指定助理版本或草稿逐条运行，判定经 LiteLLM 调用评判模型。
-- 同时把数据集与运行结果写入 Langfuse（SDK ≥ 3 的 datasets / dataset run 与 score 接口），使每个用例的 trace 能在 Langfuse 中对照；Langfuse 未配置时跳过，不影响评测。
+- Langfuse 已配置时，用 Python SDK 5.2.0 的原生 Experiment API 对 BeeWork 数据集执行一次 experiment；task 复用已持久化的输出与分数，不重跑模型，并在实验输出中保留 BeeWork run / trace 关联（兼容此前已创建但缺少关联 metadata 的 dataset item）。指标分数同时写到实验项与原始 BeeWork trace；未配置时跳过，不影响评测。
 
 ## 范围
 
@@ -20,12 +20,16 @@
 
 已做：评测实体与迁移 0075（`evaluations`，数据集在创建时固化为 `items`）；Worker 任务 `evaluations.run`（逐条以 `source=eval` 走运行时，一次评判调用给出准确率 / 有据性 / 安全性，延迟按实测，超过运行时模型超时（当前 60 秒）不达标）；条目全部达标才算通过，指标得分 = 达标条目占比，总分 ≥ 阈值则“通过”；执行异常 / 无评判模型 / 运行出错记为失败并写原因；数据集三种来源（测试用例、CSV、按标签筛选的标注会话）；与上次评测对比；CSV 导出（公式前缀转义）；完成后站内通知发起人；权益 `evaluations` 与点数配额；前端“评测”页（列表、新建、详情、停止、导出）；发布审批门禁（合规设置可开启“评测未通过禁止发布”，开启后必须走发布审批，等待回归测试通过）；Langfuse 可选同步 dataset run / metric scores（未配置时跳过，不影响评测）；评测运行期间定期续租，并在写入用例结果、取消或完成时校验 worker token，避免过期 worker 覆盖接管者状态。
 
-**未做（遗留）**：① 路由评测与阈值校准（T-168）；② 已用真实 Gemini（`gemini-3.5-flash-lite`，租户 `xiaozhi`）调用一次评判并确认 accuracy / grounding / safety 都返回结构化布尔值；已用同一真实模型完成一条完整评测：回答、有据性、安全性 100%，该次因 26.6 秒超过当时 10 秒临时阈值而整体失败；随后把延迟达标线改为复用运行时的 60 秒模型超时，并重跑一条完整评测，四项指标均 100%，总分 100%，10.5 秒通过；未配置 Langfuse，因而只做了 fake client 单测，没有真实 dataset run；前端未目视验收。
+**验收验证（2026-11-20）**：新增迁移 0077 补齐 `ix_evaluations_tenant_id`；`./scripts/test-postgres.sh` 完成迁移升级 / 降级、`alembic check` 与 1804 项后端测试（3 项跳过），全部通过。Langfuse SDK 升至 5.2.0 后，定向评测 / 追踪 / PII 测试 48 项通过；API 镜像构建通过。对既有真实 Gemini 评测做原生 Experiment 同步（未再次调用模型），Langfuse 回读确认 1 个 experiment item、4 个指标分数、实验输出携带 BeeWork run / trace ID、原 trace 上有 4 个分数及 15 个 observations。
+
+**已验收**：真实 Gemini（`gemini-3.5-flash-lite`，租户 `xiaozhi`）完成一条完整评测：回答、有据性、安全性 100%，总分 100%，10.5 秒通过；评测页与新建表单已目视检查（2026-11-20）。
+
+**扩展记录（2026-11-20）**：路由评测、阈值校准与发布门禁已在 T-168 实现，验收进度见 [T-168](./T-168-trace-and-routing-eval.md)。
 
 ## 验收标准
 
-- [ ] 测试（假模型）：得分计算、阈值判定、异常记失败、门禁开启时未通过不能提交审批。
-- [ ] 有 Langfuse 时，一次评测在 Langfuse 中能看到 dataset run 与 score（记录在 development-status）。
+- [x] 测试（假模型）：得分计算、阈值判定、异常记失败、门禁开启时未通过不能提交审批。
+- [x] 有 Langfuse 时，一次评测在 Langfuse 中能看到原生 experiment、dataset item 与 score，并可从实验输出追溯 BeeWork run / trace。
 
 ## 需求变更（2026-11-12）
 

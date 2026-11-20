@@ -135,7 +135,7 @@ export function TestCasesTab({ assistant, tenant, versions }: { assistant: Assis
                 <option value="draft">{t('console.draft')}</option>
                 {versions.map((version) => <option key={version.id} value={version.id}>v{version.version}{version.is_live ? ` · ${t('console.live')}` : ''}</option>)}
               </select>
-              <button className="secondary-button" disabled={running || !data || data.total === 0} onClick={() => void start()} type="button"><Play size={14} /> {t('runAll')}</button>
+              <button className="secondary-button" disabled={running || !data || !data.items.some((item) => item.expected_route === null)} onClick={() => void start()} type="button"><Play size={14} /> {t('runAll')}</button>
             </>
           )}
           {canEdit && <button className="primary-button" disabled={!data || data.total >= data.limit} onClick={() => setEditing({})} type="button"><Plus size={14} /> {t('new')}</button>}
@@ -179,7 +179,7 @@ export function TestCasesTab({ assistant, tenant, versions }: { assistant: Assis
             <tbody>
               {data.items.map((item) => (
                 <tr key={item.id}>
-                  <td><button className="text-button" onClick={() => setViewing(item)} type="button"><strong>{item.name}</strong></button><small className="platform-tenant-slug">{item.input.slice(0, 60)}</small></td>
+                  <td><button className="text-button" onClick={() => setViewing(item)} type="button"><strong>{item.name}</strong></button><small className="platform-tenant-slug">{item.expected_route ? t('fields.routeCase') : item.input.slice(0, 60)}</small></td>
                   <td>{t(`types.${item.type}`)}</td>
                   <td>
                     {item.run_state !== 'idle'
@@ -188,7 +188,7 @@ export function TestCasesTab({ assistant, tenant, versions }: { assistant: Assis
                   </td>
                   <td>{item.last_run_at ? `${item.last_target ?? ''} · ${formatRelativeTime(item.last_run_at)}` : '—'}</td>
                   <td className="row-actions">
-                    {canRun && <button aria-label={t('run')} className="icon-button" disabled={running} onClick={() => void start([item.id])} title={t('run')} type="button"><Play size={14} /></button>}
+                    {canRun && item.expected_route === null && <button aria-label={t('run')} className="icon-button" disabled={running} onClick={() => void start([item.id])} title={t('run')} type="button"><Play size={14} /></button>}
                     {canEdit && <button aria-label={t('edit')} className="icon-button" disabled={item.run_state !== 'idle'} onClick={() => setEditing(item)} title={t('edit')} type="button"><Pencil size={14} /></button>}
                     {canEdit && <button aria-label={t('copy')} className="icon-button" onClick={() => void duplicate(item)} title={t('copy')} type="button"><Copy size={14} /></button>}
                     {canEdit && <button aria-label={t('delete')} className="icon-button" onClick={() => setDeleting(item)} title={t('delete')} type="button"><Trash2 size={14} /></button>}
@@ -207,7 +207,9 @@ export function TestCasesTab({ assistant, tenant, versions }: { assistant: Assis
           <aside aria-modal="true" className="conversation-drawer" onClick={(event) => event.stopPropagation()} role="dialog">
             <header><h2>{viewing.name}</h2><button aria-label={t('close')} className="modal-close" onClick={() => setViewing(null)} type="button"><X size={18} /></button></header>
             <h3>{t('fields.input')}</h3><pre className="version-lines">{viewing.input}</pre>
-            <h3>{t('fields.expected')}</h3><pre className="version-lines">{viewing.expected}</pre>
+            {viewing.expected_route
+              ? <><h3>{t('fields.expectedRoute')}</h3><pre className="version-lines">{viewing.expected_route === 'l3' ? t('fields.routeL3') : viewing.expected_route}</pre></>
+              : <><h3>{t('fields.expected')}</h3><pre className="version-lines">{viewing.expected}</pre></>}
             <h3>{t('result.title')}</h3>
             {viewing.status === 'not_run' && !viewing.last_reason ? <p className="wizard-muted">{t('result.none')}</p> : (
               <>

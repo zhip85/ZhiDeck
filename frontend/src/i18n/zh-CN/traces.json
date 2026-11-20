@@ -81,6 +81,7 @@
   },
   "overview": {
     "title": "路由概览（近 7 天）",
+    "empty": "近 7 天没有路由记录。",
     "pathA": "路径 A 占比",
     "pathB": "路径 B 占比",
     "confidence": "平均置信度",

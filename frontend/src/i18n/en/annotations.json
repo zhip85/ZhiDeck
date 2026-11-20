@@ -1,0 +1,35 @@
+{
+  "eyebrow": "Operations · Annotations",
+  "title": "Conversation annotations",
+  "subtitle": "Review conversation quality issues and turn them into knowledge or evaluation assets",
+  "new": "Select conversation",
+  "search": "Search notes or conversation ID",
+  "status": "Status",
+  "label": "Label",
+  "allStatus": "All statuses",
+  "allLabels": "All labels",
+  "assistant": "Assistant",
+  "allAssistants": "All assistants",
+  "pending": "Pending",
+  "resolved": "Resolved",
+  "resolve": "Mark resolved",
+  "delete": "Delete",
+  "failed": "Action failed",
+  "empty": "No annotations",
+  "pagination": "Page {{page}} of {{pages}}",
+  "prev": "Previous",
+  "next": "Next",
+  "columns": {
+    "assistant": "Agent / conversation",
+    "label": "Label",
+    "note": "Notes",
+    "status": "Status",
+    "created": "Annotated"
+  },
+  "labels": {
+    "correct": "Correct",
+    "incorrect_answer": "Incorrect answer",
+    "unsafe": "Unsafe",
+    "missing_knowledge": "Missing knowledge"
+  }
+}

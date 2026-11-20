@@ -96,6 +96,27 @@
   },
   "actions": {
     "title": "操作",
-    "pending": "人工介入、标注、加入评测集和导出，会随转人工（T-081）、标注（T-082）、评测（T-083）和数据导出（T-086）上线。"
+    "annotate": "标注回复",
+    "noAnnotations": "暂无会话标注",
+    "pendingStatus": "待处理",
+    "resolved": "已解决",
+    "resolve": "标记已解决",
+    "delete": "删除",
+    "label": "标注标签",
+    "note": "备注（最多 500 字）",
+    "cancel": "取消",
+    "save": "保存标注",
+    "createFaq": "生成 FAQ 草稿",
+    "createTestCase": "加入测试用例",
+    "knowledgeBase": "知识库",
+    "selectKnowledgeBase": "请选择知识库",
+    "expected": "期望行为（最多 1000 字）",
+    "create": "创建",
+    "labels": {
+      "correct": "正确",
+      "incorrect_answer": "回答错误",
+      "unsafe": "不安全",
+      "missing_knowledge": "缺少知识"
+    }
   }
 }

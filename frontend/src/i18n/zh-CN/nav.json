@@ -32,6 +32,7 @@
   "traces": "调用追踪",
   "profile": "个人资料",
   "conversations": "实时会话",
+  "annotations": "会话标注",
   "collapseSidebar": "收起菜单",
   "expandSidebar": "展开菜单"
 }

@@ -169,6 +169,12 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "assistant.test_case_copied": "复制测试用例",
     "assistant.test_case_deleted": "删除测试用例",
     "assistant.test_run_started": "运行测试用例",
+    "annotation.created": "创建会话标注",
+    "annotation.updated": "更新会话标注",
+    "annotation.resolved": "处理会话标注",
+    "annotation.deleted": "删除会话标注",
+    "annotation.faq_created": "由会话标注生成 FAQ 草稿",
+    "annotation.test_case_created": "由会话标注生成测试用例",
     "api_key.created": "创建 API 密钥",
     "api_key.revoked": "吊销 API 密钥",
     "channel.created": "创建渠道",
@@ -813,6 +819,7 @@ def prevent_audit_event_mutation(session, _flush_context, _instances) -> None:
 # from beework.models import assistants  # noqa: E402,F401  (example)
 from beework.models import (  # noqa: E402,F401
     ai_label,
+    annotations,
     approvals,
     assistants,
     capabilities,

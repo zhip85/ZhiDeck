@@ -12,4 +12,11 @@
 
 ## 验收标准
 
-- [ ] 测试：权限按 6.1（管理员 V E D、构建者与运营 V E、其余 V）；生成的 FAQ 为草稿且不被检索；跨租户 404。
+- [x] 测试：权限按 6.1（管理员 V E D、构建者与运营 V E、其余 V）；生成的 FAQ 为草稿且不被检索；跨租户 404。
+
+## 完成记录（2026-11-19）
+
+- 改动文件：新增标注模型、Schema、API、迁移 `0072_conversation_annotations` / `0073_annotation_asset_links`、标注列表页与中英文文案；接入会话详情标注、FAQ 草稿和测试用例生成入口。
+- 接口：标注列表、详情标注列表、创建、更新、解决、删除、FAQ 草稿生成、测试用例生成。
+- 验证：Ruff 全通过；前端 `tsc -b`、`npm run lint`、`npm run build` 全通过（保留既有 lint warnings）；`./scripts/test-postgres.sh` 的迁移升降级、`alembic check` 和全量 PostgreSQL 测试通过。
+- 遗留问题：T-085 尚未读取标注数据生成助手概览质量指标和工作台待办；未目视验收前端页面；未真实连通 Dify 生成 FAQ 草稿或真实供应商生成测试用例判定。

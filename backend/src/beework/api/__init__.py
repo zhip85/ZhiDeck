@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from beework.api import (
     account,
+    annotations,
     api_keys,
     approvals,
     assistant_checks,
@@ -62,6 +63,7 @@ from beework.api import (
 router = APIRouter(prefix="/api/v1")
 for module in (
     account,
+    annotations,
     api_keys,
     approvals,
     assistants,

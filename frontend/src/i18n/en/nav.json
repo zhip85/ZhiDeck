@@ -32,6 +32,7 @@
   "traces": "Call traces",
   "profile": "Profile",
   "conversations": "Live conversations",
+  "annotations": "Annotations",
   "collapseSidebar": "Collapse menu",
   "expandSidebar": "Expand menu"
 }

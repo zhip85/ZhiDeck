@@ -15,6 +15,7 @@ import io
 import json
 import logging
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -22,7 +23,8 @@ from typing import Any, Protocol
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from beework.config import settings
@@ -249,14 +251,56 @@ def run_evaluation(db: Session, evaluation_id: UUID, *, llm_factory: LLMFactory 
         dsl, version_id, label = resolve_target(db, assistant, evaluation.target)
         judge = (judge_factory or default_judge)(db, evaluation)
     except Exception as exc:  # noqa: BLE001 - the evaluation records why nothing ran
-        _fail(db, evaluation_id, getattr(exc, "message", None) or str(exc))
+        _fail(db, evaluation_id, getattr(exc, "message", None) or str(exc), token)
         return
+    heartbeat_stop = threading.Event()
+    heartbeat = threading.Thread(
+        target=_lease_heartbeat,
+        args=(db.get_bind(), evaluation_id, token, heartbeat_stop),
+        name=f"evaluation-lease-{evaluation_id}",
+        daemon=True,
+    )
+    heartbeat.start()
     try:
         _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory, token)
     except Exception as exc:  # noqa: BLE001 - never leave the evaluation stuck as running
         db.rollback()
         logger.exception("Evaluation %s crashed", evaluation_id)
-        _fail(db, evaluation_id, f"运行异常：{getattr(exc, 'message', None) or exc}")
+        _fail(db, evaluation_id, f"运行异常：{getattr(exc, 'message', None) or exc}", token)
+    finally:
+        heartbeat_stop.set()
+        heartbeat.join()
+
+
+def _renew_lease(db: Session, evaluation_id: UUID, token: UUID, *, commit: bool = True) -> bool:
+    expires_at = datetime.now(UTC) + LEASE_AFTER
+    result = db.execute(
+        update(Evaluation)
+        .where(
+            Evaluation.id == evaluation_id,
+            Evaluation.worker_token == token,
+            Evaluation.status == "running",
+        )
+        .values(lease_expires_at=expires_at)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        return False
+    if commit:
+        db.commit()
+    return True
+
+
+def _lease_heartbeat(bind, evaluation_id: UUID, token: UUID, stop: threading.Event) -> None:
+    interval = max(LEASE_AFTER.total_seconds() / 3, 0.01)
+    while not stop.wait(interval):
+        try:
+            with Session(bind=bind) as db:
+                if not _renew_lease(db, evaluation_id, token):
+                    return
+        except SQLAlchemyError:
+            logger.exception("Could not renew lease for evaluation %s", evaluation_id)
 
 
 def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_factory, token: UUID) -> None:
@@ -267,20 +311,56 @@ def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_fac
         if evaluation.worker_token != token or evaluation.status not in {"queued", "running"}:
             return
         if evaluation.cancel_requested:
+            finished_at = datetime.now(UTC)
+            result = db.execute(
+                update(Evaluation)
+                .where(
+                    Evaluation.id == evaluation.id,
+                    Evaluation.worker_token == token,
+                    Evaluation.status.in_(("queued", "running")),
+                )
+                .values(status="cancelled", finished_at=finished_at, worker_token=None, lease_expires_at=None)
+                .execution_options(synchronize_session=False)
+            )
+            if result.rowcount != 1:
+                db.rollback()
+                return
             evaluation.status = "cancelled"
-            evaluation.finished_at = datetime.now(UTC)
+            evaluation.finished_at = finished_at
             evaluation.worker_token = None
             evaluation.lease_expires_at = None
             db.commit()
             return
         outcome = _run_item(db, assistant, evaluation, item, dsl, version_id, label, judge, llm_factory)
+        if not _renew_lease(db, evaluation.id, token, commit=False):
+            return
         evaluation.results = [*evaluation.results, {"index": index, **item, **outcome}]
         evaluation.completed = len(evaluation.results)
         score(evaluation)
         evaluation.lease_expires_at = datetime.now(UTC) + LEASE_AFTER
         db.commit()
-    evaluation.status = "passed" if (evaluation.overall or 0) >= evaluation.threshold else "failed"
-    evaluation.finished_at = datetime.now(UTC)
+    final_status = "passed" if (evaluation.overall or 0) >= evaluation.threshold else "failed"
+    finished_at = datetime.now(UTC)
+    result = db.execute(
+        update(Evaluation)
+        .where(
+            Evaluation.id == evaluation.id,
+            Evaluation.worker_token == token,
+            Evaluation.status == "running",
+        )
+        .values(
+            status=final_status,
+            finished_at=finished_at,
+            worker_token=None,
+            lease_expires_at=None,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        return
+    evaluation.status = final_status
+    evaluation.finished_at = finished_at
     evaluation.worker_token = None
     evaluation.lease_expires_at = None
     sync_langfuse(db, evaluation)
@@ -425,10 +505,10 @@ def sync_langfuse(db: Session, evaluation: Evaluation, client: Any = None) -> bo
         return False
 
 
-def _fail(db: Session, evaluation_id: UUID, message: str) -> None:
+def _fail(db: Session, evaluation_id: UUID, message: str, token: UUID) -> None:
     db.rollback()
-    evaluation = db.get(Evaluation, evaluation_id)
-    if evaluation is None:
+    evaluation = db.scalar(select(Evaluation).where(Evaluation.id == evaluation_id).with_for_update())
+    if evaluation is None or evaluation.worker_token != token:
         return
     evaluation.status = "failed"
     evaluation.worker_token = None

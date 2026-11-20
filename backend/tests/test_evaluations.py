@@ -2,6 +2,9 @@
 
 import unittest
 from datetime import UTC, datetime, timedelta
+from threading import Event, Thread
+from time import sleep
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import test_test_cases
@@ -73,6 +76,90 @@ class EvaluationTests(unittest.TestCase):
             evaluation.lease_expires_at = datetime.now(UTC) + timedelta(minutes=5)
         self.client.get("/api/v1/evaluations", headers=self.admin)
         self.assertEqual(self.detail(created["id"])["status"], "running")
+
+    def test_long_item_renews_lease_so_another_worker_cannot_claim_it(self) -> None:
+        created = self.create(source="csv", csv="input,expected\nhello,echo\n").json()
+        item_started = Event()
+        allow_item_to_finish = Event()
+        calls = []
+
+        def slow_item(*_args):
+            calls.append(None)
+            if len(calls) == 1:
+                item_started.set()
+                allow_item_to_finish.wait(timeout=3)
+            return {"status": "passed", "scores": {"accuracy": True}, "output": "echo: hello", "reason": "ok"}
+
+        errors = []
+
+        def run_first_worker():
+            try:
+                self.work(created["id"])
+            except Exception as exc:
+                errors.append(exc)
+
+        with (
+            patch("beework.evaluations.LEASE_AFTER", timedelta(milliseconds=180)),
+            patch("beework.evaluations._run_item", side_effect=slow_item),
+        ):
+            worker = Thread(target=run_first_worker, daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(item_started.wait(timeout=2))
+                sleep(0.4)
+                self.work(created["id"])
+                self.assertEqual(len(calls), 1)
+            finally:
+                allow_item_to_finish.set()
+                worker.join(timeout=3)
+
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(self.detail(created["id"])["status"], "passed")
+
+    def test_worker_that_loses_lease_does_not_commit_its_item(self) -> None:
+        created = self.create(source="csv", csv="input,expected\nhello,echo\n").json()
+        item_started = Event()
+        allow_item_to_finish = Event()
+        replacement_token = uuid4()
+
+        def slow_item(*_args):
+            item_started.set()
+            allow_item_to_finish.wait(timeout=3)
+            return {"status": "passed", "scores": {"accuracy": True}, "output": "echo: hello", "reason": "ok"}
+
+        errors = []
+
+        def run_worker():
+            try:
+                self.work(created["id"])
+            except Exception as exc:
+                errors.append(exc)
+
+        with (
+            patch("beework.evaluations.LEASE_AFTER", timedelta(milliseconds=180)),
+            patch("beework.evaluations._run_item", side_effect=slow_item),
+        ):
+            worker = Thread(target=run_worker, daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(item_started.wait(timeout=2))
+                with self.session_factory.begin() as db:
+                    evaluation = db.get(Evaluation, UUID(created["id"]))
+                    evaluation.worker_token = replacement_token
+                    evaluation.lease_expires_at = datetime.now(UTC) + timedelta(minutes=5)
+                allow_item_to_finish.set()
+                worker.join(timeout=3)
+            finally:
+                allow_item_to_finish.set()
+                worker.join(timeout=3)
+
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors, [])
+        with self.session_factory() as db:
+            evaluation = db.get(Evaluation, UUID(created["id"]))
+            self.assertEqual(evaluation.worker_token, replacement_token)
+            self.assertEqual((evaluation.status, evaluation.completed, evaluation.results), ("running", 0, []))
 
     def test_oversized_csv_field_is_a_validation_error(self) -> None:
         import csv

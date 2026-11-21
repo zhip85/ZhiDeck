@@ -2,6 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -19,6 +20,7 @@ class CreateTenantRequest(BaseModel):
     seat_limit: int = Field(ge=1, le=100000)
     plan: Literal["standard", "professional", "enterprise"] = "standard"
     region: Literal["us_east", "eu_west", "ap_singapore", "cn_beijing"] = "ap_singapore"
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
     industry: str = Field(default="general_office", max_length=32)  # a code of the industry dictionary (T-051)
     admin_email: EmailStr
     admin_name: str = Field(min_length=1, max_length=120)
@@ -49,6 +51,15 @@ class CreateTenantRequest(BaseModel):
             raise ValueError("企业管理员姓名不能为空")
         return value
 
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            raise ValueError("请输入有效的 IANA 时区") from exc
+        return value
+
 
 class UpdateTenantRequest(BaseModel):
     """Platform admin edit of a tenant: any subset of the fields the create form has. ``admin_*`` edit the first tenant
@@ -59,6 +70,7 @@ class UpdateTenantRequest(BaseModel):
     plan: Literal["standard", "professional", "enterprise"] | None = None
     seat_limit: int | None = Field(default=None, ge=1, le=100000)
     region: Literal["us_east", "eu_west", "ap_singapore", "cn_beijing"] | None = None
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
     industry: str | None = Field(default=None, max_length=32)
     admin_name: str | None = Field(default=None, min_length=1, max_length=120)
     admin_email: EmailStr | None = None
@@ -76,6 +88,17 @@ class UpdateTenantRequest(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("不能为空")
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            ZoneInfo(value)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            raise ValueError("请输入有效的 IANA 时区") from exc
         return value
 
 
@@ -133,6 +156,7 @@ class TenantMembershipResponse(BaseModel):
     access_mode: Literal["full", "read_only"] = "full"
     # Plan code (standard / professional / enterprise) and the environments it offers (GLB-003, GLB-021).
     plan: str = "standard"
+    timezone: str = "UTC"
     environments: list[str] = Field(default_factory=lambda: ["production"])
 
 
@@ -144,6 +168,7 @@ class PlatformTenantResponse(BaseModel):
     seat_limit: int
     plan: str
     region: str
+    timezone: str = "UTC"
     industry: str = "general_office"
     member_count: int
     portal_mode: str = "named"

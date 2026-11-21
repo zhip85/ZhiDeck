@@ -11,16 +11,27 @@ from sqlalchemy.pool import StaticPool
 
 from beework import entitlements, usage
 from beework.api.conventions import ApiError
+from beework.dashboard_stats import refresh_daily_assistant_stats
 from beework.db import get_db
 from beework.gateway_sync import should_block
 from beework.integrations.litellm import LiteLLMClient
 from beework.main import app
 from beework.models import AuditEvent, Base, Membership, Organization, PlatformModel, Tenant, User
 from beework.models.assistants import Assistant
+from beework.models.dashboard import DailyAssistantStat
 from beework.models.jobs import Job
 from beework.models.notifications import InAppNotification
-from beework.models.usage import UNKNOWN_ID, UsageAlert, UsageRecord, UsageSeen
+from beework.models.runtime import Run
+from beework.models.usage import (
+    UNKNOWN_ID,
+    UsageAlert,
+    UsageFact,
+    UsageRecord,
+    UsageSeen,
+    UsageSyncState,
+)
 from beework.security import hash_password
+from beework.worker.scheduler import dashboard_refresh_day
 from isolation import disable_external_integrations, stub_public_dns
 
 PASSWORD = "correct horse battery"
@@ -173,6 +184,121 @@ class UsageTests(unittest.TestCase):
         with self.session_factory() as db:
             records = list(db.scalars(select(UsageRecord).order_by(UsageRecord.source)))
             self.assertEqual([(r.source, r.requests, r.tokens_in, r.tokens_out) for r in records], [("debug", 1, 1000, 500), ("live", 1, 2000, 0)])
+            facts = list(db.scalars(select(UsageFact).order_by(UsageFact.request_id)))
+            self.assertEqual([(fact.request_id, fact.points) for fact in facts], [("r1", Decimal("2.0000")), ("r2", Decimal("2.0000"))])
+
+    def test_request_facts_reconcile_with_bucket_rounding_across_pulls(self) -> None:
+        with self.session_factory.begin() as db:
+            db.get(PlatformModel, self.model_id).input_points_per_thousand = Decimal("0.06")
+        for index in range(3):
+            self.add_row(f"small-{index}", tokens_in=1, tokens_out=0, assistant_id=self.assistant_id)
+        self.pull()
+        self.add_row("small-later", tokens_in=1, tokens_out=0, assistant_id=self.assistant_id)
+        self.pull()
+        with self.session_factory() as db:
+            record = db.scalar(select(UsageRecord).where(UsageRecord.assistant_id == self.assistant_id))
+            facts = list(db.scalars(select(UsageFact)))
+            self.assertEqual(record.points, Decimal("0.0003"))
+            self.assertEqual(sum(fact.points for fact in facts), record.points)
+
+    def test_delayed_usage_updates_old_rollups_without_rebuilding_expired_conversations(self) -> None:
+        recent = self.now - timedelta(days=3)
+        expired = self.now - timedelta(days=200)
+        with self.session_factory() as db:
+            tenant = db.get(Tenant, self.tenant_id)
+            for day in (recent.date(), expired.date()):
+                refresh_daily_assistant_stats(db, tenant, day)
+            stat = db.scalar(select(DailyAssistantStat).where(
+                DailyAssistantStat.tenant_id == self.tenant_id,
+                DailyAssistantStat.assistant_id == self.assistant_id,
+                DailyAssistantStat.environment == "production",
+                DailyAssistantStat.day == expired.date(),
+            ))
+            stat.conversations = 7
+            stat.points = Decimal("3")
+            db.add(UsageSyncState(name=usage.SYNC_NAME, cursor=expired - timedelta(minutes=1)))
+            db.commit()
+        for request_id, started in (("recent", recent), ("expired", expired)):
+            self.gateway.rows.append(spend_row(
+                request_id, started, self.tenant_id, assistant_id=self.assistant_id, model_id=self.model_id,
+            ))
+        self.assertEqual(self.pull().counted, 2)
+        self.assertEqual(self.pull().counted, 0)
+        with self.session_factory() as db:
+            rows = db.scalars(select(DailyAssistantStat).where(
+                DailyAssistantStat.tenant_id == self.tenant_id,
+                DailyAssistantStat.assistant_id == self.assistant_id,
+                DailyAssistantStat.environment == "production",
+                DailyAssistantStat.day.in_((recent.date(), expired.date())),
+            )).all()
+            totals = {
+                day: sum((row.points for row in rows if row.day == day), Decimal(0))
+                for day in (recent.date(), expired.date())
+            }
+            self.assertEqual(totals, {recent.date(): Decimal("2"), expired.date(): Decimal("5")})
+            self.assertEqual(sum(row.conversations for row in rows if row.day == expired.date()), 7)
+            jobs = db.scalars(select(Job).where(Job.kind == "dashboard.refresh_day")).all()
+            self.assertEqual([job.payload["day"] for job in jobs], [recent.date().isoformat()])
+            dashboard_refresh_day(db, jobs[0].payload)
+            refreshed = db.scalars(select(DailyAssistantStat).where(
+                DailyAssistantStat.tenant_id == self.tenant_id,
+                DailyAssistantStat.assistant_id == self.assistant_id,
+                DailyAssistantStat.environment == "production",
+                DailyAssistantStat.day == recent.date(),
+            )).all()
+            self.assertEqual(sum(row.points for row in refreshed), Decimal("2"))
+
+    def test_usage_keeps_run_organization_when_synced_after_transfer(self) -> None:
+        with self.session_factory.begin() as db:
+            assistant = db.get(Assistant, self.assistant_id)
+            old_organization_id = assistant.organization_id
+            new_org = Organization(tenant_id=self.tenant_id, name="New")
+            db.add(new_org)
+            db.flush()
+            run = Run(
+                tenant_id=self.tenant_id, assistant_id=assistant.id,
+                dashboard_organization_id=old_organization_id, source="live",
+            )
+            db.add(run)
+            db.flush()
+            run_id = run.id
+            assistant.organization_id = new_org.id
+        self.add_row("known", assistant_id=self.assistant_id)
+        self.gateway.rows[-1]["metadata"]["spend_logs_metadata"]["run_id"] = str(run_id)
+        self.add_row("unknown", assistant_id=self.assistant_id)
+        self.pull()
+        with self.session_factory() as db:
+            self.assertEqual(db.get(UsageFact, "known").dashboard_organization_id, old_organization_id)
+            self.assertIsNone(db.get(UsageFact, "unknown").dashboard_organization_id)
+            stats = db.scalars(select(DailyAssistantStat).where(
+                DailyAssistantStat.tenant_id == self.tenant_id,
+                DailyAssistantStat.assistant_id == self.assistant_id,
+                DailyAssistantStat.environment == "production",
+                DailyAssistantStat.day == (self.now - timedelta(minutes=10)).date(),
+            )).all()
+            self.assertEqual(
+                {(stat.organization_id, stat.organization_verified, stat.points) for stat in stats},
+                {(old_organization_id, True, Decimal("2")), (new_org.id, False, Decimal("2"))},
+            )
+
+    def test_usage_updates_the_tenant_local_day(self) -> None:
+        started = self.now.replace(hour=17, minute=0, second=0)
+        if started > self.now:
+            started -= timedelta(days=1)
+        with self.session_factory.begin() as db:
+            db.get(Tenant, self.tenant_id).timezone = "Asia/Shanghai"
+            db.add(UsageSyncState(name=usage.SYNC_NAME, cursor=started - timedelta(minutes=1)))
+        self.gateway.rows.append(spend_row(
+            "local-day", started, self.tenant_id, assistant_id=self.assistant_id, model_id=self.model_id,
+        ))
+        self.pull()
+        with self.session_factory() as db:
+            stat = db.scalar(select(DailyAssistantStat).where(
+                DailyAssistantStat.tenant_id == self.tenant_id,
+                DailyAssistantStat.assistant_id == self.assistant_id,
+                DailyAssistantStat.environment == "production",
+            ))
+            self.assertEqual((stat.day, stat.points), ((started + timedelta(days=1)).date(), Decimal("2")))
 
     def test_rows_arriving_late_inside_the_reread_window_are_counted_once(self) -> None:
         self.add_row("early", minutes_ago=20)

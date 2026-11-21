@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import type { TenantMembership } from '../../types'
+import type { TenantEnvironmentName, TenantMembership } from '../../types'
 import { AssistantBasicsPanel } from './AssistantBasicsPanel'
 import { MountSettings } from './MountSettings'
 import { useHiddenStages } from '../orchestration/useHiddenStages'
@@ -22,6 +22,7 @@ import { VersionsPage } from './VersionsPage'
 import { TestConsole } from './TestConsole'
 import type { Assistant, OrganizationOption } from './types'
 import { RouteOverview } from '../traces/TracesPage'
+import { AssistantDashboardMetrics } from './AssistantDashboardMetrics'
 
 type CheckIssue = { code: string; severity: 'blocker' | 'high' | 'info'; message: string; target: string }
 type Checks = { issues: CheckIssue[]; blockers: number; high_impact: number; info: number }
@@ -33,7 +34,7 @@ type Tab = (typeof TABS)[number]
 // Orchestration is its own set of pages: an old ``?tab=orchestration`` link goes to its first stage.
 const MOVED: Record<string, (id: string) => string> = { orchestration: (id) => `/assistants/${id}/oc/pii` }
 
-export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
+export function AssistantDetailPage({ environment, tenant }: { environment: TenantEnvironmentName; tenant: TenantMembership }) {
   const { t } = useTranslation('detail')
   const { t: ta } = useTranslation('assistants')
   const { assistantId = '' } = useParams()
@@ -226,6 +227,7 @@ export function AssistantDetailPage({ tenant }: { tenant: TenantMembership }) {
             </div>
             <TestConsole assistant={assistant} key={assistant.id + ':' + assistant.live_version_id} tenant={tenant} />
           </div>
+          {tenant.permissions.includes('dashboard:view') && <AssistantDashboardMetrics assistantId={assistant.id} environment={environment} tenantId={tenantId} />}
           {tenant.permissions.includes('traces:view') && <RouteOverview assistant={assistant.id} showEmpty tenantId={tenantId} />}
         </>
       )}

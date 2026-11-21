@@ -207,13 +207,13 @@ class WorkerQueueTests(unittest.TestCase):
     def test_worker_loop_step_runs_jobs_and_schedules_once_per_day(self):
         with self.sessions.begin() as db:
             enqueue(db, "noop.echo", {"message": "hello"}, tenant_id=self.tenant_id)
-        self.assertEqual(run_once("worker-1", self.sessions, batch_size=30), 22)  # noop.echo + the 21 scheduled jobs
+        self.assertEqual(run_once("worker-1", self.sessions, batch_size=30), 25)  # noop.echo + the 24 scheduled jobs
         self.assertEqual(run_once("worker-2", self.sessions), 0)  # nothing new, no duplicate schedule
         with self.sessions() as db:
             jobs = list(db.scalars(select(Job)))
             self.assertEqual(
                 sorted(job.kind for job in jobs),
-                ["approvals.sweep", "audit.retention", "auth.release_locks", "capabilities.mcp_health", "channels.health", "conversations.end_inactive", "conversations.retention", "gateway.reconcile_access", "jobs.retention", "keys.expiry_notice", "knowledge.expire_faqs", "knowledge.reconcile", "knowledge.sweep_documents", "memory.retention", "noop.echo", "notifications.digest", "portal.reclaim_idle_seats", "probe.run", "tenants.auto_lifecycle", "traces.retention", "usage.month_rollover", "usage.sync"],
+                ["approvals.sweep", "audit.retention", "auth.release_locks", "capabilities.mcp_health", "channels.health", "conversations.end_inactive", "conversations.retention", "dashboard.rebuild", "dashboard.refresh", "dashboard.retention", "gateway.reconcile_access", "jobs.retention", "keys.expiry_notice", "knowledge.expire_faqs", "knowledge.reconcile", "knowledge.sweep_documents", "memory.retention", "noop.echo", "notifications.digest", "portal.reclaim_idle_seats", "probe.run", "tenants.auto_lifecycle", "traces.retention", "usage.month_rollover", "usage.sync"],
             )
             self.assertTrue(all(job.status == "succeeded" for job in jobs), [(j.kind, j.status, j.last_error) for j in jobs])
 
@@ -271,6 +271,12 @@ class WorkerQueueTests(unittest.TestCase):
                 "conversations.end_inactive:2026-10-23T08:00",
                 "conversations.retention:2026-10-22",
                 "conversations.retention:2026-10-23",
+                "dashboard.rebuild.daily:2026-10-22",
+                "dashboard.rebuild.daily:2026-10-23",
+                "dashboard.refresh:2026-10-22T08:00",
+                "dashboard.refresh:2026-10-23T08:00",
+                "dashboard.retention:2026-10-22",
+                "dashboard.retention:2026-10-23",
                 "gateway.reconcile_access:2026-10-22T08",
                 "gateway.reconcile_access:2026-10-23T08",
                 "jobs.retention:2026-10-22",

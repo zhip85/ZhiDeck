@@ -130,6 +130,7 @@ def make_current_user_response(db: Session, user: User, restriction: str | None 
                 tenant_status=tenant.status,
                 access_mode=tenant_access_mode(tenant.status, member.role),
                 plan=tenant.plan,
+                timezone=tenant.timezone,
                 environments=list(environments_for(db, tenant.id)),
                 permissions=sorted(
                     flatten_permissions(custom_role.permissions)

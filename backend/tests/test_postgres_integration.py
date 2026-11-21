@@ -9,6 +9,8 @@ import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -19,6 +21,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from beework.api.common import lock_tenant
 from beework.approvals import decide, ensure_policies, load_for_update, submit_change
 from beework.audit_maintenance import verify_audit_chain
+from beework.conversations import end_conversation, end_inactive_conversations, start_conversation
+from beework.dashboard_stats import (
+    _lock_day,
+    apply_dashboard_usage_facts,
+    refresh_daily_assistant_stats,
+    update_historical_conversation_status,
+)
 from beework.db import get_db
 from beework.errors import ApiError
 from beework.main import app
@@ -37,7 +46,10 @@ from beework.models import (
 )
 from beework.models.approvals import ApprovalRequest
 from beework.models.assistants import Assistant, AssistantVersion
+from beework.models.conversations import Conversation, EndUser, Message
+from beework.models.dashboard import DailyAssistantActiveUser, DailyAssistantStat
 from beework.models.jobs import Job
+from beework.models.usage import UsageFact, UsageRecord
 from beework.security import hash_password
 from beework.worker.events import publish_run_event, stream_run_events
 from beework.worker.queue import claim_jobs, enqueue
@@ -597,6 +609,322 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(first.result(15), second.result(15))
         with self.session_factory() as db:
             self.assertEqual(db.scalar(select(text("count(*)")).select_from(Job)), 1)
+
+    def test_late_status_change_serializes_with_dashboard_refresh(self) -> None:
+        now = datetime.now(UTC)
+        day = (now - timedelta(days=4)).date()
+        with self.session_factory() as db:
+            assistant = Assistant(tenant_id=self.tenant_id, organization_id=self.organization_id, name="Support")
+            db.add(assistant)
+            db.flush()
+            conversation = Conversation(
+                tenant_id=self.tenant_id, assistant_id=assistant.id, environment="production",
+                source="api", status="in_progress",
+                started_at=datetime.combine(day, datetime.min.time(), tzinfo=UTC) + timedelta(hours=4),
+            )
+            db.add(conversation)
+            db.flush()
+            db.add(Message(tenant_id=self.tenant_id, conversation_id=conversation.id, seq=1, role="assistant", content="ok"))
+            conversation_id, assistant_id = conversation.id, assistant.id
+            db.commit()
+            refresh_daily_assistant_stats(db, db.get(Tenant, self.tenant_id), day)
+
+        updated, release, refreshed = threading.Event(), threading.Event(), threading.Event()
+
+        def finish() -> None:
+            with self.session_factory() as db:
+                end_conversation(db, db.get(Conversation, conversation_id), now)
+                updated.set()
+                if not release.wait(10):
+                    raise TimeoutError("dashboard refresh did not start")
+                db.commit()
+
+        def refresh() -> None:
+            with self.session_factory() as db:
+                refresh_daily_assistant_stats(db, db.get(Tenant, self.tenant_id), day)
+            refreshed.set()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            finish_future = pool.submit(finish)
+            try:
+                self.assertTrue(updated.wait(10))
+                refresh_future = pool.submit(refresh)
+                self.assertFalse(refreshed.wait(0.3))
+            finally:
+                release.set()
+            finish_future.result(timeout=10)
+            refresh_future.result(timeout=10)
+
+        with self.session_factory() as db:
+            stat = db.scalar(select(DailyAssistantStat).where(
+                DailyAssistantStat.assistant_id == assistant_id, DailyAssistantStat.day == day,
+                DailyAssistantStat.environment == "production",
+            ))
+            self.assertEqual((stat.conversations, stat.ended, stat.resolved), (1, 1, 1))
+
+    def test_concurrent_idle_workers_end_a_conversation_once(self) -> None:
+        now = datetime.now(UTC)
+        day = (now - timedelta(days=200)).date()
+        with self.session_factory() as db:
+            assistant = Assistant(tenant_id=self.tenant_id, organization_id=self.organization_id, name="Support")
+            db.add(assistant)
+            db.flush()
+            conversation = Conversation(
+                tenant_id=self.tenant_id, assistant_id=assistant.id, environment="production", source="api",
+                status="in_progress", started_at=datetime.combine(day, datetime.min.time(), tzinfo=UTC),
+                last_active_at=now - timedelta(hours=1),
+            )
+            db.add(conversation)
+            db.flush()
+            db.add(Message(tenant_id=self.tenant_id, conversation_id=conversation.id, seq=1, role="assistant", content="ok"))
+            assistant_id = assistant.id
+            db.commit()
+            refresh_daily_assistant_stats(db, db.get(Tenant, self.tenant_id), day)
+
+        locked, release = threading.Event(), threading.Event()
+
+        def finish(db, conversation, current):
+            locked.set()
+            if not release.wait(10):
+                raise TimeoutError("second worker did not run")
+            return end_conversation(db, conversation, current)
+
+        def worker():
+            with self.session_factory() as db:
+                return end_inactive_conversations(db, now)
+
+        from unittest.mock import patch
+
+        with patch("beework.conversations.end_conversation", side_effect=finish):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(worker)
+                try:
+                    self.assertTrue(locked.wait(10))
+                    second = pool.submit(worker)
+                    self.assertEqual(second.result(timeout=10), 0)
+                finally:
+                    release.set()
+                self.assertEqual(first.result(timeout=10), 1)
+
+        with self.session_factory() as db:
+            stat = db.scalar(select(DailyAssistantStat).where(
+                DailyAssistantStat.assistant_id == assistant_id, DailyAssistantStat.day == day,
+                DailyAssistantStat.environment == "production",
+            ))
+            self.assertEqual((stat.conversations, stat.ended, stat.resolved), (1, 1, 1))
+
+    def test_delayed_usage_serializes_with_dashboard_refresh(self) -> None:
+        now = datetime.now(UTC)
+        day = (now - timedelta(days=4)).date()
+        started = datetime.combine(day, datetime.min.time(), tzinfo=UTC) + timedelta(hours=12)
+        with self.session_factory.begin() as db:
+            assistant = Assistant(tenant_id=self.tenant_id, organization_id=self.organization_id, name="Support")
+            db.add(assistant)
+            db.flush()
+            assistant_id = assistant.id
+
+        day_locked, fact_written = threading.Event(), threading.Event()
+
+        def refresh():
+            with self.session_factory() as db:
+                _lock_day(db, self.tenant_id, day)
+                day_locked.set()
+                if not fact_written.wait(10):
+                    raise TimeoutError("usage fact was not written")
+                refresh_daily_assistant_stats(db, db.get(Tenant, self.tenant_id), day)
+
+        def add_usage():
+            if not day_locked.wait(10):
+                raise TimeoutError("dashboard did not acquire the day lock")
+            with self.session_factory() as db:
+                fact = UsageFact(
+                    request_id="delayed", tenant_id=self.tenant_id, assistant_id=assistant_id,
+                    dashboard_organization_id=self.organization_id, environment="production",
+                    source="api", started_at=started, points=Decimal("2"),
+                )
+                db.add(fact)
+                db.add(UsageRecord(
+                    tenant_id=self.tenant_id, assistant_id=assistant_id, environment="production",
+                    source="api", day=day, points=Decimal("2"),
+                ))
+                db.flush()
+                fact_written.set()
+                apply_dashboard_usage_facts(db, [fact], now=now)
+                db.commit()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(refresh)
+            second = pool.submit(add_usage)
+            first.result(timeout=15)
+            second.result(timeout=15)
+        with self.session_factory() as db:
+            points = db.scalars(select(DailyAssistantStat.points).where(
+                DailyAssistantStat.tenant_id == self.tenant_id, DailyAssistantStat.assistant_id == assistant_id,
+                DailyAssistantStat.environment == "production", DailyAssistantStat.day == day,
+            )).all()
+            self.assertEqual(sum(points), Decimal("2"))
+
+    def test_idle_workers_lock_historical_days_in_the_same_order(self) -> None:
+        from unittest.mock import patch
+
+        from beework.dashboard_stats import lock_historical_conversation_days
+
+        now = datetime.now(UTC)
+        with self.session_factory.begin() as db:
+            assistant = Assistant(tenant_id=self.tenant_id, organization_id=self.organization_id, name="Support")
+            db.add(assistant)
+            db.flush()
+            for index, days_ago in enumerate((4, 5, 5, 4)):
+                db.add(Conversation(
+                    tenant_id=self.tenant_id, assistant_id=assistant.id,
+                    dashboard_organization_id=self.organization_id, environment="production",
+                    source="api", status="in_progress", started_at=now - timedelta(days=days_ago),
+                    last_active_at=now - timedelta(hours=2, minutes=4 - index),
+                ))
+
+        first_selected = threading.Event()
+        selected = threading.Barrier(2)
+
+        def lock_days(db, conversations):
+            first_selected.set()
+            selected.wait(timeout=10)
+            lock_historical_conversation_days(db, conversations)
+
+        def worker():
+            with self.session_factory() as db:
+                db.execute(text("SET LOCAL lock_timeout = '8s'"))
+                return end_inactive_conversations(db, now, batch=2)
+
+        with patch("beework.dashboard_stats.lock_historical_conversation_days", side_effect=lock_days):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(worker)
+                self.assertTrue(first_selected.wait(10))
+                second = pool.submit(worker)
+                self.assertEqual(first.result(timeout=15), 2)
+                self.assertEqual(second.result(timeout=15), 2)
+
+    def test_conversation_snapshot_lock_does_not_deadlock_dashboard_refresh(self) -> None:
+        day = (datetime.now(UTC) - timedelta(days=4)).date()
+        with self.session_factory() as db:
+            assistant = Assistant(tenant_id=self.tenant_id, organization_id=self.organization_id, name="Support")
+            visitor = EndUser(tenant_id=self.tenant_id, channel_type="web", external_id="visitor")
+            db.add_all([assistant, visitor])
+            db.flush()
+            conversation = Conversation(
+                tenant_id=self.tenant_id, assistant_id=assistant.id, dashboard_organization_id=self.organization_id,
+                environment="production", source="api", status="resolved",
+                started_at=datetime.combine(day, datetime.min.time(), tzinfo=UTC) + timedelta(hours=4),
+            )
+            db.add(conversation)
+            db.flush()
+            assistant_id, visitor_id, conversation_id = assistant.id, visitor.id, conversation.id
+            db.commit()
+            refresh_daily_assistant_stats(db, db.get(Tenant, self.tenant_id), day)
+
+        assistant_locked, day_locked = threading.Event(), threading.Event()
+
+        def chat():
+            with self.session_factory() as db:
+                db.execute(text("SET LOCAL lock_timeout = '8s'"))
+                start_conversation(
+                    db, assistant=db.get(Assistant, assistant_id), end_user=db.get(EndUser, visitor_id),
+                    source="debug", environment="production", created_by=None,
+                )
+                assistant_locked.set()
+                if not day_locked.wait(5):
+                    raise TimeoutError("refresh did not acquire the day lock")
+                update_historical_conversation_status(db, db.get(Conversation, conversation_id), "in_progress")
+                db.commit()
+
+        def refresh():
+            with self.session_factory() as db:
+                db.execute(text("SET LOCAL lock_timeout = '8s'"))
+                if not assistant_locked.wait(5):
+                    raise TimeoutError("conversation did not acquire the assistant lock")
+                _lock_day(db, self.tenant_id, day)
+                day_locked.set()
+                refresh_daily_assistant_stats(db, db.get(Tenant, self.tenant_id), day)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(chat)
+            second = pool.submit(refresh)
+            first.result(timeout=15)
+            second.result(timeout=15)
+
+    def test_dashboard_year_queries_stay_under_500ms_p95(self) -> None:
+        today = date(2026, 3, 1)
+        start = today - timedelta(days=364)
+        with self.session_factory.begin() as db:
+            assistants = [
+                Assistant(tenant_id=self.tenant_id, organization_id=self.organization_id, name=f"Metrics {index}")
+                for index in range(12)
+            ]
+            end_user = EndUser(tenant_id=self.tenant_id, channel_type="web", external_id="metrics-user")
+            db.add_all([*assistants, end_user])
+            db.flush()
+            stats = []
+            active_users = []
+            for offset in range(365):
+                day = start + timedelta(days=offset)
+                for assistant in assistants:
+                    stats.append(DailyAssistantStat(
+                        tenant_id=self.tenant_id,
+                        environment="production",
+                        day=day,
+                        organization_id=self.organization_id,
+                        assistant_id=assistant.id,
+                        conversations=5,
+                        ended=4,
+                        resolved=2,
+                        handoff=1,
+                        abandoned=1,
+                        active_users=1,
+                        points=Decimal("1.5000"),
+                        first_token_count=2,
+                        first_token_total_ms=120,
+                        call_count=2,
+                        success_count=2,
+                    ))
+                    active_users.append(DailyAssistantActiveUser(
+                        tenant_id=self.tenant_id,
+                        environment="production",
+                        day=day,
+                        organization_id=self.organization_id,
+                        assistant_id=assistant.id,
+                        end_user_id=end_user.id,
+                    ))
+            db.add_all([*stats, *active_users])
+        client = TestClient(app)
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "pg-admin@example.com", "password": "postgres admin password"},
+        )
+        self.assertEqual(login.status_code, 200, login.text)
+        headers = {"X-Tenant-ID": str(self.tenant_id)}
+        urls = [
+            (
+                "/api/v1/dashboard/overview",
+                {"environment": "production", "start_date": start.isoformat(), "end_date": today.isoformat()},
+            ),
+            (
+                "/api/v1/dashboard/report",
+                {
+                    "environment": "production",
+                    "start_date": start.isoformat(),
+                    "end_date": today.isoformat(),
+                },
+            ),
+        ]
+        for path, params in urls:
+            durations = []
+            for _ in range(20):
+                started = time.perf_counter()
+                response = client.get(path, params=params, headers=headers)
+                durations.append((time.perf_counter() - started) * 1_000)
+                self.assertEqual(response.status_code, 200, response.text)
+            p95 = sorted(durations)[18]
+            print(f"{path} 365-day P95: {p95:.1f} ms")
+            self.assertLess(p95, 500, f"{path} 365-day P95 was {p95:.1f} ms")
 
     def _tenant_id(self) -> UUID:
         with self.session_factory.begin() as db:

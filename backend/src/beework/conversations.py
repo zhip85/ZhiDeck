@@ -61,10 +61,18 @@ def start_conversation(
 ) -> Conversation:
     if source not in NON_BILLABLE_CONVERSATION_SOURCES:
         enforce_quota(db, assistant.tenant_id, "monthly_conversations", 1, "本月会话数已达套餐上限，请联系平台升级")
+    organization_id = db.scalar(
+        select(Assistant.organization_id).where(
+            Assistant.id == assistant.id, Assistant.tenant_id == assistant.tenant_id,
+        ).with_for_update(read=True)
+    )
+    if organization_id is None:
+        raise ApiError(404, "not_found", "未找到指定智能体")
     now = datetime.now(UTC)
     conversation = Conversation(
         tenant_id=assistant.tenant_id,
         assistant_id=assistant.id,
+        dashboard_organization_id=organization_id,
         assistant_version=f"draft:{assistant.draft_version}",
         environment=environment,
         source=source,
@@ -114,6 +122,9 @@ def append_message(
     if role == "user":
         conversation.turns += 1
     # A new message reopens a conversation that was ended for inactivity.
+    from beework.dashboard_stats import update_historical_conversation_status
+
+    update_historical_conversation_status(db, conversation, "in_progress")
     conversation.status = "in_progress"
     conversation.ended_at = None
     db.flush()
@@ -190,7 +201,11 @@ def end_conversation(db: Session, conversation: Conversation, now: datetime) -> 
     last_role = db.scalar(
         select(Message.role).where(Message.conversation_id == conversation.id).order_by(Message.seq.desc()).limit(1)
     )
-    conversation.status = "resolved" if last_role in {"assistant", "human_agent"} else "abandoned"
+    status = "resolved" if last_role in {"assistant", "human_agent"} else "abandoned"
+    from beework.dashboard_stats import update_historical_conversation_status
+
+    update_historical_conversation_status(db, conversation, status)
+    conversation.status = status
     conversation.ended_at = now
     emit_event(db, conversation.tenant_id, "conversation.completed", {
         "conversation_id": str(conversation.id), "assistant_id": str(conversation.assistant_id), "status": conversation.status,
@@ -211,6 +226,7 @@ def end_inactive_conversations(db: Session, now: datetime | None = None, *, batc
             .where(Conversation.status == "in_progress", Conversation.last_active_at <= current - IDLE_AFTER)
             .order_by(Conversation.last_active_at)
             .limit(batch)
+            .with_for_update(skip_locked=True)
         )
     )
     # A conversation with a run still in flight is not idle, whatever its last message time says.
@@ -221,6 +237,9 @@ def end_inactive_conversations(db: Session, now: datetime | None = None, *, batc
             )
         )
     ) if stale else set()
+    from beework.dashboard_stats import lock_historical_conversation_days
+
+    lock_historical_conversation_days(db, [conversation for conversation in stale if conversation.id not in busy])
     ended = 0
     for conversation in stale:
         if conversation.id in busy:

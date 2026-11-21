@@ -53,6 +53,7 @@ import { Copyright } from './components/Copyright'
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/auth/PasswordResetPages'
 import { NoTenantAccessPage } from './pages/auth/NoTenantAccessPage'
 import { Dashboard } from './pages/dashboard/Dashboard'
+import { AssistantPerformanceReport } from './pages/dashboard/AssistantPerformanceReport'
 import { MembersPage } from './pages/members/MembersPage'
 import { PlatformConsole } from './pages/platform/PlatformConsole'
 import { ApiFormPage } from './pages/capabilities/ApiFormPage'
@@ -152,6 +153,8 @@ function App() {
   const currentPage =
     location.pathname === '/members'
       ? t('nav:members')
+      : location.pathname === '/reports/assistant-performance'
+      ? t('dashboard:report.title')
       : location.pathname === '/traces'
       ? t('nav:traces')
       : location.pathname.startsWith('/conversations')
@@ -528,7 +531,8 @@ function App() {
             </p>
           )}
           <Routes key={`${activeTenant?.id ?? ''}:${environment}`}>
-            <Route path="/" element={hasPermission('dashboard:view') ? <Dashboard user={user} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/" element={hasPermission('dashboard:view') ? <Dashboard environment={environment} user={user} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/reports/assistant-performance" element={hasPermission('dashboard:view') && activeTenant ? <AssistantPerformanceReport environment={environment} key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/assistants" element={hasPermission('assistants:view') && activeTenant ? <AssistantsPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             {navigation.slice(1).filter((item) => !REAL_PAGES.has(item.to)).map(({ labelKey, to, icon: Icon, permission }) => (
               <Route key={to} path={to} element={hasPermission(permission) ? <SectionPlaceholder title={t(`nav:${labelKey}`)} icon={<Icon size={22} />} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
@@ -569,7 +573,7 @@ function App() {
             <Route path="/settings/glossary" element={hasPermission('settings:view') && activeTenant ? <TenantGlossaryPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/settings/rules" element={hasPermission('settings:view') && activeTenant ? <TenantPiiRulesPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/settings/privacy" element={hasPermission('settings:view') && activeTenant ? <DataPrivacyPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/assistants/:assistantId" element={hasPermission('assistants:view') && activeTenant ? <AssistantDetailPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/assistants/:assistantId" element={hasPermission('assistants:view') && activeTenant ? <AssistantDetailPage environment={environment} key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/assistants/:assistantId/oc" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/assistants/:assistantId/oc/:stage" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
             <Route path="/assistants/:assistantId/versions" element={hasPermission('assistants:view') && activeTenant ? <VersionsPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />

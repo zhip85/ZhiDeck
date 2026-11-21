@@ -39,6 +39,7 @@ from beework.intent_service import (
 from beework.knowledge_mounts import resolve_knowledge_bases
 from beework.memory import load_memory_context
 from beework.models import Tenant, TenantModelEnvironment
+from beework.models.assistants import Assistant
 from beework.models.channels import ChannelInstance
 from beework.models.conversations import Conversation
 from beework.models.jobs import RunEvent
@@ -337,7 +338,9 @@ class _TokenBuffer:
     def add(self, text: str) -> None:
         if not self.first_token_seen:
             self.first_token_seen = True
-            metrics.FIRST_TOKEN.observe(time.monotonic() - self.started)
+            elapsed = time.monotonic() - self.started
+            self.run.first_token_ms = int(elapsed * 1000)
+            metrics.FIRST_TOKEN.observe(elapsed)
         self.parts.append(text)
         self.size += len(text)
         if self.size >= TOKEN_FLUSH_CHARS or time.monotonic() - self.last_flush >= TOKEN_FLUSH_SECONDS:
@@ -438,6 +441,11 @@ def _execute_run(
         return
 
     started = time.monotonic()
+    run.dashboard_organization_id = db.scalar(
+        select(Assistant.organization_id).where(
+            Assistant.id == run.assistant_id, Assistant.tenant_id == run.tenant_id,
+        ).with_for_update(read=True)
+    )
     run.status = "running"
     run.started_at = datetime.now(UTC)
     db.commit()

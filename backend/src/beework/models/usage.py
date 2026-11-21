@@ -8,6 +8,9 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     Integer,
     Numeric,
     String,
@@ -46,6 +49,33 @@ class UsageRecord(Base, TenantOwnedMixin):
     points: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=Decimal(0))
     spend_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False, default=Decimal(0))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class UsageFact(Base):
+    """Content-free, request-level point facts for tenant-local daily reporting (T-085)."""
+
+    __tablename__ = "usage_facts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["assistant_id", "tenant_id"],
+            ["assistants.id", "assistants.tenant_id"],
+            ondelete="CASCADE",
+            name="fk_usage_facts_assistant_tenant",
+        ),
+        Index("ix_usage_facts_tenant_env_started", "tenant_id", "environment", "started_at"),
+        Index("ix_usage_facts_assistant_started", "assistant_id", "started_at"),
+    )
+
+    request_id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    assistant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    dashboard_organization_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    environment: Mapped[str] = mapped_column(String(16), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    points: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
 
 
 class UsageSeen(Base):

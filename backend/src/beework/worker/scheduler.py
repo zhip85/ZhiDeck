@@ -1,10 +1,22 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from beework.audit_maintenance import prune_expired_audit_events
+from beework.compliance import get_policy
 from beework.conversations import end_inactive_conversations, purge_expired_conversations
+from beework.dashboard_stats import (
+    local_day_bounds,
+    prune_dashboard_history,
+    rebuild_tenant_dashboard,
+    refresh_daily_assistant_stats,
+    refresh_tenant_dashboard,
+)
 from beework.login_security import release_expired_locks
+from beework.models import Tenant
 from beework.worker.queue import enqueue, job_handler, prune_finished_jobs
 
 
@@ -68,6 +80,40 @@ def auth_release_locks(db: Session, _payload: dict) -> None:
     release_expired_locks(db)
 
 
+@job_handler("dashboard.refresh")
+def dashboard_refresh(db: Session, _payload: dict) -> None:
+    for tenant in db.scalars(select(Tenant).where(Tenant.status != "deleted")).all():
+        refresh_tenant_dashboard(db, tenant)
+
+
+@job_handler("dashboard.refresh_day")
+def dashboard_refresh_day(db: Session, payload: dict) -> None:
+    tenant = db.get(Tenant, UUID(payload["tenant_id"]))
+    if tenant is None or tenant.status == "deleted" or tenant.timezone != payload["timezone"]:
+        return
+    day = date.fromisoformat(payload["day"])
+    cutoff = datetime.now(UTC) - timedelta(days=get_policy(db, tenant.id).retention_days)
+    if local_day_bounds(day, tenant.timezone)[0] >= cutoff:
+        refresh_daily_assistant_stats(db, tenant, day)
+
+
+@job_handler("dashboard.rebuild")
+def dashboard_rebuild(db: Session, payload: dict) -> None:
+    if tenant_id := payload.get("tenant_id"):
+        tenant = db.get(Tenant, UUID(tenant_id))
+        if tenant is not None and tenant.status != "deleted":
+            rebuild_tenant_dashboard(db, tenant)
+        return
+    for tenant in db.scalars(select(Tenant).where(Tenant.status != "deleted")).all():
+        today = datetime.now(UTC).astimezone(ZoneInfo(tenant.timezone)).date()
+        refresh_daily_assistant_stats(db, tenant, today - timedelta(days=1))
+
+
+@job_handler("dashboard.retention")
+def dashboard_retention(db: Session, _payload: dict) -> None:
+    prune_dashboard_history(db)
+
+
 def enqueue_scheduled_jobs(db: Session, *, now: datetime | None = None) -> None:
     current_time = now or datetime.now(UTC)
     window = current_time.date().isoformat()
@@ -83,6 +129,10 @@ def enqueue_scheduled_jobs(db: Session, *, now: datetime | None = None) -> None:
     enqueue(db, "knowledge.reconcile", {}, idempotency_key=f"knowledge.reconcile:{hour}")
     enqueue(db, "knowledge.expire_faqs", {}, idempotency_key=f"knowledge.expire_faqs:{hour}")
     five_minutes = f"{window}T{current_time.hour:02d}:{current_time.minute // 5 * 5:02d}"
+    ten_minutes = f"{window}T{current_time.hour:02d}:{current_time.minute // 10 * 10:02d}"
+    enqueue(db, "dashboard.refresh", {}, idempotency_key=f"dashboard.refresh:{ten_minutes}")
+    enqueue(db, "dashboard.retention", {}, idempotency_key=f"dashboard.retention:{window}")
+    enqueue(db, "dashboard.rebuild", {}, idempotency_key=f"dashboard.rebuild.daily:{window}")
     enqueue(db, "conversations.end_inactive", {}, idempotency_key=f"conversations.end_inactive:{five_minutes}")
     enqueue(db, "approvals.sweep", {}, idempotency_key=f"approvals.sweep:{five_minutes}")
     enqueue(db, "auth.release_locks", {}, idempotency_key=f"auth.release_locks:{five_minutes}")

@@ -13,7 +13,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from math import ceil
 from uuid import UUID
 
@@ -25,11 +25,14 @@ from beework.errors import ApiError
 from beework.events import emit_event
 from beework.integrations.litellm import GatewayError, LiteLLMClient, gateway_configured
 from beework.models import AuditEvent, PlatformModel, Tenant
+from beework.models.assistants import Assistant
 from beework.models.conversations import Conversation
+from beework.models.runtime import Run
 from beework.models.usage import (
     UNKNOWN_ID,
     TenantBudget,
     UsageAlert,
+    UsageFact,
     UsageRecord,
     UsageSeen,
     UsageSyncState,
@@ -139,10 +142,11 @@ def pull_usage(
     models: dict[UUID, PlatformModel | None] = {}
     new_cursor = cursor
     touched: set[UUID] = set()
+    dashboard_facts: list[UsageFact] = []
     page = 1
     while page <= MAX_PAGES_PER_PULL:
         rows, total_pages = client.spend_logs(start=start, end=end, page=page, page_size=PAGE_SIZE)
-        _count_rows(db, rows, models, touched, result)
+        _count_rows(db, rows, models, touched, result, dashboard_facts)
         for row in rows:
             started = _parse_time(row["startTime"]) if row.get("startTime") else None
             if started and (new_cursor is None or started > new_cursor):
@@ -150,6 +154,9 @@ def pull_usage(
         if page >= total_pages or not rows:
             break
         page += 1
+    from beework.dashboard_stats import apply_dashboard_usage_facts
+
+    apply_dashboard_usage_facts(db, dashboard_facts, now=now)
     state.cursor = new_cursor
     state.synced_at = now
     state.last_error = None
@@ -170,12 +177,13 @@ def _count_rows(
     models: dict[UUID, PlatformModel | None],
     touched: set[UUID],
     result: PullResult,
+    dashboard_facts: list[UsageFact],
 ) -> None:
     result.rows += len(rows)
     request_ids = [str(row["request_id"]) for row in rows if row.get("request_id")]
     already = set(db.scalars(select(UsageSeen.request_id).where(UsageSeen.request_id.in_(request_ids)))) if request_ids else set()
     buckets: dict[tuple, dict] = defaultdict(
-        lambda: {"requests": 0, "tokens_in": 0, "tokens_out": 0, "points": Decimal(0), "spend": Decimal(0)}
+        lambda: {"requests": 0, "tokens_in": 0, "tokens_out": 0, "points": Decimal(0), "spend": Decimal(0), "facts": []}
     )
     # Spend of a tenant that was deleted since still sits in the gateway's log; counting it would break the foreign key
     # of ``usage_records`` and stop every pull after it, so such rows are marked seen and reported as unattributed.
@@ -184,6 +192,32 @@ def _count_rows(
         if (match := _ALIAS.match(str((row.get("metadata") or {}).get("user_api_key_alias") or "")))
     }
     known_tenants = set(db.scalars(select(Tenant.id).where(Tenant.id.in_(candidates)))) if candidates else set()
+    assistant_candidates = {
+        _uuid_or((row.get("metadata") or {}).get("spend_logs_metadata", {}).get("assistant_id"))
+        for row in rows
+        if isinstance((row.get("metadata") or {}).get("spend_logs_metadata"), dict)
+    } - {UNKNOWN_ID}
+    known_assistants = {
+        (assistant_id, tenant_id)
+        for assistant_id, tenant_id in db.execute(
+            select(Assistant.id, Assistant.tenant_id).where(
+                Assistant.id.in_(assistant_candidates),
+                Assistant.tenant_id.in_(known_tenants),
+            )
+        )
+    } if assistant_candidates and known_tenants else set()
+    run_candidates = {
+        _uuid_or((row.get("metadata") or {}).get("spend_logs_metadata", {}).get("run_id"))
+        for row in rows
+        if isinstance((row.get("metadata") or {}).get("spend_logs_metadata"), dict)
+    } - {UNKNOWN_ID}
+    run_organizations = {
+        (run_id, tenant_id, assistant_id): organization_id
+        for run_id, tenant_id, assistant_id, organization_id in db.execute(
+            select(Run.id, Run.tenant_id, Run.assistant_id, Run.dashboard_organization_id)
+            .where(Run.id.in_(run_candidates), Run.tenant_id.in_(known_tenants))
+        )
+    } if run_candidates and known_tenants else {}
     for row in rows:
         request_id = str(row.get("request_id") or "")
         if not request_id:
@@ -213,19 +247,46 @@ def _count_rows(
         model = models[model_id]
         if model is None:
             result.unpriced += 1
+        assistant_id = _uuid_or(attribution.get("assistant_id"))
+        source = str(attribution.get("source") or "unknown")[:16]
+        points = points_for(model, tokens_in, tokens_out)
         day = _parse_time(row["startTime"]).date()
         key = (
-            tenant_id, day, environment, model_id, _uuid_or(attribution.get("assistant_id")),
-            str(attribution.get("source") or "unknown")[:16],
+            tenant_id, day, environment, model_id, assistant_id, source,
         )
         bucket = buckets[key]
         bucket["requests"] += 1
         bucket["tokens_in"] += tokens_in
         bucket["tokens_out"] += tokens_out
-        bucket["points"] += points_for(model, tokens_in, tokens_out)
+        bucket["points"] += points
         bucket["spend"] += Decimal(str(row.get("spend") or 0))
+        if (assistant_id, tenant_id) in known_assistants:
+            fact = UsageFact(
+                request_id=request_id,
+                tenant_id=tenant_id,
+                assistant_id=assistant_id,
+                dashboard_organization_id=run_organizations.get(
+                    (_uuid_or(attribution.get("run_id")), tenant_id, assistant_id)
+                ),
+                environment=environment,
+                source=source,
+                started_at=_parse_time(row["startTime"]),
+                points=points,
+            )
+            bucket["facts"].append(fact)
+            dashboard_facts.append(fact)
+            db.add(fact)
         result.counted += 1
         touched.add(tenant_id)
+    # Allocate the rounded bucket total across requests so facts reconcile with the billed daily record.
+    for bucket in buckets.values():
+        cumulative = Decimal(0)
+        rounded = Decimal(0)
+        for fact in bucket["facts"]:
+            cumulative += fact.points
+            next_rounded = cumulative.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+            fact.points = next_rounded - rounded
+            rounded = next_rounded
     db.flush()
     for (tenant_id, day, environment, model_id, assistant_id, source), bucket in buckets.items():
         record = db.scalar(

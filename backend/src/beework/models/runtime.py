@@ -1,7 +1,15 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKeyConstraint, Index, Integer, String
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
@@ -26,6 +34,7 @@ class Run(Base, TenantOwnedMixin):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     assistant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    dashboard_organization_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     # Set for runs of a published version (T-024); debug runs execute a draft snapshot instead.
     version_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     draft_row_version: Mapped[int | None] = mapped_column(Integer)
@@ -42,6 +51,7 @@ class Run(Base, TenantOwnedMixin):
     retrieval_mode: Mapped[str | None] = mapped_column(String(16))
     cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+    first_token_ms: Mapped[int | None] = mapped_column(Integer)
     # Pipeline overhead (all stages minus model / retrieval calls) and per-stage wall time, for NFR-001.
     pipeline_ms: Mapped[int | None] = mapped_column(Integer)
     stage_ms: Mapped[dict | None] = mapped_column(JSON)

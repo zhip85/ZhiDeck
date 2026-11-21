@@ -160,6 +160,13 @@ def start_chat(
     on_create: Callable[[Conversation], None] | None = None,
 ) -> tuple[Run, Conversation]:
     assistant = target.assistant
+    organization_id = db.scalar(
+        select(Assistant.organization_id).where(
+            Assistant.id == assistant.id, Assistant.tenant_id == assistant.tenant_id,
+        ).with_for_update(read=True)
+    )
+    if organization_id is None:
+        raise ApiError(404, "not_found", "未找到指定智能体")
     end_user = _end_user(db, assistant.tenant_id, channel_type, external_id, end_user_name)
     if conversation_id is not None:
         conversation = db.scalar(
@@ -196,6 +203,7 @@ def start_chat(
     run = Run(
         tenant_id=assistant.tenant_id,
         assistant_id=assistant.id,
+        dashboard_organization_id=organization_id,
         conversation_id=conversation.id,
         version_id=target.version_id,
         draft_row_version=None if target.version_id else assistant.row_version,

@@ -54,6 +54,7 @@ from beework.tenant_lifecycle import (
     record_lifecycle_audit,
     review_required,
 )
+from beework.worker.queue import enqueue
 
 router = APIRouter()
 
@@ -143,6 +144,7 @@ def create_tenant(
         seat_limit=payload.seat_limit,
         plan=payload.plan,
         region=payload.region,
+        timezone=payload.timezone,
         industry=ensure_industry(db, payload.industry),
     )
     if payload.provisioning == "trial":
@@ -268,6 +270,7 @@ def update_tenant(
         raise HTTPException(status_code=409, detail="已删除的企业不能编辑")
     changes: dict[str, str] = {}
     region_changed = False
+    timezone_changed = False
     if payload.name is not None and payload.name != tenant.name:
         changes["name"] = f"{tenant.name} → {payload.name}"
         # The root organization carries the company name (it is what the tenant side shows): keep it in step.
@@ -291,6 +294,10 @@ def update_tenant(
         changes["region"] = f"{tenant.region} → {payload.region}"
         tenant.region = payload.region
         region_changed = True
+    if payload.timezone is not None and payload.timezone != tenant.timezone:
+        changes["timezone"] = f"{tenant.timezone} → {payload.timezone}"
+        tenant.timezone = payload.timezone
+        timezone_changed = True
     if payload.trial_ends_at is not None:
         if tenant.status != "trial":
             raise HTTPException(status_code=409, detail="只有试用中的企业可以修改试用到期时间")
@@ -369,6 +376,14 @@ def update_tenant(
                 changes["admin_password"] = "已重置"
     if changes:
         record_lifecycle_audit(db, actor_id=user.id, tenant=tenant, action="tenant.updated", details=changes)
+    if timezone_changed:
+        enqueue(
+            db,
+            "dashboard.rebuild",
+            {"tenant_id": str(tenant.id)},
+            tenant_id=tenant.id,
+            idempotency_key=f"dashboard.rebuild:{tenant.id}:{datetime.now(UTC).isoformat()}",
+        )
     db.commit()
     db.refresh(tenant)
     if region_changed:
@@ -533,6 +548,7 @@ def _tenant_response(
         seat_limit=tenant.seat_limit,
         plan=tenant.plan,
         region=tenant.region,
+        timezone=tenant.timezone,
         industry=tenant.industry,
         member_count=member_count,
         portal_mode=grant.mode,

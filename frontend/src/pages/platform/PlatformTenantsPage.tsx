@@ -20,6 +20,7 @@ type TenantForm = {
   seatLimit: number
   plan: string
   region: string
+  timezone: string
   industry: string
   provisioning: 'formal' | 'trial'
   trialDays: number
@@ -52,7 +53,7 @@ const PORTAL_OVERAGES = [['hard', '硬限制'], ['grace_5', '宽限 5%'], ['grac
 
 const EMPTY_FORM: TenantForm = {
   name: '', slug: '', adminName: '', adminEmail: '', adminPassword: '', sendAdminInvitation: false, seatLimit: 10, plan: 'standard',
-  region: 'ap_singapore', industry: 'general_office', provisioning: 'formal', trialDays: 14, trialEndsAt: '',
+  region: 'ap_singapore', timezone: 'UTC', industry: 'general_office', provisioning: 'formal', trialDays: 14, trialEndsAt: '',
   portalMode: 'named', portalSeats: '200', portalOverage: 'hard',
 }
 
@@ -97,6 +98,7 @@ function TenantFields({ form, onChange, mode, status, memberCount, industries, a
         )}
       </fieldset>
       <label>数据区域<select onChange={(event) => onChange({ region: event.target.value })} value={form.region}><option value="us_east">US-East</option><option value="eu_west">EU-West</option><option value="ap_singapore">AP-Singapore</option><option value="cn_beijing">CN-Beijing</option></select><small>{form.region === 'cn_beijing' ? '中国大陆区域：只能使用已备案的区域内模型，所有渠道回复带 AI 生成标识，并自动应用「PIPL · 生成式 AI 标识」合规模板。' : ''}模型目录仅显示本区域可用模型{editing ? '；修改区域会改变该企业可见的模型。' : '。'}</small></label>
+      <label>时区<input maxLength={64} onChange={(event) => onChange({ timezone: event.target.value })} placeholder="Asia/Shanghai" required value={form.timezone} /><small>使用 IANA 时区标识，例如 Asia/Shanghai、America/New_York 或 UTC。</small></label>
       <label>所属行业<select onChange={(event) => onChange({ industry: event.target.value })} value={form.industry}>{industries.map((item) => <option key={item.code} value={item.code}>{item.name_zh}</option>)}</select><small>来自平台行业字典；决定可继承的行业术语表与按行业下发的平台安全规则。</small></label>
       {!editing && <label>开通方式<select onChange={(event) => onChange({ provisioning: event.target.value as 'formal' | 'trial' })} value={form.provisioning}><option value="formal">正式</option><option value="trial">试用</option></select><small>试用到期后自动停用。</small></label>}
       {!editing && form.provisioning === 'trial' && <label>试用天数<input max={90} min={1} onChange={(event) => onChange({ trialDays: Number(event.target.value) })} type="number" value={form.trialDays} /></label>}
@@ -109,6 +111,7 @@ function formOfTenant(tenant: PlatformTenant): TenantForm {
   return {
     name: tenant.name, slug: tenant.slug, adminName: tenant.admin_name ?? '', adminEmail: tenant.admin_email ?? '',
     adminPassword: '', sendAdminInvitation: false, seatLimit: tenant.seat_limit, plan: tenant.plan, region: tenant.region, industry: tenant.industry, provisioning: 'formal',
+    timezone: tenant.timezone,
     trialDays: 14, trialEndsAt: tenant.trial_ends_at ? tenant.trial_ends_at.slice(0, 10) : '',
     portalMode: tenant.portal_mode as TenantForm['portalMode'], portalSeats: tenant.portal_seats == null ? '' : String(tenant.portal_seats),
     portalOverage: (tenant.portal_overage ?? 'hard') as TenantForm['portalOverage'],
@@ -234,6 +237,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
             seat_limit: createForm.seatLimit,
             plan: createForm.plan,
             region: createForm.region,
+            timezone: createForm.timezone,
             industry: createForm.industry,
             provisioning: createForm.provisioning,
             trial_days: createForm.provisioning === 'trial' ? createForm.trialDays : undefined,
@@ -287,6 +291,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
         }
       }
       if (editForm.region !== editing.region) body.region = editForm.region
+      if (editForm.timezone !== editing.timezone) body.timezone = editForm.timezone
       if (editForm.industry !== editing.industry) body.industry = editForm.industry
       if (editForm.adminName.trim() !== (editing.admin_name ?? '')) body.admin_name = editForm.adminName.trim()
       if (editForm.adminEmail.trim() !== (editing.admin_email ?? '')) body.admin_email = editForm.adminEmail.trim()

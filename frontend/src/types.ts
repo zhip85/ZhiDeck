@@ -14,6 +14,7 @@ export type TenantMembership = {
   tenant_status: string
   access_mode: 'full' | 'read_only'
   plan: string
+  timezone: string
   environments: TenantEnvironmentName[]
 }
 
@@ -112,6 +113,7 @@ export type PlatformTenant = {
   seat_limit: number
   plan: string
   region: string
+  timezone: string
   industry: string
   member_count: number
   portal_mode: string

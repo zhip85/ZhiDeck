@@ -240,6 +240,7 @@ class Tenant(Base):
     seat_limit: Mapped[int] = mapped_column(nullable=False, default=10)
     plan: Mapped[str] = mapped_column(String(24), nullable=False, default="standard")
     region: Mapped[str] = mapped_column(String(32), nullable=False, default="ap_singapore")
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC", server_default="UTC")
     # A code of the platform industry dictionary (T-051); checked by the API, not by a foreign key.
     industry: Mapped[str] = mapped_column(String(32), nullable=False, default="general_office", server_default="general_office")
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -828,6 +829,7 @@ from beework.models import (  # noqa: E402,F401
     channels,
     components,
     conversations,
+    dashboard,
     evaluations,
     faq,
     flow_connections,

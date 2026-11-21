@@ -53,6 +53,8 @@ docker compose ps
 
 例如 `docker compose --profile observability up -d`。
 
+开发和生产前端分别使用 `beework-web-dev` 与 `beework-web-prod` 镜像，避免两种构建互相覆盖。生产验证仍需使用独立的 Compose 项目，见 [生产部署](docs/ops/deploy.md)。
+
 | 地址 | 说明 |
 |---|---|
 | <http://localhost:5173> | 前端工作台；AI 员工门户在 `/portal` |

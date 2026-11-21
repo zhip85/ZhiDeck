@@ -68,6 +68,7 @@ services:
     restart: unless-stopped
 
   web:
+    image: beework-web-prod
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod

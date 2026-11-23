@@ -1,4 +1,4 @@
-from pydantic import model_validator
+from pydantic import HttpUrl, TypeAdapter, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     tool_breaker_window_seconds: int = 120  # failures further apart than this do not add up
     tool_breaker_open_seconds: int = 30  # how long an open circuit refuses calls before one probe is let through
     app_origin: str = "http://localhost:5173"
+    help_center_url: str = ""
     bootstrap_tenant_name: str = "Acme 科技"
     bootstrap_tenant_slug: str = "acme"
     bootstrap_admin_email: str = "admin@beework.dev"
@@ -126,6 +127,16 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("help_center_url")
+    @classmethod
+    def validate_help_center_url(cls, value: str) -> str:
+        value = value.strip()
+        if value:
+            url = TypeAdapter(HttpUrl).validate_python(value)
+            if url.username or url.password:
+                raise ValueError("HELP_CENTER_URL cannot contain credentials")
+        return value
 
     @model_validator(mode="after")
     def validate_production_auth(self) -> "Settings":

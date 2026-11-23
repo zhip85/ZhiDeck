@@ -258,6 +258,7 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_platform_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     locale: Mapped[str | None] = mapped_column(String(8))
+    sidebar_collapsed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utc_now)  # T-093: the password policy's expiry counts from here
 

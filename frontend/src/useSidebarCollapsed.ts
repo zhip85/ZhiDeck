@@ -1,28 +1,30 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
+import { apiRequest } from './api'
+import type { CurrentUser } from './types'
 
-const KEY = 'beework.sidebar.collapsed'
+export function useSidebarCollapsed(user: CurrentUser | null, onSaved: (id: string, value: boolean) => void) {
+  const [savingUserId, setSavingUserId] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ userId: string; message: string } | null>(null)
+  const collapsed = user?.sidebar_collapsed ?? false
+  const saving = !!user && savingUserId === user.id
+  const error = failure && user && failure.userId === user.id ? failure.message : ''
 
-function read(): boolean {
-  try {
-    return window.localStorage.getItem(KEY) === '1'
-  } catch {
-    return false
+  async function toggle() {
+    if (!user || saving) return
+    setSavingUserId(user.id)
+    setFailure(null)
+    try {
+      const saved = await apiRequest<CurrentUser>('/api/v1/auth/me/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ sidebar_collapsed: !collapsed }),
+      })
+      onSaved(user.id, saved.sidebar_collapsed)
+    } catch (failure) {
+      setFailure({ userId: user.id, message: failure instanceof Error ? failure.message : 'Failed to save preference' })
+    } finally {
+      setSavingUserId((current) => current === user.id ? null : current)
+    }
   }
-}
 
-/** Whether the left menu is collapsed to icons. Remembered per browser; works without storage. */
-export function useSidebarCollapsed(): [boolean, () => void] {
-  const [collapsed, setCollapsed] = useState(read)
-  const toggle = useCallback(() => {
-    setCollapsed((current) => {
-      const next = !current
-      try {
-        window.localStorage.setItem(KEY, next ? '1' : '0')
-      } catch {
-        /* storage unavailable: the choice just lasts for this page view */
-      }
-      return next
-    })
-  }, [])
-  return [collapsed, toggle]
+  return { collapsed, toggle, saving, error }
 }

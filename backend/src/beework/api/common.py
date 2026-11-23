@@ -117,6 +117,8 @@ def make_current_user_response(db: Session, user: User, restriction: str | None 
         display_name=user.display_name,
         is_platform_admin=user.is_platform_admin,
         locale=user.locale,
+        sidebar_collapsed=user.sidebar_collapsed,
+        help_center_url=settings.help_center_url,
         restriction=restriction,
         memberships=[
             TenantMembershipResponse(

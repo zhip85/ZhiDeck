@@ -4,6 +4,7 @@ from unittest import mock
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine, event, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -11,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from beework.audit_maintenance import prune_expired_audit_events, verify_audit_chain
 from beework.auth import ACCESS_COOKIE
-from beework.config import settings
+from beework.config import Settings, settings
 from beework.db import get_db
 from beework.main import app
 from beework.model_secrets import decrypt_secret
@@ -186,6 +187,45 @@ class TenantAuthTests(unittest.TestCase):
             ).all()
             self.assertEqual(len(events), 1)
             self.assertEqual(events[0].details, {"locale": "en"})
+
+    def test_sidebar_preference_is_per_user_and_preserves_locale(self) -> None:
+        self.login()
+        csrf = {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        self.assertFalse(self.client.get("/api/v1/auth/me").json()["sidebar_collapsed"])
+        for invalid in ({}, {"sidebar_collapsed": None}, {"sidebar_collapsed": "true"}):
+            response = self.client.patch("/api/v1/auth/me/preferences", json=invalid, headers=csrf)
+            self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(
+            self.client.patch("/api/v1/auth/me/preferences", json={"sidebar_collapsed": True}).status_code,
+            403,
+        )
+        locale = self.client.patch("/api/v1/auth/me/preferences", json={"locale": "en"}, headers=csrf)
+        self.assertEqual(locale.status_code, 200, locale.text)
+        saved = self.client.patch("/api/v1/auth/me/preferences", json={"sidebar_collapsed": True}, headers=csrf)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertTrue(saved.json()["sidebar_collapsed"])
+        self.assertEqual(saved.json()["locale"], "en")
+        self.assertTrue(self.client.get("/api/v1/auth/me").json()["sidebar_collapsed"])
+        with self.session_factory() as db:
+            events = db.scalars(
+                select(AuditEvent).where(AuditEvent.action == "auth.preferences_updated")
+            ).all()
+            self.assertTrue(any(event_.details == {"sidebar_collapsed": "true"} for event_ in events))
+        self.login("member@example.com", "another correct battery")
+        self.assertFalse(self.client.get("/api/v1/auth/me").json()["sidebar_collapsed"])
+        self.login()
+        self.assertTrue(self.client.get("/api/v1/auth/me").json()["sidebar_collapsed"])
+
+    def test_configured_help_center_is_returned_to_signed_in_users(self) -> None:
+        with mock.patch.object(settings, "help_center_url", "https://help.example.com/guide"):
+            self.login()
+            self.assertEqual(
+                self.client.get("/api/v1/auth/me").json()["help_center_url"],
+                "https://help.example.com/guide",
+            )
+        for invalid in ("javascript:alert(1)", "https://user:password@example.com/"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                Settings(_env_file=None, help_center_url=invalid)
 
     def test_runtime_demo_requires_login(self) -> None:
         denied = self.client.post("/api/v1/runtime/demo", json={"message": "hello"})

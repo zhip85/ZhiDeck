@@ -9,7 +9,6 @@ import {
   PanelLeftOpen,
   Layers,
   LayoutDashboard,
-  LogOut,
   ListRestart,
   Mail,
   BookText,
@@ -37,21 +36,30 @@ import { PlatformBaselinePage } from './governance/PlatformBaselinePage'
 import { PlatformPiiRulesPage } from './governance/PlatformPiiRulesPage'
 import { ProfilePage } from '../account/ProfilePage'
 import type { CurrentUser } from '../../types'
-import { useSidebarCollapsed } from '../../useSidebarCollapsed'
 import { useSidebarScroll } from '../../useSidebarScroll'
+import { HelpLink } from '../../components/HelpLink'
+import { ProfileMenu } from '../../components/ProfileMenu'
 
 export function PlatformConsole({
   user,
   onLogout,
   onUserChanged,
+  sidebarCollapsed,
+  sidebarSaving,
+  sidebarError,
+  onToggleSidebar,
 }: {
   user: CurrentUser
   onLogout: () => Promise<void>
   onUserChanged: () => Promise<void>
+  sidebarCollapsed: boolean
+  sidebarSaving: boolean
+  sidebarError: string
+  onToggleSidebar: () => Promise<void>
 }) {
   const { t } = useTranslation('platform')
   const location = useLocation()
-  const [collapsed, toggleSidebar] = useSidebarCollapsed()
+  const collapsed = sidebarCollapsed
   const sidebarScroll = useSidebarScroll(location.pathname)
   const isProfilePage = location.pathname === '/platform/profile'
   const isTenantPage = location.pathname === '/platform/tenants' || location.pathname.startsWith('/platform/tenants/')
@@ -130,25 +138,22 @@ export function PlatformConsole({
           <FileText size={18} strokeWidth={1.8} /><span>{t('auditPage')}</span>
         </NavLink>
         <div className="sidebar-spacer" />
+        <HelpLink card url={user.help_center_url} />
         </div>
         <div className="sidebar-footer">
         <button
           aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
           className="sidebar-toggle"
-          onClick={toggleSidebar}
+          disabled={sidebarSaving}
+          onClick={() => void onToggleSidebar()}
           title={collapsed ? t('expandSidebar') : t('collapseSidebar')}
           type="button"
         >
           {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           <span>{t('collapseSidebar')}</span>
         </button>
-        <div className="profile-row">
-          <Link className="profile-button" title={t('profile')} to="/platform/profile">
-            <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
-            <span className="profile-copy"><strong>{user.display_name}</strong><small>{t('adminRole')}</small></span>
-          </Link>
-          <button aria-label={t('logoutTitle')} className="icon-button" onClick={() => void onLogout()} title={t('logoutTitle')} type="button"><LogOut size={15} /></button>
-        </div>
+        {sidebarError && <p className="sidebar-error" role="alert">{t('common:preferenceSaveFailed', { error: sidebarError })}</p>}
+        <ProfileMenu name={user.display_name} onLogout={onLogout} profilePath="/platform/profile" role={t('adminRole')} />
         </div>
       </aside>
       <main className="main-area platform-main">
@@ -156,6 +161,7 @@ export function PlatformConsole({
           <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isProfilePage ? t('profile') : isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : t('overviewPage')}</strong></div>
           <div className="topbar-actions">
             <LanguageSwitch persist /><span className="platform-admin-badge"><i />{t('adminBadge')}</span>
+            <HelpLink url={user.help_center_url} />
             {user.memberships.length > 0 && <Link className="platform-tenant-link" title={t('boundaryBody')} to="/">{t('enterWorkspace')}</Link>}
           </div>
         </header>

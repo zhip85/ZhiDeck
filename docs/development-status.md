@@ -62,6 +62,7 @@
 
 ### 工程底座
 
+- T-009 应用外壳待验收：用户侧栏偏好改为服务端按用户保存，租户与平台后台增加可配置帮助入口及用户菜单；无权访问页面按权限提供工作台或其他可访问页面入口。浏览器验收、迁移和隔离 PostgreSQL 全量测试（1843 项，3 项跳过）通过；review 修复并复测了移动帮助、语言保存、权限回退、偏好竞态及报告页选中态。详见 [任务记录](./tasks/T-009-shell-completion.md)。
 - 代码结构：后端路由按领域拆分在 `backend/src/beework/api/`（auth、audit、members、roles、organizations、platform_tenants、platform_models、tenant_models、integrations）；前端按页面拆分在 `frontend/src/pages/`，共享类型/常量/API 在 `types.ts`、`constants.ts`、`api.ts`。
 - 新领域代码组织：`models/` 与 `schemas/` 已改为包（原文件内容在 `__init__.py`，导入路径不变），新领域放 `models/<domain>.py`、`schemas/<domain>.py`，减少并行开发冲突。
 - 静态检查：后端 `ruff`（`backend/ruff.toml`），前端 `tsc -b` + `oxlint`，均为 0 告警。

@@ -206,11 +206,15 @@ def update_preferences(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CurrentUserResponse:
-    if user.locale != payload.locale:
+    changes: dict[str, str] = {}
+    if payload.locale is not None and user.locale != payload.locale:
         user.locale = payload.locale
-        record_user_activity(
-            db, user, "auth.preferences_updated", details={"locale": payload.locale}
-        )
+        changes["locale"] = payload.locale
+    if payload.sidebar_collapsed is not None and user.sidebar_collapsed != payload.sidebar_collapsed:
+        user.sidebar_collapsed = payload.sidebar_collapsed
+        changes["sidebar_collapsed"] = str(payload.sidebar_collapsed).lower()
+    if changes:
+        record_user_activity(db, user, "auth.preferences_updated", details=changes)
         db.commit()
     return make_current_user_response(db, user)
 

@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useSidebarCollapsed } from './useSidebarCollapsed'
 import { useSidebarScroll } from './useSidebarScroll'
 import {
@@ -11,7 +11,6 @@ import {
   Bot,
   Boxes,
   ChevronDown,
-  CircleHelp,
   ClipboardCheck,
   Command,
   FileText,
@@ -19,7 +18,6 @@ import {
   Hexagon,
   Radio,
   LayoutDashboard,
-  LogOut,
   Search,
   Settings2,
   ShieldCheck,
@@ -30,7 +28,10 @@ import { useTranslation } from 'react-i18next'
 import { apiRequest, setCurrentEnvironment } from './api'
 import { applyLocale, currentLocale, enumLabel, isLocale } from './i18n'
 import { LanguageSwitch } from './i18n/LanguageSwitch'
+import { resetLanguagePreferenceState } from './i18n/languagePreferenceState'
 import { SectionPlaceholder } from './components/SectionPlaceholder'
+import { HelpLink } from './components/HelpLink'
+import { ProfileMenu } from './components/ProfileMenu'
 import { AssistantsPage } from './pages/assistants/AssistantsPage'
 import { ChannelsPage } from './pages/channels/ChannelsPage'
 import { ApprovalsPage } from './pages/approvals/ApprovalsPage'
@@ -117,6 +118,7 @@ function App() {
   )
   const isTenantAdmin = activeTenant?.role === 'tenant_admin'
   const navigate = useNavigate()
+  const sidebarPreferenceVersion = useRef(0)
   const [environmentChoice, setEnvironmentChoice] = useState<Record<string, TenantEnvironmentName>>(() => {
     try { return JSON.parse(localStorage.getItem('beework.environments') ?? '{}') } catch { return {} }
   })
@@ -133,7 +135,11 @@ function App() {
     setEnvironmentChoice(updated)
     try { localStorage.setItem('beework.environments', JSON.stringify(updated)) } catch { /* private mode */ }
   }
-  const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed()
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar, saving: sidebarSaving, error: sidebarError } =
+    useSidebarCollapsed(user, (id, value) => {
+      sidebarPreferenceVersion.current += 1
+      setUser((current) => current?.id === id ? { ...current, sidebar_collapsed: value } : current)
+    })
   const sidebarScroll = useSidebarScroll(location.pathname)
   const [pendingApprovals, setPendingApprovals] = useState(0)
   const [approvalsInvolved, setApprovalsInvolved] = useState(false)
@@ -150,6 +156,21 @@ function App() {
     'approvals:view',
     'audit:view',
   ].some(hasPermission)
+  const visibleNavigation = navigation.filter((item) =>
+    hasPermission(item.permission) || (item.to === '/approvals' && approvalsInvolved),
+  )
+  const returnPage = visibleNavigation[0]
+    ?? (canViewOperations ? { to: '/operations', labelKey: 'operations' } : null)
+    ?? (canViewSettings ? { to: '/settings', labelKey: 'settings' } : null)
+    ?? (hasPermission('settings:view') ? { to: '/settings/api', labelKey: 'settings' } : null)
+    ?? (user?.is_platform_admin ? { to: '/platform', labelKey: 'platform' } : null)
+    ?? { to: '/profile', labelKey: 'profile' }
+  const deniedPage = <SectionPlaceholder
+    denied
+    icon={<ShieldCheck size={22} />}
+    returnLabel={returnPage.to === '/' ? t('common:backToDashboard') : t('common:goToPage', { page: t(`nav:${returnPage.labelKey}`) })}
+    returnTo={returnPage.to}
+  />
   const currentPage =
     location.pathname === '/members'
       ? t('nav:members')
@@ -240,6 +261,7 @@ function App() {
 
   useEffect(() => {
     const onUnauthorized = () => {
+      resetLanguagePreferenceState()
       setUser((current) => {
         if (current) setSessionError(t('common:sessionEnded'))
         return null
@@ -268,6 +290,7 @@ function App() {
   }
 
   function finishLogin(currentUser: CurrentUser) {
+    resetLanguagePreferenceState()
     setUser(currentUser)
     setSessionError('')
     if (isLocale(currentUser.locale) && currentUser.locale !== currentLocale()) {
@@ -279,12 +302,20 @@ function App() {
   }
 
   async function refreshUser() {
-    setUser(await apiRequest<CurrentUser>('/api/v1/auth/me'))
+    const preferenceVersion = sidebarPreferenceVersion.current
+    const refreshed = await apiRequest<CurrentUser>('/api/v1/auth/me')
+    setUser((current) => {
+      if (current?.id !== refreshed.id) return current
+      return preferenceVersion === sidebarPreferenceVersion.current
+        ? refreshed
+        : { ...refreshed, sidebar_collapsed: current.sidebar_collapsed }
+    })
   }
 
   async function handleLogout() {
     try {
       await apiRequest<void>('/api/v1/auth/logout', { method: 'POST' })
+      resetLanguagePreferenceState()
       setUser(null)
       navigate('/', { replace: true })  // the next person to sign in starts at the home page, not on the page the last one left open
     } catch (error) {
@@ -366,7 +397,7 @@ function App() {
   }
 
   if (user.is_platform_admin && location.pathname.startsWith('/platform')) {
-    return <PlatformConsole user={user} onLogout={handleLogout} onUserChanged={refreshUser} />
+    return <PlatformConsole user={user} onLogout={handleLogout} onUserChanged={refreshUser} sidebarCollapsed={sidebarCollapsed} sidebarSaving={sidebarSaving} sidebarError={sidebarError} onToggleSidebar={toggleSidebar} />
   }
 
   return (
@@ -401,11 +432,11 @@ function App() {
 
         <div className="nav-caption">{t('nav:workspace')}</div>
         <nav className="primary-nav" aria-label={t('nav:mainNav')}>
-          {navigation.filter((item) => hasPermission(item.permission) || (item.to === '/approvals' && approvalsInvolved)).map(({ labelKey, to, icon: Icon, end, group }, index, visible) => (
+          {visibleNavigation.map(({ labelKey, to, icon: Icon, end, group }, index, visible) => (
             <Fragment key={to}>
             {group && visible[index - 1]?.group !== group && <div className="nav-group-caption">{t(`nav:group.${group}`)}</div>}
             <NavLink
-              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              className={({ isActive }) => `nav-link${isActive || (to === '/' && location.pathname === '/reports/assistant-performance') ? ' active' : ''}`}
               end={end}
               title={sidebarCollapsed ? t(`nav:${labelKey}`) : undefined}
               to={to}
@@ -420,88 +451,83 @@ function App() {
 
         <div className="nav-caption nav-caption-lower">{t('nav:manage')}</div>
         {canViewOperations && (
-          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:operations') : undefined} to="/operations">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:operations') : undefined} to="/operations">
             <Activity size={18} strokeWidth={1.8} />
             <span>{t('nav:operations')}</span>
           </NavLink>
         )}
         {canViewSettings && (
-          <NavLink className="nav-link" to="/settings">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:settings') : undefined} to="/settings">
             <Settings2 size={18} strokeWidth={1.8} />
             <span>{t('nav:settings')}</span>
           </NavLink>
         )}
         {hasPermission('conversations:view') && (
-          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:conversations') : undefined} to="/conversations">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:conversations') : undefined} to="/conversations">
             <MessagesSquare size={18} strokeWidth={1.8} />
             <span>{t('nav:conversations')}</span>
           </NavLink>
         )}
         {hasPermission('annotations:view') && (
-          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:annotations') : undefined} to="/annotations">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:annotations') : undefined} to="/annotations">
             <ClipboardCheck size={18} strokeWidth={1.8} />
             <span>{t('nav:annotations')}</span>
           </NavLink>
         )}
         {hasPermission('evaluations:view') && (
-          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:evaluations') : undefined} to="/evaluations">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:evaluations') : undefined} to="/evaluations">
             <ClipboardCheck size={18} strokeWidth={1.8} />
             <span>{t('nav:evaluations')}</span>
           </NavLink>
         )}
         {hasPermission('traces:view') && (
-          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:traces') : undefined} to="/traces">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:traces') : undefined} to="/traces">
             <Activity size={18} strokeWidth={1.8} />
             <span>{t('nav:traces')}</span>
           </NavLink>
         )}
         {hasPermission('audit:view') && (
-          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:audit') : undefined} to="/audit">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:audit') : undefined} to="/audit">
             <FileText size={18} strokeWidth={1.8} />
             <span>{t('nav:audit')}</span>
           </NavLink>
         )}
         {isTenantAdmin && (
-          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:members') : undefined} to="/members">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:members') : undefined} to="/members">
             <ShieldCheck size={18} strokeWidth={1.8} />
             <span>{t('nav:members')}</span>
           </NavLink>
         )}
         {user.is_platform_admin && (
-          <NavLink className="nav-link" title={sidebarCollapsed ? t('nav:platform') : undefined} to="/platform">
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:platform') : undefined} to="/platform">
             <Boxes size={18} strokeWidth={1.8} />
             <span>{t('nav:platform')}</span>
           </NavLink>
         )}
 
         <div className="sidebar-spacer" />
-        <div className="plan-card">
+        {hasPermission('capabilities:view') && <div className="plan-card">
           <div className="plan-icon"><Sparkles size={16} /></div>
           <strong>{t('nav:planTitle')}</strong>
           <span>{t('nav:planBody')}</span>
-          <Link className="plan-link" to="/capabilities">
-            {t('nav:viewCapabilities')} <ArrowRight size={14} />
-          </Link>
-        </div>
+          <Link className="plan-link" to="/capabilities">{t('nav:viewCapabilities')} <ArrowRight size={14} /></Link>
+        </div>}
+        <HelpLink card url={user.help_center_url} />
         </div>
         <div className="sidebar-footer">
         <button
           aria-label={sidebarCollapsed ? t('nav:expandSidebar') : t('nav:collapseSidebar')}
           className="sidebar-toggle"
-          onClick={toggleSidebar}
+          disabled={sidebarSaving}
+          onClick={() => void toggleSidebar()}
           title={sidebarCollapsed ? t('nav:expandSidebar') : t('nav:collapseSidebar')}
           type="button"
         >
           {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           <span>{t('nav:collapseSidebar')}</span>
         </button>
-        <div className="profile-row">
-          <Link className="profile-button" title={t('nav:profile')} to="/profile">
-            <span className="profile-avatar">{user.display_name.slice(0, 2).toUpperCase()}</span>
-            <span className="profile-copy"><strong>{user.display_name}</strong><small>{roleLabel(activeTenant?.role ?? '', activeTenant?.custom_role_name)}</small></span>
-          </Link>
-          <button aria-label={t('common:logout')} className="icon-button" type="button" onClick={handleLogout} title={t('common:logout')}><LogOut size={15} /></button>
-        </div>
+        {sidebarError && <p className="sidebar-error" role="alert">{t('common:preferenceSaveFailed', { error: sidebarError })}</p>}
+        <ProfileMenu name={user.display_name} onLogout={handleLogout} profilePath="/profile" role={roleLabel(activeTenant?.role ?? '', activeTenant?.custom_role_name)} />
         <Copyright className="sidebar-copyright" />
         </div>
       </aside>
@@ -521,7 +547,7 @@ function App() {
               <i />{apiStatus === 'online' ? t('common:apiOnline') : apiStatus === 'offline' ? t('common:apiOffline') : t('common:apiChecking')}
             </span>
             {activeTenant && <NotificationBell key={activeTenant.id} tenantId={activeTenant.id} />}
-            <button className="help-button" type="button"><CircleHelp size={17} />{t('common:help')}</button>
+            <HelpLink url={user.help_center_url} />
           </div>
         </header>
         <div className="page-content">
@@ -531,58 +557,55 @@ function App() {
             </p>
           )}
           <Routes key={`${activeTenant?.id ?? ''}:${environment}`}>
-            <Route path="/" element={hasPermission('dashboard:view') ? <Dashboard environment={environment} user={user} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/reports/assistant-performance" element={hasPermission('dashboard:view') && activeTenant ? <AssistantPerformanceReport environment={environment} key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/assistants" element={hasPermission('assistants:view') && activeTenant ? <AssistantsPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/" element={hasPermission('dashboard:view') ? <Dashboard environment={environment} user={user} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/reports/assistant-performance" element={hasPermission('dashboard:view') && activeTenant ? <AssistantPerformanceReport environment={environment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/assistants" element={hasPermission('assistants:view') && activeTenant ? <AssistantsPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             {navigation.slice(1).filter((item) => !REAL_PAGES.has(item.to)).map(({ labelKey, to, icon: Icon, permission }) => (
-              <Route key={to} path={to} element={hasPermission(permission) ? <SectionPlaceholder title={t(`nav:${labelKey}`)} icon={<Icon size={22} />} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+              <Route key={to} path={to} element={hasPermission(permission) ? <SectionPlaceholder title={t(`nav:${labelKey}`)} icon={<Icon size={22} />} /> : deniedPage} />
             ))}
-            <Route path="/operations" element={canViewOperations ? <SectionPlaceholder title={t('nav:operations')} icon={<Activity size={22} />} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities" element={hasPermission('capabilities:view') && activeTenant ? <CapabilitiesPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/skill/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <SkillFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/skill/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <SkillFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/mcp/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <McpFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/mcp/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <McpFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/api/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <ApiFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/api/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <ApiFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/chatflow/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/chatflow/:connectionId" element={hasPermission('capabilities:view') && activeTenant ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/workflow/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/capabilities/workflow/:connectionId" element={hasPermission('capabilities:view') && activeTenant ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/ai-portal" element={hasPermission('portal:view') && activeTenant ? <PortalAdminPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/knowledge" element={hasPermission('knowledge:view') && activeTenant ? <KnowledgeListPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/knowledge/new" element={hasPermission('knowledge:edit') && activeTenant && activeTenant.access_mode === 'full' ? <KnowledgeCreatePage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/knowledge/:kbId" element={hasPermission('knowledge:view') && activeTenant ? <KnowledgeDetailPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/traces" element={hasPermission('traces:view') && activeTenant ? <TracesPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/conversations" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationsPage environment={environment} key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/conversations/:id" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationDetailPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/annotations" element={hasPermission('annotations:view') && activeTenant ? <AnnotationsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('annotations:edit')} canDelete={hasPermission('annotations:delete')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/evaluations" element={hasPermission('evaluations:view') && activeTenant ? <EvaluationsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('evaluations:edit')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/evaluations/:evaluationId" element={hasPermission('evaluations:view') && activeTenant ? <EvaluationDetailPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('evaluations:edit')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/audit" element={hasPermission('audit:view') && activeTenant ? <AuditLogPage key={activeTenant.id} tenantId={activeTenant.id} canExport={hasPermission('audit:export')} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/notifications" element={activeTenant ? <NotificationsPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/channels" element={hasPermission('channels:view') && activeTenant ? <ChannelsPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings/api" element={hasPermission('settings:view') && activeTenant ? <ApiKeysPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} environments={activeTenant.environments} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings/webhooks" element={hasPermission('settings:view') && activeTenant ? <WebhooksPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings/security" element={hasPermission('settings:view') && activeTenant ? <LoginSecurityPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/operations" element={canViewOperations ? <SectionPlaceholder title={t('nav:operations')} icon={<Activity size={22} />} /> : deniedPage} />
+            <Route path="/capabilities" element={hasPermission('capabilities:view') && activeTenant ? <CapabilitiesPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/skill/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <SkillFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/skill/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <SkillFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/mcp/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <McpFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/mcp/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <McpFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/api/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <ApiFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/api/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <ApiFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/chatflow/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/chatflow/:connectionId" element={hasPermission('capabilities:view') && activeTenant ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/workflow/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/workflow/:connectionId" element={hasPermission('capabilities:view') && activeTenant ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/ai-portal" element={hasPermission('portal:view') && activeTenant ? <PortalAdminPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/knowledge" element={hasPermission('knowledge:view') && activeTenant ? <KnowledgeListPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/knowledge/new" element={hasPermission('knowledge:edit') && activeTenant && activeTenant.access_mode === 'full' ? <KnowledgeCreatePage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/knowledge/:kbId" element={hasPermission('knowledge:view') && activeTenant ? <KnowledgeDetailPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/traces" element={hasPermission('traces:view') && activeTenant ? <TracesPage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
+            <Route path="/conversations" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationsPage environment={environment} key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
+            <Route path="/conversations/:id" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationDetailPage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
+            <Route path="/annotations" element={hasPermission('annotations:view') && activeTenant ? <AnnotationsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('annotations:edit')} canDelete={hasPermission('annotations:delete')} /> : deniedPage} />
+            <Route path="/evaluations" element={hasPermission('evaluations:view') && activeTenant ? <EvaluationsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('evaluations:edit')} /> : deniedPage} />
+            <Route path="/evaluations/:evaluationId" element={hasPermission('evaluations:view') && activeTenant ? <EvaluationDetailPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('evaluations:edit')} /> : deniedPage} />
+            <Route path="/audit" element={hasPermission('audit:view') && activeTenant ? <AuditLogPage key={activeTenant.id} tenantId={activeTenant.id} canExport={hasPermission('audit:export')} /> : deniedPage} />
+            <Route path="/notifications" element={activeTenant ? <NotificationsPage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
+            <Route path="/channels" element={hasPermission('channels:view') && activeTenant ? <ChannelsPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/settings/api" element={hasPermission('settings:view') && activeTenant ? <ApiKeysPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} environments={activeTenant.environments} /> : deniedPage} />
+            <Route path="/settings/webhooks" element={hasPermission('settings:view') && activeTenant ? <WebhooksPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/settings/security" element={hasPermission('settings:view') && activeTenant ? <LoginSecurityPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/profile" element={<ProfilePage user={user} onChanged={refreshUser} />} />
-            <Route path="/settings/notifications" element={hasPermission('settings:view') && activeTenant ? <NotificationRulesPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/approvals" element={canSeeApprovals && activeTenant ? <ApprovalsPage key={activeTenant.id} onChanged={() => setApprovalsTick((value) => value + 1)} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings/usage" element={hasPermission('settings:view') && activeTenant ? <UsagePage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings/approvals" element={hasPermission('settings:view') && activeTenant ? <ApprovalPoliciesPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={isTenantAdmin && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings/glossary" element={hasPermission('settings:view') && activeTenant ? <TenantGlossaryPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings/rules" element={hasPermission('settings:view') && activeTenant ? <TenantPiiRulesPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings/privacy" element={hasPermission('settings:view') && activeTenant ? <DataPrivacyPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/assistants/:assistantId" element={hasPermission('assistants:view') && activeTenant ? <AssistantDetailPage environment={environment} key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/assistants/:assistantId/oc" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/assistants/:assistantId/oc/:stage" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/assistants/:assistantId/versions" element={hasPermission('assistants:view') && activeTenant ? <VersionsPage key={activeTenant.id} tenant={activeTenant} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/assistants/:assistantId/conversations" element={hasPermission('conversations:view') && activeTenant ? <ConversationsPage key={activeTenant.id} tenantId={activeTenant.id} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/settings" element={canViewSettings && activeTenant ? <TenantModelSettingsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={canEditSettings} defaultEnvironment={environment} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
-            <Route path="/members" element={isTenantAdmin && activeTenant ? <MembersPage key={activeTenant.id} tenant={activeTenant} currentUserId={user.id} onMembershipChanged={async () => {
-              const refreshed = await apiRequest<CurrentUser>('/api/v1/auth/me')
-              setUser(refreshed)
-            }} /> : <SectionPlaceholder denied icon={<ShieldCheck size={22} />} />} />
+            <Route path="/settings/notifications" element={hasPermission('settings:view') && activeTenant ? <NotificationRulesPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/approvals" element={canSeeApprovals && activeTenant ? <ApprovalsPage key={activeTenant.id} onChanged={() => setApprovalsTick((value) => value + 1)} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/settings/usage" element={hasPermission('settings:view') && activeTenant ? <UsagePage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/settings/approvals" element={hasPermission('settings:view') && activeTenant ? <ApprovalPoliciesPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={isTenantAdmin && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/settings/glossary" element={hasPermission('settings:view') && activeTenant ? <TenantGlossaryPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/settings/rules" element={hasPermission('settings:view') && activeTenant ? <TenantPiiRulesPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/settings/privacy" element={hasPermission('settings:view') && activeTenant ? <DataPrivacyPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/assistants/:assistantId" element={hasPermission('assistants:view') && activeTenant ? <AssistantDetailPage environment={environment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/assistants/:assistantId/oc" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/assistants/:assistantId/oc/:stage" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/assistants/:assistantId/versions" element={hasPermission('assistants:view') && activeTenant ? <VersionsPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/assistants/:assistantId/conversations" element={hasPermission('conversations:view') && activeTenant ? <ConversationsPage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
+            <Route path="/settings" element={canViewSettings && activeTenant ? <TenantModelSettingsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={canEditSettings} defaultEnvironment={environment} /> : deniedPage} />
+            <Route path="/members" element={isTenantAdmin && activeTenant ? <MembersPage key={activeTenant.id} tenant={activeTenant} currentUserId={user.id} onMembershipChanged={refreshUser} /> : deniedPage} />
             <Route path="/platform/*" element={<Navigate to="/" replace />} />
             <Route path="*" element={<SectionPlaceholder title={t('nav:dashboard')} icon={<LayoutDashboard size={22} />} />} />
           </Routes>

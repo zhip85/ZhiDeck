@@ -74,6 +74,8 @@ SaaS 平台管理员：platform@beework.dev / BeeWork-Platform-2026!
 
 以上默认凭据仅用于本地开发。可通过 `BOOTSTRAP_ADMIN_*` 和 `BOOTSTRAP_PLATFORM_ADMIN_*` 环境变量分别配置；两组邮箱必须不同。生产环境必须关闭开发引导（`ENVIRONMENT` 设为 `production`）、设置至少 32 位随机 `AUTH_SECRET` 和独立的 `MODEL_CREDENTIALS_SECRET`、配置 `APP_ORIGIN` 为实际前端源，并启用 `AUTH_COOKIE_SECURE=true`；还应通过安全渠道建立生产平台管理员和企业管理员账号。模型凭证密钥用于解密数据库中的上游模型 API Key，必须存入密钥管理器并纳入备份/轮换流程；密钥丢失会导致已保存的凭证无法解密。
 
+通过 `HELP_CENTER_URL` 配置工作台和平台后台的帮助中心地址（仅支持不含用户凭据的 HTTP(S) URL），链接将在新窗口打开。留空时帮助入口显示未配置；更新环境变量后需重启 API。
+
 ### 开发中容易踩的两个坑
 
 - **拉到带数据库迁移的代码后要升级数据库**：`docker compose exec api alembic upgrade head`。否则接口会因为缺列返回 500（页面上表现为“内部错误”）。

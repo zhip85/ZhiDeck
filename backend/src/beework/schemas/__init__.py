@@ -4,7 +4,15 @@ from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
 
 from beework.api.conventions import ApiError, validate_public_https_url
 
@@ -447,6 +455,8 @@ class CurrentUserResponse(BaseModel):
     display_name: str
     is_platform_admin: bool
     locale: str | None = None
+    sidebar_collapsed: bool = False
+    help_center_url: str = ""
     memberships: list[TenantMembershipResponse]
     # T-093: set while the session may only fix what blocks it: "mfa_enroll" (the tenant requires two-step sign-in) or "password_expired"
     restriction: str | None = None
@@ -466,7 +476,14 @@ class MfaLoginRequest(BaseModel):
 
 
 class UserPreferencesRequest(BaseModel):
-    locale: Literal["zh-CN", "en"]
+    locale: Literal["zh-CN", "en"] | None = None
+    sidebar_collapsed: StrictBool | None = None
+
+    @model_validator(mode="after")
+    def validate_changes(self) -> "UserPreferencesRequest":
+        if not self.model_fields_set or any(getattr(self, name) is None for name in self.model_fields_set):
+            raise ValueError("At least one non-null preference is required")
+        return self
 
 
 class MemberResponse(BaseModel):

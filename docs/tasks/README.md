@@ -82,7 +82,7 @@
 |---|---|---|---|---|---|---|
 | [T-007](./T-007-global-search.md) | 全局搜索 | T-020、T-030、T-060、T-070 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-008](./T-008-email-delivery.md) | 邮件发送基础设施（邀请邮件） | T-002 | 生产 SMTP（开发用 Mailpit） | 已完成（有条件） | Auto | 2026-11-14 验收并合入 main（迁移 0055）；真实 Mailpit SMTP e2e 通过（发信→收信→接受邀请→登录）；**生产 SMTP 未连过**；补做 T-008b：平台后台“重发过期邀请”（迁移 0056）与邮件投递页 i18n，页面未目视验收 |
-| [T-009](./T-009-shell-completion.md) | 应用外壳补全（收起记忆、帮助、无权访问页） | T-003 | — | 待开发 | | 可随时做 |
+| [T-009](./T-009-shell-completion.md) | 应用外壳补全（收起记忆、帮助、无权访问页） | T-003 | — | 待验收 | Copilot SDK | 无权限 URL 显示提示页并提供返回工作台，按确认后的规则实现 |
 | [T-012](./T-012-byok.md) | BYOK 自有模型密钥 | T-010、T-022、T-002 | — | 待开发 | | |
 | [T-013](./T-013-environment-promotion.md) | 模型配置跨环境发布 | T-006、T-022 | — | 阻塞 | | 规格与 PRD 冲突（密钥方式是否随发布复制），等 T-012 BYOK 后再定，详见任务文件“问题”；分支 `task/T-013-environment-promotion` |
 | [T-014](./T-014-model-catalog-completion.md) | 模型目录补全：降级、停用影响、删除限制 | T-005、T-070 | — | 已完成（有条件） | Tencent Hunyuan Hy | 2026-11-14 复审修复并合入 main；连过真实本地 LiteLLM（请求级 / router 级降级、虚拟 Key 权限）；**`check_model_fallback_e2e.py` 完整模式与 `./scripts/test-postgres.sh` 未实跑**；页面未目视验收 |

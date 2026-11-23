@@ -127,7 +127,7 @@
 | [T-082](./T-082-annotations.md) | 会话标注 | T-080、T-032、T-027 | — | 已完成（有条件） | Copilot SDK | 2026-11-20 验收：30 项会话测试通过、页面目视通过；真实 Dify / 模型服务未验证，T-085 指标接入另行跟踪 |
 | [T-083](./T-083-evaluations.md) | 评测与发布门禁 | T-027、T-082、T-024 | — | 已完成 | Copilot SDK | 真实 Gemini 评测、界面目视与 PostgreSQL 验收通过；新增迁移 0077 补 tenant index，1804 项后端测试通过（3 项跳过）；Langfuse 5.2 原生 Experiment 已真实同步并回读验证（4 个指标分数、原 trace 15 个 observations）；路由评测见 T-168 |
 | [T-084](./T-084-trace-viewer.md) | 调用追踪 | T-054、T-025 | Langfuse（已就绪） | 待验收 | Claude Sonnet 5.5 | 分支 `task/T-084-call-tracing`；2026-11-14 开发完成（无迁移）：列表（筛选、精确搜索）、瀑布详情（Langfuse v2 observations，用真实 trace 验证）、保留期清理（Langfuse 删除接口可用）；Langfuse 不可用时回退运行事件时间线；页面未目视验收；2026-11-12 追加路径 A / B 与能力调用链，见 T-168 |
-| [T-085](./T-085-dashboard-reports.md) | 工作台真实指标与助理表现报告 | T-080、T-011、T-082 | — | 开发中 | Copilot SDK | 功能已实现，定向测试通过；全量检查、CSV 下载及负载下性能仍待验证，详见任务记录 |
+| [T-085](./T-085-dashboard-reports.md) | 工作台真实指标与助理表现报告 | T-080、T-011、T-082 | — | 开发中 | Copilot SDK | 全仓 Ruff 和 PostgreSQL 全量回归通过；5 并发性能筛查结果波动，overview 仍有超标，详见任务记录 |
 | [T-086](./T-086-privacy-exports.md) | 数据导出审批、终端用户数据导出/删除、训练开关 | T-022、T-056、T-080、T-084 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-087](./T-087-webhooks.md) | 领域事件总线与 Webhook | T-002、T-071 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-087-webhooks`；`handoff.requested` 等 T-081 接入；没有向真实公网端点投递过（只用模拟传输与真实库 / Worker 验证了分发） |
 | [T-088](./T-088-notification-rules.md) | 通知规则与外部通道 | T-087、T-008、T-023 | 短信服务商（可选） | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-088-notification-rules`；**短信只有适配器接口（未选服务商，通道显示“未配置”）**；配额阈值 / 评测完成 / 转人工事件等各自任务产生；开发栈 Worker 用 console 邮件通道 |

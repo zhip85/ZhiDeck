@@ -199,6 +199,19 @@ class DashboardStatsTests(unittest.TestCase):
                     )
                 )
             )
+            def snapshot(rows):
+                return sorted(
+                    (
+                        row.assistant_id, row.organization_id, row.organization_verified,
+                        row.conversations, row.ended, row.resolved, row.handoff, row.abandoned,
+                        row.active_users, row.points, row.call_count, row.success_count,
+                        row.first_token_count, row.first_token_total_ms,
+                        row.response_count, row.response_total_ms, row.average_first_token_ms,
+                    )
+                    for row in rows
+                )
+
+            first_snapshot = snapshot(first)
             refresh_daily_assistant_stats(db, tenant, REPORT_DAY)
             second = list(
                 db.scalars(
@@ -223,12 +236,62 @@ class DashboardStatsTests(unittest.TestCase):
             sum(row.points for row in first if row.assistant_id == self.assistant_id),
             Decimal("101.5000"),
         )
-        self.assertEqual(
-            sorted((row.assistant_id, row.conversations, row.points) for row in first),
-            sorted((row.assistant_id, row.conversations, row.points) for row in second),
-        )
+        self.assertEqual(first_snapshot, snapshot(second))
         second_metrics = next(row for row in first if row.assistant_id != self.assistant_id)
         self.assertEqual((second_metrics.conversations, second_metrics.handoff), (1, 1))
+
+    def test_rollup_matches_source_details(self) -> None:
+        start = datetime(2026, 2, 28, 16, tzinfo=UTC)
+        end = datetime(2026, 3, 1, 16, tzinfo=UTC)
+        with self.session_factory() as db:
+            refresh_daily_assistant_stats(db, db.get(Tenant, self.tenant_id), REPORT_DAY)
+            stat = db.scalar(select(DailyAssistantStat).where(
+                DailyAssistantStat.tenant_id == self.tenant_id,
+                DailyAssistantStat.day == REPORT_DAY,
+                DailyAssistantStat.assistant_id == self.assistant_id,
+                DailyAssistantStat.environment == "production",
+                DailyAssistantStat.organization_id == self.organization_id,
+                DailyAssistantStat.organization_verified.is_(True),
+            ))
+            conversations = db.scalars(select(Conversation).where(
+                Conversation.tenant_id == self.tenant_id,
+                Conversation.assistant_id == self.assistant_id,
+                Conversation.dashboard_organization_id == self.organization_id,
+                Conversation.environment == "production",
+                Conversation.source != "debug",
+                Conversation.deleted_at.is_(None),
+                Conversation.started_at >= start,
+                Conversation.started_at < end,
+            )).all()
+            runs = db.scalars(select(Run).where(
+                Run.tenant_id == self.tenant_id,
+                Run.assistant_id == self.assistant_id,
+                Run.dashboard_organization_id == self.organization_id,
+                Run.environment == "production",
+                Run.source != "debug",
+                Run.started_at >= start,
+                Run.started_at < end,
+            )).all()
+            facts = db.scalars(select(UsageFact).where(
+                UsageFact.tenant_id == self.tenant_id,
+                UsageFact.assistant_id == self.assistant_id,
+                UsageFact.dashboard_organization_id == self.organization_id,
+                UsageFact.environment == "production",
+                UsageFact.started_at >= start,
+                UsageFact.started_at < end,
+            )).all()
+            self.assertIsNotNone(stat)
+            self.assertEqual(stat.conversations, len(conversations))
+            self.assertEqual(stat.ended, sum(c.status in {"resolved", "handoff", "abandoned"} for c in conversations))
+            self.assertEqual(stat.resolved, sum(c.status == "resolved" for c in conversations))
+            self.assertEqual(stat.handoff, sum(c.status == "handoff" for c in conversations))
+            self.assertEqual(stat.abandoned, sum(c.status == "abandoned" for c in conversations))
+            self.assertEqual(stat.active_users, len({c.end_user_id for c in conversations if c.end_user_id}))
+            self.assertEqual(stat.points, sum((fact.points for fact in facts), Decimal(0)))
+            self.assertEqual(stat.call_count, len(runs))
+            self.assertEqual(stat.success_count, sum(run.status == "succeeded" for run in runs))
+            self.assertEqual(stat.first_token_count, sum(run.first_token_ms is not None for run in runs))
+            self.assertEqual(stat.first_token_total_ms, sum(run.first_token_ms or 0 for run in runs))
 
     def test_overview_filters_environment_organization_and_tenant_scope(self) -> None:
         with self.session_factory() as db:
@@ -243,6 +306,10 @@ class DashboardStatsTests(unittest.TestCase):
         self.assertEqual(overview.json()["current"]["conversations"], 3)
         self.assertEqual(overview.json()["current"]["active_users"], 2)
         self.assertEqual(overview.json()["current"]["points"], "101.5000")
+        self.assertEqual(
+            {item["name"]: item["trend"] for item in overview.json()["top_assistants"]},
+            {"Support": [2], "Sales": [1]},
+        )
 
         selected_org = self.client.get(
             "/api/v1/dashboard/overview",
@@ -256,6 +323,10 @@ class DashboardStatsTests(unittest.TestCase):
         )
         self.assertEqual(selected_org.status_code, 200, selected_org.text)
         self.assertEqual(selected_org.json()["current"]["conversations"], 2)
+        self.assertEqual(
+            {item["name"]: item["trend"] for item in selected_org.json()["top_assistants"]},
+            {"Support": [2]},
+        )
 
         development = self.client.get(
             "/api/v1/dashboard/overview",
@@ -264,6 +335,7 @@ class DashboardStatsTests(unittest.TestCase):
         )
         self.assertEqual(development.status_code, 200, development.text)
         self.assertEqual(development.json()["current"]["conversations"], 1)
+        self.assertEqual(development.json()["top_assistants"][0]["trend"], [1])
 
         hidden_assistant = self.client.get(
             "/api/v1/dashboard/report",
@@ -296,6 +368,10 @@ class DashboardStatsTests(unittest.TestCase):
         self.assertEqual(overview.status_code, 200, overview.text)
         self.assertEqual(overview.json()["current"]["conversations"], 1)
         self.assertEqual(overview.json()["current"]["points"], "0.0000")
+        self.assertEqual(
+            {item["name"]: item["trend"] for item in overview.json()["top_assistants"]},
+            {"Sales": [1]},
+        )
         report = self.client.get("/api/v1/dashboard/report", params=params, headers=headers)
         self.assertEqual(report.status_code, 200, report.text)
         self.assertEqual([assistant["name"] for assistant in report.json()["assistants"]], ["Sales"])

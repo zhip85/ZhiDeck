@@ -8,8 +8,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-import test_test_cases
 from sqlalchemy import select
+
+import test_test_cases
 from beework.approvals import ensure_policies
 from beework.evaluations import (
     Judged,

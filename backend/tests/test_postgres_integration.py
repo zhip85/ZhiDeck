@@ -922,6 +922,10 @@ class PostgresIntegrationTests(unittest.TestCase):
                 response = client.get(path, params=params, headers=headers)
                 durations.append((time.perf_counter() - started) * 1_000)
                 self.assertEqual(response.status_code, 200, response.text)
+                if path.endswith("/overview"):
+                    assistants = response.json()["top_assistants"]
+                    self.assertEqual(len(assistants), 5)
+                    self.assertTrue(all(item["trend"] == [5] * 365 for item in assistants))
             p95 = sorted(durations)[18]
             print(f"{path} 365-day P95: {p95:.1f} ms")
             self.assertLess(p95, 500, f"{path} 365-day P95 was {p95:.1f} ms")

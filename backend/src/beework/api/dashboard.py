@@ -548,19 +548,12 @@ def dashboard_overview(
         db, membership, environment, start, end, organization_id, assistant_id
     )
     trend_rows = db.execute(
-        select(
+        _stats_statement(
+            db, membership, environment, start, end, organization_id, assistant_id
+        ).with_only_columns(
             DailyAssistantStat.assistant_id,
             DailyAssistantStat.day,
             func.coalesce(func.sum(DailyAssistantStat.conversations), 0),
-        )
-        .where(
-            DailyAssistantStat.id.in_(
-                select(
-                    _stats_statement(
-                        db, membership, environment, start, end, organization_id, assistant_id
-                    ).subquery().c.id
-                )
-            )
         )
         .group_by(DailyAssistantStat.assistant_id, DailyAssistantStat.day)
     ).all()

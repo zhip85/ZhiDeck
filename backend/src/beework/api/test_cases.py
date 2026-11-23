@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from beework import intent_service
 from beework.api.assistants import _actor_name, _audit, _load, _load_for_write
 from beework.api.conventions import ApiError, check_row_version
 from beework.api.runs import _admit
-from beework import intent_service
 from beework.auth import require_csrf
 from beework.db import get_db
 from beework.entitlements import enforce_quota, ensure_entitlement

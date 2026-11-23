@@ -28,6 +28,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from beework import intent_service
 from beework.config import settings
 from beework.conversations import append_message, console_end_user, start_conversation
 from beework.integrations.litellm import model_alias
@@ -40,9 +41,8 @@ from beework.models.runtime import Run
 from beework.models.testcases import AssistantTestCase
 from beework.runtime.dsl import AssistantDSLv1
 from beework.runtime.errors import RuntimeFailure
-from beework.runtime.intent import ClassifyResult, IntentClassifier, LlmJsonClassifier, decide
 from beework.runtime.executor import LLMFactory, execute_run, gateway_llm_for
-from beework import intent_service
+from beework.runtime.intent import ClassifyResult, IntentClassifier, LlmJsonClassifier, decide
 from beework.test_cases import ENVIRONMENT, _content_text, resolve_target
 from beework.worker.events import publish_run_event
 from beework.worker.queue import enqueue, job_handler

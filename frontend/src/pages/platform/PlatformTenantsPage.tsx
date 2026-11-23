@@ -9,6 +9,9 @@ import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import type { PlatformOperation, PlatformTenant } from '../../types'
 import { enumLabel } from '../../i18n'
+import { TenantProvisioningProgress } from './TenantProvisioningProgress'
+import type { Provisioning } from './TenantProvisioningProgress'
+import { useTranslation } from 'react-i18next'
 
 type TenantForm = {
   name: string
@@ -157,6 +160,7 @@ function TenantFormPage({ mode, tenant, form, onChange, industries, error, submi
 }
 
 export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }) {
+  const { t } = useTranslation('platform')
   const location = useLocation()
   const navigate = useNavigate()
   const [tenants, setTenants] = useState<PlatformTenant[]>([])
@@ -200,10 +204,11 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
     return () => {
       active = false
     }
-  }, [])
+  }, [location.pathname])
 
   // /platform/tenants = the list; /platform/tenants/new = create; /platform/tenants/{id}/edit = edit (same page component).
   const isNew = location.pathname === '/platform/tenants/new'
+  const provisioningId = isNew ? new URLSearchParams(location.search).get('provision') : null
   const editId = matchPath('/platform/tenants/:id/edit', location.pathname)?.params.id ?? null
   const editing = editId ? tenants.find((item) => item.id === editId) ?? null : null
 
@@ -223,8 +228,8 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
     setError('')
     setNotice('')
     try {
-      const created = await apiRequest<PlatformTenant>(
-        '/api/v1/platform/tenants',
+      const created = await apiRequest<Provisioning>(
+        '/api/v1/platform/tenant-provisionings',
         {
           method: 'POST',
           body: JSON.stringify({
@@ -247,12 +252,8 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
           }),
         },
       )
-      setTenants((current) => [created, ...current])
       setCreateForm({ ...EMPTY_FORM, ...portalDefaults[EMPTY_FORM.plan] })
-      navigate('/platform/tenants')
-      setNotice(createForm.sendAdminInvitation
-        ? `已创建 ${created.name}。开通邀请邮件已发送给 ${createForm.adminEmail}，管理员接受邀请后自行设置密码。`
-        : `已创建 ${created.name}。首位企业管理员为 ${created.admin_email}；平台账号没有加入该企业。`)
+      navigate(`/platform/tenants/new?provision=${created.id}`)
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : '创建企业失败')
     } finally {
@@ -382,7 +383,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
 
   return (
     <section className="platform-tenants-page">
-      {isNew && <TenantFormPage error={error} form={createForm} industries={industries} mode="create" onChange={(patch) => setCreateForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={createTenant} submitting={submitting} />}
+      {provisioningId ? <TenantProvisioningProgress id={provisioningId} /> : isNew && <TenantFormPage error={error} form={createForm} industries={industries} mode="create" onChange={(patch) => setCreateForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={createTenant} submitting={submitting} />}
       {editId && (loading ? <div className="members-empty">正在读取企业…</div> : editing ? (
         <TenantFormPage error={editError} form={editForm} industries={industries} mode="edit" onChange={(patch) => setEditForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={submitEdit} submitting={editSubmitting} tenant={editing} />
       ) : (
@@ -460,7 +461,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
                   <td>{tenant.member_count}</td>
                   <td><span className={`member-status ${['trial', 'active', 'grace'].includes(tenant.status) ? 'active' : 'inactive'}`}><i />{enumLabel('tenantStatus', tenant.status)}</span>{tenant.status === 'trial' && tenant.trial_ends_at && <small className="platform-tenant-slug">试用至 {new Date(tenant.trial_ends_at).toLocaleDateString()}</small>}{tenant.status_note && <small className="tenant-status-note">{tenant.status_note}</small>}</td>
                   <td className="member-actions-cell">
-                    {tenant.status !== 'deleted' && <Link className="tenant-status-action" to={`/platform/tenants/${tenant.id}/edit`}>编辑</Link>}{' '}
+                    {tenant.provisioning_id ? <Link className="tenant-status-action" to={`/platform/tenants/new?provision=${tenant.provisioning_id}`}>{t('provisioning.progress')}</Link> : tenant.status !== 'deleted' && <Link className="tenant-status-action" to={`/platform/tenants/${tenant.id}/edit`}>编辑</Link>}{' '}
                     {tenant.available_actions.length ? <button className="tenant-status-action" onClick={() => openLifecycle(tenant)} type="button">生命周期操作</button> : tenant.status === 'deleted' ? <span className="role-text">—</span> : null}
                   </td>
                 </tr>

@@ -851,6 +851,7 @@ from beework.models import (  # noqa: E402,F401
     portal_seats,
     runtime,
     tenant_glossary,
+    tenant_provisioning,
     tenant_rules,
     testcases,
     tools,

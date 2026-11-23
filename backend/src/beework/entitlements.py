@@ -326,6 +326,12 @@ def _latest_plan_version(db: Session, plan_code: str) -> PlanVersion:
     return version
 
 
+def ensure_subscription_ready(tenant: Tenant) -> None:
+    """Initialization exclusively owns the subscription until the tenant becomes usable."""
+    if tenant.status == "provisioning":
+        raise ApiError(409, "tenant.provision_busy", "租户正在开通，完成后才能读取或变更订阅")
+
+
 def create_subscription(
     db: Session,
     tenant: Tenant,
@@ -335,12 +341,15 @@ def create_subscription(
     portal_mode: str | None = None,
     portal_seats: int | None = None,
     portal_overage: str | None = None,
+    provisioning: bool = False,
 ) -> TenantSubscription:
     """Snapshot the latest version of the tenant's plan as its current subscription.
 
     ``seats`` overrides the plan's seat quota (platform admins pick a seat count at tenant creation).
     Any previous current subscription is kept as history.
     """
+    if not provisioning:
+        ensure_subscription_ready(tenant)
     version = _latest_plan_version(db, tenant.plan)
     quotas = dict(version.quotas)
     if seats is not None:
@@ -371,6 +380,10 @@ def create_subscription(
 
 def get_subscription(db: Session, tenant_id: UUID) -> TenantSubscription:
     """Current subscription; tenants created before a snapshot existed get one on first use."""
+    tenant = db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise ApiError(404, "tenant.not_found", "未找到企业工作区")
+    ensure_subscription_ready(tenant)
     subscription = db.scalar(
         select(TenantSubscription).where(
             TenantSubscription.tenant_id == tenant_id, TenantSubscription.is_current.is_(True)
@@ -378,9 +391,6 @@ def get_subscription(db: Session, tenant_id: UUID) -> TenantSubscription:
     )
     if subscription is not None:
         return subscription
-    tenant = db.get(Tenant, tenant_id)
-    if tenant is None:
-        raise ApiError(404, "tenant.not_found", "未找到企业工作区")
     try:
         with db.begin_nested():
             return create_subscription(db, tenant, seats=tenant.seat_limit)
@@ -567,6 +577,7 @@ def change_subscription(
     Objects the tenant created beyond the new quotas stay (PLT-083); they just cannot be added to. Without ``seats`` the
     plan's own seat quota applies, except when re-applying the tenant's current plan, which keeps its seats. ``tenants.plan`` / ``seat_limit`` are denormalised copies kept in step.
     """
+    ensure_subscription_ready(tenant)
     ensure_default_plans(db)
     plan = db.scalar(select(Plan).where(Plan.code == plan_code))
     if plan is None:

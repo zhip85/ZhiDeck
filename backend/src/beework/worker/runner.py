@@ -50,6 +50,7 @@ from beework import skill_service as _skill_service  # noqa: F401  (registers sk
 from beework import (
     tenant_lifecycle as _tenant_lifecycle,  # noqa: F401  (registers tenants.auto_lifecycle and the gateway access hooks)
 )
+from beework import tenant_provisioning as _tenant_provisioning  # noqa: F401
 from beework import (
     test_cases as _test_cases,  # noqa: F401  (registers the testcases.run job)
 )

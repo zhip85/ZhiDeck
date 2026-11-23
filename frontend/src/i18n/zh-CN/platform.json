@@ -1,4 +1,10 @@
 {
+  "provisioning": {
+    "progress": "开通进度",
+    "title": "正在开通工作区", "succeeded": "工作区已开通", "hint": "已完成步骤会自动保存，失败重试将从中断处继续。",
+    "loadFailed": "无法读取开通进度", "complete": "已完成", "failed": "失败", "pending": "待执行", "retry": "重试", "back": "返回租户列表",
+    "steps": { "record": "创建租户记录", "organization": "创建根组织", "roles": "预置角色与审批策略", "security": "应用继承的安全与行业规则", "templates": "复制组件模板", "subscription": "分配订阅与配额", "administrator": "开通管理员与发送邀请" }
+  },
   "brandHome": "BeeWork 平台总览",
   "identityTitle": "SaaS 平台",
   "identitySub": "平台管理员控制台",

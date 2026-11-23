@@ -45,6 +45,7 @@
     "allowlist": "Allowlisted tenants"
   },
   "tenantStatus": {
+    "provisioning": "Setting up",
     "trial": "Trial",
     "active": "Active",
     "grace": "Grace period",

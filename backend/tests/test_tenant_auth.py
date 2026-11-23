@@ -862,6 +862,21 @@ class TenantAuthTests(unittest.TestCase):
         )
 
     @mock.patch.object(settings, "tenant_lifecycle_review", True)  # the two-person review is optional (PLT-052)
+    def test_tenant_creation_rejects_reserved_subdomains_before_writing(self) -> None:
+        self.login(email="platform@example.com", password="platform admin safe password")
+        for slug in ("www", "api", "admin", "app", "a" * 64):
+            response = self.client.post(
+                "/api/v1/platform/tenants",
+                json={"name": "Reserved", "slug": slug, "seat_limit": 10,
+                      "admin_email": "reserved@example.com", "admin_name": "Reserved Admin",
+                      "admin_password": "a-long-safe-password"},
+                headers=self.csrf_headers(),
+            )
+            self.assertEqual(response.status_code, 422, response.text)
+        with self.session_factory() as db:
+            self.assertIsNone(db.scalar(select(Tenant.id).where(Tenant.name == "Reserved")))
+            self.assertIsNone(db.scalar(select(User.id).where(User.email == "reserved@example.com")))
+
     def test_platform_admin_can_create_tenant(self) -> None:
         self.login(
             email="platform@example.com",

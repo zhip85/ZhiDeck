@@ -1,4 +1,10 @@
 {
+  "provisioning": {
+    "progress": "Setup progress",
+    "title": "Setting up the workspace", "succeeded": "Workspace ready", "hint": "Completed steps are saved. Retrying continues from the failed step.",
+    "loadFailed": "Unable to load setup progress", "complete": "Complete", "failed": "Failed", "pending": "Pending", "retry": "Retry", "back": "Back to tenants",
+    "steps": { "record": "Create tenant record", "organization": "Create root organization", "roles": "Set up roles and approvals", "security": "Apply inherited security and industry rules", "templates": "Copy component templates", "subscription": "Allocate subscription and quotas", "administrator": "Set up administrator and invitation" }
+  },
   "brandHome": "BeeWork platform overview",
   "identityTitle": "SaaS platform",
   "identitySub": "Platform admin console",

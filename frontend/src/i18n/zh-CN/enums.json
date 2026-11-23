@@ -45,6 +45,7 @@
     "allowlist": "白名单租户"
   },
   "tenantStatus": {
+    "provisioning": "开通中",
     "trial": "试用",
     "active": "正式",
     "grace": "宽限",

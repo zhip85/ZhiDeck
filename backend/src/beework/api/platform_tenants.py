@@ -14,7 +14,14 @@ from beework.auth import (
 )
 from beework.config import settings
 from beework.db import get_db
-from beework.entitlements import change_subscription, create_subscription, portal_grant, seat_usage
+from beework.entitlements import (
+    PLAN_DEFAULTS,
+    change_subscription,
+    create_subscription,
+    portal_grant,
+    portal_grant_of,
+    seat_usage,
+)
 from beework.gateway_sync import request_environment_sync
 from beework.glossary import ensure_industry
 from beework.governance.tenant_glossary import preset_for_tenant
@@ -30,6 +37,7 @@ from beework.models import (
     TenantModelEnvironment,
     User,
 )
+from beework.models.tenant_provisioning import TenantProvisioning
 from beework.schemas import (
     CreateTenantRequest,
     PlatformOperationResponse,
@@ -266,6 +274,8 @@ def update_tenant(
     tenant = db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update(key_share=True))
     if tenant is None:
         raise HTTPException(status_code=404, detail="未找到企业工作区")
+    if tenant.status == "provisioning":
+        raise ApiError(409, "tenant.provision_busy", "租户正在开通，请等待开通完成后再编辑")
     if tenant.status == "deleted":
         raise HTTPException(status_code=409, detail="已删除的企业不能编辑")
     changes: dict[str, str] = {}
@@ -539,8 +549,11 @@ def _tenant_response(
         .order_by(Membership.created_at)
         .limit(1)
     ).first()
-    grant = portal_grant(db, tenant.id)
+    # Provisioning owns subscription creation; reading a half-created tenant must not bootstrap another snapshot.
+    defaults = PLAN_DEFAULTS[tenant.plan]
+    grant = portal_grant_of(defaults["entitlements"], defaults["quotas"], tenant.plan) if tenant.status == "provisioning" else portal_grant(db, tenant.id)
     return PlatformTenantResponse(
+        provisioning_id=db.scalar(select(TenantProvisioning.id).where(TenantProvisioning.tenant_id == tenant.id)) if tenant.status == "provisioning" else None,
         id=tenant.id,
         name=tenant.name,
         slug=tenant.slug,

@@ -108,6 +108,7 @@ export type Organization = {
 }
 
 export type PlatformTenant = {
+  provisioning_id?: string | null
   id: string
   name: string
   slug: string

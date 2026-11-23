@@ -15,6 +15,7 @@ from pydantic import (
 )
 
 from beework.api.conventions import ApiError, validate_public_https_url
+from beework.tenant_identifiers import validate_subdomain
 
 
 class LoginRequest(BaseModel):
@@ -42,6 +43,11 @@ class CreateTenantRequest(BaseModel):
     portal_mode: Literal["named", "active", "unlimited"] | None = None  # AI portal seats (T-149); the plan's default when omitted
     portal_seats: int | None = Field(default=None, ge=1, le=10000000)
     portal_overage: Literal["hard", "grace_5", "grace_10"] | None = None
+
+    @field_validator("slug")
+    @classmethod
+    def valid_subdomain(cls, value: str) -> str:
+        return validate_subdomain(value)
 
     @model_validator(mode="after")
     def password_or_invitation(self) -> "CreateTenantRequest":
@@ -169,6 +175,7 @@ class TenantMembershipResponse(BaseModel):
 
 
 class PlatformTenantResponse(BaseModel):
+    provisioning_id: UUID | None = None
     id: UUID
     name: str
     slug: str

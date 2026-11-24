@@ -1,5 +1,6 @@
 {
   "tenantIdentity": {
+    "requestMigration": "申请迁移", "migrationRequested": "已申请迁移",
     "unavailable": "现任主管理员当前不可用，请转交或重新邀请。", "missing": "尚未指定主管理员，请转交或发送邀请。",
     "openings": { "legacy": "历史租户", "formal": "正式开通", "trial": "试用开通" }, "shared": "共享",
     "title": "企业资料与主管理员", "loading": "正在读取…", "code": "租户编码", "codeHint": "留空时使用工作区标识的大写形式；创建后锁定。",

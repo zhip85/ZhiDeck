@@ -22,7 +22,7 @@ from beework.db import get_db
 from beework.entitlements import enforce_quota
 from beework.errors import ApiError
 from beework.mail import normalize_locale
-from beework.models import MemberInvitation, Membership, Organization, Tenant, User
+from beework.models import AuditEvent, MemberInvitation, Membership, Organization, Tenant, User
 from beework.schemas.tenant_profile import (
     PrimaryInvitation,
     PrimaryTransfer,
@@ -33,6 +33,31 @@ from beework.tenant_lifecycle import record_lifecycle_audit
 from beework.tenant_profiles import ensure_identity_editable, profile_of
 
 router = APIRouter()
+
+
+@router.post("/platform/tenants/{tenant_id}/migration-request")
+def request_migration(tenant_id: UUID, user: User = Depends(require_platform_admin),
+                      _: None = Depends(require_csrf), db: Session = Depends(get_db)):
+    tenant = lock_tenant(db, tenant_id)
+    ensure_identity_editable(tenant)
+    existing = db.scalar(select(AuditEvent.id).where(
+        AuditEvent.tenant_id == tenant_id, AuditEvent.action == "tenant.migration_requested",
+    ).limit(1))
+    if existing is None:
+        record_lifecycle_audit(db, actor_id=user.id, tenant=tenant, action="tenant.migration_requested",
+                               details={"reason": "需制定迁移计划与停机窗口", "status": "pending"})
+        db.commit()
+    return {"requested": True}
+
+
+@router.get("/platform/tenants/{tenant_id}/migration-request")
+def get_migration_request(tenant_id: UUID, _: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
+    if db.get(Tenant, tenant_id) is None:
+        raise ApiError(404, "not_found", "未找到企业工作区")
+    existing = db.scalar(select(AuditEvent.id).where(
+        AuditEvent.tenant_id == tenant_id, AuditEvent.action == "tenant.migration_requested",
+    ).limit(1))
+    return {"requested": existing is not None}
 
 
 @router.get("/platform/tenants/{tenant_id}/primary-admin/candidates", response_model=Page[dict])

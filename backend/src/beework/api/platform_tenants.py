@@ -9,7 +9,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from beework.api.common import lock_tenant
-from beework.api.conventions import ApiError, require_platform_admin
+from beework.api.conventions import (
+    ApiError,
+    Page,
+    Pagination,
+    get_pagination,
+    paginate,
+    require_platform_admin,
+)
 from beework.auth import (
     require_csrf,
 )
@@ -419,6 +426,28 @@ def list_platform_tenants(
     tenants = list(db.scalars(select(Tenant).order_by(Tenant.created_at.desc())))
     invitations = _latest_admin_invitations(db, [tenant.id for tenant in tenants])
     return [_tenant_response(db, tenant, invitations) for tenant in tenants]
+
+
+@router.get("/platform/tenant-directory", response_model=Page[PlatformTenantResponse])
+def tenant_directory(sort: str = Query(default="created", pattern="^(created|expiry)$"),
+                     user: User = Depends(require_platform_admin), db: Session = Depends(get_db),
+                     pagination: Pagination = Depends(get_pagination)) -> Page[PlatformTenantResponse]:
+    statement = select(Tenant)
+    if sort == "expiry":
+        statement = statement.outerjoin(TenantProfile, TenantProfile.tenant_id == Tenant.id).order_by(
+            func.coalesce(TenantProfile.contract_end, func.date(Tenant.trial_ends_at)).asc().nulls_last(), Tenant.id,
+        )
+    else:
+        statement = statement.order_by(Tenant.created_at.desc(), Tenant.id)
+    tenants, total = paginate(db, statement, pagination)
+    invitations = _latest_admin_invitations(db, [tenant.id for tenant in tenants])
+    return Page(items=[_tenant_response(db, tenant, invitations) for tenant in tenants], total=total,
+                limit=pagination.limit, offset=pagination.offset)
+
+
+@router.get("/platform/tenant-directory/status-counts")
+def tenant_status_counts(user: User = Depends(require_platform_admin), db: Session = Depends(get_db)) -> dict[str, int]:
+    return dict(db.execute(select(Tenant.status, func.count()).group_by(Tenant.status)).all())
 
 
 @router.post(

@@ -21,6 +21,7 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [migrationRequested, setMigrationRequested] = useState(false)
   useEffect(() => {
     let active = true
     async function loadCandidates() {
@@ -37,9 +38,10 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
     Promise.all([
       apiRequest<Identity>(`/api/v1/platform/tenants/${tenantId}/profile`),
       loadCandidates(),
-    ]).then(([profile, admins]) => {
+      apiRequest<{ requested: boolean }>(`/api/v1/platform/tenants/${tenantId}/migration-request`),
+    ]).then(([profile, admins, migration]) => {
       if (!active) return
-      setIdentity(profile); setCountry(profile.country); setSize(profile.company_size); setCandidates(admins)
+      setIdentity(profile); setCountry(profile.country); setSize(profile.company_size); setCandidates(admins); setMigrationRequested(migration.requested)
     }).catch((err: Error) => { if (active) setError(err.message) })
     return () => { active = false }
   }, [tenantId])
@@ -65,6 +67,12 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
     {!identity && !error && <p>{t('tenantIdentity.loading')}</p>}
     {identity && <>
       <p>{t('tenantIdentity.locked', { code: identity.code, opening: t(`tenantIdentity.openings.${identity.opening}`), isolation: t('tenantIdentity.shared') })}</p>
+      <button className="secondary-button" type="button" disabled={busy || migrationRequested} onClick={async () => {
+        setBusy(true); setError('')
+        try { await apiRequest(`/api/v1/platform/tenants/${tenantId}/migration-request`, { method: 'POST' }); setMigrationRequested(true) }
+        catch (err) { setError(err instanceof Error ? err.message : t('tenantIdentity.failed')) }
+        finally { setBusy(false) }
+      }}>{t(migrationRequested ? 'tenantIdentity.migrationRequested' : 'tenantIdentity.requestMigration')}</button>
       <p>{t('tenantIdentity.contract', { start: identity.contract_start ?? '—', end: identity.contract_end ?? '—' })}</p>
       <form onSubmit={(event) => { event.preventDefault(); void save('profile', { country, company_size: size }, 'PATCH') }}>
         <div className="tenant-create-form">

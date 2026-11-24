@@ -12,6 +12,7 @@ AUDIT_ACTION_DESCRIPTIONS.update({
     "tenant.profile_updated": "更新租户企业资料",
     "tenant.primary_transferred": "转交租户主管理员",
     "tenant.primary_invited": "邀请新的租户主管理员",
+    "tenant.migration_requested": "申请租户区域或隔离迁移",
 })
 
 

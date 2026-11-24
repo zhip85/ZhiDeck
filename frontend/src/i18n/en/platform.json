@@ -1,5 +1,6 @@
 {
   "tenantIdentity": {
+    "requestMigration": "Request migration", "migrationRequested": "Migration requested",
     "unavailable": "The current primary administrator is unavailable. Transfer ownership or send an invitation.", "missing": "No primary administrator is assigned. Transfer ownership or send an invitation.",
     "openings": { "legacy": "Existing tenant", "formal": "Formal", "trial": "Trial" }, "shared": "Shared",
     "title": "Company profile and primary administrator", "loading": "Loading…", "code": "Tenant code", "codeHint": "Defaults to the uppercase workspace identifier. Locked after creation.",

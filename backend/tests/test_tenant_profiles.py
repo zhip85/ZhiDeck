@@ -39,6 +39,38 @@ class TenantProfileTests(unittest.TestCase):
     csrf_headers = test_tenant_provisioning.ProvisioningTests.csrf_headers
     request = test_tenant_provisioning.ProvisioningTests.request
 
+    def test_platform_directory_paginates_and_counts_tenants(self):
+        self.ready()
+        first = self.client.get("/api/v1/platform/tenant-directory?limit=1&offset=0&sort=expiry")
+        second = self.client.get("/api/v1/platform/tenant-directory?limit=1&offset=1&sort=expiry")
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertGreaterEqual(first.json()["total"], 2)
+        self.assertNotEqual(first.json()["items"][0]["id"], second.json()["items"][0]["id"])
+        counts = self.client.get("/api/v1/platform/tenant-directory/status-counts")
+        self.assertEqual(counts.status_code, 200, counts.text)
+        self.assertEqual(sum(counts.json().values()), first.json()["total"])
+        self.login()
+        self.assertEqual(self.client.get("/api/v1/platform/tenant-directory").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/platform/tenant-directory/status-counts").status_code, 403)
+
+    def test_migration_request_is_idempotent_scoped_and_audited(self):
+        self.ready()
+        url = self.base + "/migration-request"
+        self.assertFalse(self.client.get(url).json()["requested"])
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertEqual(self.client.post(url, headers=self.csrf_headers()).status_code, 200)
+        self.assertEqual(self.client.post(url, headers=self.csrf_headers()).status_code, 200)
+        self.assertTrue(self.client.get(url).json()["requested"])
+        self.assertEqual(self.client.post(f"/api/v1/platform/tenants/{uuid4()}/migration-request", headers=self.csrf_headers()).status_code, 404)
+        with self.session_factory() as db:
+            events = list(db.scalars(select(AuditEvent).where(AuditEvent.action == "tenant.migration_requested")))
+            self.assertEqual(len(events), 2)
+            self.assertEqual(events[0].details["status"], "pending")
+        self.login()
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, headers=self.csrf_headers()).status_code, 403)
+
     def test_development_bootstrap_initializes_stable_primary_identity(self):
         from unittest.mock import patch
 

@@ -161,7 +161,6 @@ def append_hitl_feedback(
         run_id=run_id,
         generator="hitl_approval",
     )
-    db.commit()
 
 
 @approval_action(ACTION)
@@ -194,17 +193,21 @@ def run_approved_call(db: Session, context: ApplyContext) -> None:
         result = invoke_tool(side, ctx, name, payload.get("arguments") or {}, confirmed=True, call_index=1)
 
     if conv_id is not None:
-        with Session(bind=db.get_bind()) as side:
-            append_hitl_feedback(
-                side,
-                tenant_id=context.tenant_id,
-                conversation_id=conv_id,
-                run_id=run_id,
-                status="ok" if result.status == "ok" else "error",
-                agent=agent,
-                tool_title=tool_title,
-                content=result.content,
-            )
+        try:
+            with Session(bind=db.get_bind()) as side:
+                append_hitl_feedback(
+                    side,
+                    tenant_id=context.tenant_id,
+                    conversation_id=conv_id,
+                    run_id=run_id,
+                    status="ok" if result.status == "ok" else "error",
+                    agent=agent,
+                    tool_title=tool_title,
+                    content=result.content,
+                )
+                side.commit()
+        except Exception:  # noqa: BLE001 - the tool already ran; feedback delivery must not change its outcome
+            log.exception("HITL feedback for approval %s could not be written", context.approval_id)
 
     if result.status == "error":
         raise RuntimeError(result.content or "工具执行失败")
@@ -223,9 +226,11 @@ def handle_terminal_tool_approval(db: Session, request: Any, status: str, commen
     agent = payload.get("agent_name") or "智能体"
     tool_title = payload.get("tool_title") or payload.get("tool") or "未知工具"
 
-    with Session(bind=db.get_bind()) as side:
+    # Written in the approval's own transaction: a rollback of the decision also drops this message.
+    # A savepoint keeps a failing write from aborting that transaction.
+    with db.begin_nested():
         append_hitl_feedback(
-            side,
+            db,
             tenant_id=request.tenant_id,
             conversation_id=conv_id,
             run_id=run_id,

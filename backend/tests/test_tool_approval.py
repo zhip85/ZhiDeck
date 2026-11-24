@@ -1,14 +1,15 @@
 """T-181: agent tool calls that need a human approval."""
 
 import unittest
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
-import beework.api  # noqa: F401
-import beework.schemas  # noqa: F401
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import beework.api  # noqa: F401
+import beework.schemas  # noqa: F401
 from beework.approvals import apply_approved, decide, ensure_policies
 from beework.models import Base, Membership, Organization, Tenant, User
 from beework.models.approvals import ApprovalRequest
@@ -206,6 +207,38 @@ class ToolApprovalTests(unittest.TestCase):
         self.assertIn("【操作未获批准】", msg.content)
         self.assertIn("Refund an order", msg.content)
         self.assertIn("审批意见：单笔退款超出权限限制", msg.content)
+
+    def test_hitl_rejection_rollback_does_not_leave_feedback(self) -> None:
+        self.entry("refund", "always", writes=True)
+        conversation_id = self.conversation.id
+        invoke_tool(self.db, self.ctx(conversation_id=conversation_id), self.refund, {"amount": 50})
+        (request,) = self.requests()
+        request_id = request.id
+
+        decide(self.db, request, self.admin.id, approve=False, comment="不批准")
+        self.db.rollback()
+
+        self.assertIsNone(self.db.scalar(select(Message).where(Message.conversation_id == conversation_id)))
+        self.assertEqual(self.db.get(ApprovalRequest, request_id).status, "pending")
+
+    def test_hitl_feedback_failure_does_not_mark_successful_call_failed(self) -> None:
+        self.entry("refund", "always", writes=True)
+        ctx = self.ctx(conversation_id=self.conversation.id)
+        invoke_tool(self.db, ctx, self.refund, {"amount": 50})
+        (request,) = self.requests()
+        request_id = request.id
+        request.status, request.apply_status = "approved", "pending"
+        self.db.commit()
+
+        with patch("beework.conversations.append_message", side_effect=RuntimeError("feedback write failed")) as append:
+            apply_approved(self.db, {"approval_id": str(request_id)})
+            self.db.commit()
+
+        append.assert_called_once()
+        self.assertIsNotNone(self.db.scalar(select(ToolInvocation).where(
+            ToolInvocation.idempotency_key == f"approval:{request_id}", ToolInvocation.status == "ok",
+        )))
+        self.assertEqual(self.db.get(ApprovalRequest, request_id).apply_status, "succeeded")
 
     def test_hitl_approval_withdrawal_appends_cancelled_message_to_conversation(self) -> None:
         from beework.approvals import _withdraw

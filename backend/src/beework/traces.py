@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from beework.compliance import get_policy
@@ -29,13 +29,13 @@ from beework.models.runtime import Run
 from beework.models.tools import ToolInvocation
 from beework.pii import redact_text
 from beework.schemas.traces import (
-    PathCost,
     RouteCount,
     RouteSummary,
     SpanResponse,
     TimelineEvent,
     ToolCallResponse,
 )
+from beework.trace_costs import route_costs
 
 logger = logging.getLogger(__name__)
 
@@ -241,38 +241,19 @@ def route_summary(db: Session, tenant_id: UUID, assistant_id: UUID | None, days:
     statement = statement.where(Run.created_at >= since, Run.output["route"]["path"].as_string().in_(("A", "B")))
     if assistant_id:
         statement = statement.where(Run.assistant_id == assistant_id)
-    ids = statement.with_only_columns(Run.id).order_by(Run.created_at.desc()).limit(MAX_SUMMARY_RUNS + 1).subquery()
+    ids = statement.with_only_columns(Run.id).order_by(Run.created_at.desc(), Run.id.desc()).limit(MAX_SUMMARY_RUNS + 1).subquery()
     rows = db.execute(
-        select(Run.id, Run.output["route"], Run.tokens_in, Run.tokens_out, Run.latency_ms).where(Run.id.in_(select(ids.c.id)))
+        select(Run.id, Run.output["route"], Run.tokens_in, Run.tokens_out, Run.latency_ms, Run.environment)
+        .where(Run.id.in_(select(ids.c.id))).order_by(Run.created_at.desc(), Run.id.desc())
     ).all()
     truncated = len(rows) > MAX_SUMMARY_RUNS
     rows = rows[:MAX_SUMMARY_RUNS]
-    calls: dict[UUID, int] = {}
-    if rows:
-        for run_id, count in db.execute(
-            select(ToolInvocation.run_id, func.count()).where(ToolInvocation.tenant_id == tenant_id, ToolInvocation.created_at >= since)
-            .group_by(ToolInvocation.run_id)
-        ):
-            calls[run_id] = count
-    totals: dict[str, dict[str, list]] = {"path": {}, "capability": {}}
+    by_path, by_capability, unattributed_points = route_costs(db, tenant_id, rows)
     confidences: list[float] = []
     handoffs: dict[str, int] = {}
     failures: dict[str, int] = {}
 
-    def add(kind: str, key: str, run_id, tokens_in, tokens_out, latency) -> None:
-        bucket = totals[kind].setdefault(key, [0, 0, 0, 0, []])
-        bucket[0] += 1
-        bucket[1] += tokens_in or 0
-        bucket[2] += tokens_out or 0
-        bucket[3] += calls.get(run_id, 0)
-        if latency is not None:
-            bucket[4].append(latency)
-
-    for run_id, route, tokens_in, tokens_out, latency in rows:
-        if not isinstance(route, dict):
-            continue
-        path = route.get("path")
-        add("path", path, run_id, tokens_in, tokens_out, latency)
+    for _run_id, route, _tokens_in, _tokens_out, _latency, _environment in rows:
         if isinstance(route.get("confidence"), (int, float)):
             confidences.append(float(route["confidence"]))
         target = route.get("target") if isinstance(route.get("target"), dict) else {}
@@ -280,23 +261,12 @@ def route_summary(db: Session, tenant_id: UUID, assistant_id: UUID | None, days:
             handoffs[route["handoff"]] = handoffs.get(route["handoff"], 0) + 1
         if route.get("capability_error") and target.get("name"):
             failures[target["name"]] = failures.get(target["name"], 0) + 1
-        if path == "A" and target.get("name"):
-            add("capability", target["name"], run_id, tokens_in, tokens_out, latency)
-
-    def costs(kind: str) -> list[PathCost]:
-        items = [
-            PathCost(key=key, runs=v[0], tokens_in=v[1], tokens_out=v[2], tool_calls=v[3], avg_latency_ms=int(sum(v[4]) / len(v[4])) if v[4] else None)
-            for key, v in totals[kind].items()
-        ]
-        return sorted(items, key=lambda c: (-c.runs, c.key))
-
     def counted(source: dict[str, int]) -> list[RouteCount]:
         return [RouteCount(key=k, count=n) for k, n in sorted(source.items(), key=lambda kv: (-kv[1], kv[0]))[:10]]
 
-    by_path = costs("path")
     return RouteSummary(
-        days=days, runs=sum(c.runs for c in by_path), path_a=totals["path"].get("A", [0])[0], path_b=totals["path"].get("B", [0])[0],
+        days=days, runs=sum(c.runs for c in by_path), path_a=sum(row.runs for row in by_path if row.key == "A"), path_b=sum(row.runs for row in by_path if row.key == "B"),
         avg_confidence=round(sum(confidences) / len(confidences), 3) if confidences else None,
-        handoff_reasons=counted(handoffs), failed_capabilities=counted(failures), by_path=by_path, by_capability=costs("capability")[:20],
-        truncated=truncated,
+        handoff_reasons=counted(handoffs), failed_capabilities=counted(failures), by_path=by_path, by_capability=by_capability,
+        truncated=truncated, unattributed_points=unattributed_points,
     )

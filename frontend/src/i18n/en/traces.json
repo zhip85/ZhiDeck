@@ -90,7 +90,10 @@
     "cost": "Cost (by path / capability)",
     "runs": "Runs",
     "toolCalls": "Tool calls",
-    "truncated": "Too many runs; only the most recent are counted"
+    "truncated": "Too many runs; only the most recent are counted",
+    "points": "Synced model points",
+    "billingHint": "Points update as gateway usage arrives; — means no attributable billing records yet. Path B planning and classification remain in path totals, without allocating them to every capability. External service charges are excluded.",
+    "unattributed": "Model points not assigned to a capability: {{points}}"
   },
   "route": {
     "title": "Routing decision",

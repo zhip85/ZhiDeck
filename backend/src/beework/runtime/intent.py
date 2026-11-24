@@ -67,6 +67,22 @@ class Scored:
 
 
 @dataclass
+class FaqAnswer:
+    text: str
+    chunk: dict[str, Any]
+
+
+def select_faq_answer(bases: list[Candidate], probe: Callable[[Candidate], FaqAnswer | None]) -> tuple[Candidate, FaqAnswer] | None:
+    """Use the same best confident FAQ match in runtime and dry-run route evaluations."""
+    best = None
+    for base in bases:
+        answer = probe(base)
+        if answer is not None and (best is None or answer.chunk.get("score", 0) > best[1].chunk.get("score", 0)):
+            best = (base, answer)
+    return best
+
+
+@dataclass
 class ClassifyResult:
     scored: list[Scored] = field(default_factory=list)  # best first
     failure: str | None = None  # timeout | error | invalid: the classifier could not decide
@@ -229,6 +245,11 @@ class LlmJsonClassifier:
 # ---------------------------------------------------------------------------
 
 Classify = Callable[[str], ClassifyResult]
+
+
+def classifier_candidates(candidates: list[Candidate]) -> list[Candidate]:
+    """FAQ retrieval, not the classifier, decides whether a knowledge base answers directly."""
+    return [candidate for candidate in candidates if candidate.kind != "kb"]
 
 
 def decide(

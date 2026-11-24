@@ -172,6 +172,27 @@ class UsageTests(unittest.TestCase):
 
     # -- pulling ----------------------------------------------------------------------------------------------
 
+    def test_trace_attribution_is_scoped_idempotent_and_preserves_billed_points(self) -> None:
+        with self.session_factory.begin() as db:
+            mine = Run(tenant_id=self.tenant_id, assistant_id=self.assistant_id, environment="production", config={}, input={})
+            wrong_env = Run(tenant_id=self.tenant_id, assistant_id=self.assistant_id, environment="development", config={}, input={})
+            db.add_all([mine, wrong_env])
+            db.flush()
+            mine_id, other_env_id = mine.id, wrong_env.id
+        for request, run_id in (("mine", mine_id), ("wrong-env", other_env_id), ("unknown", uuid4())):
+            self.add_row(request, assistant_id=self.assistant_id)
+            self.gateway.rows[-1]["metadata"]["spend_logs_metadata"].update({"run_id": str(run_id), "capability_tool": "agent:synthetic"})
+        self.pull()
+        self.pull()
+        with self.session_factory() as db:
+            rows = {f.request_id: f for f in db.scalars(select(UsageFact))}
+        self.assertEqual(len(rows), 3)
+        self.assertEqual((rows["mine"].run_id, rows["mine"].tool_name, rows["mine"].tokens_in, rows["mine"].tokens_out), (mine_id, "agent:synthetic", 1000, 500))
+        self.assertEqual(rows["mine"].points, Decimal("2.0000"))
+        self.assertIsNone(rows["wrong-env"].run_id)
+        self.assertIsNone(rows["unknown"].run_id)
+        self.assertIsNone(rows["unknown"].tool_name)
+
     def test_points_follow_the_catalog_prices_and_pulling_twice_counts_once(self) -> None:
         self.add_row("r1", tokens_in=1000, tokens_out=500, assistant_id=self.assistant_id, source="debug")
         self.add_row("r2", tokens_in=2000, tokens_out=0, assistant_id=self.assistant_id, source="live")

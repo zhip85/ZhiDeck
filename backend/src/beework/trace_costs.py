@@ -88,7 +88,6 @@ def route_costs(db: Session, tenant_id: UUID, rows: list) -> tuple[list[PathCost
             bucket = capabilities.setdefault(call.tool_name, _Cost(names.get(call.tool_name, call.tool_name)))
             bucket.runs[run_id] = latency
             bucket.calls += 1
-            bucket.metered |= bool(facts[run_id])
         called = {call.tool_name for call in calls[run_id]}
         for fact in facts[run_id]:
             path_cost.points += fact.points

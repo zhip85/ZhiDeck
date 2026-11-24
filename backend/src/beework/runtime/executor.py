@@ -132,13 +132,16 @@ def gateway_llm_for(
 
 
 def gateway_rewrite_llm(db: Session, run: Run, dsl: AssistantDSLv1) -> BaseChatModel:
-    """The question-rewrite model (OC-041): the configured one, or the assistant's own when none is chosen.
+    return gateway_rewrite_llm_for(db, run.tenant_id, run.environment, dsl, run_metadata(run))
 
-    Both go through catalog resolution (T-014 review fix 5): a configured model that was disabled
-    since the draft was saved is replaced by its degradation target, with one request-level fallback."""
+
+def gateway_rewrite_llm_for(
+    db: Session, tenant_id: UUID, environment_name: str, dsl: AssistantDSLv1, metadata: dict[str, str]
+) -> BaseChatModel:
+    """Resolve the configured rewrite model through the same gateway for runs and route evaluations."""
     environment = db.scalar(
         select(TenantModelEnvironment).where(
-            TenantModelEnvironment.tenant_id == run.tenant_id, TenantModelEnvironment.environment == run.environment
+            TenantModelEnvironment.tenant_id == tenant_id, TenantModelEnvironment.environment == environment_name
         )
     )
     if environment is None:
@@ -147,7 +150,7 @@ def gateway_rewrite_llm(db: Session, run: Run, dsl: AssistantDSLv1) -> BaseChatM
         db,
         model_alias(UUID(dsl.oc.rewrite.model_id)) if dsl.oc.rewrite.model_id else dsl.model_alias,
     )
-    info = {**run_metadata(run), "purpose": "rewrite"}
+    info = {**metadata, "purpose": "rewrite"}
     if resolved.switched_from:
         info["model_fallback_from"] = resolved.switched_from
     return build_rewrite_model(

@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from beework import intent_service
 from beework.config import settings
 from beework.conversations import append_message, console_end_user, start_conversation
+from beework.governance.glossary_runtime import dictionary as glossary_dictionary
 from beework.integrations.litellm import model_alias
 from beework.models import User
 from beework.models.annotations import ConversationAnnotation
@@ -39,21 +40,20 @@ from beework.models.conversations import Message
 from beework.models.evaluations import Evaluation
 from beework.models.runtime import Run
 from beework.models.testcases import AssistantTestCase
+from beework.runtime.compiler import RuntimeDeps
 from beework.runtime.dsl import AssistantDSLv1
 from beework.runtime.errors import RuntimeFailure
 from beework.runtime.executor import LLMFactory, execute_run, gateway_llm_for
+from beework.runtime.glossary_stage import glossary_rewrite_stage
 from beework.runtime.intent import (
     ClassifyResult,
     IntentClassifier,
-    IntentDecision,
     LlmJsonClassifier,
-    classifier_candidates,
-    decide,
     extract_arguments,
-    matching_rule,
-    select_faq_answer,
 )
 from beework.runtime.retrieval import EngineRetriever
+from beework.runtime.rewrite import RewriteResult, active_steps, rewrite
+from beework.runtime.route_stage import IntentRuntime, route_stage
 from beework.test_cases import ENVIRONMENT, _content_text, resolve_target
 from beework.worker.events import publish_run_event
 from beework.worker.queue import enqueue, job_handler
@@ -69,7 +69,7 @@ STALE_AFTER = timedelta(hours=2)
 LEASE_AFTER = timedelta(minutes=15)
 DATASET_SOURCES = ("test_cases", "csv", "annotations")
 ROUTE_THRESHOLDS = tuple(round(0.3 + index * 0.05, 2) for index in range(14))
-ROUTE_EVALUATION_VERSION = 2  # Pre-fix evaluations may have classified knowledge bases; never use them to publish.
+ROUTE_EVALUATION_VERSION = 3  # Earlier evaluations omitted configured query rewriting; require a fresh result.
 
 JUDGE_SYSTEM = (
     "你是严格的 AI 助理评测员。根据【用户输入】和【期望行为】评判【助理的实际回复】。"
@@ -593,38 +593,84 @@ def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_fac
     db.commit()
 
 
+def _route_rewriter(db, evaluation, dsl):
+    from beework.runtime.executor import gateway_rewrite_llm_for
+
+    model = None
+
+    def run(query, history):
+        nonlocal model
+        try:
+            if model is None:
+                model = gateway_rewrite_llm_for(db, evaluation.tenant_id, ENVIRONMENT, dsl, {
+                    "tenant_id": str(evaluation.tenant_id), "assistant_id": str(evaluation.assistant_id),
+                    "run_id": str(evaluation.id), "source": "eval", "environment": ENVIRONMENT,
+                })
+            return rewrite(query, history, dsl.oc.rewrite, model)
+        except Exception:
+            logger.warning("Question rewrite unavailable during route evaluation", exc_info=True)
+            return RewriteResult(query=query, failure="error")
+
+    return run
+
+
 def _run_route_item(db, evaluation, item, dsl, classifier, scope) -> dict[str, Any]:
+    """Run the actual query preparation and routing stages, stopping before any capability invocation."""
     config = dsl.oc.intent
-    query = item["input"]
-    callable_by_id = scope.callable_by_id() if hasattr(scope, "callable_by_id") else None
-    rule = matching_rule(config.rules, query, callable_by_id or {}) if config.enabled and config.priority_rules_enabled else None
     classification = ClassifyResult()
-    if rule is not None:
-        decision = decide(text=query, candidates=[], config=config, classify=None, callable_by_id=callable_by_id)
-    else:
-        bases = [intent_service.candidate_of(entry) for entry in getattr(scope, "entries", {}).values() if entry.kind == "kb"]
-        hit = select_faq_answer(bases, lambda base: intent_service.faq_answer(db.get_bind(), evaluation.tenant_id, base, query, EngineRetriever()))
-        if hit is not None:
-            decision = IntentDecision(path="A", source="faq", target=hit[0])
-        elif not config.enabled:
-            decision = IntentDecision(path="B", handoff="disabled")
-        else:
-            candidates = classifier_candidates(intent_service.build_candidates(
-                db, evaluation.tenant_id, intent_service.config_from_dsl(dsl), scope, query, config.recall_k
-            ))
-            classification = classifier.classify(query, [], candidates) if candidates else ClassifyResult()
-            decision = decide(text=query, candidates=candidates, config=config, classify=lambda _text: classification)
-    candidate = decision.target
-    direct_eligible = bool(candidate and not candidate.writes and (candidate.kind == "kb" or candidate.direct))
-    if direct_eligible and candidate.kind != "kb":
-        slots = extract_arguments(
-            getattr(classifier, "llm", None), candidate, query, [], callbacks=getattr(classifier, "callbacks", []),
+    seen = {}
+    extracted = {}
+
+    def candidates(query):
+        found = intent_service.build_candidates(
+            db, evaluation.tenant_id, intent_service.config_from_dsl(dsl), scope, query, config.recall_k,
         )
-        if slots.status != "ok":
-            direct_eligible = False
-            if decision.path == "A":
-                decision.to_b({"missing": "slots_missing", "invalid": "slots_invalid"}.get(slots.status, "slots_failed"))
-    predicted_route = candidate.id if decision.path == "A" and candidate is not None else "l3"
+        seen.update({candidate.id: candidate for candidate in found})
+        return found
+
+    def classify(query, history, found):
+        nonlocal classification
+        classification = classifier.classify(query, history, found)
+        return classification
+
+    def extract(candidate, query, history):
+        slots = extract_arguments(
+            getattr(classifier, "llm", None), candidate, query, history, callbacks=getattr(classifier, "callbacks", []),
+        )
+        extracted[candidate.id] = slots
+        return slots
+
+    def never_invoke(*_args):
+        raise AssertionError("Route evaluations must not execute capabilities")
+
+    callable_by_id = scope.callable_by_id() if hasattr(scope, "callable_by_id") else {}
+    bases = [intent_service.candidate_of(entry) for entry in getattr(scope, "entries", {}).values() if entry.kind == "kb"]
+    seen.update(callable_by_id)
+    seen.update({base.id: base for base in bases})
+    runtime = IntentRuntime(
+        callable_by_id=callable_by_id, candidates=candidates, classify=classify, extract=extract, invoke=never_invoke,
+        faq=lambda base, query: intent_service.faq_answer(db.get_bind(), evaluation.tenant_id, base, query, EngineRetriever()),
+        pending=lambda: None, faq_bases=bases,
+    )
+    deps = RuntimeDeps(
+        llm=None, retriever=None, tenant_id=evaluation.tenant_id, resolve_bases=lambda _: [], routing=runtime,
+        dictionary=glossary_dictionary(db, evaluation.tenant_id, dsl.oc.glossary) if db is not None else [],
+        rewrite=_route_rewriter(db, evaluation, dsl) if dsl.oc.rewrite.enabled and active_steps(dsl.oc.rewrite) else None,
+    )
+    state = {"input": item["input"], "history": []}
+    state.update(glossary_rewrite_stage(dsl, deps)(state))
+    outcome = route_stage(dsl, deps, dry_run=True)(state)
+    route = outcome.get("route_info", {})
+    target_id = (route.get("target") or {}).get("id")
+    top = classification.scored[0] if classification.scored else None
+    candidate = seen.get(target_id or (top.id if top else None))
+    # A decomposed question remains a composite path B, not a single direct capability.
+    direct_eligible = bool(candidate and not candidate.writes and (candidate.kind == "kb" or candidate.direct)
+                           and route.get("handoff") != "decomposed")
+    if direct_eligible and candidate.kind != "kb":
+        slots = extracted.get(candidate.id) or extract(candidate, outcome.get("query") or state["query"], [])
+        direct_eligible = slots.status == "ok"
+    predicted_route = candidate.id if route.get("path") == "A" and candidate is not None else "l3"
     top = classification.scored[0] if classification.scored else None
     second = classification.scored[1].confidence if len(classification.scored) > 1 else None
     expected_route = item["expected_route"]
@@ -633,7 +679,7 @@ def _run_route_item(db, evaluation, item, dsl, classifier, scope) -> dict[str, A
         "status": "passed" if correct else "failed",
         "scores": {"route_accuracy": correct},
         "output": candidate.name if predicted_route != "l3" and candidate else "L3",
-        "reason": decision.handoff if decision.path == "B" else decision.reason or decision.source,
+        "reason": route.get("handoff", "disabled") if predicted_route == "l3" else route.get("source", "classifier"),
         "run_id": None,
         "latency_ms": classification.ms,
         "expected_route": expected_route,
@@ -644,7 +690,7 @@ def _run_route_item(db, evaluation, item, dsl, classifier, scope) -> dict[str, A
         "second_confidence": second,
         "direct_eligible": direct_eligible,
         "direct_route": candidate.id if direct_eligible else None,
-        "always_direct": decision.path == "A" and decision.source in ("rule", "faq"),
+        "always_direct": route.get("path") == "A" and route.get("source") in ("rule", "faq"),
         "margin": config.margin,
     }
 

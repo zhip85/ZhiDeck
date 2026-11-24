@@ -96,7 +96,8 @@ def _hints(decision: IntentDecision, candidates: list[Candidate], *, failed: str
 
 
 @register_stage("route", replace=True)
-def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
+def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps, *, dry_run: bool = False) -> Node:
+    """Dry-run evaluations share query decisions and slot checks, but never invoke a capability."""
     config, rewrite_config = dsl.oc.intent, dsl.oc.rewrite
     late_rewrite = deps.rewrite is not None and rewrite_config.enabled and rewrite_config.only_low_confidence
 
@@ -137,6 +138,8 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
             update: RuntimeState = {"l3_hints": _hints(decision, candidates, missing=slots.missing)}
             update["route_info"] = {"slots": {"status": slots.status, "missing": slots.missing}}
             return update
+        if dry_run:
+            return {"route_info": {"slots": {"status": "ok"}}}
         direct = target.kind.startswith("dify") or target.direct_output
         result, streamed = call(runtime, target, slots.args, stream=direct)
         if result.status != "ok" and streamed:
@@ -166,9 +169,9 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
                 with deps.clock.external():
                     slots = runtime.extract(decision.target, sub, history)
                 if slots.status == "ok":
-                    result, _sent = call(runtime, decision.target, slots.args)
-                    if result.status == "ok" and result.content.strip():
-                        results.append({"question": sub, "target": decision.target.name, "answer": result.content.strip()})
+                    result = None if dry_run else call(runtime, decision.target, slots.args)[0]
+                    if dry_run or (result.status == "ok" and result.content.strip()):
+                        results.append({"question": sub, "target": decision.target.name, "answer": "" if dry_run else result.content.strip()})
                         answered = True
             parts.append({"index": index, "target": decision.target.name if answered and decision.target else None, "source": decision.source if answered else "assistant"})
         if not results:
@@ -234,7 +237,7 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
             return first
 
         decision = decide(
-            text=original, candidates=candidates, config=config, classify=classify, pending=pending,
+            text=original, candidates=candidates, config=config, classify=lambda _: classify(query), pending=pending,
             callable_by_id=runtime.callable_by_id,
         )
         update = {"target": "assistant"}

@@ -26,7 +26,7 @@ from beework.models.assistants import Assistant
 from beework.models.conversations import TenantCompliancePolicy
 from beework.models.evaluations import Evaluation
 from beework.runtime.intent import Candidate, ClassifyResult, Scored
-from beework.runtime.oc import IntentConfig
+from beework.runtime.oc import IntentConfig, OCConfig
 from test_test_cases import echo_llm
 
 
@@ -466,9 +466,10 @@ class EvaluationTests(unittest.TestCase):
         )])
         scope = SimpleNamespace(entries={}, callable_by_id=lambda: {candidate.id: candidate})
         classifier = SimpleNamespace(classify=lambda *_: self.fail("priority rules must bypass classification"))
-        result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
-            {"input": "lookup", "expected_route": candidate.id, "expected_route_name": candidate.name},
-            SimpleNamespace(oc=SimpleNamespace(intent=intent)), classifier, scope)
+        with patch("beework.intent_service.config_from_dsl", return_value={}), patch("beework.intent_service.build_candidates", return_value=[candidate]):
+            result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
+                {"input": "lookup", "expected_route": candidate.id, "expected_route_name": candidate.name},
+                SimpleNamespace(oc=OCConfig(intent=intent)), classifier, scope)
         self.assertEqual(result["predicted_route"], candidate.id)
         self.assertTrue(result["always_direct"])
 
@@ -482,9 +483,88 @@ class EvaluationTests(unittest.TestCase):
         with patch("beework.intent_service.config_from_dsl", return_value={}), patch("beework.intent_service.build_candidates", return_value=[candidate]):
             result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
                 {"input": "lookup", "expected_route": "l3", "expected_route_name": "L3"},
-                SimpleNamespace(oc=SimpleNamespace(intent=IntentConfig(enabled=True))), classifier, SimpleNamespace(entries={}))
+                SimpleNamespace(oc=OCConfig(intent=IntentConfig(enabled=True))), classifier, SimpleNamespace(entries={}))
         self.assertEqual((result["predicted_route"], result["reason"]), ("l3", "slots_missing"))
         self.assertFalse(result["direct_eligible"])
+
+    def test_route_rewriting_matches_online_and_prevents_false_gate_pass(self) -> None:
+        from beework.runtime.compiler import RuntimeDeps
+        from beework.runtime.dsl import dsl_from_draft
+        from beework.runtime.intent import Slots
+        from beework.runtime.rewrite import RewriteResult
+        from beework.runtime.route_stage import IntentRuntime, route_stage
+
+        candidate = Candidate("lookup", "api_tool", "Lookup", direct=True)
+        for late in (True, False):
+            with self.subTest(only_low_confidence=late):
+                with self.session_factory.begin() as db:
+                    assistant = db.get(Assistant, UUID(self.aid))
+                    assistant.draft_config = {**assistant.draft_config, "oc": {
+                        "intent": {"enabled": True, "threshold": 0.8},
+                        "rewrite": {"enabled": True, "only_low_confidence": late},
+                    }}
+                self.add_case(f"route-{late}", "original", "", expected_route="l3")
+                created = self.create(mode="route").json()
+                queries = []
+
+                def classify(query, *_, queries=queries):
+                    queries.append(query)
+                    return ClassifyResult(scored=[Scored(candidate.id, 0.95 if query == "normalized" else 0.4)])
+
+                def rewriter(query, history):
+                    return RewriteResult("normalized")
+
+                with (patch("beework.evaluations._route_rewriter", return_value=rewriter),
+                      patch("beework.intent_service.build_candidates", return_value=[candidate])):
+                    self.work(created["id"], route_classifier_factory=lambda *_: SimpleNamespace(classify=classify))
+                detail = self.detail(created["id"])
+                self.assertEqual((detail["status"], detail["scores"]["route_accuracy"]), ("failed", 0.0))
+                self.assertTrue(all(row["predicted_route"] == candidate.id for row in detail["results"]))
+                self.assertTrue(all(row["run_id"] is None for row in detail["results"]))
+                self.assertIn("normalized", queries)
+                with self.session_factory() as db:
+                    assistant = db.get(Assistant, UUID(self.aid))
+                    self.assertEqual(route_evaluation_gate(db, assistant, 95)["level"], "warn")
+                    dsl = dsl_from_draft(assistant, db)
+                # Compare against the production stage, with capability execution explicitly dry-run.
+                runtime = IntentRuntime({}, lambda _: [candidate], classify, lambda *_: Slots("ok"),
+                                        lambda *_: self.fail("must not invoke"), lambda *_: None, lambda: None)
+                deps = RuntimeDeps(None, None, self.ids["tenant"], lambda _: [], routing=runtime, rewrite=rewriter)
+                from beework.runtime.glossary_stage import glossary_rewrite_stage
+
+                state = {"input": "original", "history": []}
+                state.update(glossary_rewrite_stage(dsl, deps)(state))
+                online = route_stage(dsl, deps, dry_run=True)(state)
+                self.assertEqual(online["route_info"]["path"], "A")
+                self.assertEqual(online["route_info"]["target"]["id"], candidate.id)
+
+    def test_decomposed_route_evaluation_does_not_execute_capabilities(self) -> None:
+        from beework.runtime.rewrite import RewriteResult
+
+        candidate = Candidate("lookup", "api_tool", "Lookup", direct=True)
+        dsl = SimpleNamespace(oc=OCConfig.model_validate({
+            "intent": {"enabled": True}, "rewrite": {"enabled": True, "only_low_confidence": False},
+        }))
+        classifier = SimpleNamespace(classify=lambda *_: ClassifyResult(scored=[Scored(candidate.id, 0.99)]))
+        with (patch("beework.evaluations._route_rewriter", return_value=lambda *_: RewriteResult("one;two", sub_questions=["one", "two"])),
+              patch("beework.intent_service.config_from_dsl", return_value={}),
+              patch("beework.intent_service.build_candidates", return_value=[candidate])):
+            result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
+                {"input": "combined", "expected_route": "l3", "expected_route_name": "L3"},
+                dsl, classifier, SimpleNamespace(entries={}))
+        self.assertEqual((result["predicted_route"], result["reason"]), ("l3", "decomposed"))
+        self.assertFalse(result["direct_eligible"])
+        self.assertIsNone(result["run_id"])
+
+    def test_route_rewrite_model_unavailable_keeps_original_query(self) -> None:
+        from beework.evaluations import _route_rewriter
+        from beework.runtime.dsl import dsl_from_draft
+
+        with self.session_factory() as db:
+            dsl = dsl_from_draft(db.get(Assistant, UUID(self.aid)), db)
+            with patch("beework.runtime.executor.gateway_rewrite_llm_for", side_effect=RuntimeError("unavailable")):
+                result = _route_rewriter(db, SimpleNamespace(tenant_id=self.ids["tenant"], assistant_id=self.aid, id=uuid4()), dsl)("original", [])
+        self.assertEqual((result.query, result.failure), ("original", "error"))
 
     def test_pre_fix_route_evaluations_cannot_pass_the_publish_gate(self) -> None:
         self.add_case("route", "hello", "", expected_route="l3")
@@ -499,7 +579,7 @@ class EvaluationTests(unittest.TestCase):
             assistant = db.get(Assistant, UUID(self.aid))
             self.assertEqual(route_evaluation_gate(db, assistant, 95)["level"], "ok")
             row = db.get(Evaluation, UUID(evaluation["id"]))
-            row.dataset = {key: value for key, value in row.dataset.items() if key != "route_evaluation_version"}
+            row.dataset = {**row.dataset, "route_evaluation_version": 2}
         with self.session_factory() as db:
             self.assertEqual(route_evaluation_gate(db, db.get(Assistant, UUID(self.aid)), 95)["level"], "warn")
 
@@ -547,7 +627,7 @@ class EvaluationTests(unittest.TestCase):
                 return ClassifyResult(scored=[Scored("capability-1", self.confidence)], ms=12)
 
         classifier = Classifier()
-        dsl = SimpleNamespace(oc=SimpleNamespace(intent=IntentConfig(enabled=True)))
+        dsl = SimpleNamespace(oc=OCConfig(intent=IntentConfig(enabled=True)))
         evaluation = SimpleNamespace(tenant_id=uuid4())
         with (
             patch("beework.evaluations.intent_service.config_from_dsl", return_value={}),

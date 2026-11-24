@@ -259,8 +259,30 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(body["unattributed_points"], "1.2345")
         caps = {row["key"]: row for row in body["by_capability"]}
         self.assertEqual((caps["agent:one"]["runs"], caps["agent:one"]["tool_calls"], caps["agent:one"]["points"]), (1, 2, "2.3456"))
-        self.assertEqual((caps["api:two"]["tool_calls"], Decimal(caps["api:two"]["points"])), (1, Decimal(0)))
+        self.assertEqual((caps["api:two"]["tool_calls"], caps["api:two"]["points"]), (1, None))
         self.assertEqual(caps["agent:one"]["tokens_in"], 100)
+
+    def test_leaf_cost_stays_unknown_until_its_own_bill_arrives(self) -> None:
+        tenant = self.ids["enterprise"]["tenant"]
+        assistant = self.ids["enterprise"]["assistant"]
+        run = self.route_run(route={"path": "B"})
+        with self.session_factory.begin() as db:
+            db.add(ToolInvocation(tenant_id=tenant, run_id=run.id, call_index=0, tool_name="agent:leaf", source="agent", status="ok"))
+            db.add(UsageFact(request_id="planner-only", tenant_id=tenant, assistant_id=assistant, environment="production",
+                             source="api", started_at=NOW, points=Decimal("1"), run_id=run.id))
+        with self.session_factory() as db:
+            before = traces.route_summary(db, tenant, None, 7, NOW)
+        self.assertEqual(before.by_path[0].points, Decimal("1"))
+        self.assertEqual(before.unattributed_points, Decimal("1"))
+        self.assertIsNone(before.by_capability[0].points)
+        with self.session_factory.begin() as db:
+            db.add(UsageFact(request_id="leaf-late", tenant_id=tenant, assistant_id=assistant, environment="production",
+                             source="api", started_at=NOW, points=Decimal("0"), run_id=run.id, tool_name="agent:leaf"))
+        with self.session_factory() as db:
+            after = traces.route_summary(db, tenant, None, 7, NOW)
+        # An explicit zero-price bill is known zero; a missing bill above is unknown.
+        self.assertEqual(after.by_capability[0].points, Decimal("0"))
+        self.assertEqual(after.by_capability[0].tool_calls, 1)
 
     def test_costs_wait_for_attributable_usage_and_include_late_billing(self) -> None:
         run = self.route_run(route={"path": "A", "source": "faq", "target": {"id": "direct", "name": "Lookup"}})

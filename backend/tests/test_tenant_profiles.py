@@ -1,0 +1,390 @@
+"""T-100: persisted identity, ownership transfer, protected primary membership and verified invitations."""
+import hashlib
+import importlib.util
+import json
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from threading import Barrier
+from urllib.parse import parse_qs, urlparse
+from uuid import UUID, uuid4
+
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.orm import sessionmaker
+
+import test_tenant_provisioning
+from beework.model_secrets import decrypt_secret
+from beework.models import (
+    AuditEvent,
+    Base,
+    MemberInvitation,
+    Membership,
+    Organization,
+    Tenant,
+    User,
+)
+from beework.models.jobs import Job
+from beework.models.tenant_profile import TenantProfile
+from beework.security import hash_password
+from beework.tenant_provisioning import provision_tenant
+
+
+class TenantProfileTests(unittest.TestCase):
+    setUpClass = classmethod(test_tenant_provisioning.ProvisioningTests.setUpClass.__func__)
+    tearDownClass = classmethod(test_tenant_provisioning.ProvisioningTests.tearDownClass.__func__)
+    setUp = test_tenant_provisioning.ProvisioningTests.setUp
+    login = test_tenant_provisioning.ProvisioningTests.login
+    csrf_headers = test_tenant_provisioning.ProvisioningTests.csrf_headers
+    request = test_tenant_provisioning.ProvisioningTests.request
+
+    def test_development_bootstrap_initializes_stable_primary_identity(self):
+        from unittest.mock import patch
+
+        from beework.bootstrap import bootstrap_development_tenant
+        from beework.config import settings
+
+        with patch("beework.bootstrap.SessionLocal", self.session_factory), patch.object(settings, "environment", "development"), patch.object(settings, "bootstrap_tenant_slug", "bootstrap-profile"):
+            bootstrap_development_tenant()
+            bootstrap_development_tenant()
+        with self.session_factory() as db:
+            tenant = db.scalar(select(Tenant).where(Tenant.slug == "bootstrap-profile"))
+            profile = db.get(TenantProfile, tenant.id)
+            self.assertEqual(profile.code, "BOOTSTRAP-PROFILE")
+            owner = db.get(User, profile.primary_user_id)
+            self.assertEqual(owner.email, settings.bootstrap_admin_email.lower())
+
+    def ready(self, **changes):
+        started = self.request(code="CUSTOMER-001", country="Singapore", company_size="100-500", **changes)
+        self.assertEqual(started.status_code, 202, started.text)
+        body = started.json()
+        self.target_id = UUID(body["tenant_id"])
+        with self.session_factory() as db:
+            provision_tenant(db, {"provision_id": body["id"]})
+        self.base = f"/api/v1/platform/tenants/{self.target_id}"
+        profile = self.client.get(self.base + "/profile").json()
+        self.owner_id = profile["primary_user_id"]
+        return profile
+
+    def add_admin(self):
+        with self.session_factory.begin() as db:
+            other = User(email="second-owner@example.com", display_name="Second", password_hash=hash_password("second owner password"))
+            db.add(other)
+            db.flush()
+            root = db.scalar(select(Organization).where(Organization.tenant_id == self.target_id, Organization.parent_id.is_(None)))
+            db.add(Membership(tenant_id=self.target_id, user_id=other.id, organization_id=root.id, role="tenant_admin"))
+            return str(other.id)
+
+    def invitation_token(self, invitation_id):
+        with self.session_factory() as db:
+            invitation = db.get(MemberInvitation, UUID(invitation_id))
+            for job in db.scalars(select(Job).where(Job.kind == "mail.send", Job.tenant_id == self.target_id)):
+                mail = json.loads(decrypt_secret(db, job.payload["sealed"]))
+                token = parse_qs(urlparse(mail["context"]["invitation_url"]).query)["token"][0]
+                if hashlib.sha256(token.encode()).hexdigest() == invitation.token_hash:
+                    return token
+        self.fail("Invitation mail was not queued")
+
+    def assert_primary_invitation_blocked_after_lifecycle(self, actions):
+        from unittest.mock import patch
+
+        from beework.config import settings
+
+        profile = self.ready()
+        invited = self.client.post(self.base + "/primary-admin/invitation", json={"email": "lifecycle-primary@example.com", "name": "Primary", "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(invited.status_code, 200, invited.text)
+        invitation_id = invited.json()["primary_invitation_id"]
+        token = self.invitation_token(invitation_id)
+        with patch.object(settings, "tenant_lifecycle_review", False):
+            for action in actions:
+                changed = self.client.post(self.base + "/lifecycle", json={"action": action, "reason": "Lifecycle invitation regression"}, headers=self.csrf_headers())
+                self.assertEqual(changed.status_code, 200, changed.text)
+        rejected = self.client.post("/api/v1/members/invitations/accept", json={"token": token, "display_name": "Primary", "password": "lifecycle owner password"})
+        self.assertEqual(rejected.status_code, 409, rejected.text)
+        self.assertEqual(rejected.json()["code"], "tenant.not_editable")
+        with self.session_factory() as db:
+            current = db.get(TenantProfile, self.target_id)
+            self.assertEqual(str(current.primary_user_id), self.owner_id)
+            self.assertEqual(str(current.primary_invitation_id), invitation_id)
+            self.assertEqual(current.row_version, invited.json()["row_version"])
+            self.assertEqual(db.get(MemberInvitation, UUID(invitation_id)).status, "pending")
+            self.assertIsNone(db.scalar(select(User.id).where(User.email == "lifecycle-primary@example.com")))
+            self.assertEqual(len(list(db.scalars(select(Membership).where(Membership.tenant_id == self.target_id)))), 1)
+            self.assertIsNone(db.scalar(select(AuditEvent.id).where(AuditEvent.action == "tenant.primary_transferred", AuditEvent.tenant_id == self.target_id)))
+
+    def test_primary_invitation_cannot_be_accepted_during_pending_deletion(self):
+        self.assert_primary_invitation_blocked_after_lifecycle(["suspend", "schedule_deletion"])
+
+    def test_primary_invitation_cannot_be_accepted_after_permanent_deletion(self):
+        self.assert_primary_invitation_blocked_after_lifecycle(["suspend", "schedule_deletion", "delete_permanently"])
+
+    def test_member_resend_cannot_expose_primary_invitation_token(self):
+        profile = self.ready()
+        self.add_admin()
+        invited = self.client.post(self.base + "/primary-admin/invitation", json={"email": "protected-primary@example.com", "name": "Primary", "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(invited.status_code, 200, invited.text)
+        invitation_id = invited.json()["primary_invitation_id"]
+        token = self.invitation_token(invitation_id)
+        self.login(email="second-owner@example.com", password="second owner password")
+        result = self.client.post(f"/api/v1/members/invitations/{invitation_id}/resend", headers=self.csrf_headers() | {"X-Tenant-ID": str(self.target_id)})
+        self.assertEqual(result.status_code, 409, result.text)
+        self.assertEqual(result.json()["code"], "tenant.primary_protected")
+        self.assertNotIn("invitation_url", result.json())
+        with self.session_factory() as db:
+            invitation = db.get(MemberInvitation, UUID(invitation_id))
+            self.assertEqual(invitation.token_hash, hashlib.sha256(token.encode()).hexdigest())
+            self.assertEqual(db.get(TenantProfile, self.target_id).primary_user_id, UUID(self.owner_id))
+            self.assertEqual(len(list(db.scalars(select(Job).where(Job.kind == "mail.send", Job.tenant_id == self.target_id)))), 1)
+
+    def test_primary_invitation_revokes_same_email_member_invitation(self):
+        profile = self.ready(seat_limit=2)
+        with self.session_factory.begin() as db:
+            root_id = str(db.scalar(select(Organization.id).where(Organization.tenant_id == self.target_id, Organization.parent_id.is_(None))))
+            foreign_root = db.scalar(select(Organization.id).where(Organization.tenant_id == UUID(self.tenant_id), Organization.parent_id.is_(None)))
+            foreign = MemberInvitation(tenant_id=UUID(self.tenant_id), organization_id=foreign_root, email="duplicate-primary@example.com", role="viewer", token_hash=hashlib.sha256(b"foreign-invitation").hexdigest(), status="pending", expires_at=datetime.now(UTC) + timedelta(days=1))
+            db.add(foreign)
+            db.flush()
+            foreign_id = foreign.id
+        self.login(email="new-owner@example.com", password="a-long-safe-password")
+        ordinary = self.client.post("/api/v1/members/invitations", json={"emails": ["duplicate-primary@example.com"], "role": "viewer", "organization_id": root_id}, headers=self.csrf_headers() | {"X-Tenant-ID": str(self.target_id)})
+        self.assertEqual(ordinary.status_code, 201, ordinary.text)
+        old_id = ordinary.json()["invitations"][0]["id"]
+        old_token = parse_qs(urlparse(ordinary.json()["invitations"][0]["invitation_url"]).query)["token"][0]
+        self.login(email="platform@example.com", password="platform admin safe password")
+        invited = self.client.post(self.base + "/primary-admin/invitation", json={"email": "Duplicate-Primary@Example.com", "name": "Primary", "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(invited.status_code, 200, invited.text)
+        token = self.invitation_token(invited.json()["primary_invitation_id"])
+        credentials = {"display_name": "Primary", "password": "duplicate owner password"}
+        refused = self.client.post("/api/v1/members/invitations/accept", json={**credentials, "token": old_token})
+        self.assertEqual(refused.status_code, 410, refused.text)
+        accepted = self.client.post("/api/v1/members/invitations/accept", json={**credentials, "token": token})
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        with self.session_factory() as db:
+            self.assertEqual(db.get(MemberInvitation, UUID(old_id)).status, "revoked")
+            self.assertEqual(db.get(MemberInvitation, foreign_id).status, "pending")
+            current = db.get(TenantProfile, self.target_id)
+            self.assertEqual(db.get(User, current.primary_user_id).email, "duplicate-primary@example.com")
+            self.assertIsNone(current.primary_invitation_id)
+            audit = db.scalar(select(AuditEvent).where(AuditEvent.action == "tenant.primary_invited", AuditEvent.tenant_id == self.target_id))
+            self.assertIn(old_id, audit.details["superseded_invitation_ids"])
+
+    def test_profile_partial_update_preserves_other_fields_and_has_stale_check_and_audit(self):
+        profile = self.ready()
+        self.assertEqual((profile["code"], profile["opening"], profile["primary_user_id"]), ("CUSTOMER-001", "formal", self.owner_id))
+        saved = self.client.patch(self.base + "/profile", json={"country": "China", "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual((saved.json()["country"], saved.json()["company_size"]), ("China", "100-500"))
+        self.assertEqual(self.client.patch(self.base + "/profile", json={"country": "US", "row_version": 1}, headers=self.csrf_headers()).status_code, 409)
+        with self.session_factory() as db:
+            self.assertEqual(len(list(db.scalars(select(AuditEvent).where(AuditEvent.action == "tenant.profile_updated")))), 2)
+
+    def test_locked_identity_and_region_cannot_be_changed_through_either_endpoint(self):
+        self.ready()
+        for slug in ("admin", "a" * 64):
+            denied = self.client.patch(self.base, json={"slug": slug}, headers=self.csrf_headers())
+            self.assertEqual(denied.status_code, 422, denied.text)
+        for fields in ({"code": "OTHER"}, {"region": "cn_beijing"}, {"provisioning": "trial"}, {"isolation": "dedicated"}):
+            result = self.client.patch(self.base, json=fields, headers=self.csrf_headers())
+            self.assertEqual(result.status_code, 409, result.text)
+        denied = self.client.patch(self.base + "/profile", json={"code": "OTHER", "row_version": 1}, headers=self.csrf_headers())
+        self.assertEqual(denied.status_code, 422)
+        email = self.client.patch(self.base, json={"admin_email": "different@example.com"}, headers=self.csrf_headers())
+        self.assertEqual(email.status_code, 409)
+
+    def test_missing_primary_does_not_fall_back_to_mutating_another_admin(self):
+        self.ready()
+        second = self.add_admin()
+        with self.session_factory.begin() as db:
+            db.get(TenantProfile, self.target_id).primary_user_id = None
+        edited = self.client.patch(self.base, json={"admin_email": "unverified@example.com"}, headers=self.csrf_headers())
+        self.assertEqual(edited.status_code, 409, edited.text)
+        with self.session_factory() as db:
+            self.assertEqual(db.get(User, UUID(second)).email, "second-owner@example.com")
+            self.assertEqual(db.get(User, UUID(self.owner_id)).email, "new-owner@example.com")
+
+    def test_primary_is_protected_even_with_two_admins_and_can_only_be_transferred(self):
+        profile = self.ready()
+        second = self.add_admin()
+        self.login(email="second-owner@example.com", password="second owner password")
+        headers = self.csrf_headers() | {"X-Tenant-ID": str(self.target_id)}
+        for response in (
+            self.client.delete(f"/api/v1/members/{self.owner_id}", headers=headers),
+            self.client.patch(f"/api/v1/members/{self.owner_id}/status", json={"status": "suspended"}, headers=headers),
+            self.client.patch(f"/api/v1/members/{self.owner_id}/role", json={"role": "viewer"}, headers=headers),
+        ):
+            self.assertEqual(response.status_code, 409, response.text)
+        self.login(email="platform@example.com", password="platform admin safe password")
+        bad = self.client.post(self.base + "/primary-admin/transfer", json={"user_id": self.admin_id, "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(bad.status_code, 404)  # valid administrator of a different tenant
+        transferred = self.client.post(self.base + "/primary-admin/transfer", json={"user_id": second, "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(transferred.status_code, 200, transferred.text)
+        self.assertEqual(transferred.json()["primary_user_id"], second)
+        self.login(email="second-owner@example.com", password="second owner password")
+        self.assertEqual(self.client.delete(f"/api/v1/members/{self.owner_id}", headers=self.csrf_headers() | {"X-Tenant-ID": str(self.target_id)}).status_code, 204)
+
+    def test_new_email_takes_ownership_only_after_invitation_is_accepted(self):
+        profile = self.ready()
+        invited = self.client.post(self.base + "/primary-admin/invitation", json={"email": "verified-owner@example.com", "name": "Verified", "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(invited.status_code, 200, invited.text)
+        self.assertEqual(invited.json()["primary_user_id"], self.owner_id)
+        with self.session_factory() as db:
+            job = db.scalar(select(Job).where(Job.kind == "mail.send", Job.tenant_id == self.target_id))
+            sealed = json.loads(decrypt_secret(db, job.payload["sealed"]))
+            token = parse_qs(urlparse(sealed["context"]["invitation_url"]).query)["token"][0]
+        accepted = self.client.post("/api/v1/members/invitations/accept", json={"token": token, "display_name": "Verified", "password": "verified owner password"})
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        with self.session_factory() as db:
+            profile = db.get(TenantProfile, self.target_id)
+            self.assertNotEqual(str(profile.primary_user_id), self.owner_id)
+            self.assertIsNone(profile.primary_invitation_id)
+            self.assertIsNotNone(db.scalar(select(Membership.id).where(Membership.tenant_id == self.target_id, Membership.user_id == UUID(self.owner_id))))
+
+    def test_platform_permissions_csrf_missing_ids_and_code_uniqueness(self):
+        self.ready()
+        self.assertEqual(self.client.patch(self.base + "/profile", json={"country": "China", "row_version": 1}).status_code, 403)
+        duplicate = self.request(slug="another-tenant", admin_email="another@example.com", code="customer-001")
+        self.assertEqual(duplicate.status_code, 409, duplicate.text)
+        self.assertEqual(self.client.get(f"/api/v1/platform/tenants/{uuid4()}/profile").status_code, 404)
+        self.login()
+        self.assertEqual(self.client.get(self.base + "/profile").status_code, 403)
+        self.assertEqual(self.client.post(self.base + "/primary-admin/transfer", json={"user_id": self.admin_id, "row_version": 1}, headers=self.csrf_headers()).status_code, 403)
+
+    def test_each_write_requires_platform_csrf_and_a_real_tenant(self):
+        self.ready()
+        writes = (
+            ("PATCH", "/profile", {"country": "China", "row_version": 1}),
+            ("POST", "/primary-admin/transfer", {"user_id": self.owner_id, "row_version": 1}),
+            ("POST", "/primary-admin/invitation", {"email": "new-primary@example.com", "name": "New", "row_version": 1}),
+        )
+        for method, suffix, payload in writes:
+            self.assertEqual(self.client.request(method, self.base + suffix, json=payload).status_code, 403)
+        self.login()
+        for method, suffix, payload in writes:
+            self.assertEqual(self.client.request(method, self.base + suffix, json=payload, headers=self.csrf_headers()).status_code, 403)
+        self.login(email="platform@example.com", password="platform admin safe password")
+        missing = f"/api/v1/platform/tenants/{uuid4()}"
+        for method, suffix, payload in writes:
+            self.assertEqual(self.client.request(method, missing + suffix, json=payload, headers=self.csrf_headers()).status_code, 404)
+
+    def test_transfer_invalidates_pending_invitation_and_rejects_stale_writes(self):
+        profile = self.ready()
+        second = self.add_admin()
+        invited = self.client.post(self.base + "/primary-admin/invitation", json={"email": "superseded@example.com", "name": "Pending", "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(invited.status_code, 200, invited.text)
+        with self.session_factory() as db:
+            job = db.scalar(select(Job).where(Job.kind == "mail.send", Job.tenant_id == self.target_id))
+            sealed = json.loads(decrypt_secret(db, job.payload["sealed"]))
+            token = parse_qs(urlparse(sealed["context"]["invitation_url"]).query)["token"][0]
+        stale = self.client.post(self.base + "/primary-admin/transfer", json={"user_id": second, "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(stale.status_code, 409, stale.text)
+        result = self.client.post(self.base + "/primary-admin/transfer", json={"user_id": second, "row_version": invited.json()["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(result.status_code, 200, result.text)
+        accepted = self.client.post("/api/v1/members/invitations/accept", json={"token": token, "display_name": "Pending", "password": "pending owner password"})
+        self.assertNotEqual(accepted.status_code, 200, accepted.text)
+        with self.session_factory() as db:
+            self.assertEqual(db.get(MemberInvitation, UUID(invited.json()["primary_invitation_id"])).status, "revoked")
+            self.assertEqual(str(db.get(TenantProfile, self.target_id).primary_user_id), second)
+
+    def test_acceptance_reloads_invitation_revoked_after_it_was_read(self):
+        from fastapi import HTTPException, Request, Response
+
+        from beework.api.members import accept_member_invitation
+        from beework.schemas import AcceptMemberInvitationRequest
+
+        profile = self.ready()
+        second = self.add_admin()
+        invited = self.client.post(self.base + "/primary-admin/invitation", json={"email": "stale-reader@example.com", "name": "Pending", "row_version": profile["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(invited.status_code, 200, invited.text)
+        with self.session_factory() as reader:
+            invitation = reader.get(MemberInvitation, UUID(invited.json()["primary_invitation_id"]))
+            job = reader.scalar(select(Job).where(Job.kind == "mail.send", Job.tenant_id == self.target_id))
+            sealed = json.loads(decrypt_secret(reader, job.payload["sealed"]))
+            token = parse_qs(urlparse(sealed["context"]["invitation_url"]).query)["token"][0]
+            result = self.client.post(self.base + "/primary-admin/transfer", json={"user_id": second, "row_version": invited.json()["row_version"]}, headers=self.csrf_headers())
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(invitation.status, "pending")  # stale object loaded before the tenant lock
+            with self.assertRaises(HTTPException) as rejected:
+                accept_member_invitation(AcceptMemberInvitationRequest(token=token, display_name="Pending", password="stale reader password"), Request({"type": "http", "headers": []}), Response(), db=reader)
+            self.assertEqual(rejected.exception.status_code, 410)
+
+
+@unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"), "requires disposable PostgreSQL database")
+class TenantProfileConcurrencyTests(unittest.TestCase):
+    def test_migration_preserves_owner_and_does_not_promote_unrelated_admin_invitation(self):
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+
+        engine = create_engine(os.environ["TEST_DATABASE_URL"])
+        self.addCleanup(engine.dispose)
+        spec = importlib.util.spec_from_file_location("t100_profiles_migration", Path(__file__).parents[1] / "migrations/versions/0086_tenant_profiles.py")
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            schema = f"t100_migration_{uuid4().hex}"
+            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+            connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
+            Base.metadata.create_all(connection, tables=[table for table in Base.metadata.sorted_tables if table.name != "tenant_profiles"])
+            factory = sessionmaker(bind=connection, expire_on_commit=False)
+            with factory() as db:
+                tenant = Tenant(name="Legacy", slug="legacy-owner")
+                owner = User(email="legacy@example.com", display_name="Legacy", password_hash="unused", is_active=False)
+                db.add_all([tenant, owner])
+                db.flush()
+                root = Organization(tenant_id=tenant.id, name="Root")
+                db.add(root)
+                db.flush()
+                db.add(Membership(tenant_id=tenant.id, user_id=owner.id, organization_id=root.id, role="tenant_admin"))
+                db.add(MemberInvitation(tenant_id=tenant.id, email="ordinary-admin@example.com", invitee_name="Ordinary", role="tenant_admin", organization_id=root.id, token_hash="legacy-token", status="pending", invited_by=owner.id, expires_at=datetime.now(UTC) + timedelta(days=1)))
+                db.flush()
+                with Operations.context(MigrationContext.configure(connection)):
+                    migration.upgrade()
+                profile = db.get(TenantProfile, tenant.id)
+                self.assertEqual((profile.code, profile.primary_user_id, profile.primary_invitation_id), ("LEGACY-OWNER", owner.id, None))
+                with Operations.context(MigrationContext.configure(connection)):
+                    migration.downgrade()
+            transaction.rollback()
+
+    def test_concurrent_transfers_accept_exactly_one_version(self):
+        from beework.api.tenant_profiles import transfer_primary
+        from beework.errors import ApiError
+        from beework.schemas.tenant_profile import PrimaryTransfer
+
+        engine = create_engine(os.environ["TEST_DATABASE_URL"])
+        self.addCleanup(engine.dispose)
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        key = uuid4().hex
+        with factory.begin() as db:
+            tenant = Tenant(name="Transfer race", slug=f"transfer-{key}")
+            actor = User(email=f"platform-{key}@example.com", display_name="Platform", password_hash="unused", is_platform_admin=True)
+            owner = User(email=f"owner-{key}@example.com", display_name="Owner", password_hash="unused")
+            target = User(email=f"target-{key}@example.com", display_name="Target", password_hash="unused")
+            db.add_all([tenant, actor, owner, target])
+            db.flush()
+            root = Organization(tenant_id=tenant.id, name="Root")
+            db.add(root)
+            db.flush()
+            for member in (owner, target):
+                db.add(Membership(tenant_id=tenant.id, user_id=member.id, organization_id=root.id, role="tenant_admin"))
+            db.add(TenantProfile(tenant_id=tenant.id, code=f"RACE-{key}", primary_user_id=owner.id))
+            tenant_id, actor_id, target_id = tenant.id, actor.id, target.id
+        barrier = Barrier(2)
+
+        def transfer():
+            with factory() as db:
+                actor = db.get(User, actor_id)
+                barrier.wait(timeout=10)
+                try:
+                    transfer_primary(tenant_id, PrimaryTransfer(user_id=target_id, row_version=1), user=actor, db=db)
+                    return 200
+                except ApiError as exc:
+                    db.rollback()
+                    return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(lambda _: transfer(), range(2))), [200, 409])
+        with factory() as db:
+            profile = db.get(TenantProfile, tenant_id)
+            self.assertEqual((profile.primary_user_id, profile.row_version), (target_id, 2))
+            self.assertEqual(len(list(db.scalars(select(AuditEvent).where(AuditEvent.tenant_id == tenant_id, AuditEvent.action == "tenant.primary_transferred")))), 1)

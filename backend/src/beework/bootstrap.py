@@ -4,6 +4,7 @@ from beework.config import settings
 from beework.db import SessionLocal
 from beework.models import Membership, Organization, Tenant, User
 from beework.security import hash_password
+from beework.tenant_profiles import profile_of
 
 
 def bootstrap_development_tenant() -> None:
@@ -97,6 +98,8 @@ def bootstrap_development_tenant() -> None:
                     role="tenant_admin",
                 )
             )
+        db.flush()
+        db.add(profile_of(db, tenant))
 
 
 if __name__ == "__main__":

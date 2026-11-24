@@ -225,7 +225,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
             gateway_sync.sync_tenant_environment(db, tenant, config)
         self.assertEqual(gateway.models, [f"bw-{filed['id']}"])
 
-    def test_changing_a_models_filing_or_a_tenants_region_queues_a_re_scope_of_the_environments(self) -> None:
+    def test_changing_model_filing_queues_rescope_but_direct_region_edit_is_locked(self) -> None:
         from uuid import UUID
 
         from beework.models.jobs import Job
@@ -237,13 +237,20 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
             for job in db.scalars(select(Job)):
                 db.delete(job)
         with mock.patch("beework.gateway_sync.gateway_configured", return_value=True), mock.patch("beework.api.platform_models.gateway_configured", return_value=True, create=True):
-            self.client.put(f"/api/v1/platform/models/{filed['id']}", json=self.model_body("CN filed", domestic_filed=False), headers=headers)
+            changed = self.client.put(f"/api/v1/platform/models/{filed['id']}", json=self.model_body("CN filed", domestic_filed=False), headers=headers)
+            self.assertEqual(changed.status_code, 200, changed.text)
+            with self.session_factory() as db:
+                before = [job.kind for job in db.scalars(select(Job))]
+                original_region = db.get(Tenant, self.ids["tenant"]).region
+            self.assertGreaterEqual(before.count("gateway.sync_environment"), 1, before)
             tenant_id = str(self.ids["tenant"])
             moved = self.client.patch(f"/api/v1/platform/tenants/{tenant_id}", json={"region": "cn_beijing"}, headers=headers)
-            self.assertEqual(moved.status_code, 200, moved.text)
+            self.assertEqual(moved.status_code, 409, moved.text)
+            self.assertEqual(moved.json()["code"], "tenant.identity_locked")
         with self.session_factory() as db:
             kinds = [job.kind for job in db.scalars(select(Job))]
-        self.assertGreaterEqual(kinds.count("gateway.sync_environment"), 2, kinds)
+            self.assertEqual(db.get(Tenant, self.ids["tenant"]).region, original_region)
+        self.assertEqual(kinds.count("gateway.sync_environment"), before.count("gateway.sync_environment"), kinds)
 
     # -- the AI-generated label ---------------------------------------------------------------------
 

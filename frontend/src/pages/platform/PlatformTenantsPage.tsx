@@ -10,10 +10,14 @@ import { apiRequest } from '../../api'
 import type { PlatformOperation, PlatformTenant } from '../../types'
 import { enumLabel } from '../../i18n'
 import { TenantProvisioningProgress } from './TenantProvisioningProgress'
+import { TenantIdentityPanel } from './TenantIdentityPanel'
 import type { Provisioning } from './TenantProvisioningProgress'
 import { useTranslation } from 'react-i18next'
 
 type TenantForm = {
+  code: string
+  country: string
+  companySize: string
   name: string
   slug: string
   adminName: string
@@ -55,6 +59,7 @@ const PORTAL_MODES = [['named', '指定用户'], ['active', '按月活跃'], ['u
 const PORTAL_OVERAGES = [['hard', '硬限制'], ['grace_5', '宽限 5%'], ['grace_10', '宽限 10%']] as const
 
 const EMPTY_FORM: TenantForm = {
+  code: '', country: '', companySize: '',
   name: '', slug: '', adminName: '', adminEmail: '', adminPassword: '', sendAdminInvitation: false, seatLimit: 10, plan: 'standard',
   region: 'ap_singapore', timezone: 'UTC', industry: 'general_office', provisioning: 'formal', trialDays: 14, trialEndsAt: '',
   portalMode: 'named', portalSeats: '200', portalOverage: 'hard',
@@ -71,16 +76,22 @@ function TenantFields({ form, onChange, mode, status, memberCount, industries, a
   adminSharedWith?: string[]
 }) {
   const editing = mode === 'edit'
+  const { t } = useTranslation('platform')
   return (
     <>
       <label>企业名称<input maxLength={160} minLength={2} onChange={(event) => onChange({ name: event.target.value })} placeholder="例如：Acme 科技" required value={form.name} /></label>
       <label>工作区标识<input maxLength={80} minLength={3} onChange={(event) => onChange({ slug: event.target.value.toLowerCase() })} pattern="[a-z0-9][a-z0-9-]{1,78}[a-z0-9]" placeholder="例如：acme-tech" required value={form.slug} /><small>小写字母、数字和连字符；用于识别工作区。</small></label>
       {editing && adminSharedWith.length > 0 && (
-        <p className="assistants-notice" role="note">该管理员账号同时也是「{adminSharedWith.join('、')}」的成员，直接改邮箱或密码会影响这些企业。要给本企业换一个管理员账号，请<strong>同时填写新邮箱和新密码</strong>，系统会为本企业创建独立账号，其他企业不受影响。</p>
+        <p className="assistants-notice" role="note">{t('tenantIdentity.inviteHint')}</p>
       )}
-      <label>企业管理员姓名<input maxLength={120} onChange={(event) => onChange({ adminName: event.target.value })} placeholder="例如：Alex Chen" required={!editing} value={form.adminName} /></label>
-      <label>企业管理员邮箱<input autoComplete="off" onChange={(event) => onChange({ adminEmail: event.target.value })} placeholder="admin@company.com" required={!editing} type="email" value={form.adminEmail} /></label>
-      <label>{editing ? '重置管理员密码' : '初始登录密码'}<input autoComplete="new-password" minLength={12} disabled={form.sendAdminInvitation} onChange={(event) => onChange({ adminPassword: event.target.value })} required={!editing && !form.sendAdminInvitation} type="password" value={form.adminPassword} /><small>{editing ? '留空则不修改；设置后该管理员的现有登录会话会失效，请通过安全渠道交付新密码。' : form.sendAdminInvitation ? '已改为发送开通邀请邮件：管理员将自行设置密码。' : '至少 12 位，请通过安全渠道交付给企业管理员。'}</small></label>
+      <label>{t('tenantIdentity.code')}<input disabled={editing} maxLength={24} onChange={(event) => onChange({ code: event.target.value.toUpperCase() })} placeholder={form.slug.toUpperCase()} value={form.code} /><small>{t('tenantIdentity.codeHint')}</small></label>
+      {!editing && <>
+        <label>{t('tenantIdentity.country')}<input maxLength={80} value={form.country} onChange={(event) => onChange({ country: event.target.value })} /></label>
+        <label>{t('tenantIdentity.size')}<select value={form.companySize} onChange={(event) => onChange({ companySize: event.target.value })}><option value="">—</option>{['1-100', '100-500', '500-1000', '1000-5000', '5000+'].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+      </>}
+      <label>企业管理员姓名<input disabled={editing} maxLength={120} onChange={(event) => onChange({ adminName: event.target.value })} placeholder="例如：Alex Chen" required={!editing} value={form.adminName} /></label>
+      <label>企业管理员邮箱<input disabled={editing} autoComplete="off" onChange={(event) => onChange({ adminEmail: event.target.value })} placeholder="admin@company.com" required={!editing} type="email" value={form.adminEmail} /></label>
+      {!editing && <label>初始登录密码<input autoComplete="new-password" minLength={12} disabled={form.sendAdminInvitation} onChange={(event) => onChange({ adminPassword: event.target.value })} required={!form.sendAdminInvitation} type="password" value={form.adminPassword} /><small>{form.sendAdminInvitation ? '已改为发送开通邀请邮件：管理员将自行设置密码。' : '至少 12 位，请通过安全渠道交付给企业管理员。'}</small></label>}
       {!editing && (
         <label className="governance-inherit tenant-invite-toggle">
           <input checked={form.sendAdminInvitation} onChange={(event) => onChange({ sendAdminInvitation: event.target.checked, adminPassword: event.target.checked ? '' : form.adminPassword })} type="checkbox" />
@@ -100,7 +111,7 @@ function TenantFields({ form, onChange, mode, status, memberCount, industries, a
           </>
         )}
       </fieldset>
-      <label>数据区域<select onChange={(event) => onChange({ region: event.target.value })} value={form.region}><option value="us_east">US-East</option><option value="eu_west">EU-West</option><option value="ap_singapore">AP-Singapore</option><option value="cn_beijing">CN-Beijing</option></select><small>{form.region === 'cn_beijing' ? '中国大陆区域：只能使用已备案的区域内模型，所有渠道回复带 AI 生成标识，并自动应用「PIPL · 生成式 AI 标识」合规模板。' : ''}模型目录仅显示本区域可用模型{editing ? '；修改区域会改变该企业可见的模型。' : '。'}</small></label>
+      <label>数据区域<select disabled={editing} onChange={(event) => onChange({ region: event.target.value })} value={form.region}><option value="us_east">US-East</option><option value="eu_west">EU-West</option><option value="ap_singapore">AP-Singapore</option><option value="cn_beijing">CN-Beijing</option></select><small>{editing ? t('tenantIdentity.regionLocked') : '模型目录仅显示本区域可用模型。'}</small></label>
       <label>时区<input maxLength={64} onChange={(event) => onChange({ timezone: event.target.value })} placeholder="Asia/Shanghai" required value={form.timezone} /><small>使用 IANA 时区标识，例如 Asia/Shanghai、America/New_York 或 UTC。</small></label>
       <label>所属行业<select onChange={(event) => onChange({ industry: event.target.value })} value={form.industry}>{industries.map((item) => <option key={item.code} value={item.code}>{item.name_zh}</option>)}</select><small>来自平台行业字典；决定可继承的行业术语表与按行业下发的平台安全规则。</small></label>
       {!editing && <label>开通方式<select onChange={(event) => onChange({ provisioning: event.target.value as 'formal' | 'trial' })} value={form.provisioning}><option value="formal">正式</option><option value="trial">试用</option></select><small>试用到期后自动停用。</small></label>}
@@ -112,6 +123,7 @@ function TenantFields({ form, onChange, mode, status, memberCount, industries, a
 
 function formOfTenant(tenant: PlatformTenant): TenantForm {
   return {
+    code: tenant.code ?? tenant.slug.toUpperCase(), country: '', companySize: '',
     name: tenant.name, slug: tenant.slug, adminName: tenant.admin_name ?? '', adminEmail: tenant.admin_email ?? '',
     adminPassword: '', sendAdminInvitation: false, seatLimit: tenant.seat_limit, plan: tenant.plan, region: tenant.region, industry: tenant.industry, provisioning: 'formal',
     timezone: tenant.timezone,
@@ -234,6 +246,9 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
           method: 'POST',
           body: JSON.stringify({
             name: createForm.name,
+            code: createForm.code || undefined,
+            country: createForm.country,
+            company_size: createForm.companySize,
             slug: createForm.slug,
             admin_name: createForm.adminName,
             admin_email: createForm.adminEmail,
@@ -385,7 +400,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
     <section className="platform-tenants-page">
       {provisioningId ? <TenantProvisioningProgress id={provisioningId} /> : isNew && <TenantFormPage error={error} form={createForm} industries={industries} mode="create" onChange={(patch) => setCreateForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={createTenant} submitting={submitting} />}
       {editId && (loading ? <div className="members-empty">正在读取企业…</div> : editing ? (
-        <TenantFormPage error={editError} form={editForm} industries={industries} mode="edit" onChange={(patch) => setEditForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={submitEdit} submitting={editSubmitting} tenant={editing} />
+        <><TenantFormPage error={editError} form={editForm} industries={industries} mode="edit" onChange={(patch) => setEditForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={submitEdit} submitting={editSubmitting} tenant={editing} /><TenantIdentityPanel key={editing.id} tenantId={editing.id} /></>
       ) : (
         <><Link className="back-link" to="/platform/tenants"><ArrowLeft size={14} /> 返回租户列表</Link><p className="members-error" role="alert">没有找到这个企业，可能已被删除。</p></>
       ))}

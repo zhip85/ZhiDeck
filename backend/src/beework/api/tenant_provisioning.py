@@ -18,6 +18,7 @@ from beework.models.tenant_provisioning import TenantProvisioning
 from beework.schemas import CreateTenantRequest
 from beework.security import hash_password
 from beework.tenant_lifecycle import record_lifecycle_audit
+from beework.tenant_profiles import initialize_profile
 from beework.tenant_provisioning import STEPS
 from beework.worker.queue import enqueue, retry_job
 
@@ -63,9 +64,10 @@ def request_provisioning(payload: CreateTenantRequest, user: User = Depends(requ
     try:
         db.add(tenant)
         db.flush()
+        initialize_profile(db, tenant, payload.model_dump())
     except IntegrityError:
         db.rollback()
-        raise ApiError(409, "tenant.slug_taken", "企业标识已被使用") from None
+        raise ApiError(409, "tenant.identity_taken", "企业标识或租户编码已被使用") from None
     config = payload.model_dump(mode="json", exclude={"admin_password"})
     config.update(admin_email=email, locale=normalize_locale(user.locale), final_status="trial" if payload.provisioning == "trial" else "active")
     if payload.admin_password:

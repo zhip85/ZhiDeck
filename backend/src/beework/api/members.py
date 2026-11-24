@@ -33,6 +33,7 @@ from beework.models import (
     TenantRole,
     User,
 )
+from beework.models.tenant_profile import TenantProfile
 from beework.notifications import notify
 from beework.rbac import (
     organization_is_within_scope,
@@ -54,6 +55,7 @@ from beework.security import (
     hash_password,
     verify_password,
 )
+from beework.tenant_profiles import ensure_identity_editable, protect_primary
 
 router = APIRouter()
 
@@ -357,9 +359,13 @@ def accept_member_invitation(
             MemberInvitation.token_hash == token_hash,
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if invitation is None or invitation.status != "pending":
         raise HTTPException(status_code=410, detail="邀请链接无效或已使用")
+    profile = db.get(TenantProfile, invitation.tenant_id)
+    if profile is not None and profile.primary_invitation_id == invitation.id:
+        ensure_identity_editable(tenant)
     expires_at = invitation.expires_at
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
@@ -429,6 +435,14 @@ def accept_member_invitation(
     )
     invitation.status = "accepted"
     db.add(member)
+    if profile is not None and profile.primary_invitation_id == invitation.id:
+        profile.primary_user_id, profile.primary_invitation_id = user.id, None
+        profile.row_version += 1
+        profile.updated_by = user.display_name[:64]
+        from beework.tenant_lifecycle import record_lifecycle_audit
+
+        record_lifecycle_audit(db, actor_id=user.id, tenant=tenant, action="tenant.primary_transferred",
+                               details={"to": str(user.id), "invitation_id": str(invitation.id)})
     db.add(
         AuditEvent(
             tenant_id=invitation.tenant_id,
@@ -469,6 +483,9 @@ def resend_member_invitation(
     )
     if invitation is None or invitation.status not in {"pending", "expired"}:
         raise HTTPException(status_code=404, detail="未找到可重新发送的邀请")
+    profile = db.get(TenantProfile, membership.tenant_id)
+    if profile is not None and profile.primary_invitation_id == invitation.id:
+        raise ApiError(409, "tenant.primary_protected", "主管理员邀请请通过平台的管理员转交入口维护")
     previous_expiry = invitation.expires_at
     if previous_expiry.tzinfo is None:
         previous_expiry = previous_expiry.replace(tzinfo=UTC)
@@ -527,6 +544,9 @@ def revoke_member_invitation(
     )
     if invitation is None:
         raise HTTPException(status_code=404, detail="未找到待撤销的邀请")
+    profile = db.get(TenantProfile, membership.tenant_id)
+    if profile is not None and profile.primary_invitation_id == invitation.id:
+        raise ApiError(409, "tenant.primary_protected", "主管理员邀请请通过平台的管理员转交入口维护")
     invitation.status = "revoked"
     db.add(
         AuditEvent(
@@ -565,6 +585,8 @@ def change_member_status(
         raise HTTPException(status_code=404, detail="未找到该企业成员")
     if target_membership.status == payload.status:
         return _member_response(db, target_user, target_membership)
+    if payload.status == "suspended":
+        protect_primary(db, membership.tenant_id, member_user_id)
     if payload.status == "active" and target_membership.role not in CONSOLE_FREE_ROLES:
         if seat_usage(db, membership.tenant_id) >= _seat_limit(db, membership.tenant_id):
             raise ApiError(409, "plan.quota_exceeded", "席位已满，请联系平台扩容后再恢复成员")
@@ -632,6 +654,7 @@ def remove_member(
     target_user = db.get(User, member_user_id)
     if target_membership is None or target_user is None:
         raise HTTPException(status_code=404, detail="未找到该企业成员")
+    protect_primary(db, membership.tenant_id, member_user_id)
     if (
         target_membership.status == "active"
         and target_membership.role == "tenant_admin"
@@ -694,6 +717,8 @@ def change_member_role(
     target_user = db.get(User, member_user_id)
     if not target_membership or not target_user:
         raise HTTPException(status_code=404, detail="未找到该企业成员")
+    if payload.role != "tenant_admin":
+        protect_primary(db, membership.tenant_id, member_user_id)
     if member_user_id == membership.user_id:
         raise HTTPException(status_code=409, detail="不能修改自己的角色")
     custom_role: TenantRole | None = None

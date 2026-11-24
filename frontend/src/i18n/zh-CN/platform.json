@@ -1,4 +1,13 @@
 {
+  "tenantIdentity": {
+    "unavailable": "现任主管理员当前不可用，请转交或重新邀请。", "missing": "尚未指定主管理员，请转交或发送邀请。",
+    "openings": { "legacy": "历史租户", "formal": "正式开通", "trial": "试用开通" }, "shared": "共享",
+    "title": "企业资料与主管理员", "loading": "正在读取…", "code": "租户编码", "codeHint": "留空时使用工作区标识的大写形式；创建后锁定。",
+    "country": "国家 / 地区", "size": "企业规模", "locked": "编码：{{code}} · 开通方式：{{opening}} · 隔离：{{isolation}}（已锁定）", "contract": "合同期限：{{start}} 至 {{end}}", "regionLocked": "区域在创建后锁定，变更需要迁移计划。",
+    "save": "保存企业资料", "saved": "已保存", "failed": "保存失败", "primary": "主管理员", "pending": "等待接受邀请", "invitationPending": "新的主管理员邀请正在等待接受。",
+    "transferHint": "可转交给本租户启用的管理员；原管理员保留成员身份。", "choose": "新的主管理员", "transfer": "转交主管理员",
+    "inviteTitle": "邀请新的主管理员", "inviteHint": "新管理员接受邀请前，现任主管理员继续负责；重新发送会使上一封待接受邀请失效。", "name": "姓名", "email": "邮箱", "invite": "发送验证邀请"
+  },
   "provisioning": {
     "progress": "开通进度",
     "title": "正在开通工作区", "succeeded": "工作区已开通", "hint": "已完成步骤会自动保存，失败重试将从中断处继续。",

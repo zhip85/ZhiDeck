@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from beework.api.common import lock_tenant
@@ -37,6 +38,7 @@ from beework.models import (
     TenantModelEnvironment,
     User,
 )
+from beework.models.tenant_profile import TenantProfile
 from beework.models.tenant_provisioning import TenantProvisioning
 from beework.schemas import (
     CreateTenantRequest,
@@ -52,6 +54,7 @@ from beework.schemas import (
 from beework.security import (
     hash_password,
 )
+from beework.tenant_identifiers import validate_subdomain
 from beework.tenant_lifecycle import (
     DATA_NOT_PURGED_NOTE,
     LIFECYCLE_ACTIONS,
@@ -62,6 +65,7 @@ from beework.tenant_lifecycle import (
     record_lifecycle_audit,
     review_required,
 )
+from beework.tenant_profiles import initialize_profile, profile_of
 from beework.worker.queue import enqueue
 
 router = APIRouter()
@@ -162,6 +166,11 @@ def create_tenant(
         tenant.status_changed_at = started
     db.add(tenant)
     db.flush()
+    try:
+        profile = initialize_profile(db, tenant, payload.model_dump())
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(409, "tenant.identity_taken", "企业标识或租户编码已被使用") from None
     preset_for_tenant(db, tenant)  # SET-061: a new tenant inherits the glossaries of its industry
     root_organization = Organization(tenant_id=tenant.id, name=tenant.name)
     db.add(root_organization)
@@ -189,6 +198,7 @@ def create_tenant(
         db.add(admin_invitation)
         db.flush()
         invitation_id = str(admin_invitation.id)
+        profile.primary_invitation_id = admin_invitation.id
         invitation_url = f"{settings.app_origin}/invite?token={invitation_token}"
         _send_admin_invitation_mail(
             db,
@@ -220,6 +230,7 @@ def create_tenant(
         )
         db.add(tenant_admin)
         db.flush()
+        profile.primary_user_id = tenant_admin.id
         db.add(
             Membership(
                 tenant_id=tenant.id,
@@ -278,6 +289,13 @@ def update_tenant(
         raise ApiError(409, "tenant.provision_busy", "租户正在开通，请等待开通完成后再编辑")
     if tenant.status == "deleted":
         raise HTTPException(status_code=409, detail="已删除的企业不能编辑")
+    profile = profile_of(db, tenant)
+    if ((payload.code is not None and payload.code != profile.code)
+        or (payload.provisioning is not None and payload.provisioning != profile.opening)
+        or (payload.isolation is not None and payload.isolation != "shared")
+        or (payload.region is not None and payload.region != tenant.region)):
+        raise ApiError(409, "tenant.identity_locked", "租户编码、开通方式、区域与隔离等级已锁定；区域或隔离变更请申请迁移")
+    db.add(profile)  # legacy workspaces acquire a stable identity before editable fields such as the subdomain change
     changes: dict[str, str] = {}
     region_changed = False
     timezone_changed = False
@@ -293,6 +311,10 @@ def update_tenant(
             root.name = payload.name
         tenant.name = payload.name
     if payload.slug is not None and payload.slug != tenant.slug:
+        try:
+            validate_subdomain(payload.slug)
+        except ValueError as exc:
+            raise ApiError(422, "tenant.invalid_subdomain", str(exc)) from None
         if db.scalar(select(Tenant.id).where(Tenant.slug == payload.slug, Tenant.id != tenant.id)):
             raise HTTPException(status_code=409, detail="企业标识已被使用")
         changes["slug"] = f"{tenant.slug} → {payload.slug}"
@@ -336,48 +358,34 @@ def update_tenant(
         if tenant.seat_limit != old_seats:
             changes["seat_limit"] = f"{old_seats} → {tenant.seat_limit}"
     if payload.admin_name or payload.admin_email or payload.admin_password:
+        primary = db.get(User, profile.primary_user_id) if profile.primary_user_id else None
+        if primary is None:
+            raise ApiError(409, "tenant.primary_transfer_required", "当前没有有效主管理员，请通过新的管理员邀请完成身份验证")
+        if payload.admin_email and str(payload.admin_email).lower().strip() != primary.email:
+            raise ApiError(409, "tenant.primary_transfer_required", "修改主管理员邮箱必须通过转交或新的管理员邀请验证")
         found = db.execute(
             select(User, Membership)
             .join(Membership, Membership.user_id == User.id)
-            .where(Membership.tenant_id == tenant.id, Membership.role == "tenant_admin", User.is_active.is_(True))
+            .where(Membership.tenant_id == tenant.id, Membership.role == "tenant_admin", User.is_active.is_(True),
+                   User.id == primary.id)
             .order_by(Membership.created_at)
             .limit(1)
         ).first()
         if found is None:
             raise HTTPException(status_code=409, detail="该企业还没有企业管理员（开通邀请尚未被接受），接受邀请后才能编辑管理员信息")
-        admin, admin_membership = found
-        new_email = str(payload.admin_email).strip().lower() if payload.admin_email else None
-        email_changes = bool(new_email) and new_email != admin.email
+        admin, _admin_membership = found
         name_changes = bool(payload.admin_name) and payload.admin_name != admin.display_name
         shared_with = _shared_with(db, admin.id, tenant.id)
-        if shared_with and (email_changes or name_changes or payload.admin_password):
-            # One person can administer several workspaces with one account. Editing "this workspace's administrator"
-            # must not silently rename or re-password that account for the others: give this workspace its own account.
-            if not (email_changes and payload.admin_password):
-                raise ApiError(
-                    409, "tenant.admin_shared",
-                    f"管理员账号「{admin.email}」同时也是 {'、'.join(shared_with)} 的成员，直接修改会影响这些企业。"
-                    "请同时填写新的邮箱和新密码，为本企业创建独立的管理员账号。",
-                )
-            if db.scalar(select(User.id).where(User.email == new_email)):
-                raise HTTPException(status_code=409, detail="企业管理员邮箱已注册，请使用其他邮箱")
-            own = User(
-                email=new_email, display_name=payload.admin_name or admin.display_name,
-                password_hash=hash_password(payload.admin_password), is_platform_admin=False,
+        if shared_with and (name_changes or payload.admin_password):
+            raise ApiError(
+                409, "tenant.admin_shared",
+                f"管理员账号「{admin.email}」同时也是 {'、'.join(shared_with)} 的成员，直接修改会影响这些企业。"
+                "请通过新的主管理员邀请完成身份验证与转交，原账号及其成员身份将保留。",
             )
-            db.add(own)
-            db.flush()
-            admin_membership.user_id = own.id  # this workspace's administrator is now the new account; the shared one is untouched
-            changes["admin_account"] = f"从共享账号 {admin.email} 拆分为本企业独立账号 {new_email}"
         else:
             if name_changes:
                 changes["admin_name"] = f"{admin.display_name} → {payload.admin_name}"
                 admin.display_name = payload.admin_name
-            if email_changes:
-                if db.scalar(select(User.id).where(User.email == new_email, User.id != admin.id)):
-                    raise HTTPException(status_code=409, detail="企业管理员邮箱已注册，请使用其他邮箱")
-                changes["admin_email"] = f"{admin.email} → {new_email}"
-                admin.email = new_email
             if payload.admin_password:
                 admin.password_hash = hash_password(payload.admin_password)
                 db.query(AuthSession).filter(AuthSession.user_id == admin.id, AuthSession.revoked_at.is_(None)).update(
@@ -533,6 +541,9 @@ def _tenant_response(
         else _latest_admin_invitations(db, [tenant.id])
     )
     invitation = invitations.get(tenant.id)
+    profile = db.get(TenantProfile, tenant.id)
+    if profile is not None:
+        invitation = db.get(MemberInvitation, profile.primary_invitation_id) if profile.primary_invitation_id else None
     state = _invitation_status(invitation)
     pending_invitation = invitation if state in {"pending", "expired"} else None
     member_count = db.scalar(
@@ -545,6 +556,7 @@ def _tenant_response(
             Membership.tenant_id == tenant.id,
             Membership.role == "tenant_admin",
             User.is_active.is_(True),
+            *([User.id == profile.primary_user_id] if profile and profile.primary_user_id else []),
         )
         .order_by(Membership.created_at)
         .limit(1)
@@ -553,6 +565,7 @@ def _tenant_response(
     defaults = PLAN_DEFAULTS[tenant.plan]
     grant = portal_grant_of(defaults["entitlements"], defaults["quotas"], tenant.plan) if tenant.status == "provisioning" else portal_grant(db, tenant.id)
     return PlatformTenantResponse(
+        code=profile.code if profile else tenant.slug.upper(),
         provisioning_id=db.scalar(select(TenantProvisioning.id).where(TenantProvisioning.tenant_id == tenant.id)) if tenant.status == "provisioning" else None,
         id=tenant.id,
         name=tenant.name,

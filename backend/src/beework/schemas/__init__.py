@@ -15,6 +15,7 @@ from pydantic import (
 )
 
 from beework.api.conventions import ApiError, validate_public_https_url
+from beework.schemas.tenant_profile import ProfileFields
 from beework.tenant_identifiers import validate_subdomain
 
 
@@ -23,7 +24,13 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
-class CreateTenantRequest(BaseModel):
+class CreateTenantRequest(ProfileFields):
+    code: str | None = Field(default=None, max_length=24, pattern=r"^[A-Z0-9][A-Z0-9-]*[A-Z0-9]$")
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def normalize_code(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
     name: str = Field(min_length=2, max_length=160)
     slug: str = Field(pattern="^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$")
     seat_limit: int = Field(ge=1, le=100000)
@@ -76,8 +83,14 @@ class CreateTenantRequest(BaseModel):
 
 
 class UpdateTenantRequest(BaseModel):
-    """Platform admin edit of a tenant: any subset of the fields the create form has. ``admin_*`` edit the first tenant
-    administrator's account; ``admin_password`` resets it (their sessions end)."""
+    """Platform edits; immutable identity fields are checked against persisted values.
+
+    Administrator email changes use the verified ownership invitation endpoint.
+    """
+
+    code: str | None = None
+    provisioning: str | None = None
+    isolation: str | None = None
 
     name: str | None = Field(default=None, min_length=2, max_length=160)
     slug: str | None = Field(default=None, pattern="^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$")
@@ -175,6 +188,7 @@ class TenantMembershipResponse(BaseModel):
 
 
 class PlatformTenantResponse(BaseModel):
+    code: str = ""
     provisioning_id: UUID | None = None
     id: UUID
     name: str

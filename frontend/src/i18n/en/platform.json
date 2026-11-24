@@ -1,4 +1,13 @@
 {
+  "tenantIdentity": {
+    "unavailable": "The current primary administrator is unavailable. Transfer ownership or send an invitation.", "missing": "No primary administrator is assigned. Transfer ownership or send an invitation.",
+    "openings": { "legacy": "Existing tenant", "formal": "Formal", "trial": "Trial" }, "shared": "Shared",
+    "title": "Company profile and primary administrator", "loading": "Loading…", "code": "Tenant code", "codeHint": "Defaults to the uppercase workspace identifier. Locked after creation.",
+    "country": "Country / region", "size": "Company size", "locked": "Code: {{code}} · Opening: {{opening}} · Isolation: {{isolation}} (locked)", "contract": "Contract: {{start}} – {{end}}", "regionLocked": "The region is locked after creation. Changes require a migration plan.",
+    "save": "Save company profile", "saved": "Saved", "failed": "Unable to save", "primary": "Primary administrator", "pending": "Awaiting invitation acceptance", "invitationPending": "A new primary administrator invitation is pending.",
+    "transferHint": "Transfer ownership to an active administrator in this workspace. The previous administrator keeps their membership.", "choose": "New primary administrator", "transfer": "Transfer primary ownership",
+    "inviteTitle": "Invite a new primary administrator", "inviteHint": "The current primary administrator remains in place until the new person accepts. Sending another invitation invalidates the previous pending link.", "name": "Name", "email": "Email", "invite": "Send verification invitation"
+  },
   "provisioning": {
     "progress": "Setup progress",
     "title": "Setting up the workspace", "succeeded": "Workspace ready", "hint": "Completed steps are saved. Retrying continues from the failed step.",

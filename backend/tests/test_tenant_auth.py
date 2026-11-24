@@ -877,6 +877,7 @@ class TenantAuthTests(unittest.TestCase):
             self.assertIsNone(db.scalar(select(Tenant.id).where(Tenant.name == "Reserved")))
             self.assertIsNone(db.scalar(select(User.id).where(User.email == "reserved@example.com")))
 
+    @mock.patch.object(settings, "tenant_lifecycle_review", True)
     def test_platform_admin_can_create_tenant(self) -> None:
         self.login(
             email="platform@example.com",
@@ -1593,27 +1594,27 @@ class TenantAuthTests(unittest.TestCase):
         bad = self.client.post("/api/v1/auth/logout", headers={**self.csrf_headers(), "Origin": "http://evil.example.com"})
         self.assertEqual(bad.status_code, 403)
 
-    def test_platform_admin_edits_every_create_field(self) -> None:
+    def test_platform_admin_edits_unlocked_fields(self) -> None:
         self.login(email="platform@example.com", password="platform admin safe password")
         url = f"/api/v1/platform/tenants/{self.tenant_id}"
         edited = self.client.patch(
             url,
-            json={"slug": "acme-renamed", "region": "eu_west", "admin_name": "New Owner", "admin_email": "NewOwner@Example.com",
+            json={"slug": "acme-renamed", "admin_name": "New Owner",
                   "admin_password": "a-brand-new-password"},
             headers=self.csrf_headers(),
         )
         self.assertEqual(edited.status_code, 200, edited.text)
         body = edited.json()
-        self.assertEqual((body["slug"], body["region"], body["admin_name"], body["admin_email"]), ("acme-renamed", "eu_west", "New Owner", "newowner@example.com"))
+        self.assertEqual((body["slug"], body["admin_name"], body["admin_email"]), ("acme-renamed", "New Owner", "admin@example.com"))
         with self.session_factory() as db:
             audit = db.scalar(select(AuditEvent).where(AuditEvent.action == "tenant.updated", AuditEvent.tenant_id.is_(None)))
             self.assertEqual(audit.details["admin_password"], "已重置")
             self.assertNotIn("a-brand-new-password", str(audit.details))
-        # The administrator signs in with the new address and password; the old password no longer works.
+        # Resetting the password retains the primary administrator's address.
         self.client.post("/api/v1/auth/logout", headers=self.csrf_headers())
-        old = self.client.post("/api/v1/auth/login", json={"email": "newowner@example.com", "password": "correct horse battery"})
+        old = self.client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": "correct horse battery"})
         self.assertEqual(old.status_code, 401)
-        self.login(email="newowner@example.com", password="a-brand-new-password")
+        self.login(email="admin@example.com", password="a-brand-new-password")
 
     def test_edit_rejects_taken_slug_taken_email_and_trial_date_outside_trial(self) -> None:
         self.login(email="platform@example.com", password="platform admin safe password")

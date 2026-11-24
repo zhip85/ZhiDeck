@@ -26,6 +26,7 @@ from beework.models import (
 )
 from beework.models.tenant_provisioning import TenantProvisioning
 from beework.tenant_lifecycle import record_lifecycle_audit
+from beework.tenant_profiles import profile_of
 from beework.worker.queue import job_handler
 
 STEPS = ("record", "organization", "roles", "security", "templates", "subscription", "administrator")
@@ -87,6 +88,8 @@ def apply_step(db: Session, row: TenantProvisioning, tenant: Tenant, step: str) 
                             portal_mode=config.get("portal_mode"), portal_seats=config.get("portal_seats"),
                             portal_overage=config.get("portal_overage"), provisioning=True)
     elif step == "administrator":
+        profile = profile_of(db, tenant)
+        db.add(profile)
         if db.scalar(select(User.id).where(User.email == config["admin_email"])):
             raise ProvisioningStepError("admin_email_conflict")
         root = db.scalar(select(Organization).where(Organization.tenant_id == tenant.id, Organization.parent_id.is_(None)))
@@ -95,11 +98,14 @@ def apply_step(db: Session, row: TenantProvisioning, tenant: Tenant, step: str) 
         if config["send_admin_invitation"]:
             token = secrets.token_urlsafe(32)
             expires = datetime.now(UTC) + timedelta(days=7)
-            db.add(MemberInvitation(
+            invitation = MemberInvitation(
                 tenant_id=tenant.id, email=config["admin_email"], invitee_name=config["admin_name"],
                 role="tenant_admin", organization_id=root.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
                 status="pending", invited_by=row.requested_by, expires_at=expires,
-            ))
+            )
+            db.add(invitation)
+            db.flush()
+            profile.primary_invitation_id = invitation.id
             send_mail(db, tenant_id=tenant.id, to=config["admin_email"], template="tenant_admin_invitation",
                       context={"tenant_name": tenant.name, "admin_name": config["admin_name"],
                                "invitation_url": f"{settings.app_origin}/invite?token={token}",
@@ -110,6 +116,7 @@ def apply_step(db: Session, row: TenantProvisioning, tenant: Tenant, step: str) 
             db.add(admin)
             db.flush()
             db.add(Membership(tenant_id=tenant.id, user_id=admin.id, organization_id=root.id, role="tenant_admin"))
+            profile.primary_user_id = admin.id
         tenant.status = config["final_status"]
         tenant.status_changed_at = datetime.now(UTC)
         if tenant.status == "trial":

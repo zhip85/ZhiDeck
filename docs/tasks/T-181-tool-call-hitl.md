@@ -76,6 +76,18 @@ T-071 已经做了**终端用户确认**：写操作没有确认时抛 `ToolConf
 - **是否连过真实第三方引擎**：已通过真实本地 PostgreSQL、Valkey、LiteLLM 和 Worker 运行全量测试。
 - **遗留问题**：子智能体调用本期不支持审批（按原设计保持）。
 
+### 复审修复（2026-11-24）
+
+- **问题 1（P1）**：驳回、撤回、超时的会话反馈原先另开会话并提交，外层审批事务回滚后会留下反馈。现改为在审批事务内写入，并放在 savepoint 中，写入失败不影响审批事务。
+- **问题 2（P2）**：工具执行成功后，会话反馈写入失败会把审批单标记为执行失败。现反馈失败只记录日志，执行结果保持不变。
+- **新增回归测试**（`backend/tests/test_tool_approval.py`，共 14 项）：`test_hitl_rejection_rollback_does_not_leave_feedback`、`test_hitl_feedback_failure_does_not_mark_successful_call_failed`。
+- **验证**：
+  - `test_tool_approval.py`：14 项全部通过；
+  - `test_approvals.py`：24 项全部通过；
+  - 对改动文件执行 `ruff check` 通过（顺带修复测试文件原有的导入排序）；
+  - 全量后端测试（PostgreSQL，main 提交 `7cb66ac`）：`Ran 1885 tests`，`OK`，0 失败。
+- **未执行**：`alembic check` 未通过，原因是 main 上已有的迁移漂移，与 T-181 无关（T-181 未改动模型和迁移）。其余迁移升级、降级、再升级步骤已执行。该漂移需单独处理。
+
 ## 待确认
 
 - 审批超时默认值（暂定 24 小时）与超时是否通知终端用户。

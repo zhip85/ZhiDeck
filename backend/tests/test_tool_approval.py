@@ -1,21 +1,27 @@
 """T-181: agent tool calls that need a human approval."""
 
 import unittest
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.approvals import apply_approved, ensure_policies
+import beework.api  # noqa: F401
+import beework.schemas  # noqa: F401
+from beework.approvals import apply_approved, decide, ensure_policies
 from beework.models import Base, Membership, Organization, Tenant, User
 from beework.models.approvals import ApprovalRequest
+from beework.models.assistants import Assistant
 from beework.models.capability_registry import CapabilityEntry
+from beework.models.conversations import Conversation, Message
 from beework.models.tools import ToolInvocation
 from beework.tools.executor import (
     PROVIDERS,
     ToolConfirmationRequired,
     ToolContext,
+    ToolError,
     ToolOutput,
     ToolSpec,
     invoke_tool,
@@ -68,7 +74,13 @@ class ToolApprovalTests(unittest.TestCase):
         self.db.add_all([root, admin])
         self.db.flush()
         self.db.add(Membership(tenant_id=tenant.id, user_id=admin.id, organization_id=root.id, role="tenant_admin"))
+        self.assistant = Assistant(tenant_id=tenant.id, organization_id=root.id, name="SupportBot", description="Customer support assistant")
+        self.db.add(self.assistant)
+        self.db.flush()
+        self.conversation = Conversation(tenant_id=tenant.id, assistant_id=self.assistant.id)
+        self.db.add(self.conversation)
         self.db.commit()
+        self.admin = admin
         self.tenant_id, self.source_id = tenant.id, uuid4()
         self.provider = Provider(self.tenant_id, self.source_id)
         self.saved = dict(PROVIDERS)
@@ -80,8 +92,14 @@ class ToolApprovalTests(unittest.TestCase):
         self.db.add(CapabilityEntry(tenant_id=self.tenant_id, kind="api_tool", source_id=self.source_id, identifier=identifier, name=identifier, writes=writes, approval_mode=mode))
         self.db.commit()
 
-    def ctx(self) -> ToolContext:
-        return ToolContext(tenant_id=self.tenant_id, allowed=frozenset({self.refund, self.weather}), run_id=uuid4(), assistant_id=None)
+    def ctx(self, conversation_id: UUID | None = None) -> ToolContext:
+        return ToolContext(
+            tenant_id=self.tenant_id,
+            allowed=frozenset({self.refund, self.weather}),
+            run_id=uuid4(),
+            conversation_id=conversation_id,
+            assistant_id=self.assistant.id,
+        )
 
     def requests(self) -> list[ApprovalRequest]:
         return list(self.db.scalars(select(ApprovalRequest)))
@@ -148,6 +166,142 @@ class ToolApprovalTests(unittest.TestCase):
         with self.assertRaises(ToolConfirmationRequired):  # not gated, and a write still needs confirmation
             invoke_tool(self.db, self.ctx(), self.refund, {"amount": 1})
         self.assertEqual((self.provider.executed, self.requests()), ([], []))
+
+    def test_hitl_approval_success_appends_execution_message_to_conversation(self) -> None:
+        self.entry("refund", "always", writes=True)
+        ctx = self.ctx(conversation_id=self.conversation.id)
+        result = invoke_tool(self.db, ctx, self.refund, {"amount": 50})
+        self.assertEqual(result.code, "tool.approval_pending")
+        (request,) = self.requests()
+        self.assertEqual(request.payload.get("conversation_id"), str(self.conversation.id))
+        self.assertEqual(request.payload.get("tool_title"), "Refund an order")
+
+        request.status, request.apply_status = "approved", "pending"
+        self.db.commit()
+        apply_approved(self.db, {"approval_id": str(request.id)})
+        self.db.commit()
+
+        messages = list(self.db.scalars(select(Message).where(Message.conversation_id == self.conversation.id)))
+        self.assertEqual(len(messages), 1)
+        msg = messages[0]
+        self.assertEqual(msg.role, "assistant")
+        self.assertEqual(msg.generator, "hitl_approval")
+        self.assertIn("【操作已执行】", msg.content)
+        self.assertIn("Refund an order", msg.content)
+        self.assertIn("done", msg.content)
+
+    def test_hitl_approval_rejection_appends_rejection_message_to_conversation(self) -> None:
+        self.entry("refund", "always", writes=True)
+        ctx = self.ctx(conversation_id=self.conversation.id)
+        invoke_tool(self.db, ctx, self.refund, {"amount": 50})
+        (request,) = self.requests()
+
+        decide(self.db, request, self.admin.id, approve=False, comment="单笔退款超出权限限制")
+        self.db.commit()
+
+        messages = list(self.db.scalars(select(Message).where(Message.conversation_id == self.conversation.id)))
+        self.assertEqual(len(messages), 1)
+        msg = messages[0]
+        self.assertEqual(msg.role, "assistant")
+        self.assertEqual(msg.generator, "hitl_approval")
+        self.assertIn("【操作未获批准】", msg.content)
+        self.assertIn("Refund an order", msg.content)
+        self.assertIn("审批意见：单笔退款超出权限限制", msg.content)
+
+    def test_hitl_rejection_rollback_does_not_leave_feedback(self) -> None:
+        self.entry("refund", "always", writes=True)
+        conversation_id = self.conversation.id
+        invoke_tool(self.db, self.ctx(conversation_id=conversation_id), self.refund, {"amount": 50})
+        (request,) = self.requests()
+        request_id = request.id
+
+        decide(self.db, request, self.admin.id, approve=False, comment="不批准")
+        self.db.rollback()
+
+        self.assertIsNone(self.db.scalar(select(Message).where(Message.conversation_id == conversation_id)))
+        self.assertEqual(self.db.get(ApprovalRequest, request_id).status, "pending")
+
+    def test_hitl_feedback_failure_does_not_mark_successful_call_failed(self) -> None:
+        self.entry("refund", "always", writes=True)
+        ctx = self.ctx(conversation_id=self.conversation.id)
+        invoke_tool(self.db, ctx, self.refund, {"amount": 50})
+        (request,) = self.requests()
+        request_id = request.id
+        request.status, request.apply_status = "approved", "pending"
+        self.db.commit()
+
+        with patch("beework.conversations.append_message", side_effect=RuntimeError("feedback write failed")) as append:
+            apply_approved(self.db, {"approval_id": str(request_id)})
+            self.db.commit()
+
+        append.assert_called_once()
+        self.assertIsNotNone(self.db.scalar(select(ToolInvocation).where(
+            ToolInvocation.idempotency_key == f"approval:{request_id}", ToolInvocation.status == "ok",
+        )))
+        self.assertEqual(self.db.get(ApprovalRequest, request_id).apply_status, "succeeded")
+
+    def test_hitl_approval_withdrawal_appends_cancelled_message_to_conversation(self) -> None:
+        from beework.approvals import _withdraw
+
+        self.entry("refund", "always", writes=True)
+        ctx = self.ctx(conversation_id=self.conversation.id)
+        invoke_tool(self.db, ctx, self.refund, {"amount": 50})
+        (request,) = self.requests()
+
+        _withdraw(self.db, request, self.admin.id)
+        self.db.commit()
+
+        messages = list(self.db.scalars(select(Message).where(Message.conversation_id == self.conversation.id)))
+        self.assertEqual(len(messages), 1)
+        msg = messages[0]
+        self.assertIn("【操作已取消】", msg.content)
+        self.assertIn("撤回", msg.content)
+
+    def test_hitl_approval_execution_error_appends_failure_message_to_conversation(self) -> None:
+        self.entry("refund", "always", writes=True)
+        self.provider.execute = lambda db, ctx, spec, args: (_ for _ in ()).throw(ToolError("timeout", "第三方网关连接超时"))
+        ctx = self.ctx(conversation_id=self.conversation.id)
+        invoke_tool(self.db, ctx, self.refund, {"amount": 50})
+        (request,) = self.requests()
+
+        request.status, request.apply_status = "approved", "pending"
+        self.db.commit()
+        apply_approved(self.db, {"approval_id": str(request.id)})
+        self.db.commit()
+
+        self.assertEqual(request.apply_status, "failed")
+        messages = list(self.db.scalars(select(Message).where(Message.conversation_id == self.conversation.id)))
+        self.assertEqual(len(messages), 1)
+        msg = messages[0]
+        self.assertIn("【操作执行失败】", msg.content)
+        self.assertIn("第三方网关连接超时", msg.content)
+
+    def test_hitl_approval_cross_tenant_isolation(self) -> None:
+        tenant_b = Tenant(name="Beta", slug="beta")
+        self.db.add(tenant_b)
+        self.db.flush()
+        root_b = Organization(tenant_id=tenant_b.id, name="Beta")
+        self.db.add(root_b)
+        self.db.flush()
+        assistant_b = Assistant(tenant_id=tenant_b.id, organization_id=root_b.id, name="BotB", description="")
+        self.db.add(assistant_b)
+        self.db.flush()
+        conv_b = Conversation(tenant_id=tenant_b.id, assistant_id=assistant_b.id)
+        self.db.add(conv_b)
+        self.db.commit()
+
+        self.entry("refund", "always", writes=True)
+        ctx = self.ctx(conversation_id=conv_b.id)
+        invoke_tool(self.db, ctx, self.refund, {"amount": 50})
+        (request,) = self.requests()
+
+        request.status, request.apply_status = "approved", "pending"
+        self.db.commit()
+        apply_approved(self.db, {"approval_id": str(request.id)})
+        self.db.commit()
+
+        messages = list(self.db.scalars(select(Message).where(Message.conversation_id == conv_b.id)))
+        self.assertEqual(messages, [])
 
 
 if __name__ == "__main__":

@@ -47,6 +47,35 @@ T-071 已经做了**终端用户确认**：写操作没有确认时抛 `ToolConf
 - 审批中心页面已打开检查；审批 API 的权限、通知与审计行为由对应测试覆盖。
 - 本次真实模型运行时出现 Langfuse span 导出超时，因此真实 trace 互相追溯尚未验收；任务按有条件完成记录，待单独复验 trace。
 
+## 进阶闭环（2026-11-24，HITL 体验补齐）
+
+解决工具审批结果与终端会话断联的体验痛点：
+1. **会话元数据贯通**：提交审批单时记录 `conversation_id`、`agent_name`、`tool_title`；
+2. **执行结果回写会话**：审批通过后由 Worker 执行工具，执行成功后自动向原始会话追加 `【操作已执行】` 消息（含脱敏后的执行结果），并唤醒会话；执行失败则回写失败提示；
+3. **驳回/超时通知回写会话**：审批被驳回或撤回/超时关闭时，自动向原会话追加 `【操作未获批准】` 消息（含驳回原因），闭环用户体验。
+
+## 完成记录（2026-11-24）
+
+- **改动文件**：
+  - `backend/src/beework/tools/executor.py`：`ToolContext` 新增 `conversation_id` 字段；
+  - `backend/src/beework/runtime/tool_runtime.py`、`backend/src/beework/runtime/executor.py`：传递并向下透传 `run.conversation_id`；
+  - `backend/src/beework/approvals.py`：新增 `approval_terminal_handler` 装饰器，在驳回（reject）、撤回（withdraw）和过期（sweep）时自动分发给对应 action 的终端状态处理器；
+  - `backend/src/beework/tools/approval_gate.py`：
+    - `_submit`：审批单 Payload 写入 `conversation_id`、`agent_name`、`tool_title`；
+    - `run_approved_call`：执行工具后，通过 `append_hitl_feedback` 自动向原会话写入 `【操作已执行】`（含脱敏结果）或 `【操作执行失败】` 消息；
+    - `handle_terminal_tool_approval`：审批驳回、撤回或过期时，向原会话写入 `【操作未获批准】`（含管理员驳回意见）或 `【操作已取消】` 消息；
+  - `backend/tests/test_tool_approval.py`：新增 5 项单元测试，覆盖审批成功回写会话、驳回回写会话、撤回回写会话、执行失败回写、以及跨租户隔离测试。
+- **迁移**：无新增迁移（复用已有字段与 payload）。
+- **接口**：无破坏性变更；复用现有审批流与会话消息接口。
+- **验证命令与结果**：
+  - `docker compose exec api ruff check src tests`：通过（All checks passed!）；
+  - `docker compose exec web sh -c "npx tsc -b && npm run lint && npm run build"`：通过（0 errors）；
+  - `docker compose exec api python -m unittest tests/test_tool_approval.py`：12 项测试全部通过（含新增 5 项）；
+  - `docker compose exec api python -m unittest discover -s /app/tests -p "test_approvals.py"`：24 项测试全部通过；
+  - `./scripts/test-postgres.sh`：迁移升降级、模型一致性检查、全量 1881 项测试通过（0 失败，3 项跳过，耗时 1693s）。
+- **是否连过真实第三方引擎**：已通过真实本地 PostgreSQL、Valkey、LiteLLM 和 Worker 运行全量测试。
+- **遗留问题**：子智能体调用本期不支持审批（按原设计保持）。
+
 ## 待确认
 
 - 审批超时默认值（暂定 24 小时）与超时是否通知终端用户。

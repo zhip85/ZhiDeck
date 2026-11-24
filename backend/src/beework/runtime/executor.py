@@ -245,7 +245,7 @@ def _intent_runtime(
     def invoke(target: Candidate, args: dict[str, Any], stream: Callable[[str], None] | None = None):
         with Session(bind=bind) as side:
             ctx = ToolContext(
-                tenant_id=run.tenant_id, allowed=frozenset({target.tool}), run_id=run.id, assistant_id=run.assistant_id, end_user=end_user,
+                tenant_id=run.tenant_id, allowed=frozenset({target.tool}), run_id=run.id, conversation_id=run.conversation_id, assistant_id=run.assistant_id, end_user=end_user,
                 guard_output=guard, span=trace.span, environment=run.environment, check_stop=check_stop, stream=stream, deadline=deadline,
             )
             result = invoke_tool(side, ctx, target.tool, args)
@@ -535,6 +535,7 @@ def _execute_run(
             if dsl.tools.mounts:  # what the agent mounted and ticked, through the controlled executor; one span per call
                 tool_runtime = ToolRuntime(
                     bind, dsl, tenant_id=run.tenant_id, run_id=run.id, assistant_id=run.assistant_id,
+                    conversation_id=run.conversation_id,
                     end_user=str(end_user_id) if end_user_id else None, guard_output=guard_tool_output, span=trace.span,
                     environment=run.environment, check_stop=check_stop, clock=clock, max_calls=dsl.limits.max_tool_calls,
                     deadline=started + dsl.limits.timeout_seconds,

@@ -50,6 +50,7 @@ def _alias(index: int, spec: ToolSpec) -> str:
 class ToolRuntime:
     def __init__(
         self, bind: Any, dsl: AssistantDSLv1, *, tenant_id: UUID, run_id: UUID | None, assistant_id: UUID | None,
+        conversation_id: UUID | None = None,
         end_user: str | None = None, guard_output: Callable[[str], str] = lambda text: text,
         span: Callable[[str], AbstractContextManager] = lambda name: nullcontext(),
         depth: int = 1, allow_agents: bool = True, environment: str = "production",
@@ -65,6 +66,7 @@ class ToolRuntime:
         self.max_calls, self._calls, self._seen_calls = max_calls, 0, set()
         self.ctx = ToolContext(
             tenant_id=tenant_id, allowed=frozenset(tool.spec.name for tool in self.offered), run_id=run_id,
+            conversation_id=conversation_id,
             assistant_id=assistant_id, end_user=end_user, depth=depth, guard_output=guard_output, span=span,
             environment=environment, check_stop=check_stop, deadline=deadline,
         )

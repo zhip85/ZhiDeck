@@ -55,6 +55,9 @@ class ApplyContext:
 
 ActionExecutor = Callable[[Session, ApplyContext], None]
 ACTIONS: dict[str, ActionExecutor] = {}
+# Terminal status hooks (e.g. T-181 HITL feedback when rejected/withdrawn/expired): (db, request, status, comment).
+TerminalStatusHandler = Callable[[Session, ApprovalRequest, str, str | None], None]
+TERMINAL_STATUS_HANDLERS: dict[str, TerminalStatusHandler] = {}
 # Notification hooks (T-023 registers the in-app notifier): (db, event, request, recipient user ids).
 Notifier = Callable[[Session, str, ApprovalRequest, list[UUID]], None]
 NOTIFIERS: list[Notifier] = []
@@ -68,6 +71,25 @@ def approval_action(name: str) -> Callable[[ActionExecutor], ActionExecutor]:
         return executor
 
     return register
+
+
+def approval_terminal_handler(name: str) -> Callable[[TerminalStatusHandler], TerminalStatusHandler]:
+    def register(handler: TerminalStatusHandler) -> TerminalStatusHandler:
+        TERMINAL_STATUS_HANDLERS[name] = handler
+        return handler
+
+    return register
+
+
+def _handle_terminal_status(db: Session, request: ApprovalRequest, status: str, comment: str | None = None) -> None:
+    if request.action == "tool.call" and "tool.call" not in TERMINAL_STATUS_HANDLERS:
+        import beework.tools.approval_gate  # noqa: F401
+    handler = TERMINAL_STATUS_HANDLERS.get(request.action)
+    if handler is not None:
+        try:
+            handler(db, request, status, comment)
+        except Exception:
+            logger.exception("Terminal status handler for %s failed", request.action)
 
 
 @dataclass
@@ -360,6 +382,7 @@ def decide(db: Session, request: ApprovalRequest, actor_id: UUID, *, approve: bo
         _audit(db, request, "approval.rejected", actor_id, level=str(request.current_level))
         _notify(db, "approval.rejected", request, [request.requester_id])
         _announce(db, request, "rejected")
+        _handle_terminal_status(db, request, "rejected", comment)
     elif request.current_level < len(levels):
         _audit(db, request, "approval.level_approved", actor_id, level=str(request.current_level))
         request.current_level += 1
@@ -396,6 +419,7 @@ def _withdraw(db: Session, request: ApprovalRequest, actor_id: UUID | None) -> N
     request.decided_at = utc_now()
     _audit(db, request, "approval.withdrawn", actor_id)
     _announce(db, request, "withdrawn")
+    _handle_terminal_status(db, request, "withdrawn", None)
 
 
 def withdraw(db: Session, request: ApprovalRequest, actor_id: UUID) -> ApprovalRequest:
@@ -446,6 +470,8 @@ def apply_approved(db: Session, payload: dict[str, Any]) -> None:
     )
     if request is None or request.status != "approved" or request.apply_status != "pending":
         return
+    if request.action == "tool.call" and "tool.call" not in ACTIONS:
+        import beework.tools.approval_gate  # noqa: F401
     executor = ACTIONS.get(request.action)
     try:
         if executor is None:
@@ -480,6 +506,7 @@ def sweep(db: Session, *, now: datetime | None = None) -> None:
             request.decided_at = current
             _audit(db, request, "approval.expired", None)
             _notify(db, "approval.expired", request, [request.requester_id])
+            _handle_terminal_status(db, request, "expired", None)
         elif age >= REMIND_AFTER and request.reminded_at is None:
             request.reminded_at = current
             _notify(db, "approval.reminder", request, current_approvers(request))

@@ -98,6 +98,7 @@ class ToolContext:
     # Names of the tools the agent mounted and ticked (演进 PRD 7.6, 15.3); anything else is refused.
     allowed: frozenset[str]
     run_id: UUID | None = None
+    conversation_id: UUID | None = None
     assistant_id: UUID | None = None
     end_user: str | None = None
     depth: int = 1

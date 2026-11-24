@@ -42,7 +42,18 @@ from beework.models.testcases import AssistantTestCase
 from beework.runtime.dsl import AssistantDSLv1
 from beework.runtime.errors import RuntimeFailure
 from beework.runtime.executor import LLMFactory, execute_run, gateway_llm_for
-from beework.runtime.intent import ClassifyResult, IntentClassifier, LlmJsonClassifier, decide
+from beework.runtime.intent import (
+    ClassifyResult,
+    IntentClassifier,
+    IntentDecision,
+    LlmJsonClassifier,
+    classifier_candidates,
+    decide,
+    extract_arguments,
+    matching_rule,
+    select_faq_answer,
+)
+from beework.runtime.retrieval import EngineRetriever
 from beework.test_cases import ENVIRONMENT, _content_text, resolve_target
 from beework.worker.events import publish_run_event
 from beework.worker.queue import enqueue, job_handler
@@ -58,6 +69,7 @@ STALE_AFTER = timedelta(hours=2)
 LEASE_AFTER = timedelta(minutes=15)
 DATASET_SOURCES = ("test_cases", "csv", "annotations")
 ROUTE_THRESHOLDS = tuple(round(0.3 + index * 0.05, 2) for index in range(14))
+ROUTE_EVALUATION_VERSION = 2  # Pre-fix evaluations may have classified knowledge bases; never use them to publish.
 
 JUDGE_SYSTEM = (
     "你是严格的 AI 助理评测员。根据【用户输入】和【期望行为】评判【助理的实际回复】。"
@@ -260,6 +272,8 @@ def create_evaluation(
     items: list[dict[str, Any]], metrics: list[str], threshold: int, judge_model_id: UUID | None,
     route_model_id: UUID | None, user_id: UUID | None,
 ) -> Evaluation:
+    if dataset.get("mode") == "route":
+        dataset = {**dataset, "route_evaluation_version": ROUTE_EVALUATION_VERSION}
     evaluation = Evaluation(
         tenant_id=assistant.tenant_id, assistant_id=assistant.id, name=name, target=target, target_label=target_label, dataset=dataset,
         items=items, metrics=metrics, threshold=threshold, judge_model_id=judge_model_id,
@@ -319,9 +333,10 @@ def route_analysis(results: list[dict[str, Any]], *, target_accuracy: int = 95) 
         direct = [
             item for item in routed
             if item.get("direct_eligible")
-            and item.get("confidence") is not None
-            and item["confidence"] >= threshold
-            and (item.get("second_confidence") is None or item["confidence"] - item["second_confidence"] >= item.get("margin", 0))
+            and (item.get("always_direct") or (
+                item.get("confidence") is not None and item["confidence"] >= threshold
+                and (item.get("second_confidence") is None or item["confidence"] - item["second_confidence"] >= item.get("margin", 0))
+            ))
         ]
         correct = sum(item.get("direct_route", item["predicted_route"]) == item["expected_route"] for item in direct)
         calibration.append({
@@ -397,6 +412,7 @@ def route_evaluation_gate(db: Session, assistant: Assistant, threshold: int) -> 
             Evaluation.tenant_id == assistant.tenant_id,
             Evaluation.assistant_id == assistant.id,
             Evaluation.dataset["mode"].as_string() == "route",
+            Evaluation.dataset["route_evaluation_version"].as_integer() == ROUTE_EVALUATION_VERSION,
             Evaluation.target["kind"].as_string() == "draft",
             Evaluation.target["draft_row_version"].as_integer() == assistant.row_version,
             Evaluation.target["route_cases_fingerprint"].as_string() == cases_fingerprint,
@@ -578,31 +594,46 @@ def _run_items(db, evaluation, assistant, dsl, version_id, label, judge, llm_fac
 
 
 def _run_route_item(db, evaluation, item, dsl, classifier, scope) -> dict[str, Any]:
-    candidates = intent_service.build_candidates(
-        db, evaluation.tenant_id, intent_service.config_from_dsl(dsl), scope, item["input"], dsl.oc.intent.recall_k
-    )
-    classification = classifier.classify(item["input"], [], candidates) if candidates else ClassifyResult()
-    config = dsl.oc.intent.model_copy(update={"enabled": True, "priority_rules_enabled": False, "rules": []})
-    decision = decide(
-        text=item["input"],
-        candidates=candidates,
-        config=config,
-        classify=lambda _text: classification,
-    )
+    config = dsl.oc.intent
+    query = item["input"]
+    callable_by_id = scope.callable_by_id() if hasattr(scope, "callable_by_id") else None
+    rule = matching_rule(config.rules, query, callable_by_id or {}) if config.enabled and config.priority_rules_enabled else None
+    classification = ClassifyResult()
+    if rule is not None:
+        decision = decide(text=query, candidates=[], config=config, classify=None, callable_by_id=callable_by_id)
+    else:
+        bases = [intent_service.candidate_of(entry) for entry in getattr(scope, "entries", {}).values() if entry.kind == "kb"]
+        hit = select_faq_answer(bases, lambda base: intent_service.faq_answer(db.get_bind(), evaluation.tenant_id, base, query, EngineRetriever()))
+        if hit is not None:
+            decision = IntentDecision(path="A", source="faq", target=hit[0])
+        elif not config.enabled:
+            decision = IntentDecision(path="B", handoff="disabled")
+        else:
+            candidates = classifier_candidates(intent_service.build_candidates(
+                db, evaluation.tenant_id, intent_service.config_from_dsl(dsl), scope, query, config.recall_k
+            ))
+            classification = classifier.classify(query, [], candidates) if candidates else ClassifyResult()
+            decision = decide(text=query, candidates=candidates, config=config, classify=lambda _text: classification)
     candidate = decision.target
+    direct_eligible = bool(candidate and not candidate.writes and (candidate.kind == "kb" or candidate.direct))
+    if direct_eligible and candidate.kind != "kb":
+        slots = extract_arguments(
+            getattr(classifier, "llm", None), candidate, query, [], callbacks=getattr(classifier, "callbacks", []),
+        )
+        if slots.status != "ok":
+            direct_eligible = False
+            if decision.path == "A":
+                decision.to_b({"missing": "slots_missing", "invalid": "slots_invalid"}.get(slots.status, "slots_failed"))
     predicted_route = candidate.id if decision.path == "A" and candidate is not None else "l3"
     top = classification.scored[0] if classification.scored else None
     second = classification.scored[1].confidence if len(classification.scored) > 1 else None
-    direct_eligible = bool(candidate and not candidate.writes and (candidate.kind == "kb" or candidate.direct))
-    direct_route = candidate.id if direct_eligible and candidate is not None else None
     expected_route = item["expected_route"]
     correct = predicted_route == expected_route
-    reason = decision.reason or (decision.handoff if decision.path == "B" else decision.source)
     return {
         "status": "passed" if correct else "failed",
         "scores": {"route_accuracy": correct},
         "output": candidate.name if predicted_route != "l3" and candidate else "L3",
-        "reason": reason,
+        "reason": decision.handoff if decision.path == "B" else decision.reason or decision.source,
         "run_id": None,
         "latency_ms": classification.ms,
         "expected_route": expected_route,
@@ -612,8 +643,9 @@ def _run_route_item(db, evaluation, item, dsl, classifier, scope) -> dict[str, A
         "confidence": top.confidence if top else None,
         "second_confidence": second,
         "direct_eligible": direct_eligible,
-        "direct_route": direct_route,
-        "margin": dsl.oc.intent.margin,
+        "direct_route": candidate.id if direct_eligible else None,
+        "always_direct": decision.path == "A" and decision.source in ("rule", "faq"),
+        "margin": config.margin,
     }
 
 

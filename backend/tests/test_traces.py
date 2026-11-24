@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -20,10 +21,12 @@ from beework.integrations import langfuse as lf
 from beework.main import app
 from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
 from beework.models.assistants import Assistant
+from beework.models.capability_registry import CapabilityEntry
 from beework.models.conversations import Conversation
 from beework.models.jobs import RunEvent
 from beework.models.runtime import Run
 from beework.models.tools import ToolInvocation
+from beework.models.usage import UsageFact
 from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
 
@@ -203,7 +206,11 @@ class TraceTests(unittest.TestCase):
         self.assertIsNone(self.client.get(f"/api/v1/traces/{self.make_run().id}", headers=headers).json()["route"])
 
     def test_the_summary_counts_paths_reasons_failures_and_what_each_cost(self) -> None:
-        order = {"name": "get_order", "kind": "api_tool"}
+        entry_id, source_id = uuid4(), uuid4()
+        tool_name = f"api:{source_id}:get_order"
+        with self.session_factory.begin() as db:
+            db.add(CapabilityEntry(id=entry_id, tenant_id=self.ids["enterprise"]["tenant"], kind="api_tool", source_id=source_id, identifier="get_order", name="get_order"))
+        order = {"id": str(entry_id), "name": "get_order", "kind": "api_tool"}
         runs = [
             self.route_run(route={"path": "A", "target": order, "confidence": 0.9}, latency=200),
             self.route_run(route={"path": "A", "target": order, "confidence": 0.8}, latency=400),
@@ -215,7 +222,7 @@ class TraceTests(unittest.TestCase):
         ]
         with self.session_factory.begin() as db:
             for n in range(3):
-                db.add(ToolInvocation(tenant_id=self.ids["enterprise"]["tenant"], run_id=runs[0].id, call_index=n, tool_name="api:get_order", source="api", status="ok", duration_ms=5))
+                db.add(ToolInvocation(tenant_id=self.ids["enterprise"]["tenant"], run_id=runs[0].id, call_index=n, tool_name=tool_name, source="api", status="ok", duration_ms=5))
         headers = self.login()
         with patch.object(traces, "datetime", wraps=datetime) as clock:
             clock.now.return_value = NOW
@@ -225,10 +232,56 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(body["failed_capabilities"], [{"key": "get_order", "count": 1}])
         by_path = {c["key"]: c for c in body["by_path"]}
         self.assertEqual((by_path["A"]["runs"], by_path["A"]["tokens_in"], by_path["A"]["tokens_out"], by_path["A"]["tool_calls"], by_path["A"]["avg_latency_ms"]), (2, 20, 10, 3, 300))
-        self.assertEqual([(c["key"], c["runs"]) for c in body["by_capability"]], [("get_order", 2)])
+        self.assertEqual([(c["key"], c["runs"]) for c in body["by_capability"]], [(tool_name, 2)])
         self.assertEqual(self.client.get("/api/v1/traces/route-summary", params={"days": 0}, headers=headers).status_code, 422)
         foreign = self.login("enterprise", tenant="other")
         self.assertIn(self.client.get("/api/v1/traces/route-summary", headers=foreign).status_code, (403, 404))
+
+    def test_billed_points_include_path_b_calls_without_repeating_planner_costs(self) -> None:
+        tenant = self.ids["enterprise"]["tenant"]
+        assistant = self.ids["enterprise"]["assistant"]
+        run = self.route_run(route={"path": "B", "handoff": "low_confidence"})
+        foreign = self.route_run("other", route={"path": "B"})
+        private = self.route_run(route={"path": "B"}, conversation=self.conversation(source="portal"))
+        with self.session_factory.begin() as db:
+            for n, name in enumerate(("agent:one", "agent:one", "api:two")):
+                db.add(ToolInvocation(tenant_id=tenant, run_id=run.id, call_index=n, tool_name=name, source="agent" if n < 2 else "api", status="ok", duration_ms=10))
+            for request, point, tool in (("planner", "1.2345", None), ("leaf", "2.3456", "agent:one")):
+                db.add(UsageFact(request_id=request, tenant_id=tenant, assistant_id=assistant, environment="production", source="api", started_at=NOW, points=Decimal(point), run_id=run.id, tool_name=tool, tokens_in=100, tokens_out=50))
+            # Wrong-tenant, wrong-environment, private and legacy unlinked facts must not leak into totals.
+            for request, owner, rid, env in (("foreign", self.ids["other"]["tenant"], run.id, "production"), ("wrong-env", tenant, run.id, "development"), ("private", tenant, private.id, "production"), ("legacy", tenant, None, "production"), ("other-run", tenant, foreign.id, "production")):
+                db.add(UsageFact(request_id=request, tenant_id=owner, assistant_id=self.ids["other"]["assistant"] if owner != tenant else assistant, environment=env, source="api", started_at=NOW, points=Decimal("100"), run_id=rid))
+        headers = self.login()
+        with patch.object(traces, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = NOW
+            body = self.client.get("/api/v1/traces/route-summary", headers=headers).json()
+        self.assertEqual((body["runs"], body["path_b"], body["by_path"][0]["points"]), (1, 1, "3.5801"))
+        self.assertEqual(body["unattributed_points"], "1.2345")
+        caps = {row["key"]: row for row in body["by_capability"]}
+        self.assertEqual((caps["agent:one"]["runs"], caps["agent:one"]["tool_calls"], caps["agent:one"]["points"]), (1, 2, "2.3456"))
+        self.assertEqual((caps["api:two"]["tool_calls"], Decimal(caps["api:two"]["points"])), (1, Decimal(0)))
+        self.assertEqual(caps["agent:one"]["tokens_in"], 100)
+
+    def test_costs_wait_for_attributable_usage_and_include_late_billing(self) -> None:
+        run = self.route_run(route={"path": "A", "source": "faq", "target": {"id": "direct", "name": "Lookup"}})
+        with self.session_factory() as db:
+            before = traces.route_summary(db, run.tenant_id, None, 7, NOW)
+        self.assertIsNone(before.by_path[0].points)
+        with self.session_factory.begin() as db:
+            db.add(UsageFact(request_id="late", tenant_id=run.tenant_id, assistant_id=run.assistant_id, environment=run.environment, source="api", started_at=NOW, points=Decimal("0.1234"), run_id=run.id, tokens_in=20, tokens_out=10))
+        with self.session_factory() as db:
+            after = traces.route_summary(db, run.tenant_id, None, 7, NOW)
+        self.assertEqual(after.by_path[0].points, Decimal("0.1234"))
+        self.assertEqual(after.by_capability[0].points, Decimal("0.1234"))
+        self.assertEqual(after.unattributed_points, Decimal(0))
+
+    def test_truncated_summary_uses_the_newest_authorized_run(self) -> None:
+        self.route_run(route={"path": "A"}, created=NOW-timedelta(days=1))
+        self.route_run(route={"path": "B"}, created=NOW)
+        with self.session_factory() as db, patch.object(traces, "MAX_SUMMARY_RUNS", 1):
+            summary = traces.route_summary(db, self.ids["enterprise"]["tenant"], None, 7, NOW)
+        self.assertTrue(summary.truncated)
+        self.assertEqual((summary.runs, summary.path_a, summary.path_b), (1, 0, 1))
 
     def test_other_tenants_portal_conversations_and_unknown_runs_are_not_reachable(self) -> None:
         mine = self.make_run()

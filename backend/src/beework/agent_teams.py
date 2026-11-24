@@ -171,7 +171,7 @@ def _gateway_model(db: Session, ctx: ToolContext, assistant: Assistant, dsl: Any
 
     metadata = {
         "tenant_id": str(ctx.tenant_id), "assistant_id": str(assistant.id), "source": "leaf", "environment": ctx.environment,
-        "purpose": "leaf", **({"run_id": str(ctx.run_id)} if ctx.run_id else {}),
+        "purpose": "leaf", "capability_tool": f"agent:{assistant.id}", **({"run_id": str(ctx.run_id)} if ctx.run_id else {}),
     }
     return gateway_llm_for(db, ctx.tenant_id, ctx.environment, dsl, metadata)
 

@@ -15,9 +15,38 @@ from beework.models.capability_registry import CapabilityEntry
 from beework.models.faq import Faq
 from beework.models.runtime import Run
 from beework.runtime.dsl import AssistantDSLv1
-from beework.runtime.intent import Candidate
+from beework.runtime.intent import Candidate, FaqAnswer
+from beework.runtime.retrieval import Retriever
 
 FAQ_MARGIN = 0.05  # an FAQ hit must lead the next one by this much to be answered directly
+
+
+def faq_answer(bind: Any, tenant_id: UUID, target: Candidate, query: str, retriever: Retriever) -> FaqAnswer | None:
+    """Probe only published FAQ data, through the engine, without invoking a tool or a model."""
+    from beework.knowledge_mounts import resolve_knowledge_bases
+
+    with Session(bind=bind) as db:
+        refs = resolve_knowledge_bases(db, tenant_id, [UUID(target.source_id)])
+    ref = refs[0] if refs else None
+    if ref is None or not ref.faq_dataset_id:
+        return None
+    hits = [c for c in retriever.retrieve(
+        tenant_id=tenant_id, query=query, bases=[ref.model_copy(update={"dataset_id": None})], top_k=3,
+    ).chunks if c.kind == "faq"]
+    if not hits:
+        return None
+    best, second = hits[0], hits[1] if len(hits) > 1 else None
+    if best.score < ref.threshold or (second is not None and best.score - second.score < FAQ_MARGIN):
+        return None
+    with Session(bind=bind) as db:
+        row = faq_for_document(db, tenant_id, best.document_id)
+        answer = row.answer if row is not None else None
+    if not answer:
+        return None
+    return FaqAnswer(answer, {
+        "document_name": best.document_name, "chunk_id": best.chunk_id, "text": best.text, "score": best.score, "kind": "faq",
+        "kb_name": best.kb_name, "document_id": best.document_id,
+    })
 
 
 def tool_name_for(entry: CapabilityEntry) -> str:

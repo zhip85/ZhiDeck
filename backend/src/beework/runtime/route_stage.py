@@ -27,19 +27,16 @@ from beework.runtime.glossary_stage import expansion_update
 from beework.runtime.intent import (
     Candidate,
     ClassifyResult,
+    FaqAnswer,
     IntentDecision,
     Slots,
+    classifier_candidates,
     decide,
     matching_rule,
+    select_faq_answer,
 )
 
 MAX_RECORDED = 8
-
-
-@dataclass
-class FaqAnswer:
-    text: str
-    chunk: dict[str, Any]  # shaped like the retrieval context of ``run_agent`` so citations and FAQ hit counts work unchanged
 
 
 @dataclass
@@ -180,13 +177,8 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
 
     def faq_first(runtime: IntentRuntime, query: str) -> tuple[Candidate, FaqAnswer] | None:
         """The best confident FAQ answer among the knowledge bases in scope, if any."""
-        best: tuple[Candidate, FaqAnswer] | None = None
-        for base in runtime.faq_bases:
-            with deps.clock.external():
-                answer = runtime.faq(base, query)
-            if answer is not None and (best is None or answer.chunk.get("score", 0) > best[1].chunk.get("score", 0)):
-                best = (base, answer)
-        return best
+        with deps.clock.external():
+            return select_faq_answer(runtime.faq_bases, lambda base: runtime.faq(base, query))
 
     def node(state: RuntimeState) -> RuntimeState:
         if state.get("blocked"):
@@ -225,7 +217,7 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
 
         with deps.span("l2.recall"):
             recalled = runtime.candidates(query)
-        candidates = [c for c in recalled if c.kind != "kb"]  # a knowledge base is not an intent: FAQ was asked above
+        candidates = classifier_candidates(recalled)  # FAQ was asked above; shared with route evaluations.
         rewritten: dict[str, RuntimeState] = {}
 
         def classify(text: str) -> ClassifyResult:

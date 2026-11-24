@@ -76,6 +76,11 @@ class UsageFact(Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     points: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    # T-168: preserve gateway attribution; historical facts stay explicitly unattributed.
+    run_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), index=True)
+    tool_name: Mapped[str | None] = mapped_column(String(200))
+    tokens_in: Mapped[int | None] = mapped_column(BigInteger)
+    tokens_out: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class UsageSeen(Base):

@@ -397,6 +397,112 @@ class EvaluationTests(unittest.TestCase):
             assistant = db.get(Assistant, UUID(self.aid))
             self.assertEqual(route_evaluation_gate(db, assistant, 95)["level"], "warn")
 
+    def test_route_evaluation_filters_knowledge_bases_and_never_classifies_them(self) -> None:
+        from beework.intent_service import Scope
+        from beework.runtime.dsl import dsl_from_draft
+
+        kb = Candidate(id=str(uuid4()), kind="kb", name="Knowledge")
+        tool = Candidate(id=str(uuid4()), kind="api_tool", name="Lookup", direct=True)
+        seen = []
+
+        class Classifier:
+            def classify(self, query, history, candidates):
+                seen.append(candidates)
+                return ClassifyResult(scored=[Scored(tool.id, 0.99)])
+
+        with self.session_factory() as db:
+            assistant = db.get(Assistant, UUID(self.aid))
+            dsl = dsl_from_draft(assistant, db)
+            dsl.oc.intent.enabled = True
+            evaluation = SimpleNamespace(tenant_id=assistant.tenant_id)
+            item = {"input": "lookup", "expected_route": tool.id, "expected_route_name": tool.name}
+            with patch("beework.intent_service.build_candidates", return_value=[kb, tool]):
+                result = _run_route_item(db, evaluation, item, dsl, Classifier(), Scope(entries={}))
+            self.assertEqual(seen, [[tool]])
+            self.assertEqual(result["predicted_route"], tool.id)
+            with patch("beework.intent_service.build_candidates", return_value=[kb]):
+                result = _run_route_item(db, evaluation, {**item, "expected_route": "l3"}, dsl, Classifier(), Scope(entries={}))
+            self.assertEqual(result["predicted_route"], "l3")
+            self.assertFalse(result["direct_eligible"])
+            self.assertEqual(len(seen), 1)
+
+    def test_route_evaluation_uses_real_faq_preflight_before_classifier(self) -> None:
+        from beework.intent_service import Scope
+        from beework.models.capability_registry import CapabilityEntry
+        from beework.runtime.dsl import dsl_from_draft
+        from beework.runtime.intent import FaqAnswer
+
+        entry = CapabilityEntry(id=uuid4(), tenant_id=self.ids["tenant"], source_id=uuid4(), kind="kb", name="FAQ",
+                                description="", intent_description="", intent_examples=[], input_schema={}, writes=False, direct_enabled=False, direct_output=False)
+        scope = Scope(entries={str(entry.id): entry})
+
+        class NeverClassify:
+            def classify(self, *_args):
+                raise AssertionError("FAQ-only scope must never reach the classifier")
+
+        with self.session_factory() as db:
+            assistant = db.get(Assistant, UUID(self.aid))
+            dsl = dsl_from_draft(assistant, db)
+            item = {"input": "q", "expected_route": str(entry.id), "expected_route_name": "FAQ"}
+            with patch("beework.intent_service.faq_answer", return_value=FaqAnswer("answer", {"score": 0.9})):
+                result = _run_route_item(db, SimpleNamespace(tenant_id=assistant.tenant_id), item, dsl, NeverClassify(), scope)
+            self.assertEqual(result["predicted_route"], str(entry.id))
+            self.assertTrue(result["always_direct"])
+            self.assertTrue(all(row["direct_count"] == 1 for row in route_analysis([result])["calibration"]))
+            dsl.oc.intent.enabled = True
+            with patch("beework.intent_service.faq_answer", return_value=None), patch("beework.intent_service.build_candidates", return_value=[entry]) as recall:
+                # The source entry is a KB candidate only; no engine hit means L3.
+                from beework.intent_service import candidate_of
+                recall.return_value = [candidate_of(entry)]
+                missed = _run_route_item(db, SimpleNamespace(tenant_id=assistant.tenant_id), {**item, "expected_route": "l3"}, dsl, NeverClassify(), scope)
+            self.assertEqual(missed["predicted_route"], "l3")
+
+    def test_route_evaluation_honors_priority_rules_without_classifying(self) -> None:
+        from beework.runtime.oc import IntentRule
+
+        candidate = Candidate(id=str(uuid4()), kind="api_tool", name="Lookup", direct=True)
+        intent = IntentConfig(enabled=True, priority_rules_enabled=True, rules=[IntentRule(
+            id="rule", name="Lookup rule", match_type="keyword", pattern="lookup", target_entry_id=candidate.id,
+        )])
+        scope = SimpleNamespace(entries={}, callable_by_id=lambda: {candidate.id: candidate})
+        classifier = SimpleNamespace(classify=lambda *_: self.fail("priority rules must bypass classification"))
+        result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
+            {"input": "lookup", "expected_route": candidate.id, "expected_route_name": candidate.name},
+            SimpleNamespace(oc=SimpleNamespace(intent=intent)), classifier, scope)
+        self.assertEqual(result["predicted_route"], candidate.id)
+        self.assertTrue(result["always_direct"])
+
+    def test_route_evaluation_missing_arguments_go_to_l3_without_invoking_tools(self) -> None:
+        from test_runtime import ScriptedChat
+
+        candidate = Candidate(id=str(uuid4()), kind="mcp_tool", name="Lookup", direct=True,
+            input_schema={"type": "object", "properties": {"order_id": {"type": "string"}}, "required": ["order_id"]})
+        classifier = SimpleNamespace(classify=lambda *_: ClassifyResult(scored=[Scored(candidate.id, .99, "matches the lookup capability")]),
+                                     llm=ScriptedChat(chunks=['{}']), callbacks=[])
+        with patch("beework.intent_service.config_from_dsl", return_value={}), patch("beework.intent_service.build_candidates", return_value=[candidate]):
+            result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
+                {"input": "lookup", "expected_route": "l3", "expected_route_name": "L3"},
+                SimpleNamespace(oc=SimpleNamespace(intent=IntentConfig(enabled=True))), classifier, SimpleNamespace(entries={}))
+        self.assertEqual((result["predicted_route"], result["reason"]), ("l3", "slots_missing"))
+        self.assertFalse(result["direct_eligible"])
+
+    def test_pre_fix_route_evaluations_cannot_pass_the_publish_gate(self) -> None:
+        self.add_case("route", "hello", "", expected_route="l3")
+        evaluation = self.create(mode="route").json()
+
+        class NoCandidates:
+            def classify(self, *_args):
+                raise AssertionError("empty scope")
+
+        self.work(evaluation["id"], route_classifier_factory=lambda *_: NoCandidates())
+        with self.session_factory.begin() as db:
+            assistant = db.get(Assistant, UUID(self.aid))
+            self.assertEqual(route_evaluation_gate(db, assistant, 95)["level"], "ok")
+            row = db.get(Evaluation, UUID(evaluation["id"]))
+            row.dataset = {key: value for key, value in row.dataset.items() if key != "route_evaluation_version"}
+        with self.session_factory() as db:
+            self.assertEqual(route_evaluation_gate(db, db.get(Assistant, UUID(self.aid)), 95)["level"], "warn")
+
     def test_route_calibration_uses_direct_accuracy_and_confusion_counts(self) -> None:
         analysis = route_analysis([
             {
@@ -441,7 +547,7 @@ class EvaluationTests(unittest.TestCase):
                 return ClassifyResult(scored=[Scored("capability-1", self.confidence)], ms=12)
 
         classifier = Classifier()
-        dsl = SimpleNamespace(oc=SimpleNamespace(intent=IntentConfig()))
+        dsl = SimpleNamespace(oc=SimpleNamespace(intent=IntentConfig(enabled=True)))
         evaluation = SimpleNamespace(tenant_id=uuid4())
         with (
             patch("beework.evaluations.intent_service.config_from_dsl", return_value={}),

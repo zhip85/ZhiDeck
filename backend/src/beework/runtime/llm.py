@@ -5,6 +5,7 @@ from pydantic import SecretStr
 
 from beework.config import settings
 from beework.runtime.dsl import AssistantDSLv1
+from beework.runtime.oc import INTENT_ATTEMPT_SECONDS
 
 
 def build_chat_model(
@@ -35,11 +36,13 @@ def build_chat_model(
 
 
 def build_intent_model(
-    model_alias: str, *, api_key: str, metadata: dict[str, Any], fallbacks: list[str] | None = None
+    model_alias: str, *, api_key: str, metadata: dict[str, Any], fallbacks: list[str] | None = None,
+    timeout: float = INTENT_ATTEMPT_SECONDS,
 ) -> ChatOpenAI:
-    """A short, non-streaming structured call for the L2 classifier and argument extraction (T-161): deterministic, a small JSON answer,
-    8 s limit. The model is whichever the administrator chose — an ordinary chat model now, a dedicated classification model later.
-    ``fallbacks`` is the catalog's degradation target (T-014)."""
+    """A short, non-streaming structured call for the L2 classifier and argument extraction (T-161): deterministic, a small JSON answer.
+    ``timeout`` caps one attempt; the agent's ``oc.intent.timeout_seconds`` is the total budget the classifier works within. The model is
+    whichever the administrator chose — an ordinary chat model now, a dedicated classification model later. ``fallbacks`` is the
+    catalog's degradation target (T-014)."""
     extra_body: dict[str, Any] = {"metadata": {**metadata, "spend_logs_metadata": dict(metadata)}}
     if fallbacks:
         extra_body["fallbacks"] = fallbacks
@@ -50,8 +53,8 @@ def build_intent_model(
         streaming=False,
         max_tokens=400,
         temperature=0,
-        timeout=8,
-        max_retries=0,
+        timeout=timeout,
+        max_retries=0,  # the classifier retries a retryable failure itself, inside the agent's budget
         extra_body=extra_body,
     )
 

@@ -4,6 +4,9 @@ import json
 import time
 import unittest
 from types import SimpleNamespace
+from unittest import mock
+
+from pydantic import ValidationError
 
 from beework.runtime import intent
 from beework.runtime.intent import (
@@ -160,6 +163,76 @@ class ClassifierTests(unittest.TestCase):
     def test_timeouts_and_errors_are_results_not_exceptions(self) -> None:
         self.assertEqual(LlmJsonClassifier(FakeLLM("{}", delay=0.4), config(), timeout=0.05).classify("x", [], ALL).failure, "timeout")
         self.assertEqual(LlmJsonClassifier(FakeLLM(error=RuntimeError("down")), config()).classify("x", [], ALL).failure, "error")
+
+
+class GatewayBusy(RuntimeError):
+    """What the OpenAI client raises for a 503 from the gateway."""
+
+    status_code = 503
+
+
+class ScriptedLLM:
+    """Plays the calls listed in ``plan`` in order — a number sleeps that long, an exception is raised — then answers ``reply``."""
+
+    def __init__(self, reply, plan=()) -> None:
+        self.reply, self.plan, self.calls = reply, list(plan), []
+
+    def invoke(self, messages, config=None):
+        self.calls.append(messages)
+        step = self.plan.pop(0) if self.plan else 0
+        if isinstance(step, BaseException):
+            raise step
+        if step:
+            time.sleep(step)
+        return SimpleNamespace(content=json.dumps(self.reply))
+
+
+ANSWER = {"candidates": [{"id": "e1", "confidence": 0.9, "reason": "退款"}]}
+
+
+class ClassifierBudgetTests(unittest.TestCase):
+    """T-168 follow-up: one retry within the agent's budget, and never past it."""
+
+    def classify(self, llm, *, budget: float, attempt: float = 0.2, min_retry: float = 0.05):
+        with mock.patch.object(intent, "INTENT_ATTEMPT_SECONDS", attempt), \
+                mock.patch.object(intent, "CLASSIFY_MIN_RETRY_SECONDS", min_retry), \
+                mock.patch.object(intent, "CLASSIFY_RETRY_BACKOFF_SECONDS", 0.0):
+            result = LlmJsonClassifier(llm, config(), timeout=budget).classify("退货要几天", [], ALL)
+        return result, len(llm.calls)
+
+    def test_a_retryable_failure_is_retried_once_and_the_answer_is_used(self) -> None:
+        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[GatewayBusy("busy")]), budget=1.0)
+        self.assertEqual((result.failure, [(s.id, s.confidence) for s in result.scored], result.attempts, calls), (None, [("e1", 0.9)], 2, 2))
+
+    def test_a_timeout_is_retried_with_the_budget_that_is_left(self) -> None:
+        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[0.3]), budget=1.0)
+        self.assertEqual((result.failure, result.attempts, calls), (None, 2, 2))
+
+    def test_two_timeouts_fail_within_the_budget(self) -> None:
+        started = time.monotonic()
+        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[0.3, 0.3]), budget=1.0)
+        self.assertEqual((result.failure, result.attempts, calls), ("timeout", 2, 2))
+        self.assertLess(time.monotonic() - started, 1.5)  # the second attempt is capped by the budget, not by the 12 s attempt cap
+
+    def test_a_bad_request_is_not_retried(self) -> None:
+        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[ValueError("bad request")]), budget=1.0)
+        self.assertEqual((result.failure, result.attempts, calls), ("error", 1, 1))
+
+    def test_no_retry_when_the_first_attempt_used_the_whole_budget(self) -> None:
+        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[0.3]), budget=0.15, attempt=0.2)
+        self.assertEqual((result.failure, result.attempts, calls), ("timeout", 1, 1))
+
+    def test_the_budget_is_a_setting_with_sane_bounds(self) -> None:
+        self.assertEqual(config().timeout_seconds, 15.0)
+        for bad in (4, 61):
+            with self.assertRaises(ValidationError):
+                config(timeout_seconds=bad)
+
+    def test_which_failures_are_worth_another_attempt(self) -> None:
+        for exc in (TimeoutError(), ConnectionError(), GatewayBusy(), type("Throttled", (RuntimeError,), {"status_code": 429})()):
+            self.assertTrue(intent.retryable_failure(exc), exc)
+        for exc in (ValueError("bad"), RuntimeError("down"), type("NotFound", (RuntimeError,), {"status_code": 404})()):
+            self.assertFalse(intent.retryable_failure(exc), exc)
 
 
 class SlotTests(unittest.TestCase):

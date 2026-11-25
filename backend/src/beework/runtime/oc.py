@@ -225,6 +225,9 @@ class IntentCustomPrompt(_Section):
     text: str = Field(default="", max_length=1000)  # appended to the classifier's prompt
 
 
+INTENT_ATTEMPT_SECONDS = 12.0  # one classifier / argument-extraction call may not take longer than this, whatever the budget left
+
+
 class IntentConfig(_Section):
     """L2 intent judgement (T-161, 演进 PRD 23.1): priority rules, then recall from the capability registry, then the classifier (JEV).
     A confident, single, directly callable candidate goes straight to the capability (path A); everything else goes to L3 (path B).
@@ -238,6 +241,9 @@ class IntentConfig(_Section):
     threshold: float = Field(default=0.7, ge=0.3, le=0.95)  # the top candidate must reach it
     margin: float = Field(default=0.15, ge=0.0, le=0.5)  # ...and lead the second one by this much
     recall_k: int = Field(default=8, ge=3, le=20)  # candidates handed to the classifier
+    # The whole L2 judgement (one attempt, or two when the first failure is a timeout / 429 / 5xx) must finish within this, or the
+    # message goes to L3. A slow gateway must not hold a reply hostage; 15 s covers ordinary models with one retry to spare.
+    timeout_seconds: float = Field(default=15.0, ge=5, le=60)
     faq_direct: bool = True  # retired: FAQ-first answering is always on now; the key stays so that stored configurations still load
     custom_prompt: IntentCustomPrompt = Field(default_factory=IntentCustomPrompt)
     priority_rules_enabled: bool = False
@@ -247,6 +253,7 @@ class IntentConfig(_Section):
     def check(self) -> "IntentConfig":
         self.threshold = round(self.threshold, 2)
         self.margin = round(self.margin, 2)
+        self.timeout_seconds = round(self.timeout_seconds, 1)
         ids = [rule.id for rule in self.rules]
         if len(ids) != len(set(ids)):
             raise ValueError("规则编号重复")

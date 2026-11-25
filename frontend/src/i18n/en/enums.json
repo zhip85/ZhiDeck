@@ -62,6 +62,7 @@
   },
   "role": {
     "tenant_admin": "Workspace admin",
+    "billing_admin": "Billing administrator",
     "builder": "Builder",
     "operator": "Operator",
     "viewer": "Viewer",

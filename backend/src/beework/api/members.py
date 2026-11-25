@@ -363,6 +363,10 @@ def accept_member_invitation(
     )
     if invitation is None or invitation.status != "pending":
         raise HTTPException(status_code=410, detail="邀请链接无效或已使用")
+    from beework.models.tenant_contacts import TenantContact
+
+    if db.scalar(select(TenantContact.id).where(TenantContact.tenant_id == tenant.id, TenantContact.invitation_id == invitation.id)):
+        ensure_identity_editable(tenant)
     profile = db.get(TenantProfile, invitation.tenant_id)
     if profile is not None and profile.primary_invitation_id == invitation.id:
         ensure_identity_editable(tenant)
@@ -435,7 +439,13 @@ def accept_member_invitation(
     )
     invitation.status = "accepted"
     db.add(member)
+    for contact in db.scalars(select(TenantContact).where(TenantContact.tenant_id == invitation.tenant_id, TenantContact.invitation_id == invitation.id)):
+        contact.user_id, contact.invitation_id = user.id, None
+        contact.row_version += 1
     if profile is not None and profile.primary_invitation_id == invitation.id:
+        from beework.tenant_contact_setup import transfer_primary_billing_contact
+
+        transfer_primary_billing_contact(db, profile, user)
         profile.primary_user_id, profile.primary_invitation_id = user.id, None
         profile.row_version += 1
         profile.updated_by = user.display_name[:64]
@@ -483,9 +493,13 @@ def resend_member_invitation(
     )
     if invitation is None or invitation.status not in {"pending", "expired"}:
         raise HTTPException(status_code=404, detail="未找到可重新发送的邀请")
-    profile = db.get(TenantProfile, membership.tenant_id)
-    if profile is not None and profile.primary_invitation_id == invitation.id:
+    primary_profile = db.get(TenantProfile, membership.tenant_id)
+    if primary_profile is not None and primary_profile.primary_invitation_id == invitation.id:
         raise ApiError(409, "tenant.primary_protected", "主管理员邀请请通过平台的管理员转交入口维护")
+    from beework.models.tenant_contacts import TenantContact
+
+    if db.scalar(select(TenantContact.id).where(TenantContact.tenant_id == membership.tenant_id, TenantContact.invitation_id == invitation.id)):
+        raise ApiError(409, "contact.protected", "平台联系人邀请请通过平台联系人入口维护")
     previous_expiry = invitation.expires_at
     if previous_expiry.tzinfo is None:
         previous_expiry = previous_expiry.replace(tzinfo=UTC)

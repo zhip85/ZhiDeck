@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 class ProfileFields(BaseModel):
     company_size: Literal["", "1-100", "100-500", "500-1000", "1000-5000", "5000+"] = ""
     country: str = Field(default="", max_length=80)
+    admin_phone: str = Field(default="", max_length=40)
     customer_success_id: UUID | None = None
     contract_start: date | None = None
     contract_end: date | None = None

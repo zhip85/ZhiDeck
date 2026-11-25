@@ -69,6 +69,8 @@ class PublishPlanVersionRequest(BaseModel):
 
 
 class ChangeSubscriptionRequest(BaseModel):
+    addons: list[Literal["extra_points", "custom_domain", "byok", "dynamic_team"]] | None = Field(default=None, max_length=4)
+    confirm_overages: bool = False
     plan_code: str = Field(min_length=1, max_length=24)
     version: int | None = Field(default=None, ge=1)  # latest when omitted
     seats: int | None = Field(default=None, ge=1, le=100000)  # the plan's seat quota when omitted
@@ -80,6 +82,7 @@ class ChangeSubscriptionRequest(BaseModel):
 
 
 class PlatformSubscriptionResponse(BaseModel):
+    addons: dict = Field(default_factory=dict)
     tenant_id: str
     plan_code: str
     plan_version: int

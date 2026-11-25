@@ -1,10 +1,10 @@
 import hashlib
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,7 @@ from beework.api.conventions import (
     ApiError,
     Page,
     Pagination,
+    check_row_version,
     get_pagination,
     paginate,
     require_platform_admin,
@@ -26,6 +27,7 @@ from beework.entitlements import (
     PLAN_DEFAULTS,
     change_subscription,
     create_subscription,
+    get_subscription,
     portal_grant,
     portal_grant_of,
     seat_usage,
@@ -169,7 +171,8 @@ def create_tenant(
     if payload.provisioning == "trial":
         started = datetime.now(UTC)
         tenant.status = "trial"
-        tenant.trial_ends_at = started + timedelta(days=payload.trial_days)
+        trial_start = datetime.combine(payload.trial_start, time.min, UTC) if payload.trial_start else started
+        tenant.trial_ends_at = trial_start + timedelta(days=payload.trial_days)
         tenant.status_changed_at = started
     db.add(tenant)
     db.flush()
@@ -182,10 +185,14 @@ def create_tenant(
     root_organization = Organization(tenant_id=tenant.id, name=tenant.name)
     db.add(root_organization)
     db.flush()
-    create_subscription(
+    initial_subscription = create_subscription(
         db, tenant, seats=payload.seat_limit,
         portal_mode=payload.portal_mode, portal_seats=payload.portal_seats, portal_overage=payload.portal_overage,
     )
+    from beework.tenant_addons import apply_addons
+
+    apply_addons(db, initial_subscription, payload.addons)
+    initial_subscription.renews_at = datetime.combine(profile.contract_end, time.max, UTC) if profile.contract_end else tenant.trial_ends_at
     invitation_id: str | None = None
     if payload.send_admin_invitation:
         # PLT-022 / T-008: no password is set here; the admin picks one when accepting the invitation mail.
@@ -275,6 +282,13 @@ def create_tenant(
             },
         )
     )
+    from beework.tenant_contact_setup import initialize_billing_contact
+
+    initialize_billing_contact(db, tenant, profile, payload.model_dump(), user.id)
+    if payload.requested_isolation != "shared":
+        record_lifecycle_audit(db, actor_id=user.id, tenant=tenant, action="tenant.migration_requested",
+            details={"reason": "需制定迁移计划与停机窗口", "status": "pending",
+                     "requested_isolation": payload.requested_isolation, "actual_isolation": "shared"})
     db.commit()
     db.refresh(tenant)
     return _tenant_response(db, tenant)
@@ -289,9 +303,7 @@ def update_tenant(
     db: Session = Depends(get_db),
 ) -> PlatformTenantResponse:
     """Edit name, plan and seat limit directly (no review). A plan or seat change writes a new subscription snapshot."""
-    tenant = db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update(key_share=True))
-    if tenant is None:
-        raise HTTPException(status_code=404, detail="未找到企业工作区")
+    tenant = lock_tenant(db, tenant_id)
     if tenant.status == "provisioning":
         raise ApiError(409, "tenant.provision_busy", "租户正在开通，请等待开通完成后再编辑")
     if tenant.status == "deleted":
@@ -304,6 +316,24 @@ def update_tenant(
         raise ApiError(409, "tenant.identity_locked", "租户编码、开通方式、区域与隔离等级已锁定；区域或隔离变更请申请迁移")
     db.add(profile)  # legacy workspaces acquire a stable identity before editable fields such as the subdomain change
     changes: dict[str, str] = {}
+    if payload.profile:
+        from beework.tenant_profiles import ensure_identity_editable
+
+        ensure_identity_editable(tenant)
+        check_row_version(profile, payload.profile.row_version, db)
+        values = payload.profile.model_dump(exclude={"row_version"}, exclude_unset=True)
+        if any(key in values and values[key] != getattr(profile, key) for key in ("contract_start", "contract_end")):
+            raise ApiError(409, "tenant.contract_locked", "合同期限请在订阅与权益中管理")
+        if payload.profile.customer_success_id:
+            owner = db.get(User, payload.profile.customer_success_id)
+            if owner is None or not owner.is_active or not owner.is_platform_admin:
+                raise ApiError(422, "tenant.invalid_owner", "客户成功负责人必须是启用的平台管理员")
+        for key, value in values.items():
+            if getattr(profile, key) != value:
+                changes[key] = f"{getattr(profile, key)} → {value}"
+                setattr(profile, key, value)
+        profile.row_version += 1
+        profile.updated_by = user.display_name[:64]
     region_changed = False
     timezone_changed = False
     if payload.name is not None and payload.name != tenant.name:
@@ -343,6 +373,7 @@ def update_tenant(
         if as_utc(payload.trial_ends_at) != (as_utc(tenant.trial_ends_at) if tenant.trial_ends_at else None):
             changes["trial_ends_at"] = f"{tenant.trial_ends_at} → {payload.trial_ends_at}"
             tenant.trial_ends_at = as_utc(payload.trial_ends_at)
+            get_subscription(db, tenant.id).renews_at = tenant.trial_ends_at
     new_plan = payload.plan if payload.plan is not None else tenant.plan
     new_seats = payload.seat_limit if payload.seat_limit is not None else tenant.seat_limit
     portal_given = any(v is not None for v in (payload.portal_mode, payload.portal_seats, payload.portal_overage))
@@ -355,6 +386,7 @@ def update_tenant(
         # Without an explicit seat limit a plan change takes the new plan's own seat quota.
         change_subscription(
             db, tenant, new_plan, seats=payload.seat_limit,
+            renews_at=tenant.trial_ends_at if tenant.status == "trial" else get_subscription(db, tenant.id).renews_at,
             portal_mode=payload.portal_mode, portal_seats=payload.portal_seats, portal_overage=payload.portal_overage,
         )
         new_portal = portal_grant(db, tenant.id)
@@ -435,7 +467,8 @@ def tenant_directory(sort: str = Query(default="created", pattern="^(created|exp
     statement = select(Tenant)
     if sort == "expiry":
         statement = statement.outerjoin(TenantProfile, TenantProfile.tenant_id == Tenant.id).order_by(
-            func.coalesce(TenantProfile.contract_end, func.date(Tenant.trial_ends_at)).asc().nulls_last(), Tenant.id,
+            case((Tenant.status == "trial", func.date(Tenant.trial_ends_at)),
+                 else_=func.coalesce(TenantProfile.contract_end, func.date(Tenant.trial_ends_at))).asc().nulls_last(), Tenant.id,
         )
     else:
         statement = statement.order_by(Tenant.created_at.desc(), Tenant.id)
@@ -448,6 +481,15 @@ def tenant_directory(sort: str = Query(default="created", pattern="^(created|exp
 @router.get("/platform/tenant-directory/status-counts")
 def tenant_status_counts(user: User = Depends(require_platform_admin), db: Session = Depends(get_db)) -> dict[str, int]:
     return dict(db.execute(select(Tenant.status, func.count()).group_by(Tenant.status)).all())
+
+
+@router.get("/platform/tenants/{tenant_id}", response_model=PlatformTenantResponse)
+def get_platform_tenant(tenant_id: UUID, user: User = Depends(require_platform_admin),
+                        db: Session = Depends(get_db)) -> PlatformTenantResponse:
+    tenant = db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise ApiError(404, "not_found", "未找到企业工作区")
+    return _tenant_response(db, tenant)
 
 
 @router.post(

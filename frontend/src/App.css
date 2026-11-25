@@ -5291,6 +5291,14 @@ button.trial-fab:focus-visible { outline: 2px solid #fff; outline-offset: -4px; 
 
 /* tenant create / edit: one page for both */
 .tenant-form-page { display: grid; gap: 14px; max-width: 960px; }
+.tenant-lifecycle-bar { display: flex; flex-wrap: wrap; gap: 12px; padding: 16px; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.tenant-lifecycle-bar [aria-current="step"] { font-weight: 700; color: #26715c; }
+.tenant-detail-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.platform-tenants-page nav[aria-label] { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.platform-tenants-page nav[aria-label] [aria-current] { font-weight: 700; border-color: #26715c; }
+.tenant-form-page fieldset { min-width: 0; border: 0; padding: 0; }
+.tenant-form-page fieldset label { display: grid; gap: 6px; margin: 12px 0; }
+.tenant-form-page fieldset[hidden] { display: none; }
 .tenant-form-page .tenant-create-form { margin-top: 0; }
 .tenant-create-form > p, .tenant-create-form > .tenant-invite-toggle { grid-column: 1 / -1; }
 .tenant-form-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }

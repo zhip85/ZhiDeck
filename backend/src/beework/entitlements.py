@@ -622,6 +622,9 @@ def change_subscription(
     )
     db.add(subscription)
     tenant.plan = plan.code
+    from beework.tenant_addons import apply_addons
+
+    apply_addons(db, subscription, subscription.addons)
     if quotas.get("seats") is not None:
         tenant.seat_limit = quotas["seats"]
     db.flush()

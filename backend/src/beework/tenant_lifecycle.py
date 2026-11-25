@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from beework.config import settings
 from beework.models import AuditEvent, AuthSession, Membership, Tenant
+from beework.models.plans import TenantSubscription
 from beework.notifications import notify
 from beework.worker.queue import enqueue, job_handler
 
@@ -106,6 +107,10 @@ def apply_transition(db: Session, tenant: Tenant, operation: str, to_status: str
     if operation == "extend_trial":
         base = as_utc(tenant.trial_ends_at) if tenant.trial_ends_at else now
         tenant.trial_ends_at = max(base, now) + TRIAL_EXTENSION
+        subscription = db.scalar(select(TenantSubscription).where(TenantSubscription.tenant_id == tenant.id,
+            TenantSubscription.is_current.is_(True)))
+        if subscription:
+            subscription.renews_at = tenant.trial_ends_at
     if to_status == tenant.status:
         return
     previous = tenant.status

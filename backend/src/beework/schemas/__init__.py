@@ -1,4 +1,5 @@
-from datetime import datetime
+import calendar
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -15,7 +16,7 @@ from pydantic import (
 )
 
 from beework.api.conventions import ApiError, validate_public_https_url
-from beework.schemas.tenant_profile import ProfileFields
+from beework.schemas.tenant_profile import ProfileFields, ProfileUpdate
 from beework.tenant_identifiers import validate_subdomain
 
 
@@ -25,6 +26,13 @@ class LoginRequest(BaseModel):
 
 
 class CreateTenantRequest(ProfileFields):
+    addons: list[Literal["extra_points", "custom_domain", "byok", "dynamic_team"]] = Field(default_factory=list, max_length=4)
+    trial_start: date | None = None
+    requested_isolation: Literal["shared", "enhanced", "dedicated"] = "shared"
+    contract_months: Literal[12, 24, 36] | None = None
+    billing_same_primary: bool | None = None
+    billing_name: str | None = Field(default=None, max_length=120)
+    billing_email: EmailStr | None = None
     code: str | None = Field(default=None, max_length=24, pattern=r"^[A-Z0-9][A-Z0-9-]*[A-Z0-9]$")
 
     @field_validator("code", mode="before")
@@ -58,18 +66,33 @@ class CreateTenantRequest(ProfileFields):
 
     @model_validator(mode="after")
     def password_or_invitation(self) -> "CreateTenantRequest":
+        if self.requested_isolation != "shared" and self.plan != "enterprise":
+            raise ValueError("增强或独享隔离申请仅支持企业版；实际开通仍为共享隔离")
+        if self.provisioning == "formal" and self.contract_months is not None:
+            self.contract_start = self.contract_start or datetime.now(UTC).date()
+            month_index = self.contract_start.year * 12 + self.contract_start.month - 1 + self.contract_months
+            year, month = divmod(month_index, 12)
+            self.contract_end = self.contract_start.replace(year=year, month=month + 1,
+                day=min(self.contract_start.day, calendar.monthrange(year, month + 1)[1]))
+        if self.billing_same_primary is False:
+            if not self.billing_name or not self.billing_name.strip() or not self.billing_email:
+                raise ValueError("请填写账单管理员姓名与邮箱")
+            if str(self.billing_email).lower() == str(self.admin_email).lower():
+                raise ValueError("账单管理员邮箱相同时请选择同主管理员")
+            if self.seat_limit < 2:
+                raise ValueError("独立账单管理员需要至少两个控制台席位")
         if self.send_admin_invitation and self.admin_password:
             raise ValueError("发送开通邀请时不需要设置初始密码")
         if not self.send_admin_invitation and not self.admin_password:
             raise ValueError("请设置企业管理员初始密码，或改为发送开通邀请邮件")
         return self
 
-    @field_validator("admin_name")
+    @field_validator("admin_name", "name")
     @classmethod
     def strip_admin_name(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("企业管理员姓名不能为空")
+            raise ValueError("企业名称或管理员姓名不能为空")
         return value
 
     @field_validator("timezone")
@@ -91,6 +114,7 @@ class UpdateTenantRequest(BaseModel):
     code: str | None = None
     provisioning: str | None = None
     isolation: str | None = None
+    profile: ProfileUpdate | None = None
 
     name: str | None = Field(default=None, min_length=2, max_length=160)
     slug: str | None = Field(default=None, pattern="^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$")
@@ -604,7 +628,7 @@ class UpdateRoleRequest(CreateRoleRequest):
 
 
 class ChangeRoleRequest(BaseModel):
-    role: str = Field(pattern="^(tenant_admin|builder|operator|viewer|auditor|employee|custom)$")
+    role: str = Field(pattern="^(tenant_admin|builder|operator|viewer|auditor|employee|billing_admin|custom)$")
     custom_role_id: UUID | None = None
 
     @field_validator("custom_role_id")
@@ -623,7 +647,7 @@ class ChangeMemberOrganizationRequest(BaseModel):
 
 class CreateMemberInvitationsRequest(BaseModel):
     emails: list[EmailStr] = Field(min_length=1, max_length=50)
-    role: str = Field(pattern="^(tenant_admin|builder|operator|viewer|auditor|employee|custom)$")
+    role: str = Field(pattern="^(tenant_admin|builder|operator|viewer|auditor|employee|billing_admin|custom)$")
     custom_role_id: UUID | None = None
     organization_id: UUID
 

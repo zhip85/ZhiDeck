@@ -77,6 +77,7 @@ import { TenantGlossaryPage } from './pages/settings/TenantGlossaryPage'
 import { TenantPiiRulesPage } from './pages/settings/TenantPiiRulesPage'
 import { TenantModelSettingsPage } from './pages/settings/TenantModelSettingsPage'
 import { UsagePage } from './pages/settings/UsagePage'
+import { BillingUsagePage } from './pages/settings/BillingUsagePage'
 import { roleLabel } from './roles'
 import type { CurrentUser, TenantEnvironmentName } from './types'
 import './App.css'
@@ -88,6 +89,7 @@ const PortalLogin = lazy(() => import('./portal/PortalLogin'))
 
 const navigation = [
   { labelKey: 'dashboard', to: '/', icon: LayoutDashboard, end: true, permission: 'dashboard:view', group: '' },
+  { labelKey: 'billing', to: '/billing', icon: FileText, permission: 'billing:view', group: 'run' },
   { labelKey: 'assistants', to: '/assistants', icon: Bot, permission: 'assistants:view', group: 'build' },
   { labelKey: 'knowledge', to: '/knowledge', icon: BookOpen, permission: 'knowledge:view', group: 'build' },
   { labelKey: 'capabilities', to: '/capabilities', icon: Boxes, permission: 'capabilities:view', group: 'build' },
@@ -98,7 +100,7 @@ const navigation = [
 
 // Navigation entries with their own page; every other entry still shows the placeholder (listing them here is what
 // keeps a placeholder route from shadowing the real one at the same path).
-const REAL_PAGES = new Set(['/assistants', '/capabilities', '/ai-portal', '/approvals', '/channels', '/knowledge'])
+const REAL_PAGES = new Set(['/billing', '/assistants', '/capabilities', '/ai-portal', '/approvals', '/channels', '/knowledge'])
 
 function App() {
   const { t } = useTranslation(['nav', 'common', 'settings', 'notifications', 'channels'])
@@ -557,7 +559,7 @@ function App() {
             </p>
           )}
           <Routes key={`${activeTenant?.id ?? ''}:${environment}`}>
-            <Route path="/" element={hasPermission('dashboard:view') ? <Dashboard environment={environment} user={user} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/" element={hasPermission('dashboard:view') ? <Dashboard environment={environment} user={user} tenant={activeTenant} /> : hasPermission('billing:view') ? <Navigate to="/billing" replace /> : deniedPage} />
             <Route path="/reports/assistant-performance" element={hasPermission('dashboard:view') && activeTenant ? <AssistantPerformanceReport environment={environment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants" element={hasPermission('assistants:view') && activeTenant ? <AssistantsPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             {navigation.slice(1).filter((item) => !REAL_PAGES.has(item.to)).map(({ labelKey, to, icon: Icon, permission }) => (
@@ -595,6 +597,7 @@ function App() {
             <Route path="/settings/notifications" element={hasPermission('settings:view') && activeTenant ? <NotificationRulesPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/approvals" element={canSeeApprovals && activeTenant ? <ApprovalsPage key={activeTenant.id} onChanged={() => setApprovalsTick((value) => value + 1)} tenant={activeTenant} /> : deniedPage} />
             <Route path="/settings/usage" element={hasPermission('settings:view') && activeTenant ? <UsagePage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/billing" element={hasPermission('billing:view') && activeTenant ? <BillingUsagePage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
             <Route path="/settings/approvals" element={hasPermission('settings:view') && activeTenant ? <ApprovalPoliciesPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={isTenantAdmin && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/glossary" element={hasPermission('settings:view') && activeTenant ? <TenantGlossaryPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/rules" element={hasPermission('settings:view') && activeTenant ? <TenantPiiRulesPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />

@@ -21,3 +21,14 @@
 - 安全测试：新增全局安全头测试；H5 使用完整动态 CSP 且合法 iframe 嵌入不发送 `X-Frame-Options: DENY`。新增参数化资源路由守卫清单，任何新的 `/api/v1` 资源 ID 路由没有租户或平台隔离依赖即失败；真实跨租户 404 仍由各领域双租户接口测试覆盖并在后端全量套件运行。既有 SSRF、工具执行、组件 XSS、上传病毒扫描和密钥掩码测试继续由全量套件覆盖。
 - 验证：Ruff；`test_security_hardening` 4 项及真实双租户 IDOR 回归；离线安全基线；前端 renderer / TypeScript / oxlint / i18n / build；全量 npm 审计在显式例外校验后通过；带哈希 Python 锁文件的 `pip-audit` 无已知漏洞，且生产 API 镜像按该锁文件构建成功。PostgreSQL 全量套件运行 1763 项：本任务造成的 H5 旧断言失败已修复并定向复测通过；仍有 2 项与 T-126 无关的已有失败（Compose 未挂载 `docs/webhooks.md`；并发测试运行启动回传 403）。GitHub Actions 中的 gitleaks / Trivy / SBOM 和镜像扫描需推送后由 CI 首次实跑。
 - 已知例外：2026-11-18 npm 对 Vite 8 的构建期 `picomatch <= 4.0.7` 报 advisory `1247710`（ReDoS），上游尚无修复版本；例外记录在 `.security/npm-audit-exceptions.json`，负责人为开发负责人、2027-01-31 到期，过期、消失或出现其他 advisory 都会让门禁失败。回退 Vite 5/6 会引入已有修复的开发服务器文件读取漏洞，故不回退。
+
+## 验收记录（2026-11-25）
+
+**结论：通过（有条件），改为已完成（有条件）。**
+
+- 复核范围 1（Web 安全）：API 全局安全头（CSP 禁止内联脚本 / eval、HSTS 仅正式域名、防嗅探、防嵌入、Referrer / Permissions Policy）；生产静态站 `nginx.prod.conf` 单独策略；H5 使用完整动态 CSP 且保留白名单 iframe 嵌入（不被全局 `frame-ancestors` 覆盖）；下载接口 `Content-Disposition` / 沙箱 CSP；Cookie 为 Secure（生产）、HttpOnly、SameSite=Strict。
+- 复核范围 2、3（供应链与许可）：`.github/workflows/ci.yml` 中 `pip-audit`（按带哈希的 `requirements.lock`、`--strict`）、`check_npm_audit.py`（只放行带负责人与到期日的 advisory 例外）、gitleaks、三次 Trivy（密钥 / 许可 / 镜像高危与严重）、CycloneDX SBOM 上传，均在高危时失败；`docs/security/license-review.md` 有待法务确认的清单。
+- 复核范围 4、5（安全测试与文档）：参数化资源路由守卫清单（新的带资源 ID 路由缺少租户 / 平台隔离依赖即失败）、H5 iframe 断言、`docs/security/` 威胁模型与渗透测试准备清单。
+- 本批次重跑：`test_security_hardening` 4 项通过（含路由守卫清单与安全头）、后端全量回归通过、前端类型 / lint / i18n / 构建通过。
+- **条件**：GitHub Actions 中的 gitleaks / Trivy / SBOM / 镜像扫描需要推送后首次实跑，本批次只能在本地核对配置与脚本，无法替代 CI 实跑结果。
+- 已知例外（不阻断，2027-01-31 到期）：Vite 构建期 `picomatch` ReDoS（advisory `1247710`），上游无修复版本，例外有负责人与到期日，过期即阻断。

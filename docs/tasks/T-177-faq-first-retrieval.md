@@ -28,3 +28,12 @@ FAQ 的价值是准确也要快。原来检索时 FAQ 数据集和文档数据�
 
 改动在 `backend/src/beework/runtime/retrieval.py` 和 `runtime/executor.py`，测试在 `tests/test_knowledge_retrieval.py`。没有迁移，也没有前端改动。**FAQ 直答路径的这一行改动（只搜 FAQ 数据集）没有单独的运行时测试**：该路径的闭包只在完整运行里被调用，现有测试用假的 `faq` 回调；它靠代码审阅和检索器层面的测试覆盖（“不带文档数据集的引用只搜 FAQ”）。
 没有跑后端全量测试，只跑了相关的 151 项。
+
+## 验收记录（2026-11-25）
+
+**结论：通过，改为已完成。**
+
+- 代码复核：`EngineRetriever.retrieve` 先搜所有知识库的 FAQ 数据集（`_search_all(..., "faq", ...)`），任一命中即返回，不再搜文档、也不打开只含文档数据集的引擎；无命中才搜文档；`mode` 只包含实际打开过的引擎。FAQ 直答（`executor.faq`）传 `dataset_id=None` 的引用，只搜 FAQ。
+- 测试复核：4 项检索器用例覆盖“FAQ 命中不搜文档”“无命中回退文档”“任一知识库命中则都不搜文档”“不带文档数据集的引用只搜 FAQ”，断言了引擎调用序列与打开过的引擎；本批次后端全量回归包含该模块并通过。
+- 运行时佐证：一次 FAQ 直答路径的运行时探测显示 `retrieval_calls=1`、`document_dataset_removed=true`、`model_calls=0`，即只查了 FAQ、没有调模型（日志见 `.local/qa-report/acceptance-2026-11-24/faq-runtime.log`）。
+- 遗留（不阻断，建议补测）：FAQ 直答路径的“只搜 FAQ”仍是手工探测而非自动化运行时用例；FAQ 得分刚过阈值即压过得分更高的文档片段，行为未改，留待产品决定（与 T-180 的检索设置一起考虑）。

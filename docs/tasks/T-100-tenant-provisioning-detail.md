@@ -33,7 +33,7 @@
 
 ## 最终实现核对（2026-11-25）
 
-下表描述当前分支实现；以下较早的“仍未完成”文字为各阶段历史，不再代表当前功能清单。开发与自动化检查完成，任务转待验收；浏览器邮件投递未完成，不计入已验证范围。
+下表描述当前分支实现；以下较早的“仍未完成”文字为各阶段历史，不再代表当前功能清单。开发、自动化检查及本地浏览器端到端验收完成，验收通过；生产环境与外部 SMTP 不在本次验收范围。
 
 | 范围 | 当前实现 |
 | --- | --- |
@@ -161,3 +161,11 @@
 - 整合 main `e615135`，保留 T-168 / T-181 代码及验收记录；新增空合并迁移 `0089_merge_t100_trace`，连接 `0088_tenant_admin_phone` 与 `0087_trace_usage`，单一 head，可降级。
 - `TEST_PYTHON=/tmp/beework-t100-validation/bin/python TEST_DB_NAME=beework_t100_main_integration ./scripts/test-postgres.sh`：完整升级 / 模型一致性 / 降级 base / 再升级通过，1920 项测试全部通过，0 跳过。Ruff、前端 tsc / lint / i18n / build 通过（9 条既有 lint 警告）。
 - 本地 main 合入已获用户授权；未推送。任务仍待验收，本地邮件浏览器验收及外部依赖边界沿用上文说明。
+
+
+### 验收通过（2026-11-25）
+
+- 在隔离环境 `http://localhost:15173` 使用六步向导创建 `T100 Browser Acceptance`，管理员 `t100-owner@example.com`；SMTP 已核对为本地 Mailpit `mailpit:1025`，没有向外部邮箱投递。
+- 浏览器显示“工作区已开通”，七个步骤全部完成；只读数据库复核开通状态 `succeeded`，检查点为 record / organization / roles / security / templates / subscription / administrator。
+- Mailpit 实际收到管理员邀请；用户完成设置密码及提交后，浏览器已进入对应租户，个人资料显示测试邮箱与姓名。数据库复核邀请 `accepted`，显式主管理员绑定该用户，本租户成员角色 `tenant_admin`、状态 `active`。未读取或记录用户密码。
+- 结合此前 1920 项全量、迁移及前端验证，T-100 验收通过，看板改为已完成。上文“浏览器未完成 / 待验收”为历史状态，由本记录覆盖。T-101 / T-102 / T-111 及真实引擎、生产环境边界不变。

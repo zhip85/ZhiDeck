@@ -21,6 +21,7 @@ type IntentConfig = {
   threshold: number
   margin: number
   recall_k: number
+  timeout_seconds: number
   faq_direct: boolean
   custom_prompt: { enabled: boolean; text: string }
   priority_rules_enabled: boolean
@@ -31,8 +32,8 @@ type Status = { problems: { code: string; message: string; rule_id: string | nul
 type RuleTest = { valid: boolean; error: string | null; matched: boolean; keywords: string[] }
 
 const DEFAULTS: IntentConfig = {
-  enabled: false, model_id: null, threshold: 0.7, margin: 0.15, recall_k: 8, faq_direct: true, custom_prompt: { enabled: false, text: '' },
-  priority_rules_enabled: false, rules: [],
+  enabled: false, model_id: null, threshold: 0.7, margin: 0.15, recall_k: 8, timeout_seconds: 15, faq_direct: true,
+  custom_prompt: { enabled: false, text: '' }, priority_rules_enabled: false, rules: [],
 }
 const MAX_RULES = 50
 
@@ -98,6 +99,10 @@ export function RoutingStagePanel({ assistantId, tenant, oc, readOnly, onChange 
       </label>
       <label className="rewrite-field">{t('routing.recallK')}
         <input disabled={off} max={20} min={3} onChange={(event) => set({ recall_k: Math.min(20, Math.max(3, Number(event.target.value) || 8)) })} type="number" value={config.recall_k} />
+      </label>
+      <label className="rewrite-field">{t('routing.timeout', { value: config.timeout_seconds })}
+        <input disabled={off} max={60} min={5} onChange={(event) => set({ timeout_seconds: Math.min(60, Math.max(5, Number(event.target.value) || 15)) })} step={1} type="number" value={config.timeout_seconds} />
+        <small>{t('routing.timeoutHint')}</small>
       </label>
       <label className="governance-inherit">
         <input checked={config.custom_prompt.enabled} disabled={off} onChange={(event) => set({ custom_prompt: { ...config.custom_prompt, enabled: event.target.checked } })} type="checkbox" />

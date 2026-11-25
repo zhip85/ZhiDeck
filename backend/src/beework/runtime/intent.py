@@ -28,12 +28,15 @@ import regex
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
-from beework.runtime.oc import IntentConfig, IntentRule, keywords_of
+from beework.runtime.oc import INTENT_ATTEMPT_SECONDS, IntentConfig, IntentRule, keywords_of
 from beework.tools.schema import validate
 
 logger = logging.getLogger(__name__)
 
-CLASSIFY_TIMEOUT_SECONDS = 8.0
+CLASSIFY_MAX_ATTEMPTS = 2
+CLASSIFY_RETRY_BACKOFF_SECONDS = 0.3
+CLASSIFY_MIN_RETRY_SECONDS = 2.0  # a retry with less budget left than this is not worth a model call
+RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})  # the gateway timed out, throttled or was unavailable
 EXTRACT_TIMEOUT_SECONDS = 8.0
 REGEX_TIMEOUT_SECONDS = 0.05  # a rule's regular expression is the administrator's; a pathological one must not stall a message
 MAX_MATCH_CHARS = 2000
@@ -87,6 +90,7 @@ class ClassifyResult:
     scored: list[Scored] = field(default_factory=list)  # best first
     failure: str | None = None  # timeout | error | invalid: the classifier could not decide
     ms: int = 0
+    attempts: int = 1  # model calls made; more than one means the first failure was retryable
 
 
 class IntentClassifier(Protocol):
@@ -213,31 +217,77 @@ def parse_classification(content: str, candidates: list[Candidate]) -> ClassifyR
     return ClassifyResult(scored=scored[:MAX_SCORED])
 
 
+def retryable_failure(exc: BaseException) -> bool:
+    """Whether one more attempt may help: the gateway timed out, throttled or answered 5xx. A bad request (4xx other than 408 / 429) or
+    an unusable answer will fail the same way again, so it is not retried."""
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return True
+    status = getattr(exc, "status_code", None) or getattr(exc, "status", None)
+    if isinstance(status, int):
+        return status in RETRYABLE_STATUS
+    try:  # the OpenAI client's own connection and timeout errors are not TimeoutError / ConnectionError subclasses
+        import openai
+    except ImportError:  # pragma: no cover - openai is a dependency of langchain-openai
+        return False
+    return isinstance(exc, (openai.APIConnectionError, openai.APITimeoutError))
+
+
 class LlmJsonClassifier:
     """The first ``IntentClassifier``: one structured call of an ordinary chat model. A failure, a timeout or an unusable answer is a
-    result (``failure``), never an exception."""
+    result (``failure``), never an exception.
 
-    def __init__(self, llm: BaseChatModel, config: IntentConfig, *, timeout: float = CLASSIFY_TIMEOUT_SECONDS, callbacks: list[Any] | None = None) -> None:
+    The whole judgement — the first attempt plus one retry of a retryable failure — must finish within ``config.timeout_seconds``
+    (``timeout`` overrides it for tests). Running out of budget goes to L3 rather than making the user wait longer."""
+
+    def __init__(self, llm: BaseChatModel, config: IntentConfig, *, timeout: float | None = None, callbacks: list[Any] | None = None) -> None:
         self.llm, self.config, self.timeout, self.callbacks = llm, config, timeout, callbacks or []
+
+    @property
+    def budget(self) -> float:
+        return float(self.timeout if self.timeout is not None else self.config.timeout_seconds)
 
     def classify(self, query: str, history: list[dict[str, str]], candidates: list[Candidate]) -> ClassifyResult:
         started = time.monotonic()
         messages = build_classifier_messages(query, history, candidates, self.config)
+        budget = self.budget
+        attempts, failure = 0, "error"
+        while attempts < CLASSIFY_MAX_ATTEMPTS:
+            remaining = budget - (time.monotonic() - started)
+            if remaining <= 0:
+                failure = "timeout" if attempts else failure
+                break
+            if attempts and remaining < CLASSIFY_MIN_RETRY_SECONDS:
+                break  # too little budget left for a retry to be worth a model call
+            attempts += 1
+            reply, failure, retryable = self._attempt(messages, min(INTENT_ATTEMPT_SECONDS, remaining))
+            if failure is None:
+                result = parse_classification(reply.content if isinstance(reply.content, str) else "", candidates)
+                result.ms = int((time.monotonic() - started) * 1000)
+                result.attempts = attempts
+                return result
+            if not retryable or attempts >= CLASSIFY_MAX_ATTEMPTS:
+                break
+            logger.warning("Retrying intent classification after %s", failure)
+            pause = min(CLASSIFY_RETRY_BACKOFF_SECONDS, max(0.0, budget - (time.monotonic() - started)))
+            if pause:
+                time.sleep(pause)
+        return ClassifyResult(failure=failure, ms=int((time.monotonic() - started) * 1000), attempts=max(1, attempts))
+
+    def _attempt(self, messages: list[BaseMessage], timeout: float) -> tuple[Any, str | None, bool]:
+        """One model call. Returns (reply, failure, retryable); a failure is a result, never an exception."""
         executor = ThreadPoolExecutor(max_workers=1)
         future = executor.submit(lambda: self.llm.invoke(messages, config={"callbacks": self.callbacks}))
         try:
-            reply = future.result(timeout=self.timeout)
+            return future.result(timeout=timeout), None, False
         except FutureTimeout:
-            logger.warning("Intent classification timed out after %.1fs", self.timeout)
-            return ClassifyResult(failure="timeout", ms=int((time.monotonic() - started) * 1000))
-        except Exception:
-            logger.warning("Intent classification failed", exc_info=True)
-            return ClassifyResult(failure="error", ms=int((time.monotonic() - started) * 1000))
+            logger.warning("Intent classification timed out after %.1fs", timeout)
+            return None, "timeout", True
+        except Exception as exc:  # noqa: BLE001 - any model failure is a result
+            retryable = retryable_failure(exc)
+            logger.warning("Intent classification failed (retryable=%s)", retryable, exc_info=True)
+            return None, "error", retryable
         finally:
             executor.shutdown(wait=False)
-        result = parse_classification(reply.content if isinstance(reply.content, str) else "", candidates)
-        result.ms = int((time.monotonic() - started) * 1000)
-        return result
 
 
 # ---------------------------------------------------------------------------

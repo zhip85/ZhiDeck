@@ -62,6 +62,7 @@
   },
   "role": {
     "tenant_admin": "企业管理员",
+    "billing_admin": "账单管理员",
     "builder": "构建者",
     "operator": "运营者",
     "viewer": "查看者",

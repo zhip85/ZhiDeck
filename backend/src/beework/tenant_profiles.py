@@ -12,6 +12,9 @@ AUDIT_ACTION_DESCRIPTIONS.update({
     "tenant.profile_updated": "更新租户企业资料",
     "tenant.primary_transferred": "转交租户主管理员",
     "tenant.primary_invited": "邀请新的租户主管理员",
+    "tenant.contact_created": "新增租户联系人",
+    "tenant.contact_resent": "重发租户联系人邀请",
+    "tenant.contact_removed": "移除租户联系人身份",
     "tenant.migration_requested": "申请租户区域或隔离迁移",
 })
 
@@ -32,13 +35,13 @@ def profile_of(db: Session, tenant: Tenant) -> TenantProfile:
     invitation = None if primary else db.scalar(select(MemberInvitation.id).where(
         MemberInvitation.tenant_id == tenant.id, MemberInvitation.role == "tenant_admin", MemberInvitation.status.in_(("pending", "expired")),
     ).order_by(MemberInvitation.created_at, MemberInvitation.id).limit(1))
-    return TenantProfile(tenant_id=tenant.id, code=tenant.slug.upper(), opening="legacy", company_size="", country="",
+    return TenantProfile(tenant_id=tenant.id, code=tenant.slug.upper(), opening="legacy", company_size="", country="", admin_phone="",
                          primary_user_id=primary, primary_invitation_id=invitation, row_version=1)
 
 
 def initialize_profile(db: Session, tenant: Tenant, values: dict) -> TenantProfile:
     profile = TenantProfile(tenant_id=tenant.id, code=values.get("code") or tenant.slug.upper(), opening=values.get("provisioning", "legacy"),
-                            company_size=values.get("company_size", ""), country=values.get("country", ""),
+                            company_size=values.get("company_size", ""), country=values.get("country", ""), admin_phone=values.get("admin_phone", ""),
                             customer_success_id=values.get("customer_success_id"), contract_start=values.get("contract_start"), contract_end=values.get("contract_end"))
     owner_id = profile.customer_success_id
     if owner_id:

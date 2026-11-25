@@ -148,10 +148,15 @@ def resolve_approvers(
     if role == "tenant_admin":
         found = tenant_admins(db, tenant_id)
     elif role in APPROVER_TAGS:
+        if role == "security_officer":
+            from beework.models.tenant_contacts import TenantContact
+
+            security_users = select(TenantContact.user_id).where(TenantContact.tenant_id == tenant_id, TenantContact.duty == "security")
+            found = list(db.scalars(_active_members(db, tenant_id).join(User, User.id == Membership.user_id).where(User.is_active.is_(True), Membership.role == "tenant_admin", Membership.user_id.in_(security_users))))
         roles = db.scalars(select(TenantRole).where(TenantRole.tenant_id == tenant_id, TenantRole.is_active.is_(True)))
         role_ids = [r.id for r in roles if role in (r.approver_tags or [])]
         if role_ids:
-            found = list(db.scalars(_active_members(db, tenant_id).where(Membership.custom_role_id.in_(role_ids))))
+            found.extend(db.scalars(_active_members(db, tenant_id).where(Membership.custom_role_id.in_(role_ids))))
     elif role == "assistant_owner" and owner_user_id is not None:
         found = list(db.scalars(_active_members(db, tenant_id).where(Membership.user_id == owner_user_id)))
     approvers = [user_id for user_id in dict.fromkeys(found) if user_id != requester_id]

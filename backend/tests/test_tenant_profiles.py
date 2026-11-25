@@ -39,8 +39,295 @@ class TenantProfileTests(unittest.TestCase):
     csrf_headers = test_tenant_provisioning.ProvisioningTests.csrf_headers
     request = test_tenant_provisioning.ProvisioningTests.request
 
+    def test_primary_billing_sync_keeps_pending_transfer_separate(self):
+        profile = self.ready(billing_same_primary=True)
+        invited = self.client.post(self.base + "/primary-admin/invitation", json={"row_version": profile["row_version"], "name": "Future owner", "email": "future-owner@example.com"}, headers=self.csrf_headers())
+        self.assertEqual(invited.status_code, 200, invited.text)
+        synced = self.client.put(self.base + "/billing-contact", json={"row_version": invited.json()["row_version"], "same_primary": True}, headers=self.csrf_headers())
+        self.assertEqual(synced.status_code, 200, synced.text)
+        row = self.client.get(self.base + "/contacts").json()[0]
+        with self.session_factory() as db:
+            from beework.models.tenant_contacts import TenantContact
+
+            contact = db.get(TenantContact, UUID(row["id"]))
+            self.assertEqual(str(contact.user_id), profile["primary_user_id"])
+            self.assertIsNone(contact.invitation_id)
+            invitation = db.get(MemberInvitation, UUID(invited.json()["primary_invitation_id"]))
+            token_hash = invitation.token_hash
+            jobs_before = len(list(db.scalars(select(Job).where(Job.kind == "mail.send"))))
+        resent = self.client.post(self.base + "/contacts/" + row["id"] + "/resend", json={"row_version": row["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(resent.status_code, 409, resent.text)
+        with self.session_factory() as db:
+            self.assertEqual(db.get(MemberInvitation, UUID(invited.json()["primary_invitation_id"])).token_hash, token_hash)
+            self.assertEqual(len(list(db.scalars(select(Job).where(Job.kind == "mail.send")))), jobs_before)
+        token = self.invitation_token(invited.json()["primary_invitation_id"])
+        accepted = self.client.post("/api/v1/members/invitations/accept", json={"token": token, "display_name": "Future owner", "password": "future owner safe password"})
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        self.login(email="platform@example.com", password="platform admin safe password")
+        contacts = self.client.get(self.base + "/contacts").json()
+        self.assertEqual([(contact["email"], contact["status"]) for contact in contacts], [("future-owner@example.com", "active")])
+
+    def test_mismatched_contact_invitation_cannot_rotate_or_send_token(self):
+        profile = self.ready(billing_same_primary=True)
+        invited = self.client.post(self.base + "/primary-admin/invitation", json={"row_version": profile["row_version"], "name": "Future owner", "email": "mismatch-owner@example.com"}, headers=self.csrf_headers())
+        self.assertEqual(invited.status_code, 200, invited.text)
+        row = self.client.get(self.base + "/contacts").json()[0]
+        with self.session_factory.begin() as db:
+            from beework.models.tenant_contacts import TenantContact
+
+            # Simulate a mixed binding persisted by the previous implementation.
+            contact = db.get(TenantContact, UUID(row["id"]))
+            contact.invitation_id = UUID(invited.json()["primary_invitation_id"])
+            invitation = db.get(MemberInvitation, contact.invitation_id)
+            before = (invitation.token_hash, invitation.expires_at, contact.row_version)
+            jobs_before = len(list(db.scalars(select(Job).where(Job.kind == "mail.send"))))
+        resent = self.client.post(self.base + "/contacts/" + row["id"] + "/resend", json={"row_version": row["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(resent.status_code, 409, resent.text)
+        self.assertEqual(resent.json()["code"], "contact.invitation_mismatch")
+        with self.session_factory() as db:
+            invitation = db.get(MemberInvitation, UUID(invited.json()["primary_invitation_id"]))
+            contact = db.get(TenantContact, UUID(row["id"]))
+            self.assertEqual((invitation.token_hash, invitation.expires_at, contact.row_version), before)
+            self.assertEqual(len(list(db.scalars(select(Job).where(Job.kind == "mail.send")))), jobs_before)
+
+    def test_identifier_availability_rejects_reserved_and_existing_and_is_platform_only(self):
+        self.ready()
+        path = "/api/v1/platform/tenant-identifiers"
+        result = self.client.get(path, params={"slug": "admin", "code": "CUSTOMER-001"}).json()
+        self.assertFalse(result["slug_available"])
+        self.assertFalse(result["code_available"])
+        available = self.client.get(path, params={"slug": "available-customer", "code": "AVAILABLE-001"}).json()
+        self.assertTrue(available["slug_available"])
+        self.assertTrue(available["code_available"])
+        self.login()
+        self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_combined_edit_is_atomic_and_checks_profile_version_and_permissions(self):
+        profile = self.ready()
+        body = {"name": "Edited customer", "profile": {"row_version": profile["row_version"], "country": "China"}}
+        self.assertEqual(self.client.patch(self.base, json=body).status_code, 403)
+        saved = self.client.patch(self.base, json=body, headers=self.csrf_headers())
+        self.assertEqual(saved.status_code, 200, saved.text)
+        stale = self.client.patch(self.base, json={**body, "name": "Must roll back"}, headers=self.csrf_headers())
+        self.assertEqual(stale.status_code, 409, stale.text)
+        self.assertEqual(self.client.get(self.base).json()["name"], "Edited customer")
+        self.assertEqual(self.client.get(self.base + "/profile").json()["country"], "China")
+        self.assertEqual(self.client.patch(f"/api/v1/platform/tenants/{uuid4()}", json=body, headers=self.csrf_headers()).status_code, 404)
+        self.login()
+        self.assertEqual(self.client.patch(self.base, json=body, headers=self.csrf_headers()).status_code, 403)
+
+    def test_trial_start_and_primary_phone_are_persisted(self):
+        profile = self.ready(provisioning="trial", trial_start="2026-12-01", trial_days=30, admin_phone="+65 12345678")
+        self.assertEqual(profile["admin_phone"], "+65 12345678")
+        self.assertEqual(self.client.get(self.base).json()["trial_ends_at"][:10], "2026-12-31")
+        expiry = (datetime.now(UTC) + timedelta(days=60)).replace(hour=23, minute=59, second=59, microsecond=0)
+        expected = (expiry + timedelta(days=14)).date().isoformat()
+        changed = self.client.post(self.base + "/subscription", json={"plan_code": "standard", "renews_at": expiry.isoformat()}, headers=self.csrf_headers())
+        self.assertEqual(changed.status_code, 200, changed.text)
+        extended = self.client.post(self.base + "/lifecycle", json={"action": "extend_trial", "reason": "Contract trial extension"}, headers=self.csrf_headers())
+        self.assertEqual(extended.status_code, 200, extended.text)
+        self.assertEqual(self.client.get(self.base + "/subscription").json()["renews_at"][:10], expected)
+        with self.session_factory() as db:
+            from beework.models.plans import TenantSubscription
+
+            subscription = db.scalar(select(TenantSubscription).where(TenantSubscription.tenant_id == self.target_id, TenantSubscription.is_current.is_(True)))
+            self.assertEqual(subscription.renews_at.date().isoformat(), expected)
+            self.assertIsNone(db.get(TenantProfile, self.target_id).contract_end)
+
+    def test_billing_sync_is_atomic_versioned_and_preserves_primary_invitation(self):
+        profile = self.ready(send_admin_invitation=True, admin_password=None, billing_same_primary=True)
+        body = {"row_version": profile["row_version"], "same_primary": True}
+        path = self.base + "/billing-contact"
+        self.assertEqual(self.client.put(path, json=body).status_code, 403)
+        result = self.client.put(path, json=body, headers=self.csrf_headers())
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(self.client.put(path, json=body, headers=self.csrf_headers()).status_code, 409)
+        row = self.client.get(self.base + "/contacts").json()[0]
+        resent = self.client.post(self.base + "/contacts/" + row["id"] + "/resend", json={"row_version": row["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(resent.status_code, 200, resent.text)
+        row = self.client.get(self.base + "/contacts").json()[0]
+        removed = self.client.request("DELETE", self.base + "/contacts/" + row["id"], json={"row_version": row["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(removed.status_code, 200, removed.text)
+        with self.session_factory() as db:
+            self.assertEqual(db.get(MemberInvitation, UUID(profile["primary_invitation_id"])).status, "pending")
+        self.assertEqual(self.client.put(f"/api/v1/platform/tenants/{uuid4()}/billing-contact", json=body, headers=self.csrf_headers()).status_code, 404)
+        self.login()
+        self.assertEqual(self.client.put(path, json=body, headers=self.csrf_headers()).status_code, 403)
+
+    def test_primary_billing_duty_follows_transfer_and_pending_invitation_replacement(self):
+        self.ready(send_admin_invitation=True, admin_password=None, billing_same_primary=True, admin_phone="+65 12345678")
+        duplicate = self.client.post(self.base + "/contacts", json={"name": "Finance", "email": "replacement-owner@example.com", "duty": "billing"}, headers=self.csrf_headers())
+        self.assertEqual(duplicate.status_code, 201, duplicate.text)
+        profile = self.client.get(self.base + "/profile").json()
+        replaced = self.client.post(self.base + "/primary-admin/invitation", json={"row_version": profile["row_version"], "name": "Replacement", "email": "replacement-owner@example.com"}, headers=self.csrf_headers())
+        self.assertEqual(replaced.status_code, 200, replaced.text)
+        self.assertEqual(replaced.json()["admin_phone"], "")
+        contacts = self.client.get(self.base + "/contacts").json()
+        self.assertEqual([(row["email"], row["status"]) for row in contacts], [("replacement-owner@example.com", "pending")])
+        token = self.invitation_token(replaced.json()["primary_invitation_id"])
+        accepted = self.client.post("/api/v1/members/invitations/accept", json={"token": token, "display_name": "Replacement", "password": "replacement owner password"})
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        self.login(email="platform@example.com", password="platform admin safe password")
+        profile = self.client.get(self.base + "/profile").json()
+        second = self.add_admin()
+        transferred = self.client.post(self.base + "/primary-admin/transfer", json={"row_version": profile["row_version"], "user_id": second}, headers=self.csrf_headers())
+        self.assertEqual(transferred.status_code, 200, transferred.text)
+        contacts = self.client.get(self.base + "/contacts").json()
+        self.assertEqual([(row["email"], row["status"]) for row in contacts], [("second-owner@example.com", "active")])
+
+    def test_isolation_request_is_recorded_without_changing_actual_isolation(self):
+        rejected = self.request(requested_isolation="dedicated", plan="standard")
+        self.assertEqual(rejected.status_code, 422, rejected.text)
+        profile = self.ready(requested_isolation="dedicated", plan="enterprise")
+        self.assertEqual(profile["isolation"], "shared")
+        with self.session_factory() as db:
+            event = db.scalar(select(AuditEvent).where(AuditEvent.tenant_id == self.target_id, AuditEvent.action == "tenant.migration_requested"))
+            self.assertEqual(event.details["requested_isolation"], "dedicated")
+
+    def test_formal_contract_months_clamp_leap_day(self):
+        profile = self.ready(contract_start="2024-02-29", contract_months=12)
+        self.assertEqual(profile["contract_end"], "2025-02-28")
+
+    def test_provisioning_creates_distinct_billing_contact_once(self):
+        self.ready(billing_same_primary=False, billing_name="Finance", billing_email="provision-finance@example.com")
+        rows = self.client.get(self.base + "/contacts")
+        self.assertEqual(rows.status_code, 200, rows.text)
+        self.assertEqual([(row["email"], row["duty"], row["status"]) for row in rows.json()], [("provision-finance@example.com", "billing", "pending")])
+        with self.session_factory() as db:
+            invitation = db.scalar(select(MemberInvitation).where(MemberInvitation.tenant_id == self.target_id, MemberInvitation.email == "provision-finance@example.com"))
+            self.assertEqual(invitation.role, "billing_admin")
+
+    def test_provisioning_links_primary_billing_contact_without_extra_seat(self):
+        profile = self.ready(billing_same_primary=True, seat_limit=1)
+        rows = self.client.get(self.base + "/contacts").json()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "active")
+        self.assertEqual(rows[0]["email"], "new-owner@example.com")
+        self.assertIsNotNone(profile["primary_user_id"])
+
+    def test_overview_expiry_risk_and_operation_history_are_scoped(self):
+        from datetime import date
+
+        from beework.models.portal_seats import PortalSeatAssignment
+
+        self.ready()
+        with self.session_factory.begin() as db:
+            db.add(PortalSeatAssignment(tenant_id=self.target_id, user_id=UUID(self.owner_id), status="assigned", source="manual"))
+        for days, risk in ((31, "low"), (30, "medium"), (7, "high"), (-1, "high")):
+            with self.session_factory.begin() as db:
+                db.get(TenantProfile, self.target_id).contract_end = date.today() + timedelta(days=days)
+            response = self.client.get(self.base + "/overview")
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["health"]["renewal_risk"], risk)
+            self.assertEqual(response.json()["health"]["portal_assigned"], 1)
+            self.assertIsNone(response.json()["health"]["error_rate_7d"])
+        history = self.client.get(self.base + "/operation-history?limit=1")
+        self.assertEqual(history.status_code, 200, history.text)
+        self.assertLessEqual(len(history.json()["items"]), 1)
+        self.assertEqual(self.client.get(f"/api/v1/platform/tenants/{uuid4()}/overview").status_code, 404)
+        self.login()
+        self.assertEqual(self.client.get(self.base + "/overview").status_code, 403)
+        self.assertEqual(self.client.get(self.base + "/operation-history").status_code, 403)
+
+    def test_contact_resend_remove_permissions_versions_and_scope(self):
+        self.ready()
+        base = self.base + "/contacts"
+        created = self.client.post(base, json={"name": "Security", "email": "security-new@example.com", "duty": "security"}, headers=self.csrf_headers())
+        self.assertEqual(created.status_code, 201, created.text)
+        contact_id = created.json()["id"]
+        url = base + "/" + contact_id
+        self.assertEqual(self.client.post(url + "/resend", json={"row_version": 1}).status_code, 403)
+        self.assertEqual(self.client.post(url + "/resend", json={"row_version": 1}, headers=self.csrf_headers()).status_code, 200)
+        self.assertEqual(self.client.request("DELETE", url, json={"row_version": 1}, headers=self.csrf_headers()).status_code, 409)
+        foreign = f"/api/v1/platform/tenants/{self.tenant_id}/contacts/{contact_id}"
+        self.assertEqual(self.client.post(foreign + "/resend", json={"row_version": 2}, headers=self.csrf_headers()).status_code, 404)
+        self.assertEqual(self.client.request("DELETE", foreign, json={"row_version": 2}, headers=self.csrf_headers()).status_code, 404)
+        self.assertEqual(self.client.request("DELETE", url, json={"row_version": 2}).status_code, 403)
+        self.assertEqual(self.client.request("DELETE", url, json={"row_version": 2}, headers=self.csrf_headers()).status_code, 200)
+        self.assertEqual(self.client.get(base).json(), [])
+        self.login()
+        self.assertEqual(self.client.post(base, json={"name": "No", "email": "no@example.com", "duty": "billing"}, headers=self.csrf_headers()).status_code, 403)
+        self.assertEqual(self.client.post(url + "/resend", json={"row_version": 2}, headers=self.csrf_headers()).status_code, 403)
+        self.assertEqual(self.client.request("DELETE", url, json={"row_version": 2}, headers=self.csrf_headers()).status_code, 403)
+
+    def test_contact_invitation_creates_billing_membership(self):
+        self.ready()
+        url = self.base + "/contacts"
+        payload = {"name": "Finance", "email": "finance@example.com", "duty": "billing"}
+        self.assertEqual(self.client.post(url, json=payload).status_code, 403)
+        created = self.client.post(url, json=payload, headers=self.csrf_headers())
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(self.client.post(url, json=payload, headers=self.csrf_headers()).status_code, 409)
+        listed = self.client.get(url)
+        self.assertEqual(listed.status_code, 200, listed.text)
+        self.assertEqual(listed.json()[0]["status"], "pending")
+        with self.session_factory() as db:
+            invitation = db.scalar(select(MemberInvitation).where(MemberInvitation.tenant_id == self.target_id, MemberInvitation.email == "finance@example.com"))
+            invitation_id = str(invitation.id)
+        token = self.invitation_token(invitation_id)
+        accepted = self.client.post("/api/v1/members/invitations/accept", json={"token": token, "display_name": "Finance", "password": "finance contact password"})
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        with self.session_factory() as db:
+            member = db.scalar(select(Membership).join(User, User.id == Membership.user_id).where(Membership.tenant_id == self.target_id, User.email == "finance@example.com"))
+            self.assertEqual(member.role, "billing_admin")
+            finance_id = member.user_id
+        self.assertEqual(self.client.get(url).status_code, 403)
+        with self.session_factory.begin() as db:
+            root = db.scalar(select(Organization).where(Organization.tenant_id == UUID(str(self.tenant_id)), Organization.parent_id.is_(None)))
+            db.add(Membership(tenant_id=root.tenant_id, user_id=finance_id, organization_id=root.id, role="viewer"))
+        self.login(email="platform@example.com", password="platform admin safe password")
+        row = self.client.get(url).json()[0]
+        removed = self.client.request("DELETE", url + "/" + row["id"], json={"row_version": row["row_version"]}, headers=self.csrf_headers())
+        self.assertEqual(removed.status_code, 200, removed.text)
+        with self.session_factory() as db:
+            self.assertIsNone(db.scalar(select(Membership.id).where(Membership.tenant_id == self.target_id, Membership.user_id == finance_id)))
+            self.assertIsNotNone(db.scalar(select(Membership.id).where(Membership.tenant_id == UUID(str(self.tenant_id)), Membership.user_id == finance_id)))
+            self.assertIsNotNone(db.get(User, finance_id))
+
+    def test_security_contact_is_resolved_as_approver(self):
+        from beework.approvals import resolve_approvers
+
+        self.ready()
+        second = self.add_admin()
+        result = self.client.post(self.base + "/contacts", json={"name": "Security", "email": "second-owner@example.com", "duty": "security"}, headers=self.csrf_headers())
+        self.assertEqual(result.status_code, 201, result.text)
+        with self.session_factory() as db:
+            self.assertEqual(resolve_approvers(db, self.target_id, "security_officer", requester_id=UUID(self.owner_id)), [UUID(second)])
+
+    def test_billing_role_only_reads_usage(self):
+        self.ready()
+        with self.session_factory.begin() as db:
+            member = db.scalar(select(Membership).where(Membership.tenant_id == self.target_id, Membership.user_id == UUID(self.owner_id)))
+            member.role = "billing_admin"
+        self.login(email="new-owner@example.com", password="a-long-safe-password")
+        headers = self.csrf_headers() | {"X-Tenant-ID": str(self.target_id)}
+        usage = self.client.get("/api/v1/tenant/billing/usage", headers=headers)
+        self.assertEqual(usage.status_code, 200, usage.text)
+        self.assertEqual(self.client.get("/api/v1/members", headers=headers).status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/tenant/usage", headers=headers).status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/assistants", headers=headers).status_code, 403)
+
+    def test_customer_success_candidates_require_platform_access(self):
+        self.login(email="platform@example.com", password="platform admin safe password")
+        response = self.client.get("/api/v1/platform/customer-success-candidates?limit=1")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(len(response.json()["items"]), 1)
+        self.assertGreaterEqual(response.json()["total"], 1)
+        self.login()
+        self.assertEqual(self.client.get("/api/v1/platform/customer-success-candidates").status_code, 403)
+
+    def test_contract_dates_persist_and_reject_reversed_range(self):
+        rejected = self.request(contract_start="2026-12-01", contract_end="2026-11-30")
+        self.assertEqual(rejected.status_code, 422, rejected.text)
+        profile = self.ready(contract_start="2026-12-01", contract_end="2027-12-01")
+        self.assertEqual((profile["contract_start"], profile["contract_end"]), ("2026-12-01", "2027-12-01"))
+
     def test_platform_directory_paginates_and_counts_tenants(self):
         self.ready()
+        detail = self.client.get(self.base)
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json()["id"], str(self.target_id))
+        self.assertEqual(self.client.get(f"/api/v1/platform/tenants/{uuid4()}").status_code, 404)
         first = self.client.get("/api/v1/platform/tenant-directory?limit=1&offset=0&sort=expiry")
         second = self.client.get("/api/v1/platform/tenant-directory?limit=1&offset=1&sort=expiry")
         self.assertEqual(first.status_code, 200, first.text)
@@ -51,6 +338,7 @@ class TenantProfileTests(unittest.TestCase):
         self.assertEqual(counts.status_code, 200, counts.text)
         self.assertEqual(sum(counts.json().values()), first.json()["total"])
         self.login()
+        self.assertEqual(self.client.get(self.base).status_code, 403)
         self.assertEqual(self.client.get("/api/v1/platform/tenant-directory").status_code, 403)
         self.assertEqual(self.client.get("/api/v1/platform/tenant-directory/status-counts").status_code, 403)
 
@@ -372,7 +660,8 @@ class TenantProfileConcurrencyTests(unittest.TestCase):
                 db.flush()
                 with Operations.context(MigrationContext.configure(connection)):
                     migration.upgrade()
-                profile = db.get(TenantProfile, tenant.id)
+                # Read the historical schema itself: later model fields do not exist at revision 0086.
+                profile = db.execute(text("SELECT code, primary_user_id, primary_invitation_id FROM tenant_profiles WHERE tenant_id = :id"), {"id": tenant.id}).one()
                 self.assertEqual((profile.code, profile.primary_user_id, profile.primary_invitation_id), ("LEGACY-OWNER", owner.id, None))
                 with Operations.context(MigrationContext.configure(connection)):
                     migration.downgrade()

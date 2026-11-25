@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -71,6 +72,76 @@ class PlanManagementTests(unittest.TestCase):
     def plan(self, headers, code):
         plans = self.client.get("/api/v1/platform/plans", headers=headers).json()
         return next(plan for plan in plans if plan["code"] == code)
+
+    def test_addons_apply_once_survive_plan_changes_and_can_be_removed(self):
+        headers = self.login("platform@example.com")
+        path = f"/api/v1/platform/tenants/{self.tenant_id}/subscription"
+        body = {"plan_code": "standard", "addons": ["extra_points", "custom_domain", "byok", "dynamic_team"]}
+        self.assertEqual(self.client.post(path, json=body).status_code, 403)
+        for _ in range(2):
+            result = self.client.post(path, json=body, headers=headers)
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json()["quotas"]["monthly_points"], 1_200_000)
+            self.assertTrue(result.json()["entitlements"]["custom_domain"])
+            self.assertEqual(result.json()["entitlements"]["byok"], "model_keys")
+            self.assertTrue(result.json()["entitlements"]["multi_agent"])
+        changed = self.client.post(path, json={"plan_code": "professional"}, headers=headers)
+        self.assertEqual(changed.status_code, 200, changed.text)
+        self.assertEqual(changed.json()["quotas"]["monthly_points"], 2_500_000)
+        removed = self.client.post(path, json={"plan_code": "standard", "addons": []}, headers=headers)
+        self.assertEqual(removed.status_code, 200, removed.text)
+        self.assertEqual(removed.json()["quotas"]["monthly_points"], 200_000)
+        self.assertFalse(removed.json()["entitlements"]["byok"])
+        self.assertEqual(removed.json()["addons"], {})
+        self.assertEqual(self.client.post(path, json={"plan_code": "standard", "addons": ["arbitrary"]}, headers=headers).status_code, 422)
+        self.assertEqual(self.client.post(f"/api/v1/platform/tenants/{uuid4()}/subscription", json=body, headers=headers).status_code, 404)
+        self.login("admin@example.com")
+        self.assertEqual(self.client.post(path, json=body, headers=self.login("admin@example.com")).status_code, 403)
+
+    def test_addon_request_pins_current_version_until_explicit_plan_change(self):
+        headers = self.login("platform@example.com")
+        path = f"/api/v1/platform/tenants/{self.tenant_id}/subscription"
+        before = self.client.get(path, headers=headers).json()
+        published = self.client.post("/api/v1/platform/plans/standard/versions", json={"quotas": {"assistants": 2}, "entitlements": {"mcp": True}}, headers=headers)
+        self.assertEqual(published.status_code, 201, published.text)
+        for addons in (["extra_points"], []):
+            result = self.client.post(path, json={"plan_code": before["plan_code"], "version": before["plan_version"], "addons": addons}, headers=headers)
+            self.assertEqual(result.status_code, 200, result.text)
+            current = result.json()
+            self.assertEqual(current["plan_version"], before["plan_version"])
+            self.assertEqual(current["quotas"]["assistants"], before["quotas"]["assistants"])
+            self.assertEqual(current["entitlements"]["mcp"], before["entitlements"]["mcp"])
+            self.assertEqual(current["quotas"]["monthly_points"], before["quotas"]["monthly_points"] + (1_000_000 if addons else 0))
+        applied = self.client.post(path, json={"plan_code": "standard"}, headers=headers)
+        self.assertEqual(applied.status_code, 200, applied.text)
+        self.assertEqual((applied.json()["plan_version"], applied.json()["quotas"]["assistants"], applied.json()["entitlements"]["mcp"]), (2, 2, True))
+
+    def test_subscription_expiry_updates_profile_and_explicit_clear_keeps_views_consistent(self):
+        headers = self.login("platform@example.com")
+        path = f"/api/v1/platform/tenants/{self.tenant_id}"
+        dated = self.client.post(path + "/subscription", json={"plan_code": "standard", "renews_at": "2027-12-01T23:59:59Z"}, headers=headers)
+        self.assertEqual(dated.status_code, 200, dated.text)
+        self.assertEqual(self.client.get(path + "/profile").json()["contract_end"], "2027-12-01")
+        kept = self.client.post(path + "/subscription", json={"plan_code": "professional"}, headers=headers)
+        self.assertEqual(kept.json()["renews_at"][:10], "2027-12-01")
+        cleared = self.client.post(path + "/subscription", json={"plan_code": "professional", "renews_at": None}, headers=headers)
+        self.assertEqual(cleared.status_code, 200, cleared.text)
+        self.assertIsNone(cleared.json()["renews_at"])
+        self.assertIsNone(self.client.get(path + "/profile").json()["contract_end"])
+
+    def test_portal_overage_confirmation_uses_the_requested_contract_limit(self):
+        headers = self.login("platform@example.com")
+        path = f"/api/v1/platform/tenants/{self.tenant_id}/subscription"
+        with mock.patch.dict(entitlements._usage_counters, {"portal_seats": lambda db, tenant_id: 700}):
+            enough = self.client.post(path, json={"plan_code": "professional", "portal_mode": "named", "portal_seats": 1500, "portal_overage": "hard"}, headers=headers)
+            self.assertEqual(enough.status_code, 200, enough.text)
+            body = {"plan_code": "professional", "portal_mode": "named", "portal_seats": 500, "portal_overage": "hard"}
+            rejected = self.client.post(path, json=body, headers=headers)
+            self.assertEqual(rejected.status_code, 409, rejected.text)
+            self.assertIn("portal_seats: 700 > 500", rejected.json()["detail"])
+            accepted = self.client.post(path, json={**body, "confirm_overages": True}, headers=headers)
+            self.assertEqual(accepted.status_code, 200, accepted.text)
+            self.assertEqual(accepted.json()["portal"]["seats"], 500)
 
     def test_plan_list_is_platform_only_and_counts_tenants_per_version(self) -> None:
         admin = self.login("admin@example.com")
@@ -192,7 +263,11 @@ class PlanManagementTests(unittest.TestCase):
         original = entitlements.get_usage_counter("assistants")
         entitlements.register_usage_counter("assistants", lambda _db, _tenant: 9)  # more than standard allows
         try:
-            self.client.post(f"/api/v1/platform/tenants/{self.tenant_id}/subscription", headers=headers, json={"plan_code": "standard"})
+            blocked = self.client.post(f"/api/v1/platform/tenants/{self.tenant_id}/subscription", headers=headers, json={"plan_code": "standard"})
+            self.assertEqual(blocked.status_code, 409, blocked.text)
+            self.assertEqual(blocked.json()["code"], "subscription.confirm_overages")
+            changed = self.client.post(f"/api/v1/platform/tenants/{self.tenant_id}/subscription", headers=headers, json={"plan_code": "standard", "confirm_overages": True})
+            self.assertEqual(changed.status_code, 200, changed.text)
             with self.session_factory() as db:
                 decision = entitlements.check_quota(db, self.tenant_id, "assistants")
                 self.assertEqual((decision.allowed, decision.used, decision.limit), (False, 9, 5))

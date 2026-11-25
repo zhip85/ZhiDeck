@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
+import { TenantContactsPanel } from './TenantContactsPanel'
 
 type Identity = {
   code: string; opening: string; isolation: string; row_version: number
   company_size: string; country: string; contract_start: string | null; contract_end: string | null
   primary_user_id: string | null; primary_invitation_id: string | null
+  customer_success_id: string | null
 }
 type Candidate = { id: string; name: string; email: string }
 
@@ -13,6 +15,8 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation('platform')
   const [identity, setIdentity] = useState<Identity | null>(null)
   const [candidates, setCandidates] = useState<Candidate[]>([])
+  const [owners, setOwners] = useState<Candidate[]>([])
+  const [ownerId, setOwnerId] = useState('')
   const [country, setCountry] = useState('')
   const [size, setSize] = useState('')
   const [target, setTarget] = useState('')
@@ -24,11 +28,11 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
   const [migrationRequested, setMigrationRequested] = useState(false)
   useEffect(() => {
     let active = true
-    async function loadCandidates() {
+    async function loadCandidates(path = `/api/v1/platform/tenants/${tenantId}/primary-admin/candidates`) {
       const rows: Candidate[] = []
       let total = 1
       while (active && rows.length < total) {
-        const page = await apiRequest<{ items: Candidate[]; total: number }>(`/api/v1/platform/tenants/${tenantId}/primary-admin/candidates?limit=100&offset=${rows.length}`)
+        const page = await apiRequest<{ items: Candidate[]; total: number }>(`${path}?limit=100&offset=${rows.length}`)
         rows.push(...page.items)
         total = page.total
         if (page.items.length === 0) break
@@ -39,9 +43,11 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
       apiRequest<Identity>(`/api/v1/platform/tenants/${tenantId}/profile`),
       loadCandidates(),
       apiRequest<{ requested: boolean }>(`/api/v1/platform/tenants/${tenantId}/migration-request`),
-    ]).then(([profile, admins, migration]) => {
+      loadCandidates('/api/v1/platform/customer-success-candidates'),
+    ]).then(([profile, admins, migration, ownerCandidates]) => {
       if (!active) return
       setIdentity(profile); setCountry(profile.country); setSize(profile.company_size); setCandidates(admins); setMigrationRequested(migration.requested)
+      setOwners(ownerCandidates); setOwnerId(profile.customer_success_id ?? '')
     }).catch((err: Error) => { if (active) setError(err.message) })
     return () => { active = false }
   }, [tenantId])
@@ -60,7 +66,7 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
     finally { setBusy(false) }
   }
 
-  return <section className="panel tenant-form-page">
+  return <><section className="panel tenant-form-page">
     <h2>{t('tenantIdentity.title')}</h2>
     {error && <p className="members-error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -74,8 +80,9 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
         finally { setBusy(false) }
       }}>{t(migrationRequested ? 'tenantIdentity.migrationRequested' : 'tenantIdentity.requestMigration')}</button>
       <p>{t('tenantIdentity.contract', { start: identity.contract_start ?? '—', end: identity.contract_end ?? '—' })}</p>
-      <form onSubmit={(event) => { event.preventDefault(); void save('profile', { country, company_size: size }, 'PATCH') }}>
+      <form onSubmit={(event) => { event.preventDefault(); void save('profile', { country, company_size: size, customer_success_id: ownerId || null }, 'PATCH') }}>
         <div className="tenant-create-form">
+          <label>{t('tenantIdentity.customerSuccess')}<select value={ownerId} onChange={(event) => setOwnerId(event.target.value)}><option value="">—</option>{identity.customer_success_id && !owners.some((item) => item.id === identity.customer_success_id) && <option value={identity.customer_success_id} disabled>{t('tenantIdentity.ownerUnavailable')}</option>}{owners.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.email}</option>)}</select></label>
           <label>{t('tenantIdentity.country')}<input maxLength={80} value={country} onChange={(event) => setCountry(event.target.value)} /></label>
           <label>{t('tenantIdentity.size')}<select value={size} onChange={(event) => setSize(event.target.value)}>
             <option value="">—</option>{['1-100', '100-500', '500-1000', '1000-5000', '5000+'].map((item) => <option key={item} value={item}>{item}</option>)}
@@ -103,5 +110,5 @@ export function TenantIdentityPanel({ tenantId }: { tenantId: string }) {
         <button className="secondary-button" disabled={busy} type="submit">{t('tenantIdentity.invite')}</button>
       </form>
     </>}
-  </section>
+  </section><TenantContactsPanel tenantId={tenantId} /></>
 }

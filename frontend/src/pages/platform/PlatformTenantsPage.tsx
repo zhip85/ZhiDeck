@@ -10,14 +10,26 @@ import { apiRequest } from '../../api'
 import type { PlatformOperation, PlatformTenant } from '../../types'
 import { enumLabel } from '../../i18n'
 import { TenantProvisioningProgress } from './TenantProvisioningProgress'
-import { TenantIdentityPanel } from './TenantIdentityPanel'
+import { TenantEditPage } from './TenantEditPage'
+import { TenantDetailPage } from './TenantDetailPage'
+import { TenantCreateWizard } from './TenantCreateWizard'
 import type { Provisioning } from './TenantProvisioningProgress'
 import { useTranslation } from 'react-i18next'
 
-type TenantForm = {
+export type TenantForm = {
+  addons: string[]
+  adminPhone: string
+  customerSuccessId: string
+  requestedIsolation: 'shared' | 'enhanced' | 'dedicated'
+  contractMonths: number
+  billingSamePrimary: boolean
+  billingName: string
+  billingEmail: string
   code: string
   country: string
   companySize: string
+  contractStart: string
+  contractEnd: string
   name: string
   slug: string
   adminName: string
@@ -37,7 +49,7 @@ type TenantForm = {
   portalOverage: 'hard' | 'grace_5' | 'grace_10'
 }
 
-type PortalDefaults = Record<string, Pick<TenantForm, 'portalMode' | 'portalSeats' | 'portalOverage'>>
+type PortalDefaults = Record<string, Pick<TenantForm, 'portalMode' | 'portalSeats' | 'portalOverage'> & Partial<Pick<TenantForm, 'seatLimit'>>>
 type PlanRow = { code: string; latest_version: number; versions: { version: number; entitlements: Record<string, unknown>; quotas: Record<string, number | null> }[] }
 
 /** The AI portal grant a plan hands out by default: read from the platform's plan definitions, never hard-coded here. */
@@ -47,6 +59,7 @@ function portalDefaultsOf(plans: PlanRow[]): PortalDefaults {
     const version = plan.versions.find((item) => item.version === plan.latest_version)
     if (!version) continue
     result[plan.code] = {
+      ...(version.quotas.seats != null ? { seatLimit: version.quotas.seats } : {}),
       portalMode: (version.entitlements.portal_mode as TenantForm['portalMode']) ?? 'named',
       portalSeats: version.quotas.portal_seats == null ? '' : String(version.quotas.portal_seats),
       portalOverage: (version.entitlements.portal_overage as TenantForm['portalOverage']) ?? 'hard',
@@ -55,120 +68,18 @@ function portalDefaultsOf(plans: PlanRow[]): PortalDefaults {
   return result
 }
 
+
 const PORTAL_MODES = [['named', '指定用户'], ['active', '按月活跃'], ['unlimited', '全员不限']] as const
-const PORTAL_OVERAGES = [['hard', '硬限制'], ['grace_5', '宽限 5%'], ['grace_10', '宽限 10%']] as const
-
 const EMPTY_FORM: TenantForm = {
-  code: '', country: '', companySize: '',
-  name: '', slug: '', adminName: '', adminEmail: '', adminPassword: '', sendAdminInvitation: false, seatLimit: 10, plan: 'standard',
-  region: 'ap_singapore', timezone: 'UTC', industry: 'general_office', provisioning: 'formal', trialDays: 14, trialEndsAt: '',
+  addons: [],
+  adminPhone: '',
+  customerSuccessId: '', requestedIsolation: 'shared',
+  contractMonths: 12,
+  billingSamePrimary: true, billingName: '', billingEmail: '',
+  code: '', country: 'Singapore', companySize: '1000-5000', contractStart: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), contractEnd: '',
+  name: '', slug: '', adminName: '', adminEmail: '', adminPassword: '', sendAdminInvitation: true, seatLimit: 50, plan: 'professional',
+  region: 'ap_singapore', timezone: 'UTC', industry: 'general_office', provisioning: 'formal', trialDays: 30, trialEndsAt: '',
   portalMode: 'named', portalSeats: '200', portalOverage: 'hard',
-}
-
-/** The tenant fields shared by the create form and the edit dialog (the edit dialog leaves the password optional). */
-function TenantFields({ form, onChange, mode, status, memberCount, industries, adminSharedWith = [] }: {
-  industries: { code: string; name_zh: string }[]
-  form: TenantForm
-  onChange: (patch: Partial<TenantForm>) => void
-  mode: 'create' | 'edit'
-  status?: string
-  memberCount?: number
-  adminSharedWith?: string[]
-}) {
-  const editing = mode === 'edit'
-  const { t } = useTranslation('platform')
-  return (
-    <>
-      <label>企业名称<input maxLength={160} minLength={2} onChange={(event) => onChange({ name: event.target.value })} placeholder="例如：Acme 科技" required value={form.name} /></label>
-      <label>工作区标识<input maxLength={80} minLength={3} onChange={(event) => onChange({ slug: event.target.value.toLowerCase() })} pattern="[a-z0-9][a-z0-9-]{1,78}[a-z0-9]" placeholder="例如：acme-tech" required value={form.slug} /><small>小写字母、数字和连字符；用于识别工作区。</small></label>
-      {editing && adminSharedWith.length > 0 && (
-        <p className="assistants-notice" role="note">{t('tenantIdentity.inviteHint')}</p>
-      )}
-      <label>{t('tenantIdentity.code')}<input disabled={editing} maxLength={24} onChange={(event) => onChange({ code: event.target.value.toUpperCase() })} placeholder={form.slug.toUpperCase()} value={form.code} /><small>{t('tenantIdentity.codeHint')}</small></label>
-      {!editing && <>
-        <label>{t('tenantIdentity.country')}<input maxLength={80} value={form.country} onChange={(event) => onChange({ country: event.target.value })} /></label>
-        <label>{t('tenantIdentity.size')}<select value={form.companySize} onChange={(event) => onChange({ companySize: event.target.value })}><option value="">—</option>{['1-100', '100-500', '500-1000', '1000-5000', '5000+'].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-      </>}
-      <label>企业管理员姓名<input disabled={editing} maxLength={120} onChange={(event) => onChange({ adminName: event.target.value })} placeholder="例如：Alex Chen" required={!editing} value={form.adminName} /></label>
-      <label>企业管理员邮箱<input disabled={editing} autoComplete="off" onChange={(event) => onChange({ adminEmail: event.target.value })} placeholder="admin@company.com" required={!editing} type="email" value={form.adminEmail} /></label>
-      {!editing && <label>初始登录密码<input autoComplete="new-password" minLength={12} disabled={form.sendAdminInvitation} onChange={(event) => onChange({ adminPassword: event.target.value })} required={!form.sendAdminInvitation} type="password" value={form.adminPassword} /><small>{form.sendAdminInvitation ? '已改为发送开通邀请邮件：管理员将自行设置密码。' : '至少 12 位，请通过安全渠道交付给企业管理员。'}</small></label>}
-      {!editing && (
-        <label className="governance-inherit tenant-invite-toggle">
-          <input checked={form.sendAdminInvitation} onChange={(event) => onChange({ sendAdminInvitation: event.target.checked, adminPassword: event.target.checked ? '' : form.adminPassword })} type="checkbox" />
-          <span><strong>立即发送开通邀请邮件</strong><small>勾选后不设置初始密码：平台向管理员邮箱发送开通邀请（PLT-022），管理员通过邮件链接自行设置姓名与密码。可在「邮件投递」页查看发送状态。</small></span>
-        </label>
-      )}
-      <label>{editing ? '席位上限' : '初始席位上限'}<input max={100000} min={1} onChange={(event) => onChange({ seatLimit: Number(event.target.value) })} required type="number" value={form.seatLimit} /><small>{editing ? `当前成员与待接受邀请共 ${memberCount ?? 0} 个；不能低于已使用的席位。` : '当前由平台按租户配置；后续套餐权益将接管此上限。'}</small></label>
-      <label>套餐<select onChange={(event) => onChange({ plan: event.target.value })} value={form.plan}><option value="standard">标准版</option><option value="professional">专业版</option><option value="enterprise">企业版</option></select>{editing && <small>保存后立即按新套餐的权益生效。</small>}</label>
-      <fieldset className="portal-grant-fields">
-        <legend>AI 门户席位</legend>
-        <small>员工使用 AI 门户的授权数量，与控制台席位分开计量；由租户管理员分配给员工。</small>
-        <label>计费模式<select onChange={(event) => onChange({ portalMode: event.target.value as TenantForm['portalMode'] })} value={form.portalMode}>{PORTAL_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        {form.portalMode === 'unlimited' ? <small>全员不限：不设门户席位上限，也不适用超额策略。</small> : (
-          <>
-            <label>门户席位数<input min={1} onChange={(event) => onChange({ portalSeats: event.target.value })} required type="number" value={form.portalSeats} />{Number(form.portalSeats) <= 0 && <small className="portal-grant-error" role="alert">门户席位数需大于 0</small>}</label>
-            <label>席位用尽时<select onChange={(event) => onChange({ portalOverage: event.target.value as TenantForm['portalOverage'] })} value={form.portalOverage}>{PORTAL_OVERAGES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          </>
-        )}
-      </fieldset>
-      <label>数据区域<select disabled={editing} onChange={(event) => onChange({ region: event.target.value })} value={form.region}><option value="us_east">US-East</option><option value="eu_west">EU-West</option><option value="ap_singapore">AP-Singapore</option><option value="cn_beijing">CN-Beijing</option></select><small>{editing ? t('tenantIdentity.regionLocked') : '模型目录仅显示本区域可用模型。'}</small></label>
-      <label>时区<input maxLength={64} onChange={(event) => onChange({ timezone: event.target.value })} placeholder="Asia/Shanghai" required value={form.timezone} /><small>使用 IANA 时区标识，例如 Asia/Shanghai、America/New_York 或 UTC。</small></label>
-      <label>所属行业<select onChange={(event) => onChange({ industry: event.target.value })} value={form.industry}>{industries.map((item) => <option key={item.code} value={item.code}>{item.name_zh}</option>)}</select><small>来自平台行业字典；决定可继承的行业术语表与按行业下发的平台安全规则。</small></label>
-      {!editing && <label>开通方式<select onChange={(event) => onChange({ provisioning: event.target.value as 'formal' | 'trial' })} value={form.provisioning}><option value="formal">正式</option><option value="trial">试用</option></select><small>试用到期后自动停用。</small></label>}
-      {!editing && form.provisioning === 'trial' && <label>试用天数<input max={90} min={1} onChange={(event) => onChange({ trialDays: Number(event.target.value) })} type="number" value={form.trialDays} /></label>}
-      {editing && status === 'trial' && <label>试用到期日<input onChange={(event) => onChange({ trialEndsAt: event.target.value })} required type="date" value={form.trialEndsAt} /><small>到期后自动停用。</small></label>}
-    </>
-  )
-}
-
-function formOfTenant(tenant: PlatformTenant): TenantForm {
-  return {
-    code: tenant.code ?? tenant.slug.toUpperCase(), country: '', companySize: '',
-    name: tenant.name, slug: tenant.slug, adminName: tenant.admin_name ?? '', adminEmail: tenant.admin_email ?? '',
-    adminPassword: '', sendAdminInvitation: false, seatLimit: tenant.seat_limit, plan: tenant.plan, region: tenant.region, industry: tenant.industry, provisioning: 'formal',
-    timezone: tenant.timezone,
-    trialDays: 14, trialEndsAt: tenant.trial_ends_at ? tenant.trial_ends_at.slice(0, 10) : '',
-    portalMode: tenant.portal_mode as TenantForm['portalMode'], portalSeats: tenant.portal_seats == null ? '' : String(tenant.portal_seats),
-    portalOverage: (tenant.portal_overage ?? 'hard') as TenantForm['portalOverage'],
-  }
-}
-
-/** One page for both "new tenant" and "edit tenant": the same fields, the same layout, only the title, the password rules and the submit differ. */
-function TenantFormPage({ mode, tenant, form, onChange, industries, error, submitting, onSubmit }: {
-  mode: 'create' | 'edit'
-  tenant?: PlatformTenant
-  form: TenantForm
-  onChange: (patch: Partial<TenantForm>) => void
-  industries: { code: string; name_zh: string }[]
-  error: string
-  submitting: boolean
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
-}) {
-  const editing = mode === 'edit'
-  return (
-    <>
-      <Link className="back-link" to="/platform/tenants"><ArrowLeft size={14} /> 返回租户列表</Link>
-      <div className="platform-page-heading">
-        <div>
-          <div className="eyebrow"><span className="eyebrow-dot" />运营数据 · 租户</div>
-          <h1>{editing ? `编辑企业 · ${tenant?.name ?? ''}` : '新建租户'}</h1>
-          <p>{editing ? '修改企业资料、管理员、套餐与席位；保存后立即生效。' : '创建企业工作区并开通首位企业管理员；平台账号不会加入该企业。'}</p>
-        </div>
-        {!editing && <span className="tenant-role-chip">不授予平台账号企业权限</span>}
-      </div>
-      <form className="panel tenant-form-page" onSubmit={onSubmit}>
-        {!editing && <p className="organization-description">初始密码由平台管理员设置，创建后不会再次显示；请先记录并通过安全渠道交付，或改为发送开通邀请邮件。</p>}
-        <div className="tenant-create-form">
-          <TenantFields adminSharedWith={tenant?.admin_shared_with} form={form} industries={industries} memberCount={tenant?.member_count} mode={mode} onChange={onChange} status={tenant?.status} />
-        </div>
-        {error && <p className="members-error" role="alert">{error}</p>}
-        <div className="tenant-form-actions">
-          <Link className="secondary-button" to="/platform/tenants">取消</Link>
-          <button className="primary-button" disabled={submitting} type="submit">{editing ? (submitting ? '保存中…' : '保存') : (<><Plus size={16} />{submitting ? '正在创建…' : '创建企业并开通管理员'}</>)}</button>
-        </div>
-      </form>
-    </>
-  )
 }
 
 export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }) {
@@ -176,8 +87,13 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   const location = useLocation()
   const navigate = useNavigate()
   const [tenants, setTenants] = useState<PlatformTenant[]>([])
+  const [directoryTotal, setDirectoryTotal] = useState(0)
+  const [directoryCounts, setDirectoryCounts] = useState<Record<string, number>>({})
+  const [directoryPage, setDirectoryPage] = useState(0)
+  const [directorySort, setDirectorySort] = useState<'created' | 'expiry'>('created')
   const [createForm, setCreateForm] = useState<TenantForm>(EMPTY_FORM)
   const [loading, setLoading] = useState(true)
+  const [loadedDirectoryUrl, setLoadedDirectoryUrl] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [operations, setOperations] = useState<PlatformOperation[]>([])
   const [industries, setIndustries] = useState<{ code: string; name_zh: string }[]>([{ code: 'general_office', name_zh: '通用办公' }])
@@ -187,52 +103,51 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   const [lifecycleSubmitting, setLifecycleSubmitting] = useState(false)
   const [reviewingOperation, setReviewingOperation] = useState('')
   const [portalDefaults, setPortalDefaults] = useState<PortalDefaults>({})
-  const [editForm, setEditForm] = useState<TenantForm>(EMPTY_FORM)
-  const [editSubmitting, setEditSubmitting] = useState(false)
-  const [editError, setEditError] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [resending, setResending] = useState('')
+  const isNew = location.pathname === '/platform/tenants/new'
+  const provisioningId = isNew ? new URLSearchParams(location.search).get('provision') : null
+  const editId = matchPath('/platform/tenants/:id/edit', location.pathname)?.params.id ?? null
+  const directoryUrl = `/api/v1/platform/tenant-directory?limit=20&offset=${directoryPage * 20}&sort=${directorySort}`
 
   useEffect(() => {
     let active = true
     Promise.all([
-      apiRequest<PlatformTenant[]>('/api/v1/platform/tenants'),
+      editId ? apiRequest<PlatformTenant>(`/api/v1/platform/tenants/${editId}`).then((item) => ({ items: [item], total: 1 })) : isNew ? Promise.resolve({ items: [] as PlatformTenant[], total: 0 }) : apiRequest<{ items: PlatformTenant[]; total: number }>(directoryUrl),
       apiRequest<PlatformOperation[]>('/api/v1/platform/operations?status=pending'),
       apiRequest<{ code: string; name_zh: string; status: string }[]>('/api/v1/platform/industries'),
       apiRequest<PlanRow[]>('/api/v1/platform/plans'),
+      !editId && !isNew ? apiRequest<Record<string, number>>('/api/v1/platform/tenant-directory/status-counts') : Promise.resolve({}),
     ])
-      .then(([tenantResult, operationResult, industryResult, planResult]) => {
+      .then(([tenantResult, operationResult, industryResult, planResult, counts]) => {
         if (!active) return
         const defaults = portalDefaultsOf(planResult)
         setPortalDefaults(defaults)
         setCreateForm((current) => ({ ...current, ...defaults[current.plan] }))
-        setTenants(tenantResult)
+        setTenants(tenantResult.items); setDirectoryTotal(tenantResult.total); setDirectoryCounts(counts)
+        setLoadedDirectoryUrl(editId ? editId : isNew ? 'new' : directoryUrl)
         setOperations(operationResult)
         setIndustries(industryResult.filter((item) => item.status === 'active'))
       })
-      .catch((requestError: Error) => active && setError(requestError.message))
+      .catch((requestError: Error) => {
+        if (!active) return
+        setTenants([]); setError(requestError.message); setLoadedDirectoryUrl(editId ? editId : isNew ? 'new' : directoryUrl)
+      })
       .finally(() => active && setLoading(false))
     return () => {
       active = false
     }
-  }, [location.pathname])
+  }, [location.pathname, directoryUrl, isNew, editId])
 
   // /platform/tenants = the list; /platform/tenants/new = create; /platform/tenants/{id}/edit = edit (same page component).
-  const isNew = location.pathname === '/platform/tenants/new'
-  const provisioningId = isNew ? new URLSearchParams(location.search).get('provision') : null
-  const editId = matchPath('/platform/tenants/:id/edit', location.pathname)?.params.id ?? null
   const editing = editId ? tenants.find((item) => item.id === editId) ?? null : null
 
   useEffect(() => {
     if (isNew) setCreateForm({ ...EMPTY_FORM, ...portalDefaults[EMPTY_FORM.plan] })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNew])
-  useEffect(() => {
-    if (editing) { setEditForm(formOfTenant(editing)); setEditError('') }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing?.id])
-  useEffect(() => { setError(''); setEditError('') }, [location.pathname])
+  useEffect(() => { setError('') }, [location.pathname])
 
   async function createTenant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -249,8 +164,18 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
             code: createForm.code || undefined,
             country: createForm.country,
             company_size: createForm.companySize,
+            customer_success_id: createForm.customerSuccessId || null,
+            requested_isolation: createForm.plan === 'enterprise' ? createForm.requestedIsolation : 'shared',
+            contract_months: createForm.provisioning === 'formal' ? createForm.contractMonths : undefined,
+            billing_same_primary: createForm.billingSamePrimary,
+            billing_name: createForm.billingSamePrimary ? undefined : createForm.billingName,
+            billing_email: createForm.billingSamePrimary ? undefined : createForm.billingEmail,
+            contract_start: createForm.provisioning === 'formal' && createForm.contractStart ? createForm.contractStart : null,
+            contract_end: createForm.provisioning === 'formal' && createForm.contractEnd ? createForm.contractEnd : null,
             slug: createForm.slug,
             admin_name: createForm.adminName,
+            addons: createForm.addons,
+            admin_phone: createForm.adminPhone,
             admin_email: createForm.adminEmail,
             admin_password: createForm.sendAdminInvitation ? undefined : createForm.adminPassword,
             send_admin_invitation: createForm.sendAdminInvitation,
@@ -261,6 +186,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
             industry: createForm.industry,
             provisioning: createForm.provisioning,
             trial_days: createForm.provisioning === 'trial' ? createForm.trialDays : undefined,
+            trial_start: createForm.provisioning === 'trial' ? createForm.contractStart : undefined,
             portal_mode: createForm.portalMode,
             portal_seats: createForm.portalMode === 'unlimited' ? undefined : Number(createForm.portalSeats),
             portal_overage: createForm.portalMode === 'unlimited' ? undefined : createForm.portalOverage,
@@ -277,58 +203,15 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   }
 
   async function refresh() {
-    const [tenantResult, operationResult] = await Promise.all([
-      apiRequest<PlatformTenant[]>('/api/v1/platform/tenants'),
+    const [tenantResult, operationResult, counts] = await Promise.all([
+      apiRequest<{ items: PlatformTenant[]; total: number }>(directoryUrl),
       apiRequest<PlatformOperation[]>('/api/v1/platform/operations?status=pending'),
+      apiRequest<Record<string, number>>('/api/v1/platform/tenant-directory/status-counts'),
     ])
-    setTenants(tenantResult)
+    setTenants(tenantResult.items); setDirectoryTotal(tenantResult.total); setDirectoryCounts(counts)
     setOperations(operationResult)
   }
 
-  async function submitEdit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!editing) return
-    setEditSubmitting(true)
-    setEditError('')
-    try {
-      const body: Record<string, unknown> = {}
-      if (editForm.name.trim() !== editing.name) body.name = editForm.name.trim()
-      if (editForm.slug !== editing.slug) body.slug = editForm.slug
-      if (editForm.plan !== editing.plan) body.plan = editForm.plan
-      if (editForm.seatLimit !== editing.seat_limit) body.seat_limit = editForm.seatLimit
-      if (
-        editForm.portalMode !== editing.portal_mode
-        || (editForm.portalMode !== 'unlimited' && (Number(editForm.portalSeats) !== editing.portal_seats || editForm.portalOverage !== editing.portal_overage))
-      ) {
-        body.portal_mode = editForm.portalMode
-        if (editForm.portalMode !== 'unlimited') {
-          body.portal_seats = Number(editForm.portalSeats)
-          body.portal_overage = editForm.portalOverage
-        }
-      }
-      if (editForm.region !== editing.region) body.region = editForm.region
-      if (editForm.timezone !== editing.timezone) body.timezone = editForm.timezone
-      if (editForm.industry !== editing.industry) body.industry = editForm.industry
-      if (editForm.adminName.trim() !== (editing.admin_name ?? '')) body.admin_name = editForm.adminName.trim()
-      if (editForm.adminEmail.trim() !== (editing.admin_email ?? '')) body.admin_email = editForm.adminEmail.trim()
-      if (editForm.adminPassword) body.admin_password = editForm.adminPassword
-      if (editing.status === 'trial' && editForm.trialEndsAt && editForm.trialEndsAt !== (editing.trial_ends_at ?? '').slice(0, 10)) {
-        body.trial_ends_at = new Date(`${editForm.trialEndsAt}T23:59:59`).toISOString()
-      }
-      if (Object.keys(body).length === 0) {
-        navigate('/platform/tenants')
-        return
-      }
-      const updated = await apiRequest<PlatformTenant>(`/api/v1/platform/tenants/${editing.id}`, { method: 'PATCH', body: JSON.stringify(body) })
-      setTenants((current) => current.map((item) => (item.id === updated.id ? updated : item)))
-      setNotice(`已更新 ${updated.name}。`)
-      navigate('/platform/tenants')
-    } catch (requestError) {
-      setEditError(requestError instanceof Error ? requestError.message : '保存失败')
-    } finally {
-      setEditSubmitting(false)
-    }
-  }
 
   function openLifecycle(tenant: PlatformTenant) {
     setLifecycleTenant(tenant)
@@ -396,11 +279,13 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
     }
   }
 
+  const detailId = matchPath('/platform/tenants/:id', location.pathname)?.params.id
+  if (detailId && detailId !== 'new') return <TenantDetailPage key={detailId} tenantId={detailId} />
   return (
     <section className="platform-tenants-page">
-      {provisioningId ? <TenantProvisioningProgress id={provisioningId} /> : isNew && <TenantFormPage error={error} form={createForm} industries={industries} mode="create" onChange={(patch) => setCreateForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={createTenant} submitting={submitting} />}
-      {editId && (loading ? <div className="members-empty">正在读取企业…</div> : editing ? (
-        <><TenantFormPage error={editError} form={editForm} industries={industries} mode="edit" onChange={(patch) => setEditForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={submitEdit} submitting={editSubmitting} tenant={editing} /><TenantIdentityPanel key={editing.id} tenantId={editing.id} /></>
+      {provisioningId ? <TenantProvisioningProgress id={provisioningId} /> : isNew && <TenantCreateWizard error={error} form={createForm} industries={industries} onChange={(patch) => setCreateForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={createTenant} submitting={submitting} />}
+      {editId && (loading || loadedDirectoryUrl !== editId ? <div className="members-empty">正在读取企业…</div> : editing ? (
+        <TenantEditPage key={editing.id} tenant={editing} industries={industries} />
       ) : (
         <><Link className="back-link" to="/platform/tenants"><ArrowLeft size={14} /> 返回租户列表</Link><p className="members-error" role="alert">没有找到这个企业，可能已被删除。</p></>
       ))}
@@ -450,15 +335,17 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
       )}
       <div className="panel tenants-list-panel">
         <div className="members-table-heading">
-          <div><div className="section-kicker">租户生命周期</div><h2>所有企业 · {tenants.length}</h2></div>
+          <div><div className="section-kicker">租户生命周期</div><h2>所有企业 · {directoryTotal}</h2>
+            <p>{Object.entries(directoryCounts).map(([status, count]) => `${enumLabel('tenantStatus', status)} ${count}`).join(' · ')}</p></div>
+          <label>{t('tenantCompletion.sort')} <select value={directorySort} onChange={(event) => { setDirectoryPage(0); setDirectorySort(event.target.value as 'created' | 'expiry') }}><option value="created">{t('tenantCompletion.recentlyCreated')}</option><option value="expiry">{t('tenantCompletion.expiryDate')}</option></select></label>
         </div>
-        {loading ? <div className="members-empty">正在读取企业列表…</div> : tenants.length === 0 ? <div className="members-empty">还没有企业工作区。</div> : (
+        {loading || loadedDirectoryUrl !== directoryUrl ? <div className="members-empty">正在读取企业列表…</div> : tenants.length === 0 ? <div className="members-empty">还没有企业工作区。</div> : (
           <div className="members-table-wrap">
             <table className="members-table">
               <thead><tr><th>企业</th><th>首位企业管理员</th><th>套餐 / 区域</th><th>控制台席位</th><th>AI 门户席位</th><th>成员数</th><th>状态</th><th>操作</th></tr></thead>
               <tbody>{tenants.map((tenant) => (
                 <tr key={tenant.id}>
-                  <td><strong className="tenant-name-cell">{tenant.name}</strong><small className="platform-tenant-slug">{tenant.slug}</small></td>
+                  <td><Link className="tenant-name-cell" to={`/platform/tenants/${tenant.id}`}>{tenant.name}</Link><small className="platform-tenant-slug">{tenant.slug}</small></td>
                   <td>{tenant.admin_name ? <span className="platform-admin-cell"><strong>{tenant.admin_name}</strong><small>{tenant.admin_email}</small></span> : tenant.admin_invitation_id ? (
                     <span className="platform-admin-cell">
                       <strong>{tenant.admin_invitation_name ?? tenant.admin_invitation_email}</strong>
@@ -484,6 +371,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
             </table>
           </div>
         )}
+        <div className="tenant-form-actions"><button type="button" className="secondary-button" disabled={loading || loadedDirectoryUrl !== directoryUrl || directoryPage === 0} onClick={() => setDirectoryPage((page) => page - 1)}>{t('tenantCompletion.previousPage')}</button><span>{t('tenantCompletion.pageNumber', {page: directoryPage + 1})}</span><button type="button" className="secondary-button" disabled={loading || loadedDirectoryUrl !== directoryUrl || (directoryPage + 1) * 20 >= directoryTotal} onClick={() => setDirectoryPage((page) => page + 1)}>{t('tenantCompletion.nextPage')}</button></div>
       </div>
       </>)}
       {lifecycleTenant && (

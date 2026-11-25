@@ -17,6 +17,7 @@ class TenantProfile(Base):
     opening: Mapped[str] = mapped_column(String(16), nullable=False, default="legacy")
     company_size: Mapped[str] = mapped_column(String(24), nullable=False, default="")
     country: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    admin_phone: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     customer_success_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     contract_start: Mapped[date | None] = mapped_column(Date)
     contract_end: Mapped[date | None] = mapped_column(Date)

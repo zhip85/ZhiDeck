@@ -43,6 +43,12 @@ from beework.usage import (
 
 router = APIRouter()
 
+
+@router.get("/tenant/billing/usage", response_model=UsageSummary)
+def get_billing_usage(membership: Membership = Depends(require_tenant_permission("billing:view")),
+                      db: Session = Depends(get_db)) -> UsageSummary:
+    return get_usage(membership=membership, db=db)
+
 _EMAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 HISTORY_MONTHS = 6
 TOP_ASSISTANTS = 3

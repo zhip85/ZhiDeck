@@ -1,7 +1,7 @@
 """T-100: commit each initialization step with its checkpoint and audit atomically."""
 import hashlib
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
@@ -84,10 +84,17 @@ def apply_step(db: Session, row: TenantProvisioning, tenant: Tenant, step: str) 
     elif step == "templates":
         provision_tenant_components(db, tenant.id)
     elif step == "subscription":
-        create_subscription(db, tenant, seats=tenant.seat_limit,
+        subscription = create_subscription(db, tenant, seats=tenant.seat_limit,
                             portal_mode=config.get("portal_mode"), portal_seats=config.get("portal_seats"),
                             portal_overage=config.get("portal_overage"), provisioning=True)
+        profile = profile_of(db, tenant)
+        if profile.contract_end:
+            subscription.renews_at = datetime.combine(profile.contract_end, time.max, UTC)
+        from beework.tenant_addons import apply_addons
+
+        apply_addons(db, subscription, config.get("addons", []))
     elif step == "administrator":
+        from beework.tenant_contact_setup import initialize_billing_contact
         profile = profile_of(db, tenant)
         db.add(profile)
         if db.scalar(select(User.id).where(User.email == config["admin_email"])):
@@ -117,10 +124,19 @@ def apply_step(db: Session, row: TenantProvisioning, tenant: Tenant, step: str) 
             db.flush()
             db.add(Membership(tenant_id=tenant.id, user_id=admin.id, organization_id=root.id, role="tenant_admin"))
             profile.primary_user_id = admin.id
+        initialize_billing_contact(db, tenant, profile, config, row.requested_by)
+        if config.get("requested_isolation", "shared") != "shared":
+            record_lifecycle_audit(db, actor_id=row.requested_by, tenant=tenant, action="tenant.migration_requested",
+                details={"reason": "需制定迁移计划与停机窗口", "status": "pending", "requested_isolation": config["requested_isolation"], "actual_isolation": "shared"})
         tenant.status = config["final_status"]
         tenant.status_changed_at = datetime.now(UTC)
         if tenant.status == "trial":
-            tenant.trial_ends_at = datetime.now(UTC) + timedelta(days=config["trial_days"])
+            start = datetime.combine(date.fromisoformat(config["trial_start"]), time.min, UTC) if config.get("trial_start") else datetime.now(UTC)
+            tenant.trial_ends_at = start + timedelta(days=config["trial_days"])
+            from beework.models.plans import TenantSubscription
+
+            subscription = db.scalar(select(TenantSubscription).where(TenantSubscription.tenant_id == tenant.id, TenantSubscription.is_current.is_(True)))
+            subscription.renews_at = tenant.trial_ends_at
         # Password hashes are no longer needed in the initialization request after the account has been created.
         row.config = {k: v for k, v in config.items() if k != "password_hash"}
 

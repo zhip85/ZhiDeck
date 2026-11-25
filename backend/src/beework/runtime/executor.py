@@ -28,11 +28,10 @@ from beework.governance.runtime_policy import build_policy
 from beework.integrations.knowledge_engine import KnowledgeEngineError
 from beework.integrations.litellm import GatewayError, model_alias
 from beework.intent_service import (
-    FAQ_MARGIN,
     build_candidates,
     candidate_of,
     config_from_dsl,
-    faq_for_document,
+    faq_answer,
     load_pending,
     load_scope,
 )
@@ -133,13 +132,16 @@ def gateway_llm_for(
 
 
 def gateway_rewrite_llm(db: Session, run: Run, dsl: AssistantDSLv1) -> BaseChatModel:
-    """The question-rewrite model (OC-041): the configured one, or the assistant's own when none is chosen.
+    return gateway_rewrite_llm_for(db, run.tenant_id, run.environment, dsl, run_metadata(run))
 
-    Both go through catalog resolution (T-014 review fix 5): a configured model that was disabled
-    since the draft was saved is replaced by its degradation target, with one request-level fallback."""
+
+def gateway_rewrite_llm_for(
+    db: Session, tenant_id: UUID, environment_name: str, dsl: AssistantDSLv1, metadata: dict[str, str]
+) -> BaseChatModel:
+    """Resolve the configured rewrite model through the same gateway for runs and route evaluations."""
     environment = db.scalar(
         select(TenantModelEnvironment).where(
-            TenantModelEnvironment.tenant_id == run.tenant_id, TenantModelEnvironment.environment == run.environment
+            TenantModelEnvironment.tenant_id == tenant_id, TenantModelEnvironment.environment == environment_name
         )
     )
     if environment is None:
@@ -148,7 +150,7 @@ def gateway_rewrite_llm(db: Session, run: Run, dsl: AssistantDSLv1) -> BaseChatM
         db,
         model_alias(UUID(dsl.oc.rewrite.model_id)) if dsl.oc.rewrite.model_id else dsl.model_alias,
     )
-    info = {**run_metadata(run), "purpose": "rewrite"}
+    info = {**metadata, "purpose": "rewrite"}
     if resolved.switched_from:
         info["model_fallback_from"] = resolved.switched_from
     return build_rewrite_model(
@@ -245,7 +247,7 @@ def _intent_runtime(
     def invoke(target: Candidate, args: dict[str, Any], stream: Callable[[str], None] | None = None):
         with Session(bind=bind) as side:
             ctx = ToolContext(
-                tenant_id=run.tenant_id, allowed=frozenset({target.tool}), run_id=run.id, assistant_id=run.assistant_id, end_user=end_user,
+                tenant_id=run.tenant_id, allowed=frozenset({target.tool}), run_id=run.id, conversation_id=run.conversation_id, assistant_id=run.assistant_id, end_user=end_user,
                 guard_output=guard, span=trace.span, environment=run.environment, check_stop=check_stop, stream=stream, deadline=deadline,
             )
             result = invoke_tool(side, ctx, target.tool, args)
@@ -253,28 +255,7 @@ def _intent_runtime(
             return result
 
     def faq(target: Candidate, query: str) -> FaqAnswer | None:
-        with Session(bind=bind) as side:
-            refs = resolve_knowledge_bases(side, run.tenant_id, [UUID(target.source_id)])
-        ref = refs[0] if refs else None
-        if ref is None or not ref.faq_dataset_id:
-            return None
-        # Only the FAQ dataset is asked: a clear FAQ hit is the reply and must not wait for the documents.
-        hits = [c for c in retriever.retrieve(tenant_id=run.tenant_id, query=query, bases=[ref.model_copy(update={"dataset_id": None})], top_k=3).chunks if c.kind == "faq"]
-        if not hits:
-            return None
-        best, second = hits[0], (hits[1] if len(hits) > 1 else None)
-        if best.score < ref.threshold or (second is not None and best.score - second.score < FAQ_MARGIN):
-            return None  # not a confident, clear FAQ match: the usual retrieval and the model answer instead
-        with Session(bind=bind) as side:
-            row = faq_for_document(side, run.tenant_id, best.document_id)
-            answer = row.answer if row is not None else None
-        if not answer:
-            return None
-        chunk = {
-            "document_name": best.document_name, "chunk_id": best.chunk_id, "text": best.text, "score": best.score, "kind": "faq",
-            "kb_name": best.kb_name, "document_id": best.document_id,
-        }
-        return FaqAnswer(answer, chunk)
+        return faq_answer(bind, run.tenant_id, target, query, retriever)
 
     def pending() -> Candidate | None:
         with Session(bind=bind) as side:
@@ -535,6 +516,7 @@ def _execute_run(
             if dsl.tools.mounts:  # what the agent mounted and ticked, through the controlled executor; one span per call
                 tool_runtime = ToolRuntime(
                     bind, dsl, tenant_id=run.tenant_id, run_id=run.id, assistant_id=run.assistant_id,
+                    conversation_id=run.conversation_id,
                     end_user=str(end_user_id) if end_user_id else None, guard_output=guard_tool_output, span=trace.span,
                     environment=run.environment, check_stop=check_stop, clock=clock, max_calls=dsl.limits.max_tool_calls,
                     deadline=started + dsl.limits.timeout_seconds,

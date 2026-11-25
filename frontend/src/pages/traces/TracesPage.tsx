@@ -29,11 +29,11 @@ type Trace = {
   confidence: number | null
 }
 type ToolCall = { call_index: number; tool_name: string; source: string; status: string; error_code: string | null; attempts: number; breaker_state: string | null; duration_ms: number; attempt_ms: number[] }
-type Cost = { key: string; runs: number; tokens_in: number; tokens_out: number; tool_calls: number; avg_latency_ms: number | null }
+type Cost = { key: string; name: string | null; points: string | null; runs: number; tokens_in: number; tokens_out: number; tool_calls: number; avg_latency_ms: number | null }
 type Summary = {
   days: number; runs: number; path_a: number; path_b: number; avg_confidence: number | null
   handoff_reasons: { key: string; count: number }[]; failed_capabilities: { key: string; count: number }[]
-  by_path: Cost[]; by_capability: Cost[]; truncated: boolean
+  by_path: Cost[]; by_capability: Cost[]; truncated: boolean; unattributed_points: string | null
 }
 type Span = {
   id: string
@@ -168,12 +168,14 @@ export function RouteOverview({ tenantId, assistant, showEmpty = false }: { tena
         </div>
       </div>
       <table className="audit-table trace-costs">
-        <thead><tr><th>{t('overview.cost')}</th><th>{t('overview.runs')}</th><th>{t('columns.tokens')}</th><th>{t('overview.toolCalls')}</th><th>{t('columns.latency')}</th></tr></thead>
+        <thead><tr><th>{t('overview.cost')}</th><th>{t('overview.runs')}</th><th>{t('overview.points')}</th><th>{t('columns.tokens')}</th><th>{t('overview.toolCalls')}</th><th>{t('columns.latency')}</th></tr></thead>
         <tbody>
-          {summary.by_path.map((row) => <tr key={`p-${row.key}`}><td>{t(`path.${row.key}`)}</td><td>{row.runs}</td><td>{row.tokens_in} / {row.tokens_out}</td><td>{row.tool_calls}</td><td>{seconds(row.avg_latency_ms)}</td></tr>)}
-          {summary.by_capability.slice(0, 5).map((row) => <tr key={`c-${row.key}`}><td>{row.key}</td><td>{row.runs}</td><td>{row.tokens_in} / {row.tokens_out}</td><td>{row.tool_calls}</td><td>{seconds(row.avg_latency_ms)}</td></tr>)}
+          {summary.by_path.map((row) => <tr key={`p-${row.key}`}><td>{t(`path.${row.key}`)}</td><td>{row.runs}</td><td>{row.points ?? '—'}</td><td>{row.tokens_in} / {row.tokens_out}</td><td>{row.tool_calls}</td><td>{seconds(row.avg_latency_ms)}</td></tr>)}
+          {summary.by_capability.slice(0, 5).map((row) => <tr key={`c-${row.key}`}><td>{row.name ?? row.key}</td><td>{row.runs}</td><td>{row.points ?? '—'}</td><td>{row.tokens_in} / {row.tokens_out}</td><td>{row.tool_calls}</td><td>{seconds(row.avg_latency_ms)}</td></tr>)}
         </tbody>
       </table>
+      <p className="usage-hint">{t('overview.billingHint')}</p>
+      {typeof summary.unattributed_points === 'string' && <p>{t('overview.unattributed', { points: summary.unattributed_points })}</p>}
       {summary.truncated && <small>{t('overview.truncated')}</small>}
     </section>
   )

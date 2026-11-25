@@ -27,19 +27,16 @@ from beework.runtime.glossary_stage import expansion_update
 from beework.runtime.intent import (
     Candidate,
     ClassifyResult,
+    FaqAnswer,
     IntentDecision,
     Slots,
+    classifier_candidates,
     decide,
     matching_rule,
+    select_faq_answer,
 )
 
 MAX_RECORDED = 8
-
-
-@dataclass
-class FaqAnswer:
-    text: str
-    chunk: dict[str, Any]  # shaped like the retrieval context of ``run_agent`` so citations and FAQ hit counts work unchanged
 
 
 @dataclass
@@ -99,7 +96,8 @@ def _hints(decision: IntentDecision, candidates: list[Candidate], *, failed: str
 
 
 @register_stage("route", replace=True)
-def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
+def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps, *, dry_run: bool = False) -> Node:
+    """Dry-run evaluations share query decisions and slot checks, but never invoke a capability."""
     config, rewrite_config = dsl.oc.intent, dsl.oc.rewrite
     late_rewrite = deps.rewrite is not None and rewrite_config.enabled and rewrite_config.only_low_confidence
 
@@ -140,6 +138,8 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
             update: RuntimeState = {"l3_hints": _hints(decision, candidates, missing=slots.missing)}
             update["route_info"] = {"slots": {"status": slots.status, "missing": slots.missing}}
             return update
+        if dry_run:
+            return {"route_info": {"slots": {"status": "ok"}}}
         direct = target.kind.startswith("dify") or target.direct_output
         result, streamed = call(runtime, target, slots.args, stream=direct)
         if result.status != "ok" and streamed:
@@ -169,9 +169,9 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
                 with deps.clock.external():
                     slots = runtime.extract(decision.target, sub, history)
                 if slots.status == "ok":
-                    result, _sent = call(runtime, decision.target, slots.args)
-                    if result.status == "ok" and result.content.strip():
-                        results.append({"question": sub, "target": decision.target.name, "answer": result.content.strip()})
+                    result = None if dry_run else call(runtime, decision.target, slots.args)[0]
+                    if dry_run or (result.status == "ok" and result.content.strip()):
+                        results.append({"question": sub, "target": decision.target.name, "answer": "" if dry_run else result.content.strip()})
                         answered = True
             parts.append({"index": index, "target": decision.target.name if answered and decision.target else None, "source": decision.source if answered else "assistant"})
         if not results:
@@ -180,13 +180,8 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
 
     def faq_first(runtime: IntentRuntime, query: str) -> tuple[Candidate, FaqAnswer] | None:
         """The best confident FAQ answer among the knowledge bases in scope, if any."""
-        best: tuple[Candidate, FaqAnswer] | None = None
-        for base in runtime.faq_bases:
-            with deps.clock.external():
-                answer = runtime.faq(base, query)
-            if answer is not None and (best is None or answer.chunk.get("score", 0) > best[1].chunk.get("score", 0)):
-                best = (base, answer)
-        return best
+        with deps.clock.external():
+            return select_faq_answer(runtime.faq_bases, lambda base: runtime.faq(base, query))
 
     def node(state: RuntimeState) -> RuntimeState:
         if state.get("blocked"):
@@ -225,7 +220,7 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
 
         with deps.span("l2.recall"):
             recalled = runtime.candidates(query)
-        candidates = [c for c in recalled if c.kind != "kb"]  # a knowledge base is not an intent: FAQ was asked above
+        candidates = classifier_candidates(recalled)  # FAQ was asked above; shared with route evaluations.
         rewritten: dict[str, RuntimeState] = {}
 
         def classify(text: str) -> ClassifyResult:
@@ -242,7 +237,7 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps) -> Node:
             return first
 
         decision = decide(
-            text=original, candidates=candidates, config=config, classify=classify, pending=pending,
+            text=original, candidates=candidates, config=config, classify=lambda _: classify(query), pending=pending,
             callable_by_id=runtime.callable_by_id,
         )
         update = {"target": "assistant"}

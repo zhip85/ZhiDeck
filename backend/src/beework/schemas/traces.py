@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -80,11 +81,13 @@ class PathCost(BaseModel):
     """Spend of the runs that took a path (or reached one capability): model tokens and tool calls."""
 
     key: str
+    name: str | None = None
     runs: int
     tokens_in: int
     tokens_out: int
     tool_calls: int
     avg_latency_ms: int | None
+    points: Decimal | None = None  # None: no attributable gateway facts yet; never invent historical billing.
 
 
 class RouteSummary(BaseModel):
@@ -98,6 +101,7 @@ class RouteSummary(BaseModel):
     by_path: list[PathCost]
     by_capability: list[PathCost]
     truncated: bool
+    unattributed_points: Decimal | None = None  # L3 planning/classification, not apportioned across tools.
 
 
 class TraceDetailResponse(TraceResponse):

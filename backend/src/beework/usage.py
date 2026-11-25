@@ -218,6 +218,13 @@ def _count_rows(
             .where(Run.id.in_(run_candidates), Run.tenant_id.in_(known_tenants))
         )
     } if run_candidates and known_tenants else {}
+    run_environments = {
+        (run_id, tenant_id): environment
+        for run_id, tenant_id, environment in db.execute(
+            select(Run.id, Run.tenant_id, Run.environment)
+            .where(Run.id.in_(run_candidates), Run.tenant_id.in_(known_tenants))
+        )
+    } if run_candidates and known_tenants else {}
     for row in rows:
         request_id = str(row.get("request_id") or "")
         if not request_id:
@@ -261,6 +268,9 @@ def _count_rows(
         bucket["points"] += points
         bucket["spend"] += Decimal(str(row.get("spend") or 0))
         if (assistant_id, tenant_id) in known_assistants:
+            attributed_run = _uuid_or(attribution.get("run_id"))
+            if run_environments.get((attributed_run, tenant_id)) != environment:
+                attributed_run = None
             fact = UsageFact(
                 request_id=request_id,
                 tenant_id=tenant_id,
@@ -272,6 +282,10 @@ def _count_rows(
                 source=source,
                 started_at=_parse_time(row["startTime"]),
                 points=points,
+                run_id=attributed_run,
+                tool_name=str(attribution["capability_tool"])[:200] if attributed_run and attribution.get("capability_tool") else None,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
             )
             bucket["facts"].append(fact)
             dashboard_facts.append(fact)

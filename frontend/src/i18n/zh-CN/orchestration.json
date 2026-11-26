@@ -184,6 +184,8 @@
     "margin": "与第二名的最小差距：{{value}}",
     "marginHint": "前两名过于接近时视为不确定，交给智能体。",
     "recallK": "候选数量（召回 Top K）",
+    "timeout": "判断最多等待：{{value}} 秒",
+    "timeoutHint": "超过这个时间就交给智能体；网关超时、限流或繁忙时，若预算还有剩余会自动重试一次，仍失败则交给智能体。",
     "faqDirect": "FAQ 直接回答",
     "faqDirectHint": "命中知识库中足够确定的 FAQ 时直接返回答案。",
     "custom": "自定义判断提示词",

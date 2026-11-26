@@ -15,8 +15,8 @@
 
 ## 验收标准
 
-- [ ] 测试：span 与记录字段；筛选与聚合；不含用户原文与参数值；评测指标计算（用固定的标注集与假分类器核对准确率、混淆矩阵与阈值校准表）；门禁阻止 / 放行；跨租户隔离。
-- [ ] 与 T-083 / T-084 已有验收项一并通过（本任务落地后，这两个任务的规格以本文为准补充）。
+- [x] 测试：span 与记录字段；筛选与聚合；不含用户原文与参数值；评测指标计算（用固定的标注集与假分类器核对准确率、混淆矩阵与阈值校准表）；门禁阻止 / 放行；跨租户隔离。
+- [x] 与 T-083 / T-084 的代码集成及回归已通过；按 2026-11-25 用户确认的范围调整，真实链路和时序遗留验收转 T-182（仍未完成）。
 
 ## 说明
 
@@ -143,3 +143,32 @@ T-083 / T-084 仍按各自规格先做，本任务在它们之上追加；如果
 - **未通过 2：真实路径 A 追踪**。Langfuse 中可查的真实 trace 仍是旧 span 命名（`oc.route`，没有 `l2.recall` / `l2.classify` / `path.a.*`，`runs.output.route` 为空），没有一次真实路径 A 对话可供核对新 span 名称与顺序。
 - **需要决定（超出编码自测范围）**：① `CLASSIFY_TIMEOUT_SECONDS = 8.0` 是硬编码常量，是否改为平台 / 租户可配置，或配合专用小模型降低延迟；② 分类器遇到网关 408 / 503 时只记 `classifier_failed`、不重试，是否纳入 T-165 的执行策略；③ 若生产同样出现，路径 A 命中率会被压低，需产品确认可接受的超时与降级行为。
 - 复现环境与日志：`.local/qa-report/acceptance-2026-11-24/`（`route-real.log`、`trace-evidence.json`），本批次探针脚本在验收容器内执行后已删除。
+
+## 修复记录（2026-11-25，分类等待预算与重试；对应“未通过 1”）
+
+开发负责人就上一节三个决策确认：**总预算 15 秒、重试 1 次、失败仍计误路由且门禁默认只告警**。按此实现。
+
+- **口径**：分类总预算 = 智能体 `oc.intent.timeout_seconds`（默认 15 秒，5–60，保留一位小数）；单次尝试最多 12 秒；超时 / 429 / 5xx 在剩余预算内重试一次（退避 300 ms，剩余不足 2 秒不重试），其余错误与预算耗尽直接走 L3；参数抽取仍是 8 秒上限。评测与运行时共用同一预算与重试。门禁行为不变（默认 warn，`require_route_evaluation_pass` 开启才拦截），评测语义版本不变。
+- **改动文件**：
+  - `backend/src/beework/runtime/oc.py`：新增 `INTENT_ATTEMPT_SECONDS = 12.0` 与 `IntentConfig.timeout_seconds`；
+  - `backend/src/beework/runtime/intent.py`：`LlmJsonClassifier` 按预算循环（最多 2 次），`_attempt` 单次调用，`retryable_failure(exc)` 判定可重试错误，`ClassifyResult.attempts` 记录实际调用次数；
+  - `backend/src/beework/runtime/llm.py`：`build_intent_model` 增加 `timeout`（默认 12 秒，原硬编码 8 秒）；`max_retries=0` 不变，重试由分类器负责；
+  - `backend/src/beework/runtime/executor.py`：构造意图模型时传 `min(12, oc.intent.timeout_seconds)`，运行时与评测共用；
+  - `frontend/src/pages/orchestration/RoutingStagePanel.tsx` 与中英文 `orchestration.json`：新增“判断最多等待：N 秒”（5–60）；
+  - `docs/architecture-runtime-v2.md`：记录本口径。
+- **验证**：
+  - `test_intent_engine` 27 项（新增 7 项：可重试失败重试一次、超时后重试成功、两次超时在预算内失败、4xx 不重试、预算耗尽不重试、配置边界、可重试判定）；`test_intent_engine` + `test_intent_runtime` + `test_evaluations` 共 90 项通过。
+  - 全量回归（`TEST_DB_NAME=beework_t168_budget ./scripts/test-postgres.sh`）：迁移升级 / `alembic check` / 降级 / 再升级通过；1,898 项中 1 项失败、3 项跳过。失败项是 `test_api_spec` 的“5 秒内拒绝无限展开”时限断言（宿主机高负载下实测 6.63 秒），单独重跑该模块 24 项全部通过，与本次改动无关。
+  - Ruff；前端 `tsc -b`、oxlint（9 条既有警告、0 错误）、`i18n:check`（31 个命名空间）通过。
+  - 真实网关探针（`bw-b59558d2-…`，gemini-3.5-flash-lite）：成功调用 1.4–9.7 秒；把单次上限临时压到 2 秒时观察到“超时 → 重试 → 第二次调用”，共 2 次调用；假模型下 15 秒预算实测 15.02 秒返回、2 次尝试（由本任务测试断言）。宿主机负载高时单次等待可能晚于预算返回，总耗时随之溢出，但不会多调用模型。
+- **未完成**：真实 JEV 路由评测复跑（3 条用例、目标 ≥ 95%）与真实路径 A trace（核对 `l2.recall` / `l2.classify` / `path.a.*`）尚未重做；T-168 继续保持待验收。
+
+## 范围调整与分类预算代码合入（2026-11-25）
+
+用户决定先合并分类预算与重试代码，将待做的三项集中登记为新任务，后续完成。T-168 按调整后的代码范围关闭；此前“真实引擎未通过”的记录保留为历史事实，不改写为已通过。
+
+- 合并来源：`task/T-168-classifier-budget` / `bda50ec`，合入基础为 main `c96f99f`；无冲突。分类总预算默认 15 秒（可配置 5–60）、单次最多 12 秒、可重试失败最多重试一次，失败仍回落 L3，门禁产品口径不变。
+- 三项未完成工作转交 [T-182](./T-182-routing-real-engine-acceptance.md)：① 真实 JEV 路由评测复跑；② 真实路径 A 的 Langfuse 新 span 核对；③ 全量中时限断言失败与负载影响复核。新任务为待开发，三项都没有被算作已验收。
+- 本次 main 合并验证：Ruff 0.14.0 通过；临时容器挂载 main 合并代码，分类器 / 意图运行时 / 评测 90 项全部通过（76.845 秒）；前端 TypeScript、oxlint（9 条既有警告）、i18n 与生产构建通过。本次未请求真实模型，不重复执行已转交 T-182 的验收与完整回归。日志位于聊天工作区 `.local/qa-report/t168-budget-main-merge-2026-11-25/`。
+- 之前分支全量中的 1 项时序失败及单跑通过的事实保留，不宣称全量无失败；其最终处理与完整回归属于 T-182。
+- 仅合入本地 main，不推送；本次不执行真实模型验收或继续开发 T-182。

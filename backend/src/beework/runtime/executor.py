@@ -67,6 +67,7 @@ from beework.runtime.intent import (
     trivial_arguments,
 )
 from beework.runtime.llm import build_chat_model, build_intent_model, build_rewrite_model
+from beework.runtime.oc import INTENT_ATTEMPT_SECONDS
 from beework.runtime.pii_stage import holds_output
 from beework.runtime.retrieval import EngineRetriever, Retriever
 from beework.runtime.rewrite import RewriteResult, active_steps, rewrite
@@ -181,7 +182,8 @@ def gateway_intent_llm_for(
     if resolved.switched_from:
         info["model_fallback_from"] = resolved.switched_from
     return build_intent_model(
-        resolved.alias, api_key=tenant_gateway_key(environment), metadata=info, fallbacks=resolved.fallbacks
+        resolved.alias, api_key=tenant_gateway_key(environment), metadata=info, fallbacks=resolved.fallbacks,
+        timeout=min(INTENT_ATTEMPT_SECONDS, dsl.oc.intent.timeout_seconds),
     )
 
 

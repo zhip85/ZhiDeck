@@ -184,6 +184,8 @@
     "margin": "Minimum gap to the runner-up: {{value}}",
     "marginHint": "When the top two are too close the agent decides.",
     "recallK": "Candidates (recall top K)",
+    "timeout": "Wait at most {{value}} s for the judgement",
+    "timeoutHint": "Past this the agent decides; on a gateway timeout, throttle or 5xx it retries once when the budget has room, then falls back to the agent.",
     "faqDirect": "Answer FAQs directly",
     "faqDirectHint": "Return the answer when a knowledge base has a sufficiently certain FAQ match.",
     "custom": "Custom judgement prompt",

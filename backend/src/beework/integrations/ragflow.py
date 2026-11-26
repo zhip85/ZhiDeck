@@ -17,6 +17,8 @@ from beework.integrations.knowledge_engine import (
     DocumentState,
     EngineChunk,
     KnowledgeEngineError,
+    RetrievalMode,
+    check_retrieval_mode,
 )
 
 # How the PRD's chunking strategies map to RAGFlow ``chunk_method`` / ``parser_config``. Taken from RAGFlow's
@@ -204,6 +206,8 @@ class RAGFlowClient:
         dataset_ids: list[str],
         top_k: int = 8,
         similarity_threshold: float = 0.2,
+        keyword: bool = False,
+        vector_similarity_weight: float = 1.0,
     ) -> list[dict[str, Any]]:
         data = self._request(
             "POST",
@@ -213,6 +217,8 @@ class RAGFlowClient:
                 "dataset_ids": dataset_ids,
                 "top_k": top_k,
                 "similarity_threshold": similarity_threshold,
+                "keyword": keyword,
+                "vector_similarity_weight": vector_similarity_weight,
             },
         )
         return [
@@ -227,10 +233,18 @@ class RAGFlowClient:
             for chunk in (data or {}).get("chunks", [])
         ]
 
-    def search(self, dataset_ids: list[str], query: str, *, top_k: int, threshold: float) -> list[EngineChunk]:
+    def search(
+        self, dataset_ids: list[str], query: str, *, top_k: int, threshold: float, mode: RetrievalMode = RetrievalMode()
+    ) -> list[EngineChunk]:
         if not dataset_ids:
             return []
-        found = self.retrieve(question=query, dataset_ids=dataset_ids, top_k=top_k, similarity_threshold=threshold)
+        reason = check_retrieval_mode("ragflow", mode.method)
+        if reason:
+            raise KnowledgeEngineError(reason)
+        found = self.retrieve(
+            question=query, dataset_ids=dataset_ids, top_k=top_k, similarity_threshold=threshold,
+            keyword=mode.method == "hybrid", vector_similarity_weight=mode.vector_weight,
+        )
         chunks = [
             EngineChunk(
                 dataset_id=str(item.get("dataset_id") or (dataset_ids[0] if len(dataset_ids) == 1 else "")),

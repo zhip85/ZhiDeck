@@ -1,6 +1,7 @@
 """Knowledge base list, create, settings, copy and delete (T-030, PRD 3.4)."""
 
 from decimal import Decimal
+from time import perf_counter
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -18,7 +19,12 @@ from beework.api.conventions import (
 )
 from beework.auth import require_csrf
 from beework.db import get_db
-from beework.integrations.knowledge_engine import default_engine
+from beework.integrations.knowledge_engine import (
+    KnowledgeEngineError,
+    check_retrieval_mode,
+    default_engine,
+)
+from beework.intent_service import faq_direct_decision
 from beework.knowledge import (
     COPY_HOOKS,
     DEFAULT_THRESHOLD,
@@ -29,14 +35,20 @@ from beework.knowledge import (
     request_dataset_deletion,
     request_sync,
 )
+from beework.knowledge_mounts import resolve_knowledge_bases
 from beework.models import AuditEvent, Membership, Organization, TenantRole, User, utc_now
 from beework.models.knowledge import KnowledgeBase
 from beework.rbac import organization_subtree, require_tenant_permission
+from beework.runtime.retrieval import EngineRetriever, RetrievedChunk
 from beework.schemas.knowledge import (
+    FaqDirectAnswer,
     KnowledgeBaseCreate,
     KnowledgeBaseResponse,
     KnowledgeBaseUpdate,
     KnowledgeReferencesResponse,
+    RetrievalTestHit,
+    RetrievalTestRequest,
+    RetrievalTestResponse,
 )
 
 router = APIRouter()
@@ -102,6 +114,8 @@ def _response(db: Session, membership: Membership, kb: KnowledgeBase) -> Knowled
     return KnowledgeBaseResponse(
         id=kb.id, name=kb.name, description=kb.description, kb_type=kb.kb_type, language=kb.language,
         embedding_model=kb.embedding_model, chunking=kb.chunking, retrieval_threshold=kb.retrieval_threshold,
+        retrieval_method=kb.retrieval_method, hybrid_vector_weight=kb.hybrid_vector_weight, faq_threshold=kb.faq_threshold,
+        faq_margin=kb.faq_margin,
         organization_id=kb.organization_id, organization_name=organization.name if organization else "",
         owner_id=kb.owner_id, created_by=kb.created_by, updated_by=kb.updated_by,
         status=derive_status(kb, stats), docs_count=stats.documents, faq_count=stats.faqs,
@@ -250,6 +264,18 @@ def update_knowledge_base(
     kb.description = payload.description.strip()
     kb.language = payload.language
     kb.retrieval_threshold = payload.retrieval_threshold
+    sent = payload.model_fields_set
+    method = payload.retrieval_method if "retrieval_method" in sent else kb.retrieval_method
+    reason = check_retrieval_mode(kb.engine, method)
+    if reason:
+        raise ApiError(422, "knowledge.retrieval_unsupported", reason)
+    kb.retrieval_method = method
+    if "hybrid_vector_weight" in sent:
+        kb.hybrid_vector_weight = payload.hybrid_vector_weight
+    if "faq_threshold" in sent:
+        kb.faq_threshold = payload.faq_threshold
+    if "faq_margin" in sent:
+        kb.faq_margin = payload.faq_margin
     if effective_type == "standard":
         kb.embedding_model = payload.embedding_model
         kb.chunking = payload.chunking
@@ -313,7 +339,9 @@ def copy_knowledge_base(
         tenant_id=membership.tenant_id, organization_id=source.organization_id, name=name,
         description=source.description, kb_type=source.kb_type, language=source.language,
         embedding_model=source.embedding_model, chunking=source.chunking, engine=default_engine(),
-        retrieval_threshold=source.retrieval_threshold, owner_id=membership.user_id, created_by=actor, updated_by=actor,
+        retrieval_threshold=source.retrieval_threshold, retrieval_method=source.retrieval_method,
+        hybrid_vector_weight=source.hybrid_vector_weight, faq_threshold=source.faq_threshold, faq_margin=source.faq_margin,
+        owner_id=membership.user_id, created_by=actor, updated_by=actor,
     )
     db.add(copy)
     db.flush()
@@ -333,6 +361,69 @@ def knowledge_references(
 ) -> KnowledgeReferencesResponse:
     """How many assistants / agents mount this knowledge base, for the delete confirmation (KNW-042)."""
     return KnowledgeReferencesResponse(count=reference_count(db, _load(db, membership, kb_id)))
+
+
+@router.post("/knowledge-bases/{kb_id}/retrieval-test", response_model=RetrievalTestResponse)
+def test_knowledge_retrieval(
+    kb_id: UUID,
+    payload: RetrievalTestRequest,
+    membership: Membership = Depends(require_tenant_permission("knowledge:view")),
+    _: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> RetrievalTestResponse:
+    """Search one knowledge base with the request's overrides, for the settings page; nothing is saved and the query is not audited."""
+    kb = _load(db, membership, kb_id)
+    refs = resolve_knowledge_bases(db, membership.tenant_id, [kb.id])
+    if not refs:
+        raise ApiError(409, "knowledge.not_indexed", "知识库尚未索引完成，无法测试召回")
+    overrides = {
+        "retrieval_method": payload.retrieval_method,
+        "hybrid_vector_weight": float(payload.hybrid_vector_weight) if payload.hybrid_vector_weight is not None else None,
+        "threshold": float(payload.threshold) if payload.threshold is not None else None,
+        "faq_margin": float(payload.faq_margin) if payload.faq_margin is not None else None,
+    }
+    updates = {key: value for key, value in overrides.items() if value is not None}
+    # An explicit null clears the FAQ threshold (it then follows the document threshold), so it is applied too.
+    if "faq_threshold" in payload.model_fields_set:
+        updates["faq_threshold"] = float(payload.faq_threshold) if payload.faq_threshold is not None else None
+    ref = refs[0].model_copy(update=updates)
+    reason = check_retrieval_mode(ref.engine, ref.retrieval_method)
+    if reason:
+        raise ApiError(422, "knowledge.retrieval_unsupported", reason)
+
+    started = perf_counter()
+    try:
+        probed = EngineRetriever().probe(bases=[ref], query=payload.query, top_k=payload.top_k)
+    except KnowledgeEngineError as exc:
+        if "（403）" in str(exc):  # Dify answers its subscription rate limit with 403; the message is transient
+            raise ApiError(429, "knowledge.rate_limited", "知识引擎请求过于频繁，请稍后再试") from exc
+        raise ApiError(502, "knowledge.engine_error", str(exc)) from exc
+    elapsed_ms = round((perf_counter() - started) * 1000)
+
+    faq_threshold = ref.faq_threshold if ref.faq_threshold is not None else ref.threshold
+    would_answer, faq_reason = faq_direct_decision(ref, probed.faq)
+
+    def hit(chunk: RetrievedChunk) -> RetrievalTestHit:
+        threshold = faq_threshold if chunk.kind == "faq" else ref.threshold
+        # Keyword scores are not similarities and the engine does not cut on them, so no threshold applies.
+        keyword = ref.retrieval_method == "keyword"
+        return RetrievalTestHit(
+            kind=chunk.kind, kb_name=chunk.kb_name, document_name=chunk.document_name, document_id=str(chunk.document_id),
+            chunk_id=str(chunk.chunk_id), text=chunk.text, score=chunk.score,
+            threshold=0.0 if keyword else threshold, above_threshold=keyword or chunk.score >= threshold,
+        )
+
+    _audit(db, membership, "knowledge.retrieval_tested", kb, retrieval_method=ref.retrieval_method)
+    db.commit()
+    return RetrievalTestResponse(
+        retrieval_method=ref.retrieval_method,
+        elapsed_ms=elapsed_ms,
+        faq_direct=FaqDirectAnswer(
+            would_answer=would_answer, reason=faq_reason, threshold=faq_threshold, margin=ref.faq_margin,
+        ),
+        faq_hits=[hit(chunk) for chunk in probed.faq],
+        document_hits=[hit(chunk) for chunk in probed.documents],
+    )
 
 
 @router.delete("/knowledge-bases/{kb_id}", status_code=status.HTTP_204_NO_CONTENT)

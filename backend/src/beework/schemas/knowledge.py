@@ -12,6 +12,7 @@ Chunking = Literal["semantic", "fixed_512", "by_heading"]
 KbStatus = Literal["draft", "processing", "indexed"]
 Engine = Literal["ragflow", "dify"]
 SyncStatus = Literal["pending", "synced", "failed", "not_configured"]
+RetrievalMethod = Literal["semantic", "hybrid", "keyword"]
 
 
 class KnowledgeBaseCreate(BaseModel):
@@ -32,6 +33,11 @@ class KnowledgeBaseUpdate(BaseModel):
     embedding_model: EmbeddingModel
     chunking: Chunking
     retrieval_threshold: Decimal = Field(ge=0, le=1, decimal_places=2)
+    # Optional so clients that predate the retrieval settings keep theirs: a field is applied only when the request sends it.
+    retrieval_method: RetrievalMethod = "semantic"
+    hybrid_vector_weight: Decimal = Field(default=Decimal("0.70"), ge=0, le=1, decimal_places=2)
+    faq_threshold: Decimal | None = Field(default=None, ge=0, le=1, decimal_places=2)
+    faq_margin: Decimal = Field(default=Decimal("0.05"), ge=0, le=1, decimal_places=2)
     row_version: int
     # The client confirmed that changing the model / chunking re-indexes every document.
     confirm_reindex: bool = False
@@ -47,6 +53,10 @@ class KnowledgeBaseResponse(BaseModel):
     chunking: Chunking
     retrieval_threshold: Decimal
     organization_id: UUID
+    retrieval_method: RetrievalMethod
+    hybrid_vector_weight: Decimal
+    faq_threshold: Decimal | None
+    faq_margin: Decimal
     organization_name: str
     owner_id: UUID | None
     created_by: str | None
@@ -66,6 +76,45 @@ class KnowledgeBaseResponse(BaseModel):
 
 class KnowledgeReferencesResponse(BaseModel):
     count: int
+
+
+class RetrievalTestRequest(BaseModel):
+    """Retrieval test (T-180 section 2). Overrides apply to this request only and are never saved."""
+
+    query: str = Field(min_length=1, max_length=500)
+    top_k: int = Field(default=5, ge=1, le=20)
+    retrieval_method: RetrievalMethod | None = None
+    hybrid_vector_weight: Decimal | None = Field(default=None, ge=0, le=1, decimal_places=2)
+    threshold: Decimal | None = Field(default=None, ge=0, le=1, decimal_places=2)
+    faq_threshold: Decimal | None = Field(default=None, ge=0, le=1, decimal_places=2)
+    faq_margin: Decimal | None = Field(default=None, ge=0, le=1, decimal_places=2)
+
+
+class RetrievalTestHit(BaseModel):
+    kind: Literal["faq", "document"]
+    kb_name: str
+    document_name: str
+    document_id: str
+    chunk_id: str
+    text: str
+    score: float
+    threshold: float
+    above_threshold: bool
+
+
+class FaqDirectAnswer(BaseModel):
+    would_answer: bool
+    reason: Literal["no_faq_hits", "below_threshold", "margin_too_small", "direct_answer"]
+    threshold: float
+    margin: float
+
+
+class RetrievalTestResponse(BaseModel):
+    retrieval_method: RetrievalMethod
+    elapsed_ms: int
+    faq_direct: FaqDirectAnswer
+    faq_hits: list[RetrievalTestHit]
+    document_hits: list[RetrievalTestHit]
 
 
 DocumentFormat = Literal["pdf", "docx", "html", "markdown", "txt", "url"]

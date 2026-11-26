@@ -14,11 +14,22 @@ from beework import capability_registry as registry
 from beework.models.capability_registry import CapabilityEntry
 from beework.models.faq import Faq
 from beework.models.runtime import Run
-from beework.runtime.dsl import AssistantDSLv1
+from beework.runtime.dsl import AssistantDSLv1, KnowledgeBaseRef
 from beework.runtime.intent import Candidate, FaqAnswer
-from beework.runtime.retrieval import Retriever
+from beework.runtime.retrieval import RetrievedChunk, Retriever
 
-FAQ_MARGIN = 0.05  # an FAQ hit must lead the next one by this much to be answered directly
+
+def faq_direct_decision(ref: KnowledgeBaseRef, hits: list[RetrievedChunk]) -> tuple[bool, str]:
+    """Whether the FAQ hits (best first, already at least the engine's cut) answer directly, and the reason when they do not."""
+    if not hits:
+        return False, "no_faq_hits"
+    threshold = ref.faq_threshold if ref.faq_threshold is not None else ref.threshold
+    passing = [hit for hit in hits if hit.score >= threshold]
+    if not passing:
+        return False, "below_threshold"
+    if len(passing) > 1 and passing[0].score - passing[1].score < ref.faq_margin:
+        return False, "margin_too_small"
+    return True, "direct_answer"
 
 
 def faq_answer(bind: Any, tenant_id: UUID, target: Candidate, query: str, retriever: Retriever) -> FaqAnswer | None:
@@ -33,11 +44,10 @@ def faq_answer(bind: Any, tenant_id: UUID, target: Candidate, query: str, retrie
     hits = [c for c in retriever.retrieve(
         tenant_id=tenant_id, query=query, bases=[ref.model_copy(update={"dataset_id": None})], top_k=3,
     ).chunks if c.kind == "faq"]
-    if not hits:
+    direct, _reason = faq_direct_decision(ref, hits)
+    if not direct:
         return None
-    best, second = hits[0], hits[1] if len(hits) > 1 else None
-    if best.score < ref.threshold or (second is not None and best.score - second.score < FAQ_MARGIN):
-        return None
+    best = hits[0]
     with Session(bind=bind) as db:
         row = faq_for_document(db, tenant_id, best.document_id)
         answer = row.answer if row is not None else None

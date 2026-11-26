@@ -249,6 +249,43 @@
     "intentFailed": "知识库设置已保存，但意图与示例问法保存失败：{{message}}",
     "descriptionHint": "同时告诉智能体什么时候该查这个知识库：写清涵盖的主题、适合回答的问题、答不了的范围。",
     "legacyIntent": "此前单独设置过意图描述：「{{text}}」。现在描述和意图合并为一个，请并入描述，否则它会继续单独生效。",
-    "legacyMerge": "并入描述并清除"
+    "legacyMerge": "并入描述并清除",
+    "retrievalMethod": "检索方式",
+    "method": { "semantic": "语义检索", "keyword": "关键词检索", "hybrid": "混合检索" },
+    "methodHelp": "关键词检索的得分不是相似度，不参与阈值过滤；Dify 的关键词检索对长中文问题可能召回为空。",
+    "hybridWeight": "向量权重",
+    "hybridWeightHelp": "混合检索中向量得分所占的比例，其余为关键词得分。仅在混合检索时生效。",
+    "faqThreshold": "FAQ 阈值",
+    "faqThresholdHelp": "FAQ 直接回答使用的阈值。留空则与上面的检索阈值相同。",
+    "faqMargin": "FAQ 领先差值",
+    "faqMarginHelp": "第一名 FAQ 必须比第二名高出该差值，才会直接回答，避免两条相近的问题互相混淆。"
+  },
+  "retrievalTest": {
+    "title": "召回测试",
+    "hint": "用下面的参数检索这个知识库，结果不会保存。测试的是表单当前的值，包括尚未保存的修改。",
+    "query": "测试问题",
+    "run": "开始测试",
+    "running": "检索中…",
+    "useSettings": "采用这些设置",
+    "useSettingsHint": "把下面的检索参数填入上方设置表单，仍需点击保存才会生效。",
+    "resetToForm": "恢复为表单当前值",
+    "faqDirect": "FAQ 直接回答判断",
+    "faqDirectYes": "会直接回答",
+    "faqDirectNo": "不会直接回答",
+    "reason": {
+      "no_faq_hits": "没有命中 FAQ",
+      "below_threshold": "最高 FAQ 得分未达到 FAQ 阈值",
+      "margin_too_small": "第一名与第二名的差距不足",
+      "direct_answer": "满足直接回答条件"
+    },
+    "faqHits": "FAQ 命中",
+    "documentHits": "文档片段命中",
+    "noHits": "没有命中",
+    "aboveThreshold": "达到阈值",
+    "belowThreshold": "未达阈值",
+    "notApplicable": "关键词得分不适用阈值",
+    "elapsed": "耗时 {{ms}} ms",
+    "rateLimited": "检索服务请求过于频繁，请稍后再试。",
+    "notIndexed": "知识库还没有建立索引，无法测试。"
   }
 }

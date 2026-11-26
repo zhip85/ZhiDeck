@@ -89,6 +89,10 @@ def resolve_knowledge_bases(db: Session, tenant_id: UUID, kb_ids: list[UUID]) ->
                 dataset_id=dataset_id,
                 faq_dataset_id=faq_dataset_id,
                 threshold=float(kb.retrieval_threshold),
+                retrieval_method=kb.retrieval_method,
+                hybrid_vector_weight=float(kb.hybrid_vector_weight),
+                faq_threshold=float(kb.faq_threshold) if kb.faq_threshold is not None else None,
+                faq_margin=float(kb.faq_margin),
             )
         )
     return refs

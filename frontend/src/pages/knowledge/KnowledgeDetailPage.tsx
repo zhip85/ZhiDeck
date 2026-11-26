@@ -8,11 +8,15 @@ import type { TenantMembership } from '../../types'
 import type { RegistryEntry, RegistryList } from '../capabilities/types'
 import { DocumentsTab } from './DocumentsTab'
 import { FaqTab } from './FaqTab'
+import { RetrievalTestPanel } from './RetrievalTestPanel'
+import type { RetrievalSettings } from './RetrievalTestPanel'
 import type { KnowledgeBase } from './types'
 
 const MAX_EXAMPLES = 10
 const MAX_INTENT = 500
 const lines = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean)
+// An empty optional number means "not set" (FAQ threshold follows the retrieval threshold).
+const optionalNumber = (value: string | null) => (value === null || value.trim() === '' ? null : Number(value))
 
 const EMBEDDINGS = ['bge-m3', 'text-embedding-3-large', 'cohere-embed-v3'] as const
 const CHUNKINGS = ['semantic', 'fixed_512', 'by_heading'] as const
@@ -72,6 +76,8 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
   const set = <K extends keyof KnowledgeBase>(key: K, value: KnowledgeBase[K]) => setForm({ ...form, [key]: value })
   const kbDirty = form.name !== kb.name || form.description !== kb.description || form.language !== kb.language || form.kb_type !== kb.kb_type
     || form.embedding_model !== kb.embedding_model || form.chunking !== kb.chunking || Number(form.retrieval_threshold) !== Number(kb.retrieval_threshold)
+    || form.retrieval_method !== kb.retrieval_method || Number(form.hybrid_vector_weight) !== Number(kb.hybrid_vector_weight)
+    || optionalNumber(form.faq_threshold) !== optionalNumber(kb.faq_threshold) || Number(form.faq_margin) !== Number(kb.faq_margin)
   // For a knowledge base the description is the one text both people and the router read; only the example phrasings are kept apart.
   const legacyIntent = entry?.intent_description.trim() ?? ''
   const intentDirty = entry !== null && (mergeLegacy || lines(examples).join('\n') !== entry.intent_examples.join('\n'))
@@ -96,6 +102,8 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
           body: JSON.stringify({
             name: form.name, description: form.description, language: form.language, kb_type: form.kb_type,
             embedding_model: form.embedding_model, chunking: form.chunking, retrieval_threshold: form.retrieval_threshold,
+            retrieval_method: form.retrieval_method, hybrid_vector_weight: form.hybrid_vector_weight,
+            faq_threshold: optionalNumber(form.faq_threshold), faq_margin: form.faq_margin,
             row_version: kb.row_version, confirm_reindex: reindexConfirmed,
           }),
         }, tenant.id)
@@ -234,7 +242,39 @@ export function KnowledgeDetailPage({ tenant }: { tenant: TenantMembership }) {
                 </span>
                 <small>{t('kbSettings.thresholdHelp')}</small>
               </label>
+              <div className="kb-card-grid">
+                <label className="kb-field"><span>{t('kbSettings.retrievalMethod')}</span>
+                  <select disabled={!canEdit} onChange={(event) => set('retrieval_method', event.target.value as KnowledgeBase['retrieval_method'])} value={form.retrieval_method}>
+                    {(['semantic', 'keyword', 'hybrid'] as const).map((value) => <option key={value} value={value}>{t(`kbSettings.method.${value}`)}</option>)}
+                  </select>
+                  <small>{t('kbSettings.methodHelp')}</small>
+                </label>
+                {form.retrieval_method === 'hybrid' && (
+                  <label className="kb-field"><span>{t('kbSettings.hybridWeight')}</span>
+                    <input disabled={!canEdit} max={1} min={0} onChange={(event) => set('hybrid_vector_weight', event.target.value)} step={0.01} type="number" value={form.hybrid_vector_weight} />
+                    <small>{t('kbSettings.hybridWeightHelp')}</small>
+                  </label>
+                )}
+                <label className="kb-field"><span>{t('kbSettings.faqThreshold')}</span>
+                  <input disabled={!canEdit} max={1} min={0} onChange={(event) => set('faq_threshold', event.target.value === '' ? null : event.target.value)} step={0.01} type="number" value={form.faq_threshold ?? ''} />
+                  <small>{t('kbSettings.faqThresholdHelp')}</small>
+                </label>
+                <label className="kb-field"><span>{t('kbSettings.faqMargin')}</span>
+                  <input disabled={!canEdit} max={1} min={0} onChange={(event) => set('faq_margin', event.target.value)} step={0.01} type="number" value={form.faq_margin} />
+                  <small>{t('kbSettings.faqMarginHelp')}</small>
+                </label>
+              </div>
             </section>
+
+            <RetrievalTestPanel
+              kbId={kb.id}
+              onAdopt={(values: RetrievalSettings) => { setForm({ ...form, ...values }); setNotice(t('retrievalTest.useSettingsHint')) }}
+              settings={{
+                retrieval_method: form.retrieval_method, hybrid_vector_weight: form.hybrid_vector_weight,
+                retrieval_threshold: form.retrieval_threshold, faq_threshold: form.faq_threshold, faq_margin: form.faq_margin,
+              }}
+              tenant={tenant}
+            />
 
             {canSeeIntent && (
               <section className="kb-card">

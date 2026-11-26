@@ -504,6 +504,15 @@ class RetrievalTestEndpointTests(_RetrievalHarness):
         self.assertIsNotNone(audit)
         self.assertNotIn("这是一个很特别的测试问题", str(audit.details))
 
+    def test_a_viewer_cannot_save_the_retrieval_settings(self) -> None:
+        viewer = self.login("viewer@example.com")
+        current = self.client.get(f"/api/v1/knowledge-bases/{self.kb_id}", headers=self.admin).json()
+        body = {key: current[key] for key in ("name", "description", "language", "kb_type", "embedding_model", "chunking", "row_version")}
+        body.update(retrieval_threshold="0.90", retrieval_method="keyword")
+        self.assertEqual(self.client.put(f"/api/v1/knowledge-bases/{self.kb_id}", headers=viewer, json=body).status_code, 403)
+        after = self.row(self.kb_id)
+        self.assertEqual(float(after.retrieval_threshold), float(current["retrieval_threshold"]))
+
     def test_another_tenant_cannot_test_the_knowledge_base(self) -> None:
         outsider = self.login("other@example.com", self.other_id)
         self.assertEqual(self.post_retrieval_test({"query": QUESTION}, outsider).status_code, 404)

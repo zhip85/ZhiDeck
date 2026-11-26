@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiRequestError, apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
@@ -43,8 +42,7 @@ export function RetrievalTestPanel({ kbId, tenant, settings, onAdopt }: {
   const resetDraft = () => setDraft(settings)
   const update = <K extends keyof RetrievalSettings>(key: K, value: RetrievalSettings[K]) => setDraft({ ...draft, [key]: value })
 
-  async function run(event: FormEvent) {
-    event.preventDefault()
+  async function run() {
     setRunning(true)
     setError('')
     try {
@@ -89,9 +87,9 @@ export function RetrievalTestPanel({ kbId, tenant, settings, onAdopt }: {
   return (
     <section className="kb-card retrieval-test">
       <header><h2>{t('retrievalTest.title')}</h2><p>{t('retrievalTest.hint')}</p></header>
-      <form className="retrieval-test-form" onSubmit={(event) => void run(event)}>
+      <div className="retrieval-test-form">
         <label className="kb-field"><span>{t('retrievalTest.query')}</span>
-          <input maxLength={500} onChange={(event) => setQuery(event.target.value)} required value={query} />
+          <input maxLength={500} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && query.trim() && !running) { event.preventDefault(); void run() } }} value={query} />
         </label>
         <div className="kb-card-grid">
           <label className="kb-field"><span>{t('kbSettings.retrievalMethod')}</span>
@@ -117,10 +115,10 @@ export function RetrievalTestPanel({ kbId, tenant, settings, onAdopt }: {
         <div className="retrieval-test-actions">
           <button className="secondary-button" onClick={resetDraft} type="button">{t('retrievalTest.resetToForm')}</button>
           <button className="secondary-button" onClick={() => onAdopt(draft)} type="button">{t('retrievalTest.useSettings')}</button>
-          <button className="primary-button" disabled={running || !query.trim()} type="submit">{running ? t('retrievalTest.running') : t('retrievalTest.run')}</button>
+          <button className="primary-button" disabled={running || !query.trim()} onClick={() => void run()} type="button">{running ? t('retrievalTest.running') : t('retrievalTest.run')}</button>
         </div>
         <p className="wizard-muted">{t('retrievalTest.useSettingsHint')}</p>
-      </form>
+      </div>
 
       {error && <p className="form-error" role="alert">{error}</p>}
       {result && (

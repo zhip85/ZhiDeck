@@ -11,6 +11,10 @@ export type KnowledgeBase = {
   embedding_model: 'bge-m3' | 'text-embedding-3-large' | 'cohere-embed-v3'
   chunking: 'semantic' | 'fixed_512' | 'by_heading'
   retrieval_threshold: string
+  retrieval_method: 'semantic' | 'keyword' | 'hybrid'
+  hybrid_vector_weight: string
+  faq_threshold: string | null
+  faq_margin: string
   organization_id: string
   organization_name: string
   status: KbStatus

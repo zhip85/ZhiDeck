@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import httpx
@@ -19,17 +20,17 @@ import test_knowledge_documents as knowledge_documents_tests
 from beework.approvals import ensure_policies
 from beework.db import get_db
 from beework.integrations.dify import DifyClient
-from beework.integrations.knowledge_engine import EngineChunk, KnowledgeEngineError
+from beework.integrations.knowledge_engine import EngineChunk, KnowledgeEngineError, RetrievalMode
 from beework.integrations.ragflow import RAGFlowClient
 from beework.main import app
-from beework.models import Organization, TenantModelEnvironment, TenantModelSelection
+from beework.models import AuditEvent, Organization, TenantModelEnvironment, TenantModelSelection
 from beework.models.assistants import Assistant
 from beework.models.conversations import Message
 from beework.models.knowledge import KnowledgeBase
 from beework.models.runtime import Run
 from beework.runtime.dsl import KnowledgeBaseRef, dsl_from_draft
 from beework.runtime.executor import execute_run
-from beework.runtime.retrieval import EngineRetriever
+from beework.runtime.retrieval import EngineRetriever, ProbeResult, RetrievedChunk
 from test_knowledge_documents import MARKDOWN
 from test_runtime import ScriptedChat, make_model
 
@@ -93,7 +94,7 @@ class _FakeClient:
     def __exit__(self, *_exc) -> None:
         return None
 
-    def search(self, dataset_ids, query, *, top_k, threshold):
+    def search(self, dataset_ids, query, *, top_k, threshold, mode=None):
         self.log.append((list(dataset_ids), query, top_k, threshold))
         return [chunk for dataset_id in dataset_ids for chunk in self.hits.get(dataset_id, [])]
 
@@ -436,6 +437,127 @@ class DifyRuntimeRetrievalTests(RuntimeRetrievalTests):
 
     def setUp(self) -> None:
         super().setUp()
+
+
+class RetrievalTestEndpointTests(_RetrievalHarness):
+    """POST /knowledge-bases/{id}/retrieval-test: the engine is replaced, so the thresholds and FAQ decision are what is checked."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.kb_id = self.indexed_kb()
+        self.probes: list = []
+        self.result = ProbeResult()
+        self.error: Exception | None = None
+        outer = self
+
+        class FakeRetriever:
+            def probe(self, *, bases, query, top_k):
+                outer.probes.append((list(bases), query, top_k))
+                if outer.error is not None:
+                    raise outer.error
+                return outer.result
+
+        patcher = patch("beework.api.knowledge.EngineRetriever", FakeRetriever)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def post_retrieval_test(self, body: dict, headers: dict | None = None):
+        return self.client.post(
+            f"/api/v1/knowledge-bases/{self.kb_id}/retrieval-test", headers=headers or self.admin, json=body,
+        )
+
+    def chunk(self, score: float, kind: str = "document") -> RetrievedChunk:
+        return RetrievedChunk("退货规则.md", f"c-{score}", "七天无理由退货", score, kind=kind, kb_name="产品知识库", document_id="d1")
+
+    def test_hits_below_the_threshold_are_returned_and_marked(self) -> None:
+        self.result = ProbeResult(documents=[self.chunk(0.70), self.chunk(0.40)])
+        response = self.post_retrieval_test({"query": QUESTION})
+        self.assertEqual(response.status_code, 200, response.text)
+        hits = response.json()["document_hits"]
+        self.assertEqual([hit["above_threshold"] for hit in hits], [True, False])
+        self.assertEqual(hits[0]["threshold"], float(self.row(self.kb_id).retrieval_threshold))
+
+    def test_overrides_apply_to_this_request_only(self) -> None:
+        before = self.row(self.kb_id)
+        response = self.post_retrieval_test({"query": QUESTION, "threshold": 0.9, "hybrid_vector_weight": 0.5})
+        self.assertEqual(response.status_code, 200, response.text)
+        base = self.probes[0][0][0]
+        self.assertEqual((base.threshold, base.hybrid_vector_weight), (0.9, 0.5))
+        after = self.row(self.kb_id)
+        self.assertEqual((after.retrieval_threshold, after.hybrid_vector_weight), (before.retrieval_threshold, before.hybrid_vector_weight))
+
+    def test_faq_direct_answer_reports_why_it_would_not_answer(self) -> None:
+        self.result = ProbeResult(faq=[self.chunk(0.90, "faq"), self.chunk(0.88, "faq")])
+        close = self.post_retrieval_test({"query": QUESTION}).json()["faq_direct"]
+        self.assertEqual((close["would_answer"], close["reason"]), (False, "margin_too_small"))
+
+        self.result = ProbeResult(faq=[self.chunk(0.40, "faq")])
+        low = self.post_retrieval_test({"query": QUESTION}).json()["faq_direct"]
+        self.assertEqual((low["would_answer"], low["reason"]), (False, "below_threshold"))
+
+    def test_a_viewer_can_test_and_the_query_is_not_audited(self) -> None:
+        viewer = self.login("viewer@example.com")
+        self.result = ProbeResult(documents=[self.chunk(0.70)])
+        self.assertEqual(self.post_retrieval_test({"query": "这是一个很特别的测试问题"}, viewer).status_code, 200)
+        with self.session_factory() as db:
+            audit = db.scalar(select(AuditEvent).where(AuditEvent.action == "knowledge.retrieval_tested"))
+        self.assertIsNotNone(audit)
+        self.assertNotIn("这是一个很特别的测试问题", str(audit.details))
+
+    def test_another_tenant_cannot_test_the_knowledge_base(self) -> None:
+        outsider = self.login("other@example.com", self.other_id)
+        self.assertEqual(self.post_retrieval_test({"query": QUESTION}, outsider).status_code, 404)
+
+    def test_engine_rate_limit_is_reported_as_such(self) -> None:
+        self.error = KnowledgeEngineError("知识引擎错误（403）：request rate limit")
+        response = self.post_retrieval_test({"query": QUESTION})
+        self.assertEqual((response.status_code, response.json()["code"]), (429, "knowledge.rate_limited"))
+
+
+class RetrievalModeTests(unittest.TestCase):
+    def test_dify_hybrid_sends_hybrid_search_with_the_vector_weight(self) -> None:
+        transport = _Transport(lambda request: httpx.Response(200, json={"records": []}))
+        with DifyClient("http://dify/v1", "key", transport=transport) as client:
+            client.search(["ds1"], "q", top_k=5, threshold=0.5, mode=RetrievalMode("hybrid", 0.6))
+        retrieval_model = json.loads(transport.requests[0].content)["retrieval_model"]
+        self.assertEqual(retrieval_model["search_method"], "hybrid_search")
+        self.assertEqual(retrieval_model["weights"]["vector_setting"]["vector_weight"], 0.6)
+        self.assertEqual(retrieval_model["weights"]["keyword_setting"]["keyword_weight"], 0.4)
+
+    def test_dify_keyword_maps_to_full_text_search(self) -> None:
+        transport = _Transport(lambda request: httpx.Response(200, json={"records": []}))
+        with DifyClient("http://dify/v1", "key", transport=transport) as client:
+            client.search(["ds1"], "q", top_k=5, threshold=0.5, mode=RetrievalMode("keyword"))
+        self.assertEqual(json.loads(transport.requests[0].content)["retrieval_model"]["search_method"], "full_text_search")
+
+    def test_dify_keyword_keeps_zero_scored_hits_and_skips_the_score_threshold(self) -> None:
+        record = {"score": 0.0, "segment": {"id": "s1", "content": "等待期", "document": {"id": "d1", "name": "doc"}}}
+        transport = _Transport(lambda request: httpx.Response(200, json={"records": [record]}))
+        with DifyClient("http://dify/v1", "key", transport=transport) as client:
+            hits = client.search(["ds1"], "等待期", top_k=5, threshold=0.5, mode=RetrievalMode("keyword"))
+        retrieval_model = json.loads(transport.requests[0].content)["retrieval_model"]
+        self.assertFalse(retrieval_model["score_threshold_enabled"])
+        self.assertEqual([hit.chunk_id for hit in hits], ["s1"])
+
+    def test_ragflow_hybrid_turns_on_keyword_search_with_the_weight(self) -> None:
+        transport = _Transport(lambda request: httpx.Response(200, json={"code": 0, "data": {"chunks": []}}))
+        with RAGFlowClient("http://ragflow", "key", transport=transport) as client:
+            client.search(["ds1"], "q", top_k=5, threshold=0.5, mode=RetrievalMode("hybrid", 0.3))
+        body = json.loads(transport.requests[0].content)
+        self.assertEqual((body["keyword"], body["vector_similarity_weight"]), (True, 0.3))
+
+    def test_ragflow_keyword_only_is_refused_before_any_call(self) -> None:
+        transport = _Transport(lambda request: httpx.Response(200, json={"code": 0, "data": {"chunks": []}}))
+        with RAGFlowClient("http://ragflow", "key", transport=transport) as client, self.assertRaises(KnowledgeEngineError):
+            client.search(["ds1"], "q", top_k=5, threshold=0.5, mode=RetrievalMode("keyword"))
+        self.assertEqual(transport.requests, [])
+
+    def test_faq_threshold_applies_to_faqs_and_the_document_threshold_to_documents(self) -> None:
+        log: list = []
+        retriever = EngineRetriever(lambda engine: _FakeClient({}, log))
+        base = KnowledgeBaseRef(kb_id=uuid4(), name="KB", dataset_id="docs", faq_dataset_id="faq", threshold=0.6, faq_threshold=0.9)
+        retriever.retrieve(tenant_id=uuid4(), query="q", bases=[base], top_k=5)
+        self.assertEqual([(ids, threshold) for ids, _query, _k, threshold in log], [(["faq"], 0.9), (["docs"], 0.6)])
 
 
 if __name__ == "__main__":

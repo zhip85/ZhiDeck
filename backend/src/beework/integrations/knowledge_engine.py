@@ -12,10 +12,27 @@ from typing import Literal, Protocol
 from beework.config import settings
 
 ENGINES = ("ragflow", "dify")
+RETRIEVAL_METHODS = ("semantic", "hybrid", "keyword")
 
 
 class KnowledgeEngineError(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class RetrievalMode:
+    """How a knowledge base searches: ``semantic`` (vector), ``hybrid`` (vector + keyword, ``vector_weight`` share of the
+    vector side) or ``keyword`` (full text only)."""
+
+    method: str = "semantic"
+    vector_weight: float = 1.0
+
+
+def check_retrieval_mode(engine: str, method: str) -> str | None:
+    """The reason ``engine`` cannot run ``method``, or None when it can."""
+    if method == "keyword" and engine == "ragflow":
+        return "RAGFlow 不支持纯关键词检索，请改用语义检索或混合检索"
+    return None
 
 
 @dataclass(frozen=True)
@@ -94,7 +111,9 @@ class KnowledgeEngine(Protocol):
         """
         ...
 
-    def search(self, dataset_ids: list[str], query: str, *, top_k: int, threshold: float) -> list[EngineChunk]:
+    def search(
+        self, dataset_ids: list[str], query: str, *, top_k: int, threshold: float, mode: RetrievalMode = RetrievalMode()
+    ) -> list[EngineChunk]:
         """Passages of the given datasets most similar to ``query`` with ``score >= threshold``, best first."""
         ...
 

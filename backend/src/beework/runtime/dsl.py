@@ -29,6 +29,10 @@ class KnowledgeBaseRef(BaseModel):
     dataset_id: str | None = None
     faq_dataset_id: str | None = None
     threshold: float = Field(default=0.62, ge=0, le=1)
+    retrieval_method: Literal["semantic", "hybrid", "keyword"] = "semantic"
+    hybrid_vector_weight: float = Field(default=0.7, ge=0, le=1)
+    faq_threshold: float | None = Field(default=None, ge=0, le=1)  # None: the document threshold
+    faq_margin: float = Field(default=0.05, ge=0, le=1)
 
 
 class KnowledgeConfig(BaseModel):

@@ -16,11 +16,13 @@ from beework.integrations.knowledge_engine import (
     DocumentState,
     EngineChunk,
     KnowledgeEngineError,
+    RetrievalMode,
     faq_text,
 )
 
 # Dify limits a knowledge base name to 40 characters.
 MAX_NAME_LENGTH = 40
+DIFY_SEARCH_METHODS = {"semantic": "semantic_search", "keyword": "full_text_search", "hybrid": "hybrid_search"}
 # Dify configures the embedding model per workspace/provider. BeeWork's options map to a provider model where Dify
 # Cloud offers one; ``None`` means "use the workspace default" (e.g. bge-m3 needs a self-hosted provider).
 EMBEDDING_MODELS: dict[str, tuple[str, str] | None] = {
@@ -187,28 +189,32 @@ class DifyClient:
         for dataset_id in dataset_ids:  # Dify has no bulk delete
             self._request("DELETE", f"/datasets/{dataset_id}", tolerate_missing=True)
 
-    def search(self, dataset_ids: list[str], query: str, *, top_k: int, threshold: float) -> list[EngineChunk]:
+    def search(
+        self, dataset_ids: list[str], query: str, *, top_k: int, threshold: float, mode: RetrievalMode = RetrievalMode()
+    ) -> list[EngineChunk]:
         """Dify retrieves per knowledge base (``/datasets/{id}/retrieve``), so query each one and merge by score."""
         found: list[EngineChunk] = []
+        retrieval_model: dict[str, Any] = {
+            "search_method": DIFY_SEARCH_METHODS[mode.method],
+            "reranking_enable": False,
+            "top_k": top_k,
+            # Dify's full-text search scores every hit 0.0, so a score threshold would drop them all.
+            "score_threshold_enabled": mode.method != "keyword",
+            "score_threshold": threshold,
+        }
+        if mode.method == "hybrid":
+            # Unverified against a live Dify: the vector side needs the dataset's embedding model, which Dify may require.
+            retrieval_model["weights"] = {
+                "weight_type": "customized",
+                "vector_setting": {"vector_weight": mode.vector_weight, "embedding_model_name": "", "embedding_provider_name": ""},
+                "keyword_setting": {"keyword_weight": round(1 - mode.vector_weight, 2)},
+            }
         for dataset_id in dataset_ids:
-            data = self._request(
-                "POST",
-                f"/datasets/{dataset_id}/retrieve",
-                json={
-                    "query": query,
-                    "retrieval_model": {
-                        "search_method": "semantic_search",
-                        "reranking_enable": False,
-                        "top_k": top_k,
-                        "score_threshold_enabled": True,
-                        "score_threshold": threshold,
-                    },
-                },
-            )
+            data = self._request("POST", f"/datasets/{dataset_id}/retrieve", json={"query": query, "retrieval_model": retrieval_model})
             for record in (data or {}).get("records", []):
                 segment = record.get("segment") or {}
                 score = float(record.get("score") or 0)
-                if score < threshold:
+                if mode.method != "keyword" and score < threshold:
                     continue
                 found.append(
                     EngineChunk(

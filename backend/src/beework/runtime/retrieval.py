@@ -10,7 +10,12 @@ from dataclasses import dataclass, field
 from typing import Protocol
 from uuid import UUID
 
-from beework.integrations.knowledge_engine import EngineChunk, KnowledgeEngine, open_engine
+from beework.integrations.knowledge_engine import (
+    EngineChunk,
+    KnowledgeEngine,
+    RetrievalMode,
+    open_engine,
+)
 from beework.runtime.dsl import KnowledgeBaseRef
 
 
@@ -29,6 +34,12 @@ class RetrievedChunk:
 class RetrievalResult:
     chunks: list[RetrievedChunk] = field(default_factory=list)
     mode: str = "none"
+
+
+@dataclass(frozen=True)
+class ProbeResult:
+    faq: list[RetrievedChunk] = field(default_factory=list)
+    documents: list[RetrievedChunk] = field(default_factory=list)
 
 
 class Retriever(Protocol):
@@ -65,6 +76,13 @@ class EngineRetriever:
         chosen.sort(key=lambda chunk: chunk.score, reverse=True)
         return RetrievalResult(chunks=chosen[:top_k], mode="+".join(dict.fromkeys(engines)))
 
+    def probe(self, *, bases: Sequence[KnowledgeBaseRef], query: str, top_k: int) -> ProbeResult:
+        """Every FAQ and document hit with no threshold cut, for the retrieval test; the caller judges each against its threshold."""
+        unfiltered = [base.model_copy(update={"threshold": 0.0, "faq_threshold": 0.0}) for base in bases]
+        faq = sorted(self._search_all(unfiltered, "faq", query, top_k, []), key=lambda c: c.score, reverse=True)
+        documents = sorted(self._search_all(unfiltered, "document", query, top_k, []), key=lambda c: c.score, reverse=True)
+        return ProbeResult(faq=faq[:top_k], documents=documents[:top_k])
+
     def _search_all(self, bases: Sequence[KnowledgeBaseRef], kind: str, query: str, top_k: int, engines: list[str]) -> list[RetrievedChunk]:
         """One pass over the datasets of ``kind`` ("faq" or "document") of every base; only engines that have such a dataset are opened."""
         def dataset_of(base: KnowledgeBaseRef) -> str | None:
@@ -82,7 +100,9 @@ class EngineRetriever:
     def _search(
         client: KnowledgeEngine, base: KnowledgeBaseRef, dataset_id: str, query: str, top_k: int, kind: str
     ) -> list[RetrievedChunk]:
-        found: list[EngineChunk] = client.search([dataset_id], query, top_k=top_k, threshold=base.threshold)
+        threshold = base.faq_threshold if kind == "faq" and base.faq_threshold is not None else base.threshold
+        mode = RetrievalMode(base.retrieval_method, base.hybrid_vector_weight)
+        found: list[EngineChunk] = client.search([dataset_id], query, top_k=top_k, threshold=threshold, mode=mode)
         return [
             RetrievedChunk(
                 document_name=chunk.document_name, chunk_id=chunk.chunk_id, text=chunk.text,

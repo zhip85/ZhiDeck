@@ -46,6 +46,12 @@ class KnowledgeBase(Base, TenantOwnedMixin, TimestampMixin, VersionedMixin, Soft
     embedding_model: Mapped[str] = mapped_column(String(80), nullable=False, default="bge-m3")
     chunking: Mapped[str] = mapped_column(String(24), nullable=False, default="semantic")
     retrieval_threshold: Mapped[Decimal] = mapped_column(Numeric(3, 2), nullable=False, default=Decimal("0.62"))
+    # Retrieval settings (T-180). Defaults reproduce the behaviour before they existed: semantic search, the FAQ threshold
+    # falls back to ``retrieval_threshold`` (NULL), and an FAQ hit must lead the next one by 0.05.
+    retrieval_method: Mapped[str] = mapped_column(String(16), nullable=False, default="semantic", server_default="semantic")
+    hybrid_vector_weight: Mapped[Decimal] = mapped_column(Numeric(3, 2), nullable=False, default=Decimal("0.70"), server_default="0.70")
+    faq_threshold: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))
+    faq_margin: Mapped[Decimal] = mapped_column(Numeric(3, 2), nullable=False, default=Decimal("0.05"), server_default="0.05")
     owner_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     created_by: Mapped[str | None] = mapped_column(String(64))
     # The knowledge engine ("ragflow" | "dify") holding this knowledge base's datasets; fixed when it is created.

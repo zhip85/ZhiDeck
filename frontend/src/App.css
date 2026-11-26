@@ -5207,6 +5207,14 @@ tr.selected { background: var(--brand-soft); }
 .kb-savebar { position: sticky; bottom: 12px; z-index: 2; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 6px 20px #142e2b1a; font-size: var(--fs-sm); color: var(--muted); }
 .kb-savebar > div { display: flex; gap: 8px; }
 .kb-dirty { color: #9a5b00; font-weight: 600; }
+.retrieval-test-form { display: grid; gap: 14px; }
+.retrieval-test-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.retrieval-test-result { display: grid; gap: 8px; margin-top: 16px; }
+.retrieval-test-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.retrieval-test-hits li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; }
+.retrieval-test-hit-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; color: var(--muted); font-size: var(--fs-sm); }
+.retrieval-test-hit-head strong { color: inherit; }
+.retrieval-test-hits p { margin: 6px 0 0; white-space: pre-wrap; }
 @media (max-width: 560px) { .kb-card-grid { grid-template-columns: 1fr; } .kb-savebar { flex-wrap: wrap; } }
 .kb-card .kb-field > span { display: flex; justify-content: space-between; gap: 8px; }
 .kb-count { white-space: nowrap; color: var(--muted); font-weight: 400; }

@@ -2,9 +2,33 @@
 
 > 开发负责人维护本看板。编码模型**只认领状态为「待开发」且依赖都已「已完成」的任务**，开始时把状态改为「开发中」并填写负责人，完成后改为「待验收」；只有开发负责人验收通过后才改为「已完成」。
 >
-> **需求基线**：原 PRD `../BeeWork-PRD.md` + 2026-11-10 起的演进 PRD（2026-11-11 更新到 v1.1，新增第 13 章“租户开通与 AI 门户席位”） [`../PRD-ai-portal-and-agent-evolution.md`](../PRD-ai-portal-and-agent-evolution.md)（原型 `../ai-portal-prototype.html`）。两者冲突时以演进 PRD 为准：界面上只有“智能体”（即原助理），Chatflow / Workflow 归“流程画布”，能力中心的 Chatflow / Workflow 是“流程连接”，新增 AI 门户（管理员端 + 员工端）。受影响任务的规格末尾有“需求变更（2026-11-10）”一节。
+> **需求基线**：原 PRD `../BeeWork-PRD.md` + 2026-11-10 起的演进 PRD（2026-11-26 更新到 v1.3，新增第 24 章“门户内置企业 AI 与两级配置”） [`../PRD-ai-portal-and-agent-evolution.md`](../PRD-ai-portal-and-agent-evolution.md)（原型 `../ai-portal-prototype.html`）。两者冲突时以演进 PRD 为准：界面上只有“智能体”（即原助理），Chatflow / Workflow 归“流程画布”，能力中心的 Chatflow / Workflow 是“流程连接”，新增 AI 门户（管理员端 + 员工端）。受影响任务的规格末尾有“需求变更（2026-11-10）”一节。
 >
 > 每个任务的规格在同目录的 `T-xxx-*.md`。工程规范见 [`../architecture.md`](../architecture.md)，路线图见 [`../technical-plan.md`](../technical-plan.md)，进度记录见 [`../development-status.md`](../development-status.md)。
+
+## 当前状态与分支核对
+
+- **任务当前状态以最新 `origin/main` 的本看板为准**；任务文件的最新验收结论提供证据，`development-status.md` 提供模块实现及限制。历史开发记录中的“开发中 / 待验收 / 未合入”只描述当时阶段。
+- 在旧功能分支上盘点任务前，先记录 `git branch --show-current`、`git log -1 --oneline`，并运行 `git fetch origin`；用 `git show origin/main:docs/tasks/README.md` 读取最新看板。fetch 不会更新当前工作树文件。其他 Agent 正在使用的工作树不得直接切换、重置或覆盖。
+- 分支是否已合入与任务是否已验收是两件事；不能仅凭分支仍存在判定任务在开发，也不能仅凭已合入判定验收通过。
+
+### 本地分支盘点（2026-11-25）
+
+核对基线：main 与 origin/main 均为 `c96f99f`。本节是时点快照，后续以 Git 实际结果为准。
+
+- 本地共 60 个分支：main 1 个、已合入的历史分支 58 个、尚有独立提交的分支 1 个。未删除任何分支。
+- 唯一未合入分支：`task/T-168-classifier-budget`（`bda50ec`，相对 main 独有 1 个提交、缺少 main 5 个提交），工作树 `~/AI/BeeWork-accept`；内容为分类器 15 秒预算与一次重试，合入及验收需由该任务负责人处理。看板 T-168 仍待验收。
+
+| 已占用工作树的分支 | 与 main 的关系 | 说明 |
+| --- | --- | --- |
+| `main` | 当前基线 | 主分支在独立的 `beework-main-merge` 工作树 |
+| `task/T-100-completion` | 已合入 | T-100 已完成并验收通过 |
+| `task/T-009-shell-completion` | 已合入 | 分支仍保留，不代表继续开发 |
+| `task/T-168-route-evaluation-costs` | 已合入 | `~/AI/BeeWork` 停在此旧分支，文件状态落后 main |
+| `task/T-181-hitl-feedback` | 已合入 | 分支仍保留，验收条件见看板 |
+| `task/T-168-classifier-budget` | 未合入 | 由对应 Agent 继续负责 |
+
+复核命令：`git worktree list`、`git branch --no-merged main`、`git branch --merged main`。以上“已占用”仅指 Git 工作树关联，不能据此判断 Agent 是否仍在运行。其余已合入分支保留作历史引用；确认无人使用后再单独清理。
 
 ## 状态定义
 
@@ -161,7 +185,7 @@
 | [T-165](./T-165-execution-policy.md) | 执行层统一策略：超时、重试、熔断、审计 | T-160、T-071、T-072、T-073、T-163 | — | 已完成（有条件） | Claude Sonnet 5.5 | 2026-11-13 合入 main（迁移 0054）：写操作无幂等声明不重试；租户级默认未做；熔断 Valkey 版用真实 Valkey 手工验证过，自动化只测进程内版 |
 | [T-166](./T-166-wecom-copilot-channel.md) | 企业微信 Copilot 渠道 | T-041、T-028 | 企业微信测试企业 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复；可与 T-095 一起规划 |
 | [T-167](./T-167-office-addin.md) | Office 插件（Word / Excel 任务窗格） | T-143、T-146 | Microsoft 365 测试租户 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复；首版范围与登录方式待产品确认 |
-| [T-168](./T-168-trace-and-routing-eval.md) | L2 / L3 追踪与路由评测（扩展 T-084、T-083） | T-161、T-162、T-165、T-084、T-083 | — | 待验收 | GPT-6 | 2026-11-24 两项修复独立复验通过并已合入本地 main（合并后 118 项回归通过）：改写后路由与门禁一致，子能力账单未知 / 零价状态正确；本轮 70 项回归通过。2026-11-25 验收**未通过**（代码与两项修复已复核通过）：真实 JEV 评测 3 条用例中 2 条在 8 秒硬超时，准确率 66.7% 低于 95% 门禁；Langfuse 无真实路径 A trace（新 span 名未核对）。需先决定分类器超时与重试策略，见任务记录 |
+| [T-168](./T-168-trace-and-routing-eval.md) | L2 / L3 追踪与路由评测（扩展 T-084、T-083） | T-161、T-162、T-165、T-084、T-083 | — | 已完成 | GPT-6 | 2026-11-25 按用户决定完成代码范围并合入本地 main：含 P1/P2 修复及分类总预算默认 15 秒、失败重试一次。真实 JEV 复评、真实路径 A trace、时序失败复核仍未完成，统一转 [T-182](./T-182-routing-real-engine-acceptance.md)；不宣称真实链路已验收通过 |
 | [T-169](./T-169-retire-flow-canvas.md) | 下线自研画布（前端、接口、表、权限展示、文档） | T-163 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-169-retire-flow-canvas`；有画布数据时迁移拒绝并报数量（`BEEWORK_DROP_FLOW_CANVAS=1` 确认）；**含 T-163 第 1 项（去掉 native 来源）**，T-163 余下部分仍待做；2026-11-12 验收通过并合入 main：前端页面未目视验收 |
 | [T-170](./T-170-entitlement-enforcement.md) | 套餐权益拦截补齐与订阅维护 | T-010a、T-082 | 先逐项确认对应功能是否已存在 | 已完成 | | 2026-11-15 检查套餐与权益页发现 6 项权益未拦截；上线前应补齐 |
 | [T-171](./T-171-assistant-glossary-industries.md) | 智能体按租户继承的行业选择术语 | T-051、T-057 | — | 已完成 | | 2026-11-16 用户提出：租户继承了多个行业时，智能体可只用其中几个 |
@@ -175,6 +199,9 @@
 | [T-179](./T-179-show-sources.md) | 渠道可配置是否向用户显示引用来源（体验配置新增 `show_sources`，对外渠道默认关，服务端生效） | T-033、T-040、T-041 | — | 已完成 | GPT-5 | 分支 `task/T-179-show-sources`；2026-11-19 Review 通过并合入 main，无迁移 |
 | [T-180](./T-180-kb-retrieval-settings.md) | 知识库检索设置（Dify / RAGFlow 统一）、召回测试页签、设置页改版 | T-030、T-032、T-033、T-177 | 真实 Dify（验证混合 / 全文检索） | 待开发 | | 2026-11-16 从使用反馈拆出；重排模型第一期不做 |
 | [T-181](./T-181-tool-call-hitl.md) | 工具调用的人工审批（HITL）：高风险工具创建审批单，获批后执行 | T-022、T-023、T-061、T-071 | Langfuse trace 复验 | 已完成（有条件） | Gemini 3.8 Flash | 2026-11-20 基础版验收（31 项测试、真实 Gemini 跑通）；2026-11-24 进阶闭环完成：审批通过/驳回/撤回/执行失败均自动回写会话；2026-11-25 验收通过（38 项审批测试、`alembic check` 与全量回归通过）；**条件**：审批中心 / trace / 审计 / 通知的互相追溯仍缺一次真实 Langfuse trace 导出 |
+| [T-182](./T-182-routing-real-engine-acceptance.md) | 路由真实链路验收与时序稳定性复核 | T-168 | 可用 LiteLLM/JEV、Langfuse | 待开发 | — | 接收 T-168 三项未完成工作：真实 JEV 复评、真实路径 A trace、时限断言失败复核；三项完成后独立验收 |
+| [T-183](./T-183-portal-builtin-agent.md) | 门户内置企业 AI：平台默认、企业逐项继承与覆盖、配置发布与兼容迁移 | T-010、T-025、T-093、T-141、T-143、T-149、T-151 | 真实 LiteLLM 对话模型与测试租户 | 待开发 | | 2026-11-26 用户确认；演进 PRD v1.3 第 24 章；第一期不自动绑定企业资源 |
+| [T-184](./T-184-portal-agent-capabilities.md) | 门户内置企业 AI：企业资源授权与能力调度 | T-183、T-160、T-162、T-165、T-181 | 真实 LiteLLM / Dify / 工具服务 / Langfuse | 待开发 | | 第二期；T-183 验收后认领；补齐员工资源授权，默认无资源，撤权即时生效 |
 
 **推荐顺序**：第一批 T-169（最轻）、T-160（地基）、T-163（并行）；第二批 T-161、T-162；第三批 T-164、T-165、T-168；渠道 T-166、T-167 随时可并行（T-041 渠道框架先行）。
 
@@ -192,7 +219,7 @@
 | [T-146](./T-146-portal-login-identity.md) | AI 门户 · 登录与身份 | T-142、T-091、T-092、T-095 | 测试 IdP | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复；2026-11-10 新增 |
 | [T-148](./T-148-portal-attachments-voice.md) | 员工端附件与语音输入 | T-143、T-121 | OpenAI API Key（语音转写） | 待开发 | | 2026-11-16 恢复：先只做附件（依赖的 T-121 已完成），语音转写需要 OpenAI Key，另行处理；原备注：2026-11-15 曾暂缓；2026-11-10 新增；默认 `gpt-4o-mini-transcribe` |
 | [T-094](./T-094-open-api-extensions.md) | 开放 API 扩展：知识与分析、OpenAPI 文档 | T-028、T-031、T-032、T-085 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
-| [T-100](./T-100-tenant-provisioning-detail.md) | 创建租户完整版、编辑租户与租户详情 | T-008、T-010、T-043、T-051、T-053 | — | 已完成 | Codex | 本地 main 合入；整合全量 1920 项及迁移 / 前端检查通过，未推送；2026-11-25 本地浏览器开通 / Mailpit 邀请 / 接受并登录验收通过，见完成记录 |
+| [T-100](./T-100-tenant-provisioning-detail.md) | 创建租户完整版、编辑租户与租户详情 | T-008、T-010、T-043、T-051、T-053 | — | 已完成 | Codex | 本地 main 合入；整合全量 1920 项及迁移 / 前端检查通过；2026-11-25 本地浏览器开通 / Mailpit 邀请 / 接受并登录验收通过，见完成记录 |
 | [T-101](./T-101-support-tickets.md) | 运维与工单 | T-008、T-087 | — | 待开发 | | |
 | [T-102](./T-102-billing.md) | 配额调整、加购与月度账单 | T-010、T-011 | — | 待开发 | | 点数单价待确认 |
 | [T-103](./T-103-platform-overview-metrics.md) | 平台总览真实指标与区域健康 | T-011、T-102、T-123 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |

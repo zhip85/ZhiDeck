@@ -80,6 +80,7 @@ class Conversation(Base, TenantOwnedMixin):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # AI portal conversations (T-143): the employee's own title / pin / project, the portal app it was started from and
     # their soft delete. Unused (NULL) for every other source.
+    portal_agent_snapshot: Mapped[dict | None] = mapped_column(JSON)
     title: Mapped[str | None] = mapped_column(String(120))
     portal_app_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("portal_apps.id", ondelete="SET NULL"))
     project_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("portal_projects.id", ondelete="SET NULL"))

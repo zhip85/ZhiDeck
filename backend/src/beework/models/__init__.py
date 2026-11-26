@@ -111,6 +111,10 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "registry_entry.updated": "修改能力注册项",
     "registry.resynced": "重新同步能力注册中心",
     "portal_settings.updated": "修改门户设置",
+    "portal_agent.draft_saved": "保存默认企业 AI 草稿",
+    "portal_agent.published": "发布默认企业 AI 配置",
+    "portal_agent.tested": "测试默认企业 AI 草稿",
+    "portal_agent.initialized": "初始化门户内置企业 AI",
     "portal_app.created": "添加门户应用",
     "portal_app.updated": "修改门户应用",
     "portal_app.listed": "上架门户应用",
@@ -674,7 +678,7 @@ class AuditEvent(Base):
     def set_audit_metadata(self, _key: str, action: str) -> str:
         if action.startswith(("membership.", "role.", "organization.")):
             self.category = "members_permissions"
-        elif action.startswith(("assistant.", "channel.", "flow.", "portal_app.", "portal_settings.", "portal_seat", "portal_project", "portal_conversation", "portal_profile", "capability.", "flow_connection.", "registry")):
+        elif action.startswith(("assistant.", "channel.", "flow.", "portal_app.", "portal_settings.", "portal_agent.", "portal_seat", "portal_project", "portal_conversation", "portal_profile", "capability.", "flow_connection.", "registry")):
             self.category = "assistants"
         elif action.startswith("api_key."):
             self.category = "developer"
@@ -847,6 +851,7 @@ from beework.models import (  # noqa: E402,F401
     notifications,
     plans,
     portal,
+    portal_agent,  # noqa: E402, F401
     portal_chat,
     portal_profile,
     portal_seats,

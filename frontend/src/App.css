@@ -5335,3 +5335,7 @@ button.trial-fab:focus-visible { outline: 2px solid #fff; outline-offset: -4px; 
 .wr-member tfoot th, .wr-member tfoot td { border-bottom: 0; font-weight: 600; }
 .wr-total { display: flex; justify-content: space-between; align-items: baseline; margin: 2px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--brand); color: #fff; }
 .wr-total b { font-size: var(--fs-md, 15px); }
+
+.portal-builtin-agent fieldset { min-inline-size: 0; }
+.portal-builtin-agent textarea, .portal-builtin-agent select { max-width: 100%; box-sizing: border-box; }
+.portal-builtin-agent textarea { min-height: 4rem; width: 100%; resize: vertical; }

@@ -144,6 +144,10 @@ class PortalMeConfig(BaseModel):
     personal_memory: bool
     task_notifications: bool
     delisted_history: DelistedHistory
+    default_agent_ready: bool = True
+    default_agent_icon: str = "sparkles"
+    default_agent_name: str = "企业 AI"
+    default_agent_welcome: str = ""
     has_default_agent: bool = False  # employees may just ask: an agent answers when no app is chosen
     default_agent_questions: list[str] = []  # what an empty conversation with it offers
     has_console: bool  # whether “返回管理端” is offered

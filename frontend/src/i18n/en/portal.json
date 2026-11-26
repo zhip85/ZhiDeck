@@ -101,7 +101,7 @@
       "style": "Default answer style",
       "defaultAgent": "Default agent",
       "defaultAgentNone": "None (employees must choose an app)",
-      "defaultAgentHint": "Answers when an employee just asks without choosing an app; only published agents can be chosen. Once set, choosing an app is optional."
+      "defaultAgentHint": "Used only in legacy-agent mode. After choosing a published agent, publish the entry mode in Default enterprise AI to switch."
     },
     "style": {
       "concise": "Concise",
@@ -265,5 +265,48 @@
     "monthlyActive": "Active this month",
     "overActive": "{{active}} employees were active this month, above the contracted {{seats}} portal seats (monthly active mode).",
     "definitions": "Definitions: only employee-portal runs (source=portal); active employees = distinct employees who made a call; success rate = succeeded / (succeeded + failed), excluding in-flight and cancelled; rating = up / (up + down), hidden until there are ratings; changes compare with the previous period of equal length; “this month” is the UTC calendar month."
+  },
+  "builtin": {
+    "title": "Default enterprise AI",
+    "hint": "Save a draft, then publish. Fields without overrides inherit platform defaults.",
+    "loading": "Loading configuration…",
+    "mode": "Portal default entry",
+    "builtin": "Built-in enterprise AI",
+    "legacy": "Keep the selected legacy agent",
+    "custom": "Enterprise override",
+    "inherit": "Inherit platform",
+    "model": "Chat model",
+    "tenantModel": "Use enterprise default model",
+    "saveDraft": "Save draft",
+    "publish": "Publish",
+    "effective": "Published configuration",
+    "history": "Publication history",
+    "rollback": "Roll back to this version",
+    "confirmRollback": "Publish this version again?",
+    "fields": {
+      "name": "Name",
+      "icon": "Icon",
+      "welcome": "Welcome message",
+      "input_placeholder": "Input placeholder",
+      "suggested_questions": "Suggested questions (one per line, up to six)",
+      "answer_style": "Answer style",
+      "additional_prompt": "Additional enterprise instructions",
+      "base_prompt": "Base instructions",
+      "mode": "Default entry",
+      "model_id": "Model",
+      "model_policy": "Model strategy"
+    },
+    "notReady": "Enterprise AI has no available model. Contact your administrator.",
+    "preview": "Publication preview",
+    "affected": "Affects {{count}} tenants",
+    "test": "Test draft",
+    "testQuestion": "Test question",
+    "testHint": "Test with your enterprise model. A portal seat is required and normal usage applies. This does not publish the configuration.",
+    "icons": {
+      "sparkles": "Sparkles",
+      "bot": "Robot",
+      "briefcase": "Briefcase"
+    },
+    "platformVersion": "Platform version: {{version}} (0 means built-in defaults)"
   }
 }

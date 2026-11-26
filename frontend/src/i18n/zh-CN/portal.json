@@ -101,7 +101,7 @@
       "style": "默认回答风格",
       "defaultAgent": "默认智能体",
       "defaultAgentNone": "不设置（员工必须选择应用）",
-      "defaultAgentHint": "员工直接提问、不选应用时由它回答；只能选已发布的智能体。设置后，选应用变成可选。"
+      "defaultAgentHint": "仅兼容指定智能体模式使用。选择已发布智能体后，在默认企业 AI 配置中发布入口模式，才会切换。"
     },
     "style": {
       "concise": "简洁",
@@ -265,5 +265,48 @@
     "monthlyActive": "本月活跃员工",
     "overActive": "本月活跃员工 {{active}} 人，已超过合同的 {{seats}} 个门户席位（按月活跃）。",
     "definitions": "口径：只统计员工端（source=portal）的运行；活跃员工 = 发起过调用的不同员工；成功率 = 成功 /（成功 + 失败），不含进行中与已取消；员工评分 = 赞 /（赞 + 踩），没有评价时不显示；环比与前一个相同时长的时间范围比较；本月活跃为自然月（UTC）。"
+  },
+  "builtin": {
+    "title": "默认企业 AI",
+    "hint": "保存草稿后发布生效；未自定义的字段继承平台。",
+    "loading": "正在加载配置…",
+    "mode": "门户默认入口",
+    "builtin": "内置企业 AI",
+    "legacy": "兼容原指定智能体",
+    "custom": "企业自定义",
+    "inherit": "继承平台",
+    "model": "对话模型",
+    "tenantModel": "使用企业默认模型",
+    "saveDraft": "保存草稿",
+    "publish": "发布",
+    "effective": "当前生效配置",
+    "history": "发布历史",
+    "rollback": "回滚至此版本",
+    "confirmRollback": "确认以此版本重新发布？",
+    "fields": {
+      "name": "名称",
+      "icon": "图标标识",
+      "welcome": "欢迎语",
+      "input_placeholder": "输入提示语",
+      "suggested_questions": "建议问题（每行一条，最多六条）",
+      "answer_style": "回答风格",
+      "additional_prompt": "企业追加要求",
+      "base_prompt": "基础提示词",
+      "mode": "默认入口",
+      "model_id": "模型",
+      "model_policy": "模型策略"
+    },
+    "notReady": "企业 AI 尚未配置可用模型，请联系企业管理员。",
+    "preview": "发布预览",
+    "affected": "影响 {{count}} 个租户",
+    "test": "测试草稿",
+    "testQuestion": "测试问题",
+    "testHint": "使用本企业模型进行真实测试，需要门户席位并产生正常用量；不会发布配置。",
+    "icons": {
+      "sparkles": "星光",
+      "bot": "机器人",
+      "briefcase": "公文包"
+    },
+    "platformVersion": "平台发布版本：{{version}}（0 表示内置初始值）"
   }
 }

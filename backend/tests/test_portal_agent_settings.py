@@ -107,6 +107,56 @@ class PortalAgentSettingsTests(test_assistants.AssistantTests):
             self.assertEqual(published_audit.details["version_id"], first.json()["live_version_id"])
             self.assertEqual(published_audit.details["mode"], "platform")
 
+    def test_preview_rejects_disabled_model_with_the_same_error_as_publish(self):
+        from beework.models import PlatformModel
+        headers = self.login("admin@example.com")
+        with self.session_factory.begin() as db:
+            model = db.scalar(select(PlatformModel))
+            model_id = str(model.id)
+            model.status = "disabled"
+        path = "/api/v1/portal/agent"
+        payload = {"row_version": 0, "config": {"model_id": model_id}}
+        preview = self.client.post(path + "/preview", headers=headers, json=payload)
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertFalse(preview.json()["can_publish"])
+        self.assertFalse(preview.json()["model_ready"])
+        self.assertEqual(self.client.get(path, headers=headers).json()["row_version"], 0)
+        self.assertEqual(self.client.put(path, headers=headers, json=payload).status_code, 200)
+        published = self.client.post(path + "/publish", headers=headers, json={"row_version": 1})
+        self.assertEqual(published.status_code, 503, published.text)
+        self.assertEqual(preview.json()["validation_errors"][0]["code"], published.json()["code"])
+
+    def test_preview_has_effective_before_after_values_and_restored_sources(self):
+        headers = self.login("admin@example.com")
+        with self.session_factory() as db:
+            actor = self.actor(db)
+            service.change(db, None, actor.id, 0, config={"welcome": "platform"})
+            platform = service.change(db, None, actor.id, 1, publish=True)
+        path = "/api/v1/portal/agent"
+        self.client.put(path, headers=headers, json={"row_version": 0, "config": {"welcome": "enterprise"}})
+        self.client.post(path + "/publish", headers=headers, json={"row_version": 1, "platform_version_id": platform["live_version_id"]})
+        preview = self.client.post(path + "/preview", headers=headers, json={"row_version": 2, "config": {}})
+        self.assertEqual(preview.status_code, 200, preview.text)
+        change = next(item for item in preview.json()["changes"] if item["field"] == "welcome")
+        self.assertEqual(change, {"field": "welcome", "before": "enterprise", "after": "platform", "before_source": "enterprise", "after_source": "platform"})
+        self.assertEqual(self.client.get(path, headers=headers).json()["effective"]["welcome"], "enterprise")
+
+    def test_preview_checks_legacy_reference_and_platform_model(self):
+        headers = self.login("admin@example.com")
+        tenant_path = "/api/v1/portal/agent"
+        response = self.client.post(tenant_path + "/preview", headers=headers,
+            json={"row_version": 0, "config": {"mode": "legacy_assistant"}})
+        self.assertFalse(response.json()["can_publish"])
+        self.assertEqual(response.json()["validation_errors"][0]["code"], "portal.default_agent_invalid")
+        with self.session_factory() as db:
+            self.actor(db)
+        from uuid import uuid4
+        response = self.client.post("/api/v1/platform/portal-agent/preview", headers=headers,
+            json={"row_version": 0, "config": {"model_policy": "prefer_model", "model_id": str(uuid4())}})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertFalse(response.json()["can_publish"])
+        self.assertEqual(response.json()["validation_errors"][0]["code"], "portal.default_model_invalid")
+
 
 def load_tests(loader, _tests, _pattern):
     import unittest

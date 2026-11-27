@@ -307,6 +307,15 @@
       "bot": "机器人",
       "briefcase": "公文包"
     },
-    "platformVersion": "平台发布版本：{{version}}（0 表示内置初始值）"
+    "platformVersion": "平台发布版本：{{version}}（0 表示内置初始值）",
+    "before": "当前生效值",
+    "after": "发布后生效值",
+    "emptyValue": "（空）",
+    "modelReady": "对话模型可用",
+    "validation": {
+      "portal_agent_not_ready": "企业 AI 尚未配置可用模型，请联系企业管理员。",
+      "portal_default_model_invalid": "请选择可用的对话模型。",
+      "portal_default_agent_invalid": "请先配置本企业已发布的兼容智能体。"
+    }
   }
 }

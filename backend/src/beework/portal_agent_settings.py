@@ -88,23 +88,8 @@ def change(db: Session, tenant_id: UUID | None, actor_id: UUID, expected: int, *
     values = schema.model_validate(values).model_dump(mode="json", exclude_unset=bool(tenant_id))
     if tenant_id:
         compose_config(live(db, None).config if live(db, None) else {}, values)
-    if publish and not tenant_id and values.get("model_id"):
-        from beework.models import PlatformModel
-        model = db.get(PlatformModel, UUID(values["model_id"]))
-        if model is None or model.model_type != "chat" or model.status != "healthy":
-            raise ApiError(422, "portal.default_model_invalid", "请选择可用的对话模型")
-    if publish and tenant_id:
-        from beework.models.assistants import Assistant
-        from beework.models.portal import PortalSettings
-        combined = compose_config(live(db, None).config if live(db, None) else {}, values)
-        if combined["model_explicit"] and combined["model_id"]:
-            from beework.portal_agent_runtime import model_for
-            model_for(db, tenant_id, combined)
-        if combined["mode"] == "legacy_assistant":
-            portal = db.get(PortalSettings, tenant_id)
-            assistant = db.get(Assistant, portal.default_assistant_id) if portal and portal.default_assistant_id else None
-            if assistant is None or assistant.tenant_id != tenant_id or assistant.deleted_at is not None or assistant.status != "published":
-                raise ApiError(422, "portal.default_agent_invalid", "请先配置本企业已发布的兼容智能体")
+    if publish:
+        validate_publication(db, tenant_id, values)
     before = row.draft if not publish else (live(db, tenant_id).config if live(db, tenant_id) else {})
     changed = sorted(key for key in set(before) | set(values) if before.get(key) != values.get(key) or (key in before) != (key in values))
     row.draft = values
@@ -123,3 +108,26 @@ def change(db: Session, tenant_id: UUID | None, actor_id: UUID, expected: int, *
                                "rollback_version_id": str(rollback_version_id) if rollback_version_id else ""}))
     db.commit()
     return state(db, tenant_id)
+
+
+def validate_publication(db: Session, tenant_id: UUID | None, values: dict) -> None:
+    """Shared read-only checks: preview and publication must use identical rules."""
+    if not tenant_id and values.get("model_id"):
+        from beework.models import PlatformModel
+        model = db.get(PlatformModel, UUID(values["model_id"]))
+        if model is None or model.model_type != "chat" or model.status != "healthy":
+            raise ApiError(422, "portal.default_model_invalid", "请选择可用的对话模型")
+    if tenant_id:
+        from beework.models.assistants import Assistant
+        from beework.models.portal import PortalSettings
+        combined = compose_config(live(db, None).config if live(db, None) else {}, values)
+        if combined["mode"] is None:
+            combined["mode"] = effective(db, tenant_id)["mode"]
+        if combined["model_explicit"] and combined["model_id"]:
+            from beework.portal_agent_runtime import model_for
+            model_for(db, tenant_id, combined)
+        if combined["mode"] == "legacy_assistant":
+            portal = db.get(PortalSettings, tenant_id)
+            assistant = db.get(Assistant, portal.default_assistant_id) if portal and portal.default_assistant_id else None
+            if assistant is None or assistant.tenant_id != tenant_id or assistant.deleted_at is not None or assistant.status != "published":
+                raise ApiError(422, "portal.default_agent_invalid", "请先配置本企业已发布的兼容智能体")

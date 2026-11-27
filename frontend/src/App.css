@@ -5339,3 +5339,5 @@ button.trial-fab:focus-visible { outline: 2px solid #fff; outline-offset: -4px; 
 .portal-builtin-agent fieldset { min-inline-size: 0; }
 .portal-builtin-agent textarea, .portal-builtin-agent select { max-width: 100%; box-sizing: border-box; }
 .portal-builtin-agent textarea { min-height: 4rem; width: 100%; resize: vertical; }
+
+.portal-agent-preview-value { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }

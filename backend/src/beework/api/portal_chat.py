@@ -106,7 +106,7 @@ def _apps_by_id(db: Session, conversations: list[Conversation]) -> dict[UUID, Po
 
 def _hidden(db: Session, membership: Membership, entry: ConversationEntry) -> bool:
     """A conversation of a delisted app is shown read-only or not at all, as the administrator set (T-141)."""
-    return entry.readonly and portal_service.load_settings(db, membership.tenant_id)[0].delisted_history == "hidden"
+    return entry.app_id is not None and entry.readonly and portal_service.load_settings(db, membership.tenant_id)[0].delisted_history == "hidden"
 
 
 def _project(db: Session, membership: Membership, project_id: UUID) -> PortalProject:

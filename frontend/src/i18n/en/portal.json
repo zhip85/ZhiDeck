@@ -307,6 +307,15 @@
       "bot": "Robot",
       "briefcase": "Briefcase"
     },
-    "platformVersion": "Platform version: {{version}} (0 means built-in defaults)"
+    "platformVersion": "Platform version: {{version}} (0 means built-in defaults)",
+    "before": "Currently published value",
+    "after": "Value after publication",
+    "emptyValue": "(empty)",
+    "modelReady": "Chat model is available",
+    "validation": {
+      "portal_agent_not_ready": "Enterprise AI has no available model. Contact your administrator.",
+      "portal_default_model_invalid": "Choose an available chat model.",
+      "portal_default_agent_invalid": "Configure a published legacy agent in this enterprise first."
+    }
   }
 }

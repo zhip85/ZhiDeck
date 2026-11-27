@@ -69,6 +69,29 @@ class PortalBuiltinChatTests(PortalChatTests):
         continued = self.send(headers, app_id=None, conversation_id=response.json()["conversation_id"])
         self.assertIn(continued.status_code, (404, 409), continued.text)
 
+    def test_old_default_history_remains_readable_when_delisted_apps_are_hidden(self):
+        self.assertEqual(self.set_default_agent(self.assistant_id), 200)
+        headers = self.emp()
+        response = self.ask_without_an_app(headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        cid = response.json()["conversation_id"]
+        from uuid import UUID
+
+        from beework.models.runtime import Run
+        with self.session_factory.begin() as db:
+            db.get(Conversation, UUID(cid)).portal_agent_snapshot = None
+            self.assertIsNotNone(db.get(Run, UUID(response.json()["run_id"])).version_id)
+        self.settings(delisted_history="hidden")
+        headers = self.emp()  # Settings helper signs in as the administrator.
+        rows = self.conversations(headers)
+        self.assertIn(cid, [item["id"] for item in rows["items"]])
+        self.assertTrue(next(item for item in rows["items"] if item["id"] == cid)["readonly"])
+        messages = self.client.get(f"/api/v1/portal/me/conversations/{cid}/messages", headers=headers)
+        self.assertEqual(messages.status_code, 200, messages.text)
+        self.assertTrue(messages.json()["messages"])
+        continued = self.ask_without_an_app(headers, conversation_id=cid)
+        self.assertEqual(continued.status_code, 409, continued.text)
+
     def test_legacy_reference_does_not_switch_entry_before_mode_publication(self):
         self.settings(default_assistant_id=self.assistant_id)
         admin = self.login("admin")

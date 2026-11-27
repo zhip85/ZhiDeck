@@ -137,7 +137,28 @@ def _preview(db, tenant_id, payload):
         active = [overrides.get(str(tid), {}) for tid in tenant_ids
                   if overrides.get(str(tid), {}).get("mode", "legacy_assistant" if tid in legacy else "builtin") == "builtin"]
         affected = {key: sum(("model_id" if key == "model_policy" else key) not in config for config in active) for key in changed}
-    return {"effective": effective, "changed": changed, "affected": affected}
+    previous_effective = portal_agent_settings.effective(db, tenant_id) if tenant_id else before
+    if tenant_id and effective["mode"] is None:
+        effective["mode"] = previous_effective["mode"]
+    errors = []
+    try:
+        portal_agent_settings.validate_publication(db, tenant_id, values)
+    except ApiError as exc:
+        errors.append({"code": exc.code, "message": exc.detail})
+    model_ready, model_error = None, None
+    if tenant_id and effective["mode"] == "builtin":
+        from beework.portal_agent_runtime import model_for
+        try:
+            model_for(db, tenant_id, effective)
+            model_ready = True
+        except ApiError as exc:
+            model_ready = False
+            model_error = {"code": exc.code, "message": exc.detail}
+    return {"effective": effective, "changed": changed, "affected": affected,
+            "changes": [{"field": key, "before": previous_effective.get(key), "after": effective.get(key),
+                         "before_source": "enterprise" if tenant_id and key in before else "platform",
+                         "after_source": "enterprise" if tenant_id and key in values else "platform"} for key in changed],
+            "can_publish": not errors, "validation_errors": errors, "model_ready": model_ready, "model_error": model_error}
 
 
 @router.post("/platform/portal-agent/preview")

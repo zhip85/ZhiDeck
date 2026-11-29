@@ -1,0 +1,32 @@
+{
+  "result": "passed",
+  "model": "6414ad93-eccd-48f3-a0d9-dae79ab88669",
+  "budget_seconds": 15,
+  "load": "0 then 4 CPU processes, sequential; host loadavg 6.68/6.39/5.74 before probe",
+  "measurements": [
+    {
+      "workers": 0,
+      "elapsed": 1.981297917998745,
+      "attempts": 1,
+      "failure": null,
+      "calls": 1,
+      "active_at_return": 0
+    },
+    {
+      "workers": 0,
+      "active_after_wait": 0
+    },
+    {
+      "workers": 4,
+      "elapsed": 1.234248959000979,
+      "attempts": 1,
+      "failure": null,
+      "calls": 1,
+      "active_at_return": 0
+    },
+    {
+      "workers": 4,
+      "active_after_wait": 0
+    }
+  ]
+}

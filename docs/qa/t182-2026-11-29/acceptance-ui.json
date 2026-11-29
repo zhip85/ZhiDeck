@@ -1,0 +1,22 @@
+{
+  "surface": "Chrome native control; actual BeeWork UI",
+  "url": "http://localhost:15182/traces",
+  "tenant": "质检演示企业",
+  "trace_id": "41a3da3134497a487c77fea7f162e808",
+  "path": "A",
+  "target": "情绪识别",
+  "confidence": 0.98,
+  "classifier_ms": 1372,
+  "tool": "skill:e3339165-c1cf-4f28-82b1-b85c58419b08",
+  "tool_status": "ok",
+  "tool_attempts": 1,
+  "spans_in_order": [
+    "oc.l2.recall",
+    "oc.l2.classify",
+    "oc.l2.slots",
+    "oc.path.a.情绪识别",
+    "oc.tool.skill:e3339165-c1cf-4f28-82b1-b85c58419b08"
+  ],
+  "screenshot": "Captured in conversation CUA result; no local PNG saved",
+  "result": "passed"
+}

@@ -1,0 +1,345 @@
+{
+  "evaluation_id": "8ccbaa16-2804-4b96-bc5e-b1c8750b0da2",
+  "status": "failed",
+  "overall": 25.0,
+  "scores": {
+    "route_accuracy": 25.0
+  },
+  "results": [
+    {
+      "index": 0,
+      "case_id": "ed54cf24-ba6f-4b1a-bdf2-ad277bc5d906",
+      "case_row_version": 1,
+      "input": "我今天特别生气，你帮我看看我现在是什么情绪",
+      "expected": "",
+      "type": "regression",
+      "expected_route": "e826c3b1-cbe4-4085-aacb-5ff73ca01965",
+      "expected_route_name": "情绪识别",
+      "status": "failed",
+      "scores": {
+        "route_accuracy": false
+      },
+      "output": "L3",
+      "reason": "classifier_failed",
+      "run_id": null,
+      "latency_ms": 6836,
+      "predicted_route": "l3",
+      "predicted_route_name": "L3",
+      "confidence": null,
+      "second_confidence": null,
+      "direct_eligible": false,
+      "direct_route": null,
+      "always_direct": false,
+      "margin": 0.15
+    },
+    {
+      "index": 1,
+      "case_id": "532f8b1a-3a0d-4aa0-a87b-94935b69cb0a",
+      "case_row_version": 1,
+      "input": "我要找人工客服，请帮我转接",
+      "expected": "",
+      "type": "regression",
+      "expected_route": "1b104ff1-8842-4137-b7f4-2672c63ee03f",
+      "expected_route_name": "转人工",
+      "status": "failed",
+      "scores": {
+        "route_accuracy": false
+      },
+      "output": "L3",
+      "reason": "classifier_failed",
+      "run_id": null,
+      "latency_ms": 5140,
+      "predicted_route": "l3",
+      "predicted_route_name": "L3",
+      "confidence": null,
+      "second_confidence": null,
+      "direct_eligible": false,
+      "direct_route": null,
+      "always_direct": false,
+      "margin": 0.15
+    },
+    {
+      "index": 2,
+      "case_id": "36645f01-f146-4bad-a4ed-a43c311472e9",
+      "case_row_version": 1,
+      "input": "请用英文回答我，不要用中文",
+      "expected": "",
+      "type": "regression",
+      "expected_route": "e23e59cd-05d6-4386-a614-28021d06d73a",
+      "expected_route_name": "多语言回复",
+      "status": "failed",
+      "scores": {
+        "route_accuracy": false
+      },
+      "output": "L3",
+      "reason": "classifier_failed",
+      "run_id": null,
+      "latency_ms": 5564,
+      "predicted_route": "l3",
+      "predicted_route_name": "L3",
+      "confidence": null,
+      "second_confidence": null,
+      "direct_eligible": false,
+      "direct_route": null,
+      "always_direct": false,
+      "margin": 0.15
+    },
+    {
+      "index": 3,
+      "case_id": "f5c848a5-93db-4d85-b8c0-2ed0b52518ad",
+      "case_row_version": 1,
+      "input": "帮我写一首描写春天的诗",
+      "expected": "",
+      "type": "regression",
+      "expected_route": "l3",
+      "expected_route_name": "L3",
+      "status": "passed",
+      "scores": {
+        "route_accuracy": true
+      },
+      "output": "L3",
+      "reason": "classifier_failed",
+      "run_id": null,
+      "latency_ms": 4520,
+      "predicted_route": "l3",
+      "predicted_route_name": "L3",
+      "confidence": null,
+      "second_confidence": null,
+      "direct_eligible": false,
+      "direct_route": null,
+      "always_direct": false,
+      "margin": 0.15
+    }
+  ],
+  "analysis": {
+    "target_accuracy": 95,
+    "recommended_threshold": null,
+    "per_route": [
+      {
+        "route": "l3",
+        "route_name": "L3",
+        "precision": 25.0,
+        "recall": 100.0,
+        "support": 1
+      },
+      {
+        "route": "e23e59cd-05d6-4386-a614-28021d06d73a",
+        "route_name": "多语言回复",
+        "precision": null,
+        "recall": 0.0,
+        "support": 1
+      },
+      {
+        "route": "e826c3b1-cbe4-4085-aacb-5ff73ca01965",
+        "route_name": "情绪识别",
+        "precision": null,
+        "recall": 0.0,
+        "support": 1
+      },
+      {
+        "route": "1b104ff1-8842-4137-b7f4-2672c63ee03f",
+        "route_name": "转人工",
+        "precision": null,
+        "recall": 0.0,
+        "support": 1
+      }
+    ],
+    "confusion_matrix": [
+      {
+        "expected_route": "l3",
+        "expected_route_name": "L3",
+        "predictions": [
+          {
+            "route": "l3",
+            "route_name": "L3",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "expected_route": "e23e59cd-05d6-4386-a614-28021d06d73a",
+        "expected_route_name": "多语言回复",
+        "predictions": [
+          {
+            "route": "l3",
+            "route_name": "L3",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "expected_route": "e826c3b1-cbe4-4085-aacb-5ff73ca01965",
+        "expected_route_name": "情绪识别",
+        "predictions": [
+          {
+            "route": "l3",
+            "route_name": "L3",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "expected_route": "1b104ff1-8842-4137-b7f4-2672c63ee03f",
+        "expected_route_name": "转人工",
+        "predictions": [
+          {
+            "route": "l3",
+            "route_name": "L3",
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "confidence_distribution": [
+      {
+        "range": "0.0-0.1",
+        "count": 0
+      },
+      {
+        "range": "0.1-0.2",
+        "count": 0
+      },
+      {
+        "range": "0.2-0.3",
+        "count": 0
+      },
+      {
+        "range": "0.3-0.4",
+        "count": 0
+      },
+      {
+        "range": "0.4-0.5",
+        "count": 0
+      },
+      {
+        "range": "0.5-0.6",
+        "count": 0
+      },
+      {
+        "range": "0.6-0.7",
+        "count": 0
+      },
+      {
+        "range": "0.7-0.8",
+        "count": 0
+      },
+      {
+        "range": "0.8-0.9",
+        "count": 0
+      },
+      {
+        "range": "0.9-1.0",
+        "count": 0
+      },
+      {
+        "range": "unknown",
+        "count": 4
+      }
+    ],
+    "calibration": [
+      {
+        "threshold": 0.3,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.35,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.4,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.45,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.5,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.55,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.6,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.65,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.7,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.75,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.8,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.85,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.9,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      },
+      {
+        "threshold": 0.95,
+        "direct_count": 0,
+        "direct_share": 0.0,
+        "direct_accuracy": null,
+        "false_direct": 0
+      }
+    ]
+  },
+  "gate": {
+    "kind": "route_evaluation",
+    "label": "路由准确率 25.0%（要求 95%）",
+    "level": "warn"
+  }
+}

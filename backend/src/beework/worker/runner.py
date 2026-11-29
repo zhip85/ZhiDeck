@@ -100,10 +100,12 @@ class _MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - http.server API
         if self.path != "/metrics" or not settings.metrics_enabled:
             self.send_response(404)
+            self.send_header("Content-Length", "0")
             self.end_headers()
             return
         if settings.metrics_token and self.headers.get("Authorization") != f"Bearer {settings.metrics_token}":
             self.send_response(401)
+            self.send_header("Content-Length", "0")
             self.end_headers()
             return
         body = metrics.render().encode()

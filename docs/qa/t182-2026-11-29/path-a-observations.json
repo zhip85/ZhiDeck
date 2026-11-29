@@ -1,0 +1,146 @@
+[
+  {
+    "id": "24068fc167af4749",
+    "name": "oc.egress",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:28.801Z",
+    "endTime": "2026-11-29T02:39:28.801Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "95e82c254a764121",
+    "name": "oc.pii_output",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:28.773Z",
+    "endTime": "2026-11-29T02:39:28.773Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "f5d835ed9607d69f",
+    "name": "oc.components",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:28.752Z",
+    "endTime": "2026-11-29T02:39:28.754Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "7f8061ab5519f725",
+    "name": "ChatOpenAI",
+    "parentObservationId": "f15b4c625e2795ff",
+    "startTime": "2026-11-29T02:39:27.616Z",
+    "endTime": "2026-11-29T02:39:28.702Z",
+    "type": "GENERATION"
+  },
+  {
+    "id": "63ce02da219ae715",
+    "name": "oc.retrieval",
+    "parentObservationId": "f15b4c625e2795ff",
+    "startTime": "2026-11-29T02:39:27.613Z",
+    "endTime": "2026-11-29T02:39:27.613Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "f15b4c625e2795ff",
+    "name": "oc.execute",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:27.612Z",
+    "endTime": "2026-11-29T02:39:28.703Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "d50132f6a3e423e3",
+    "name": "oc.tool.skill:e3339165-c1cf-4f28-82b1-b85c58419b08",
+    "parentObservationId": "6aa909ad63a6a27a",
+    "startTime": "2026-11-29T02:39:27.575Z",
+    "endTime": "2026-11-29T02:39:27.579Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "6aa909ad63a6a27a",
+    "name": "oc.path.a.情绪识别",
+    "parentObservationId": "7a8586f5b0cecbd0",
+    "startTime": "2026-11-29T02:39:27.538Z",
+    "endTime": "2026-11-29T02:39:27.595Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "c8fcd3a88824b9d9",
+    "name": "oc.l2.slots",
+    "parentObservationId": "7a8586f5b0cecbd0",
+    "startTime": "2026-11-29T02:39:27.524Z",
+    "endTime": "2026-11-29T02:39:27.524Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "3f8c91182b240fea",
+    "name": "oc.l2.classify",
+    "parentObservationId": "7a8586f5b0cecbd0",
+    "startTime": "2026-11-29T02:39:26.115Z",
+    "endTime": "2026-11-29T02:39:27.523Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "e95987bf4d805dac",
+    "name": "oc.l2.recall",
+    "parentObservationId": "7a8586f5b0cecbd0",
+    "startTime": "2026-11-29T02:39:26.100Z",
+    "endTime": "2026-11-29T02:39:26.115Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "7a8586f5b0cecbd0",
+    "name": "oc.route",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:26.083Z",
+    "endTime": "2026-11-29T02:39:27.595Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "84846117c9cfa1f7",
+    "name": "oc.glossary_rewrite",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:26.059Z",
+    "endTime": "2026-11-29T02:39:26.059Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "93f17598e34abeaa",
+    "name": "oc.memory",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:26.028Z",
+    "endTime": "2026-11-29T02:39:26.052Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "c684da59a390c054",
+    "name": "oc.pii_input",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:26.005Z",
+    "endTime": "2026-11-29T02:39:26.007Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "fa8fa5d53d4389c0",
+    "name": "oc.admission",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:25.973Z",
+    "endTime": "2026-11-29T02:39:25.973Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "abdce4220b5d2e02",
+    "name": "oc.ingress",
+    "parentObservationId": "22e4f2d2bb5ecc94",
+    "startTime": "2026-11-29T02:39:25.951Z",
+    "endTime": "2026-11-29T02:39:25.954Z",
+    "type": "SPAN"
+  },
+  {
+    "id": "22e4f2d2bb5ecc94",
+    "name": "assistant.run",
+    "parentObservationId": "f9845807a7d7445c",
+    "startTime": "2026-11-29T02:39:24.215Z",
+    "endTime": "2026-11-29T02:39:28.810Z",
+    "type": "SPAN"
+  }
+]

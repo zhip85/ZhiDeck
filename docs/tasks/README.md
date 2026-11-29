@@ -199,7 +199,7 @@
 | [T-179](./T-179-show-sources.md) | 渠道可配置是否向用户显示引用来源（体验配置新增 `show_sources`，对外渠道默认关，服务端生效） | T-033、T-040、T-041 | — | 已完成 | GPT-5 | 分支 `task/T-179-show-sources`；2026-11-19 Review 通过并合入 main，无迁移 |
 | [T-180](./T-180-kb-retrieval-settings.md) | 知识库检索设置（Dify / RAGFlow 统一）、召回测试页签、设置页改版 | T-030、T-032、T-033、T-177 | 真实 Dify（验证混合 / 全文检索） | 已完成 | | 分支 `task/T-180-retrieval-settings`，已合入 main；迁移 0090（Postgres 16 验证）；2026-11-27 验收通过：全量后端回归、真实 Dify 语义 / 关键词 / 混合验证、浏览器渲染与窄屏（433px）检查；**遗留**：RAGFlow 未做真实环境验证；Dify 关键词对长中文问题召回为空（已写入设置提示）；重排模型第一期不做 |
 | [T-181](./T-181-tool-call-hitl.md) | 工具调用的人工审批（HITL）：高风险工具创建审批单，获批后执行 | T-022、T-023、T-061、T-071 | Langfuse trace 复验 | 已完成（有条件） | Gemini 3.8 Flash | 2026-11-20 基础版验收（31 项测试、真实 Gemini 跑通）；2026-11-24 进阶闭环完成：审批通过/驳回/撤回/执行失败均自动回写会话；2026-11-25 验收通过（38 项审批测试、`alembic check` 与全量回归通过）；**条件**：审批中心 / trace / 审计 / 通知的互相追溯仍缺一次真实 Langfuse trace 导出 |
-| [T-182](./T-182-routing-real-engine-acceptance.md) | 路由真实链路验收与时序稳定性复核 | T-168 | 可用 LiteLLM/JEV、Langfuse | 待开发 | — | 接收 T-168 三项未完成工作：真实 JEV 复评、真实路径 A trace、时限断言失败复核；三项完成后独立验收 |
+| [T-182](./T-182-routing-real-engine-acceptance.md) | 路由真实链路验收与时序稳定性复核 | T-168 | 可用 LiteLLM/JEV、Langfuse | 阻塞 | Codex | 本轮验收未通过：供应商连接错误，最新真实评测 25% < 95%；路径 A 页面 / Langfuse、完整网关必检、50 项针对性回归通过，既有 1940 项全量记录保留 |
 | [T-183](./T-183-portal-builtin-agent.md) | 门户内置企业 AI：平台默认、企业逐项继承与覆盖、配置发布与兼容迁移 | T-010、T-025、T-093、T-141、T-143、T-149、T-151 | 真实 LiteLLM 对话模型与测试租户 | 待开发 | | 2026-11-26 用户确认；演进 PRD v1.3 第 24 章；第一期不自动绑定企业资源 |
 | [T-184](./T-184-portal-agent-capabilities.md) | 门户内置企业 AI：企业资源授权与能力调度 | T-183、T-160、T-162、T-165、T-181 | 真实 LiteLLM / Dify / 工具服务 / Langfuse | 待开发 | | 第二期；T-183 验收后认领；补齐员工资源授权，默认无资源，撤权即时生效 |
 

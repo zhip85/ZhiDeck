@@ -1,13 +1,18 @@
-"""FAQs of a knowledge base (T-032): lifecycle, pushing to the knowledge engine, expiry and hit counting.
+"""FAQs of a knowledge base (T-032, T-178): lifecycle, pushing to the knowledge engine, expiry and hit counting.
 
 BeeWork's table is the source of truth. A FAQ is searchable only while it is ``published`` and the engine holds it:
 publishing queues ``knowledge.push_faq`` (one single-chunk document in the knowledge base's FAQ dataset, then polled
 until indexed); unpublishing, expiring, editing a published FAQ or deleting queues removal of that document.
+Published CSV imports queue short ``knowledge.push_faq_batch`` jobs (one per 50 rows) instead: each pushes its chunk
+with bounded concurrency, backs off on engine rate limits and commits on success so a retry only handles what is still
+missing (T-178 fallback).
 """
 
 import csv
 import io
 import logging
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -18,6 +23,7 @@ from sqlalchemy.orm import Session
 from beework.errors import ApiError
 from beework.integrations.knowledge_engine import (
     DocumentRef,
+    KnowledgeEngine,
     KnowledgeEngineError,
     default_engine,
     engine_configured,
@@ -32,15 +38,19 @@ from beework.knowledge import (
 )
 from beework.models.faq import Faq, FaqHit
 from beework.models.knowledge import KnowledgeBase
-from beework.worker.queue import enqueue, job_handler
+from beework.worker.queue import PermanentJobError, enqueue, job_handler
 
 logger = logging.getLogger(__name__)
 
 MAX_QUESTION = 200
 MAX_ANSWER = 2000
 MAX_SIMILAR = 10
-MAX_IMPORT_ROWS = 500
+MAX_IMPORT_ROWS = 1000
 JOB_ATTEMPTS = 8
+IMPORT_BATCH_SIZE = 50
+IMPORT_CONCURRENCY = 3
+IMPORT_RATE_LIMIT_BACKOFF = (1, 2, 4, 8)
+RATE_LIMIT_MARKERS = ("rate limit", "rate-limit", "too many requests", "频率上限", "请求数上限", "限流")
 SYNC_TIMEOUT = timedelta(minutes=30)
 HIT_WINDOW = timedelta(days=30)
 HIT_RETENTION = timedelta(days=90)
@@ -112,12 +122,30 @@ def request_removal(db: Session, faq: Faq) -> None:
     faq.sync_started_at = None
 
 
-def publish(db: Session, faq: Faq, today: date | None = None) -> None:
+def publish(db: Session, faq: Faq, today: date | None = None, *, queue: bool = True) -> None:
+    """Publish one FAQ; ``queue=False`` is for CSV imports, which enqueue batched jobs instead (T-178)."""
     ensure_publishable(faq.expires_at, today)
     faq.status = "published"
     faq.published_at = datetime.now(UTC)
     faq.row_version += 1
-    request_push(db, faq)
+    if queue:
+        request_push(db, faq)
+
+
+def request_batch_push(db: Session, kb: KnowledgeBase, items: list[Faq]) -> None:
+    """Queue one short, resumable job per chunk of a published CSV import, in the caller's transaction.
+
+    Chunking here (rather than inside the handler) keeps every job well under the Worker's 15-minute lock timeout
+    and lets several Workers process one large import in parallel.
+    """
+    for start in range(0, len(items), IMPORT_BATCH_SIZE):
+        chunk = items[start : start + IMPORT_BATCH_SIZE]
+        enqueue(
+            db, "knowledge.push_faq_batch",
+            {"kb_id": str(kb.id), "items": [{"id": str(faq.id), "version": faq.row_version} for faq in chunk]},
+            tenant_id=kb.tenant_id,
+            idempotency_key=f"knowledge.push_faq_batch:{kb.id}:{uuid4().hex}", max_attempts=JOB_ATTEMPTS,
+        )
 
 
 def unpublish(db: Session, faq: Faq) -> None:
@@ -219,6 +247,76 @@ def push_faq_job(db: Session, payload: dict[str, Any]) -> None:
     faq.sync_status = "processing"
     _queue_poll(db, faq, 0)
     db.commit()
+
+
+def _is_rate_limited(exc: Exception) -> bool:
+    """Dify signals subscription limits with 403/429 and a rate-limit message; paid-feature 403 is not retried."""
+    text = str(exc).lower()
+    return any(marker in text for marker in RATE_LIMIT_MARKERS)
+
+
+def _add_faq_with_backoff(engine: KnowledgeEngine, dataset_id: str, faq: Faq) -> DocumentRef:
+    """Push one FAQ, waiting out engine rate limits before giving the item back to the caller."""
+    for attempt in range(len(IMPORT_RATE_LIMIT_BACKOFF) + 1):
+        try:
+            return engine.add_faq(dataset_id, faq.question, list(faq.similar_questions or []), faq.answer)
+        except KnowledgeEngineError as exc:
+            if not _is_rate_limited(exc) or attempt == len(IMPORT_RATE_LIMIT_BACKOFF):
+                raise
+            time.sleep(IMPORT_RATE_LIMIT_BACKOFF[attempt])
+    raise KnowledgeEngineError("知识引擎限流，重试次数已用尽")
+
+
+@job_handler("knowledge.push_faq_batch")
+def push_faq_batch_job(db: Session, payload: dict[str, Any]) -> None:
+    """Push one chunk of a published CSV import with bounded concurrency; a committed chunk is cheap to retry."""
+    kb = db.get(KnowledgeBase, UUID(payload["kb_id"]))
+    if kb is None or kb.deleted_at is not None:
+        return
+    if not engine_configured(kb.engine):
+        raise KnowledgeEngineError("知识引擎未配置，稍后重试")
+    dataset_id = kb.engine_faq_dataset_id
+    if not dataset_id:
+        raise KnowledgeEngineError("知识库的 FAQ 数据集尚未创建，稍后重试")
+    versions = {UUID(item["id"]): int(item["version"]) for item in payload.get("items", [])}
+    rows = list(
+        db.scalars(
+            select(Faq).where(
+                Faq.id.in_(list(versions)), Faq.kb_id == kb.id, Faq.tenant_id == kb.tenant_id,
+                Faq.deleted_at.is_(None), Faq.status == "published", Faq.engine_document_id.is_(None),
+            )
+        )
+    )
+    pending = [faq for faq in rows if faq.row_version == versions[faq.id]]
+    if not pending:
+        return
+    failed: list[tuple[KnowledgeEngineError, bool]] = []
+    with open_engine(kb.engine) as engine, ThreadPoolExecutor(max_workers=IMPORT_CONCURRENCY) as pool:
+        futures = {pool.submit(_add_faq_with_backoff, engine, dataset_id, faq): faq for faq in pending}
+        for future in as_completed(futures):
+            faq = futures[future]
+            try:
+                ref = future.result()
+            except KnowledgeEngineError as exc:
+                failed.append((exc, _is_rate_limited(exc)))
+                faq.sync_status = "failed"
+                faq.sync_error = str(exc)[:500]
+                continue
+            faq.engine_dataset_id = dataset_id
+            faq.engine_document_id = ref.document_id
+            faq.engine_batch_id = ref.batch_id
+            faq.sync_status = "processing"
+            faq.sync_error = None
+            faq.sync_started_at = datetime.now(UTC)
+            _queue_poll(db, faq, 0)
+    db.commit()
+    if failed:
+        first, limited = failed[0]
+        detail = f"批量推送有 {len(failed)} 条未完成：{str(first)[:300]}"
+        # Only subscription throttling is worth another attempt; permanent errors go dead without burning retries.
+        if any(limited for _, limited in failed):
+            raise KnowledgeEngineError(detail)
+        raise PermanentJobError(detail)
 
 
 @job_handler("knowledge.poll_faq")

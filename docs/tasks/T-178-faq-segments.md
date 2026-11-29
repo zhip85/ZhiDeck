@@ -48,3 +48,41 @@
 - Dify 片段接口的版本差异：自建 Dify 与 Dify 云的接口和限制可能不同，需分别验证。
 - 停用片段与删除片段在检索一致性上的差别决定“下架”用哪种。
 - 迁移期间新旧两种存放方式要并存，直到迁移完成。
+
+## 完成记录（2026-11-29，Big Pickle / OpenCode）
+
+**结论：按规格第 1 项约定的降级方案完成，待验收。** 分支 `task/T-178-faq-segments`，未合入 main。
+
+### 真实 Dify 片段接口验证（范围 1）
+
+- 使用真实 Dify Cloud（`.env` 中 `DIFY_BASE_URL=https://api.dify.ai/v1`）创建临时数据集 `T178-SEG-VERIFY-*`，先通过 `document/create-by-text` 用一个自定义分段规则、单片段文档确认索引完成（1 chunk）。
+- 调用 `POST /datasets/{dataset_id}/documents/{document_id}/segments` 添加片段时返回 **403**：`To unlock this feature and elevate your Dify experience, please upgrade to a paid plan.`。因此无法继续验证片段更新 / 启停 / 删除、删除后是否立即不再命中、片段数量与大小上限以及片段新增后的可检索时延。
+- 临时数据集已删除。按规格第 21 行“行为不满足要求就回到‘一条一个文档’，只做批量导入的并发与限速优化”，本任务不实现片段存储、片段 ID 迁移和按片段重建；保留现有“一条 FAQ = 一个 Dify 文档”和文档 ID 命中映射。
+
+### 降级方案的实现
+
+- `backend/src/beework/faqs.py`：
+  - `publish(..., queue=False)` 供 CSV 导入使用；导入 API 不再为每条 FAQ 入队一个 `knowledge.push_faq`，而是与业务写入同事务地入队**按 50 条切分的可续跑** `knowledge.push_faq_batch` 任务（载荷含 FAQ ID 与行版本）。1000 行最多 20 个短任务，避开 Worker 15 分钟锁租约，也允许多个 Worker 并行处理一次大导入。
+  - 每个任务只处理自己那块，用 `IMPORT_CONCURRENCY = 3` 并发调用引擎；遇到 Dify 订阅限流消息（常见于 403/429，消息含“频率上限 / 请求数上限 / 限流 / rate limit / too many requests”等）按 `1/2/4/8` 秒退避重试，付费功能 403 与无关数字不当作限流重试；非限流的永久错误直接把任务置为 `dead`，不浪费指数重试。
+  - 已推送的 FAQ 写入 `engine_document_id` 并进入原有轮询任务；成功块立即提交，任务失败重试时按行版本跳过已完成条目，避免重复建文档；编辑过的条目交由原有的单条推送任务处理。
+  - `MAX_IMPORT_ROWS` 从 500 提高到 1000，以覆盖千条 CSV 导入。
+- `backend/src/beework/api/knowledge_faqs.py`：发布式 CSV 导入收集已发布 FAQ 后调用 `request_batch_push`；审计、权限、校验与前端不变。
+- 未改动：文档 / FAQ 双数据集、直答与命中统计按文档 ID 映射、单条发布 / 编辑 / 下架 / 过期 / 删除 / 复制、重建与恢复、FAQ 页面。没有数据库迁移，RAGFlow 仍为可选适配器且未做真实实例验证。
+
+### 验证
+
+- `uvx ruff@0.14.0 check .`（`backend/`）：通过。
+- `docker compose exec api python -m unittest discover -s tests -p test_knowledge_faqs.py -v`：**38 项通过**，含新增的分块任务、限流退避、永久错误直接终态、重放不重复推送、1000 行上限和付费 403 / 无关数字不重试用例。
+- `docker compose exec web sh -c "npx tsc -b && npm run lint && npm run build"`：通过（9 条既有 oxlint 警告、0 错误）；`npm run i18n:check`：31 个命名空间通过。
+- 真实 Dify 端到端（临时知识库，验证后删除）：创建知识库 → 导入 6 条发布式 FAQ → 全部 `synced` → `DifyClient.search` 命中导入的 FAQ 文档 → 删除知识库，全部通过；没有触发频率限制。
+- 后端全量 PostgreSQL 回归：`./scripts/test-postgres.sh` 结果见下方补记。
+
+### 验收标准对照
+
+- 第 1 项：验证结果已记录，但因云订阅不支持片段接口按约定降级。
+- 第 2、3、6、7 项（片段存放、片段映射迁移、片段重建）：降级后不适用，未实现。
+- 第 4 项：发布 / 编辑 / 下架 / 过期 / 删除 / 复制 / 导入后检索与直答由既有测试覆盖，未改变映射。
+- 第 5 项：批量导入改为每 50 条一个短任务 + 3 路并发 + 限流退避，1000 行上限与分块（50 + 10）通过测试；真实 Dify 的 6 条导入验证通过。未做 1000 条真实 Dify 压测，故“耗时明显少于现在”以队列任务数从 N 降至最多 20 且每块 3 路并发作为设计依据，不作精确基准承诺。
+- 第 8 项：见下方补记。
+
+### 补记

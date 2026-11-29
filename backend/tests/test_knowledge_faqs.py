@@ -5,8 +5,10 @@ scripted. A published FAQ really becomes a document of the knowledge base's FAQ 
 """
 
 import json
+import threading
 import unittest
 from datetime import UTC, date, datetime, timedelta
+from unittest import mock
 from uuid import UUID
 
 import httpx
@@ -14,12 +16,14 @@ from sqlalchemy import select
 
 from beework import faqs as faq_service
 from beework.integrations.dify import DifyClient
+from beework.integrations.knowledge_engine import KnowledgeEngineError
 from beework.integrations.ragflow import RAGFlowClient
 from beework.models import AuditEvent, Membership, User
 from beework.models.faq import Faq, FaqHit
 from beework.models.jobs import Job
 from beework.models.knowledge import KnowledgeBase
 from beework.security import hash_password
+from beework.worker.queue import retry_job
 from test_knowledge_retrieval import _RetrievalHarness, _Transport
 from test_runtime import ScriptedChat
 
@@ -65,6 +69,14 @@ class EngineFaqContractTests(unittest.TestCase):
             found = client.search(["ds1"], "q", top_k=3, threshold=0.5)
         self.assertEqual((found[0].document_id, found[0].document_name), ("doc9", "FAQ · q"))
 
+    def test_only_rate_limit_errors_are_backed_off(self) -> None:
+        paid = KnowledgeEngineError("知识引擎错误（403）：To unlock this feature, please upgrade to a paid plan")
+        limited = KnowledgeEngineError("知识引擎错误（403）：已达到订阅的知识库请求频率上限")
+        unrelated = KnowledgeEngineError("知识引擎错误：文档 429 不存在")
+        self.assertFalse(faq_service._is_rate_limited(paid))
+        self.assertTrue(faq_service._is_rate_limited(limited))
+        self.assertFalse(faq_service._is_rate_limited(unrelated))  # a bare number is not a rate limit
+
 
 class _FaqHarness(_RetrievalHarness):
     def setUp(self) -> None:
@@ -106,6 +118,12 @@ class _FaqHarness(_RetrievalHarness):
     def jobs(self, kind: str) -> list[Job]:
         with self.session_factory() as db:
             return list(db.scalars(select(Job).where(Job.kind == kind)))
+
+    def csv(self, data: bytes, headers=None, **params):
+        return self.client.post(
+            f"/api/v1/knowledge-bases/{self.kb_id}/faqs/import", params=params, content=data,
+            headers={**(headers or self.admin), "Content-Type": "text/csv"},
+        )
 
 
 class LifecycleTests(_FaqHarness):
@@ -426,11 +444,33 @@ class RetrievalTests(_FaqHarness):
 class ImportTests(_FaqHarness):
     CSV = "问题,答案,相似问法\n怎么退货,7 天内可退,如何退货;退款流程\n怎么开发票,订单页申请,\n".encode()
 
-    def csv(self, data: bytes, headers=None, **params):
-        return self.client.post(
-            f"/api/v1/knowledge-bases/{self.kb_id}/faqs/import", params=params, content=data,
-            headers={**(headers or self.admin), "Content-Type": "text/csv"},
-        )
+    def test_published_import_uses_resumable_batch_jobs(self) -> None:
+        data = "问题,答案\n" + "\n".join(f"批量{i},答案{i}" for i in range(12))
+        imported = self.csv(data.encode(), publish="true")
+        self.assertEqual(imported.status_code, 200, imported.text)
+        self.assertEqual(imported.json()["created"], 12)
+        self.assertEqual(len(self.jobs("knowledge.push_faq_batch")), 1)
+        self.assertEqual(self.jobs("knowledge.push_faq"), [])
+        self.drain(rounds=20)
+        self.assertEqual(len(self.faq_documents()), 12)
+        listing = self.client.get(f"/api/v1/knowledge-bases/{self.kb_id}/faqs", headers=self.admin).json()
+        self.assertEqual(listing["counts"]["published"], 12)
+        # A replay of the same job must not create a second document for any FAQ.
+        with self.session_factory.begin() as db:
+            retry_job(db, db.scalar(select(Job).where(Job.kind == "knowledge.push_faq_batch")))
+        self.drain(rounds=20)
+        self.assertEqual(len(self.faq_documents()), 12)
+
+    def test_large_import_is_split_into_short_batch_jobs(self) -> None:
+        data = "问题,答案\n" + "\n".join(f"分块{i},答案{i}" for i in range(60))
+        imported = self.csv(data.encode(), publish="true")
+        self.assertEqual(imported.status_code, 200, imported.text)
+        jobs = self.jobs("knowledge.push_faq_batch")
+        self.assertEqual(len(jobs), 2)  # 50 + 10, each well under the Worker's lock timeout
+        self.assertEqual(sorted(len(job.payload["items"]) for job in jobs), [10, 50])
+        self.assertEqual(self.jobs("knowledge.push_faq"), [])
+        self.drain(rounds=25)
+        self.assertEqual(len(self.faq_documents()), 60)
 
     def test_preview_counts_rows_without_creating_anything(self) -> None:
         preview = self.csv(self.CSV, dry_run="true")
@@ -480,9 +520,53 @@ class ImportTests(_FaqHarness):
         self.assertEqual((row["question"], row["similar_questions"]), ("带逗号, 的问题", ["甲", "乙"]))  # no header is needed
         self.assertEqual(self.csv(b"   \n").status_code, 422)
         self.assertEqual(self.csv(b"\xff\xfe\x00\x80\x81" * 50).status_code, 422)
-        many = "\n".join(f"问题{i},答案{i}" for i in range(501)).encode()
+        many = "\n".join(f"问题{i},答案{i}" for i in range(1001)).encode()
         self.assertEqual(self.csv(many).json()["code"], "faq.too_many_rows")
         self.assertEqual(self.csv(b"a,b\n" + b"x" * 1_100_000).status_code, 413)
+
+
+class DifyBatchImportTests(_FaqHarness):
+    kb_engine = "dify"
+
+    def test_batch_push_waits_out_rate_limits_and_syncs_every_faq(self) -> None:
+        original = DifyClient.add_faq
+        lock = threading.Lock()
+        calls = {"count": 0}
+
+        def flaky(client, dataset_id, question, similar_questions, answer):
+            with lock:
+                calls["count"] += 1
+                attempt = calls["count"]
+            if attempt <= 3:
+                raise KnowledgeEngineError("知识引擎错误（403）：request rate limit of your subscription")
+            return original(client, dataset_id, question, similar_questions, answer)
+
+        data = "问题,答案\n" + "\n".join(f"限流{i},答案{i}" for i in range(6))
+        with mock.patch.object(DifyClient, "add_faq", flaky), mock.patch.object(
+            faq_service, "IMPORT_RATE_LIMIT_BACKOFF", (0, 0, 0, 0)
+        ), mock.patch.object(faq_service, "IMPORT_CONCURRENCY", 1):
+            imported = self.csv(data.encode(), publish="true")
+            self.assertEqual(imported.status_code, 200, imported.text)
+            self.drain(rounds=25)
+        self.assertEqual(calls["count"], 9)  # three rate-limited attempts, then one success per FAQ
+        self.assertEqual(len(self.faq_documents()), 6)
+        listing = self.client.get(f"/api/v1/knowledge-bases/{self.kb_id}/faqs", headers=self.admin).json()
+        self.assertEqual(listing["counts"]["published"], 6)
+
+    def test_permanent_engine_errors_kill_the_batch_job_without_retries(self) -> None:
+        def broken(client, dataset_id, question, similar_questions, answer):
+            raise KnowledgeEngineError("知识引擎错误：内容过长")
+
+        data = "问题,答案\n永久错误1,答案1\n永久错误2,答案2\n"
+        with mock.patch.object(DifyClient, "add_faq", broken):
+            imported = self.csv(data.encode(), publish="true")
+            self.assertEqual(imported.status_code, 200, imported.text)
+            self.drain(rounds=15)
+        job = self.jobs("knowledge.push_faq_batch")[0]
+        self.assertEqual((job.status, job.attempts), ("dead", 1))
+        self.assertEqual(len(self.faq_documents()), 0)
+        listing = self.client.get(f"/api/v1/knowledge-bases/{self.kb_id}/faqs", headers=self.admin).json()
+        self.assertEqual([item["sync_status"] for item in listing["items"]], ["failed", "failed"])
 
 
 class PermissionTests(_FaqHarness):

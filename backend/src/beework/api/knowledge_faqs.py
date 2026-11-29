@@ -296,6 +296,7 @@ async def import_faqs(
     created = 0
     if not dry_run:
         actor = _actor_name(db, membership)
+        published: list[Faq] = []
         for row in rows:
             faq = Faq(
                 tenant_id=membership.tenant_id, kb_id=kb.id, question=row["question"], similar_questions=row["similar_questions"],
@@ -304,8 +305,11 @@ async def import_faqs(
             db.add(faq)
             db.flush()
             if publish:
-                faq_service.publish(db, faq)
+                faq_service.publish(db, faq, queue=False)
+                published.append(faq)
             created += 1
+        if published:
+            faq_service.request_batch_push(db, kb, published)
         _audit(db, membership, "faq.imported", None, kb_id=str(kb.id), created=str(created), errors=str(len(errors)))
         db.commit()
     return FaqImportResponse(

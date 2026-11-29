@@ -21,7 +21,7 @@
 
 | 已占用工作树的分支 | 与 main 的关系 | 说明 |
 | --- | --- | --- |
-| `main` | 当前基线 | 主分支在独立的 `beework-main-merge` 工作树 |
+| `main` | 当前基线 | 主分支在主工作树 `~/AI/BeeWork`（2026-11-29 起；此前占用 `beework-main-merge` 工作树，该工作树现为 detached） |
 | `task/T-100-completion` | 已合入 | T-100 已完成并验收通过 |
 | `task/T-009-shell-completion` | 已合入 | 分支仍保留，不代表继续开发 |
 | `task/T-168-route-evaluation-costs` | 已合入 | `~/AI/BeeWork` 停在此旧分支，文件状态落后 main |

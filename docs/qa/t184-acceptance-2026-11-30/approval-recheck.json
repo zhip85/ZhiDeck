@@ -1,0 +1,14 @@
+[
+  {
+    "id": "76862662-46e6-4640-96f0-f9246ac550ed",
+    "status": "approved",
+    "apply_status": "succeeded",
+    "apply_error": null
+  },
+  {
+    "id": "fb62a6e8-4e97-4361-b991-77d4f27dbdaf",
+    "status": "approved",
+    "apply_status": "failed",
+    "apply_error": "资源不可用，未执行"
+  }
+]

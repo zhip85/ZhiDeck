@@ -1,0 +1,29 @@
+{
+  "revision": "7c760578a8583f180b4f673b779c5a1b6da7e9ff",
+  "result": "accepted",
+  "fresh_related_tests": 108,
+  "fresh_postgres_tests": 4,
+  "logs": {
+    "targeted": {
+      "path": "local-artifacts/t184-acceptance-targeted.log",
+      "sha256": "2a4e39286e63b97966e955065816da5271ea9e8cecd9ce4c55d8e6cfb8017af5"
+    },
+    "postgres": {
+      "path": "local-artifacts/t184-acceptance-postgres.log",
+      "sha256": "6ef1e884d53e46ca6df41f21759360fa8555cdf05dc35dbb418198a926d098d9"
+    }
+  },
+  "existing_full_gate": {
+    "tests": 1999,
+    "source": "../t184-review-fix-2026-11-30/checks.json",
+    "all_log_hashes_verified": true,
+    "rerun_this_round": false
+  },
+  "external_delay_probe": {
+    "result": "not_executed",
+    "code": "tool.forbidden_address",
+    "fixture_soft_deleted": true,
+    "resource_and_policy_config_unchanged": true
+  },
+  "browser": "Chrome: employee A FAQ citation and specialist reply; employee B same query without internal answer or citation"
+}

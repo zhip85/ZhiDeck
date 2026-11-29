@@ -1,0 +1,122 @@
+[
+  {
+    "workers": 0,
+    "repeat": 0,
+    "seconds": 0.2647,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 0,
+    "repeat": 1,
+    "seconds": 0.1706,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 0,
+    "repeat": 2,
+    "seconds": 0.1697,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 0,
+    "repeat": 3,
+    "seconds": 0.1602,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 0,
+    "repeat": 4,
+    "seconds": 0.1963,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 4,
+    "repeat": 0,
+    "seconds": 0.265,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 4,
+    "repeat": 1,
+    "seconds": 0.2672,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 4,
+    "repeat": 2,
+    "seconds": 0.1748,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 4,
+    "repeat": 3,
+    "seconds": 0.1707,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  },
+  {
+    "workers": 4,
+    "repeat": 4,
+    "seconds": 0.1671,
+    "loadavg": [
+      1.01806640625,
+      0.48876953125,
+      0.40478515625
+    ],
+    "passed": true,
+    "failures": []
+  }
+]

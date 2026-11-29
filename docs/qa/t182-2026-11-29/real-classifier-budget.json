@@ -1,0 +1,30 @@
+{
+  "provider": "DeepSeek via LiteLLM",
+  "result": "provider connection error; not successful classification acceptance",
+  "measurements": [
+    {
+      "workers": 0,
+      "elapsed": 6.266228544998739,
+      "attempts": 2,
+      "failure": "error",
+      "calls": 2,
+      "active_at_return": 0
+    },
+    {
+      "workers": 0,
+      "active_after_wait": 0
+    },
+    {
+      "workers": 4,
+      "elapsed": 6.42960929399851,
+      "attempts": 2,
+      "failure": "error",
+      "calls": 2,
+      "active_at_return": 0
+    },
+    {
+      "workers": 4,
+      "active_after_wait": 0
+    }
+  ]
+}

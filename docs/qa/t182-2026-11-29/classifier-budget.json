@@ -1,0 +1,28 @@
+[
+  {
+    "load": "normal",
+    "elapsed": 15.004987008000171,
+    "failure": "timeout",
+    "attempts": 2,
+    "calls": 2,
+    "active_at_return": 2
+  },
+  {
+    "load": "normal",
+    "all_background_finished_after": 32.3926573480021,
+    "active": 0
+  },
+  {
+    "load": "contention",
+    "elapsed": 15.009021173998917,
+    "failure": "timeout",
+    "attempts": 2,
+    "calls": 2,
+    "active_at_return": 2
+  },
+  {
+    "load": "contention",
+    "all_background_finished_after": 32.39984405599898,
+    "active": 0
+  }
+]

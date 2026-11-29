@@ -199,7 +199,19 @@ class WorkerMetricTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         base = f"http://127.0.0.1:{server.server_address[1]}"
         self.assertIn('beework_process_start_time_seconds{service="t123worker"} 1.0', httpx.get(f"{base}/metrics").text)
-        self.assertEqual(httpx.get(f"{base}/other").status_code, 404)
+        for _ in range(10):
+            missing = httpx.get(f"{base}/other")
+            self.assertEqual(missing.status_code, 404)
+            self.assertEqual(missing.headers["Content-Length"], "0")
+            self.assertEqual(missing.content, b"")
+        previous_token = settings.metrics_token
+        self.addCleanup(setattr, settings, "metrics_token", previous_token)
+        settings.metrics_token = "t182-metrics-probe"
+        for _ in range(10):
+            denied = httpx.get(f"{base}/metrics")
+            self.assertEqual(denied.status_code, 401)
+            self.assertEqual(denied.headers["Content-Length"], "0")
+            self.assertEqual(denied.content, b"")
 
 
 class LogTests(unittest.TestCase):

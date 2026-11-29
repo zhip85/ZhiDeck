@@ -1,0 +1,43 @@
+{
+  "run_id": "198c7e36-1e93-4fc2-af4c-85d5b323cb2f",
+  "trace_id": "41a3da3134497a487c77fea7f162e808",
+  "status": "slow",
+  "path": "A",
+  "route": {
+    "version": 2,
+    "path": "A",
+    "source": "classifier",
+    "target": {
+      "id": "e826c3b1-cbe4-4085-aacb-5ff73ca01965",
+      "name": "情绪识别",
+      "kind": "skill"
+    },
+    "candidates": [
+      {
+        "id": "e826c3b1-cbe4-4085-aacb-5ff73ca01965",
+        "name": "情绪识别",
+        "kind": "skill",
+        "score": 0.056,
+        "confidence": 0.98
+      },
+      {
+        "id": "1b104ff1-8842-4137-b7f4-2672c63ee03f",
+        "name": "转人工",
+        "kind": "skill",
+        "score": 0.019
+      },
+      {
+        "id": "e23e59cd-05d6-4386-a614-28021d06d73a",
+        "name": "多语言回复",
+        "kind": "skill",
+        "score": 0.0
+      }
+    ],
+    "confidence": 0.98,
+    "classifier_ms": 1372,
+    "slots": {
+      "status": "ok"
+    },
+    "executed": true
+  }
+}

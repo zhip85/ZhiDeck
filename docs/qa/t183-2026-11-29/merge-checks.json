@@ -1,0 +1,23 @@
+{
+  "source_feature": "8f89662",
+  "source_main": "d03d4d4",
+  "merge_migration": "0092_merge_portal_retrieval",
+  "heads": 1,
+  "database": "beework_t183_merge_20261129",
+  "migrations": "upgrade/check/downgrade base/upgrade passed",
+  "related_tests": 120,
+  "seconds": 198.655,
+  "ruff": "passed",
+  "frontend": "tsc/lint/i18n/build passed",
+  "full_suite": "1949 tests passed before integration; not repeated for merge",
+  "logs": {
+    "backend": {
+      "path": "local-artifacts/t183-merge-related-20261129.log",
+      "sha256": "ab0f046493231fcdd62e8b3b6601b7237629fe0c43d450a9991a7535740dafd4"
+    },
+    "frontend": {
+      "path": "local-artifacts/t183-merge-frontend-20261129.log",
+      "sha256": "6df190da01a61e785418f407de3cf98c9d2785ebddfe426dcc0eb99ce2fc4f3e"
+    }
+  }
+}

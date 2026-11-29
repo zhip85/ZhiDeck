@@ -98,13 +98,21 @@ class PortalChatTests(test_open_api.OpenApiTests):
         admin = self.login("admin")
         current = self.client.get("/api/v1/portal/settings", headers=admin).json()
         body = {**{k: current[k] for k in SETTINGS}, "row_version": current["row_version"], "default_assistant_id": assistant_id}
-        return self.client.put("/api/v1/portal/settings", json=body, headers=admin).status_code
+        response = self.client.put("/api/v1/portal/settings", json=body, headers=admin)
+        if response.status_code != 200:
+            return response.status_code
+        agent = self.client.get("/api/v1/portal/agent", headers=admin).json()
+        saved = self.client.put("/api/v1/portal/agent", headers=admin,
+            json={"row_version": agent["row_version"], "config": {"mode": "legacy_assistant" if assistant_id else "builtin"}})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        return self.client.post("/api/v1/portal/agent/publish", headers=admin,
+            json={"row_version": saved.json()["row_version"], "platform_version_id": saved.json()["platform_version_id"]}).status_code
 
-    def test_without_a_default_agent_an_app_still_has_to_be_chosen(self) -> None:
+    def test_without_a_selected_agent_the_builtin_agent_answers(self) -> None:
         refused = self.ask_without_an_app(self.emp())
-        self.assertEqual((refused.status_code, refused.json()["code"]), (422, "portal.no_default_agent"))
+        self.assertEqual(refused.status_code, 200, refused.text)
         config = self.client.get("/api/v1/portal/me/config", headers=self.emp()).json()
-        self.assertFalse(config["has_default_agent"])
+        self.assertTrue(config["has_default_agent"])
 
     def test_the_default_agent_answers_a_question_asked_without_an_app_and_the_conversation_keeps_working(self) -> None:
         self.assertEqual(self.set_default_agent(self.assistant_id), 200)

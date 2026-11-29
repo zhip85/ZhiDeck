@@ -1,6 +1,6 @@
 # T-183 门户内置企业 AI：平台默认与企业配置继承
 
-**状态**：待开发（方案已于 2026-11-26 由用户确认，尚未实现）  
+**状态**：已完成（2026-11-29 独立验收通过；Codex；分支 `task/T-183-portal-builtin-agent`，已合入本地 main）
 **依赖**：T-010、T-025、T-093、T-141、T-143、T-149、T-151  
 **PRD**：演进 PRD v1.3 第 24.1–24.5、24.7 节；原有门户功能沿用第 10、11、13 章  
 **外部条件**：真实 LiteLLM 对话模型及测试租户；不需要生产服务器
@@ -23,16 +23,16 @@
 
 ## 验收标准
 
-- [ ] 未创建任何普通智能体的新租户，可在门户直接使用内置企业 AI 进行真实流式对话；用量归本租户，刷新 / 重启后会话与配置保留。
-- [ ] 无模型、模型未启用 / 被停用、无席位、成员失效分别给出明确结果；没有跨租户或平台凭据兜底。平台优先模型回退租户默认符合 PRD，企业指定模型失效不静默更换。
-- [ ] 字段继承、覆盖、显式清空、恢复继承的测试矩阵通过；平台发布只影响继承字段，企业追加提示词和强制治理均实际进入运行，不只是展示。
-- [ ] 草稿不影响线上；发布前校验 / 差异及影响范围可见；平台 / 企业回滚产生新记录。平台发布与企业发布并发时基线可核对，陈旧 row_version 返回 409，重复请求不产生重复版本。
-- [ ] 已有会话与新会话分别使用正确版本；平台 / 企业回滚不覆写历史。原会话通过手工伪造 app_id / conversation_id 不能切换 Agent、跨用户或跨租户访问。
-- [ ] 模式迁移保留旧指定智能体及会话；普通智能体失效不自动重绑；新旧模式可按规则切换，历史资源删除约束仍有效。
-- [ ] 所有写接口具备成功 / 校验失败 / 403 / 跨租户 404 / CSRF / 审计测试；平台配置不扩大客户数据访问权限，员工不能获取管理提示词与内部配置。
-- [ ] 可降级迁移、存量回填、单一 head、alembic check 及 PostgreSQL 并发测试通过；有新增数据时的降级保护有真实用例。
-- [ ] 浏览器跑通平台发布 → 企业继承与覆盖 → 门户真实对话 → 平台更新 → 新旧会话行为 → 恢复继承 / 回滚；覆盖中英与窄屏。无权限操作由服务端拒绝。
-- [ ] Ruff、test-postgres 全量、前端 tsc / lint / i18n / build 和 gateway e2e 通过；真实模型、用量归属和 trace 实测结果写完成记录，mock 不替代真实验收。
+- [x] 未创建任何普通智能体的新租户，可在门户直接使用内置企业 AI 进行真实流式对话；用量归本租户，刷新 / 重启后会话与配置保留。
+- [x] 无模型、模型未启用 / 被停用、无席位、成员失效分别给出明确结果；没有跨租户或平台凭据兜底。平台优先模型回退租户默认符合 PRD，企业指定模型失效不静默更换。
+- [x] 字段继承、覆盖、显式清空、恢复继承的测试矩阵通过；平台发布只影响继承字段，企业追加提示词和强制治理均实际进入运行，不只是展示。
+- [x] 草稿不影响线上；发布前校验 / 差异及影响范围可见；平台 / 企业回滚产生新记录。平台发布与企业发布并发时基线可核对，陈旧 row_version 返回 409，重复请求不产生重复版本。
+- [x] 已有会话与新会话分别使用正确版本；平台 / 企业回滚不覆写历史。原会话通过手工伪造 app_id / conversation_id 不能切换 Agent、跨用户或跨租户访问。
+- [x] 模式迁移保留旧指定智能体及会话；普通智能体失效不自动重绑；新旧模式可按规则切换，历史资源删除约束仍有效。
+- [x] 所有写接口具备成功 / 校验失败 / 403 / 跨租户 404 / CSRF / 审计测试；平台配置不扩大客户数据访问权限，员工不能获取管理提示词与内部配置。
+- [x] 可降级迁移、存量回填、单一 head、alembic check 及 PostgreSQL 并发测试通过；有新增数据时的降级保护有真实用例。
+- [x] 浏览器跑通平台发布 → 企业继承与覆盖 → 门户真实对话 → 平台更新 → 新旧会话行为 → 恢复继承 / 回滚；覆盖中英与窄屏。无权限操作由服务端拒绝。
+- [x] Ruff、test-postgres 全量、前端 tsc / lint / i18n / build 和 gateway e2e 通过；真实模型、用量归属和 trace 实测结果写完成记录，mock 不替代真实验收。
 
 ## 不在范围
 
@@ -43,3 +43,104 @@
 ## 开发交付要求
 
 开始前核对任务看板及依赖验收条件。完成记录列明迁移 / 降级策略、接口、字段来源及并发模型、真实第三方验证、命令结果与遗留问题，更新看板和 development-status；开发完成为待验收，不能直接标已完成。
+
+
+## 实施记录（2026-11-27，开发完成，待验收）
+
+### 已实现
+
+- 分支 `task/T-183-portal-builtin-agent`。新增独立的配置 schema、两级配置合成、持久化发布服务及管理 API；平台与企业各自草稿 / 发布 / 发布预览 / 版本回滚，企业端增加真实模型草稿测试。字段继承用是否存在覆盖键表达，空串 / 空数组可显式清空。
+- 平台入口 `/platform/portal-agent`，企业入口“AI 门户 → 门户设置 → 默认企业 AI”；名称 / 图标 / 欢迎语 / 输入提示 / 建议问题 / 风格 / 提示词 / 模型策略进入中英字典。原设置的提示语 / 风格编辑入口归并至新配置，指定智能体选择保留为兼容引用，模式切换须发布。
+- 内置身份复用 Assistant / AssistantVersion / 现有运行时，但状态 `builtin` 对普通智能体列表、配额和修改入口隐藏，普通 Open API 无法直接调用；只有门户已验证席位与成员身份后，才能解析内置版本。
+- 新会话保存平台版本、企业版本、合成配置与内部执行版本；续聊冻结配置，每次请求重查当前模型 / 席位 / 成员，强制治理仍读取当前安全基线。第一期知识与工具授权为空，不自动获得企业资源。
+- 存量指定智能体模式在迁移时独立记忆，不因原 FK 被 SET NULL 而静默转内置。新兼容会话也冻结执行版本；缺少可验证入口元数据的旧会话保持历史可读并提示新建，不猜测其来源，避免已删除应用会话被当成默认入口重用。
+- 审计只记变更字段 / 版本 / 操作者，不写提示词正文。初次保存、平台发布与企业发布采用固定锁顺序；相同旧版本只能接受一次。平台发布与新会话解析使用同一锁顺序，防止旧值被错误标记为新版本。
+
+### 文件、迁移与接口
+
+- 新增领域文件：`models/portal_agent.py`、`schemas/portal_agent.py`、`api/portal_agent.py`、`portal_agent_config.py`、`portal_agent_settings.py`、`portal_agent_runtime.py`；按约定注册。复用 `api/portal.py` / `portal_chat.py`、`channel_chat.py`，普通智能体查询过滤内置身份。
+- 新迁移 `0091_portal_builtin_agent`（基于 `0089_merge_t100_trace`）：配置及不可变版本表、存量兼容标记、会话合成快照。PostgreSQL trigger 禁止修改已发布版本；空数据可降级，有内置身份或新会话时明确拒绝直接降级，必须先制定数据保全方案。未修改已发布迁移。
+- 管理接口：`GET/PUT /api/v1/platform/portal-agent`、`POST .../publish`、`POST .../preview`；企业侧对应 `/api/v1/portal/agent`，另有 `POST .../test`。回滚通过 publish 的 `rollback_version_id` 创建新发布，不能覆写旧版本。员工 config 只返回展示字段和是否就绪，不返回管理提示词。
+- 前端：新增 `portal-admin/BuiltinAgentPanel.tsx`，接入 PlatformConsole、SettingsPanel；PortalChat / portalTypes 增加默认入口展示与未就绪提示；既有 CSS 与中英 portal 字典同步。
+- 测试：`test_portal_agent_config.py`、`test_portal_agent_settings.py`、`test_portal_builtin_chat.py`、`test_portal_agent_postgres.py`；既有 `test_portal_chat.py` 更新兼容模式须发布及默认内置入口预期。
+
+### 已验证证据
+
+- Ruff 全后端与 diff 检查通过；18 项专用回归通过，包含 3 项真实 PostgreSQL 用例：初次保存并发、降级保护、真实迁移回填与版本不可变 trigger。独立流式 / 删除应用隔离两项允许本地 Valkey 连接后通过；沙箱禁止本地网络时的失败不计作成功。
+- 早期完整开发快照：独立库 `beework_t183_full` 完整升级 / alembic check / 降级 base / 再升级及全量 1937 项通过。收尾增量后的失败轮次及原因保留于下文；最终 `beework_t183_final_utc` 升级 / check / 降级 base / 再升级均通过，1945 项全量测试全部通过（806.057s）。
+- 前端 `tsc -b` / lint / i18n:check / test:renderer / build 通过；保留既有 lint / bundle 提示。未将组件渲染检查当成真实浏览器验收。
+- 隔离库 `beework_t183_acceptance` 经真实 Gemini 完成基础问答、发布继承、企业覆盖、清空 / 恢复继承、回滚、草稿测试。实测旧会话返回 PLATFORM-V1，新会话返回 PLATFORM-V2；五次成功真实运行产生五条 UsageFact，未用 mock 回答替代。
+- 真实 SSE 验证 `start → delta → done`；运行 `1ca5af56-7566-4d59-96c9-7b893cd5565d` 成功，Langfuse v2 独立回读 13 个 observation，包含主运行、10 个阶段、检索与 ChatOpenAI。此为基础内置对话追踪，不替代 T-182 的真实路由验收。
+- 项目 `check_gateway_e2e.py` 在专属栈通过：模型注册、租户模型允许列表、停用回收、双人复核停用租户 / 恢复后 Key 失效 / 恢复。脚本使用公网测试地址 `https://1.1.1.1/v1`（默认域名被本机解析到保留地址），仅测试授权不调用该供应商；隔离 API 启用 `TENANT_LIFECYCLE_REVIEW=true` 满足脚本双人复核前置。中断时遗留的临时测试模型已在本测试库清理，常规服务未改。
+
+### 待复验与环境边界
+
+- 应用内浏览器宿主不可用后改用本机 Chrome 实际验收：平台草稿保存不改变生效值，预览显示受影响字段与继承租户数，发布新增平台版本 4；企业欢迎语覆盖仍保留，恢复继承发布为企业版本 4，员工门户显示平台欢迎语。门户无需选择应用即可真实问答，浏览器会话 `b06700f6-d72a-4b4a-8d8a-91765f7c542e` 收到 Gemini 中文回复。
+- 浏览器回滚企业版本 3 后新增版本 5，历史版本保留；企业草稿测试收到真实模型回复且历史仍为版本 5。中英管理文案及 400px 员工门户 / 企业配置布局已实际检查。浏览器发现平台面包屑误显示平台总览，已修正并通过前端检查 / 构建。随后浏览器发布平台版本 5，基础提示词增加 BROWSER-V5 标记；刷新原会话后续聊不含标记，新会话 `4a1eaaa0-b62f-4cd8-993a-38f7fc40d590` 的真实回复包含 BROWSER-V5，实际确认新旧会话冻结与刷新持久化。
+- 收尾全量 `beework_t183_release` 执行 1944 项，3 failures / 2 errors：1 项为运行时已修正的删除应用安全返回预期（404/409 均合法）；另 4 项为 FAQ / 租户到期测试使用本机日期而服务端使用 UTC，在本机清晨差一天。未修改 main 的只读快照复现相同 4 项日期失败；以 TZ=UTC 复验全部 23 项通过（含 18 项专用），随后 UTC 完整门禁 1945 项全部通过，失败轮次仍保留，不改写为成功。
+- 发布审计追加实际变更字段、发布版本 ID、模式及回滚来源；不含提示词正文。该增量后 18 项专用再次通过，Ruff 通过。
+- 本任务未配置生产服务器，未修改 `.env`。临时 Langfuse 凭据通过仅本机可读临时文件注入专属 Worker，用后删除；未提交任何真实密钥。验收容器与常规开发容器隔离。
+- 本任务尚未合入 main 或推送，T-184 未开发。
+
+### 复验命令与本地交接
+
+- 后端完整门禁：`TZ=UTC VALKEY_URL=redis://127.0.0.1:6379/0 TEST_PYTHON=/tmp/beework-t100-validation/bin/python TEST_DB_NAME=beework_t183_final_utc ./scripts/test-postgres.sh`。Python 环境来自锁定依赖；数据库是可重建的专用测试库，UTC 与服务端日期口径一致。
+- 专用回归：相同 UTC / Valkey / 隔离 PostgreSQL 环境下，`PYTHONPATH=backend/src:backend/tests python -m unittest test_portal_agent_config test_portal_agent_settings test_portal_builtin_chat test_portal_agent_postgres`，18 项通过。
+- 前端收尾：`docker exec beework-t183-web sh -c 'npx tsc -b && npm run lint && npm run build'` 通过；此前 renderer / i18n 检查亦通过。
+- 当前本地验收入口 `http://localhost:15183`（专属 API `18003`），容器 `beework-t183-web` / `beework-t183-api` / `beework-t183-worker` 与普通开发栈隔离，保留以便审查；其中平台版本 5 包含 BROWSER-V5 测试标记。没有修改常规租户的配置或其他 Agent 的 T-180 工作树。
+
+## 完成记录（2026-11-27）
+
+- 开发状态：待验收，负责人 Codex；改动文件、迁移 / 降级保护、接口和真实引擎验证见上方实施记录。
+- 最终全量：`beework_t183_final_utc` 迁移升级、alembic check、降级 base、再升级及 **1945 tests / OK**（806.057 秒）。发布审计补充后的 18 项专用回归也独立通过；Ruff、前端 tsc / lint / 翻译 / renderer / build、gateway e2e 通过。
+- 第三方：真实 LiteLLM → Gemini 问答、流式事件、用量事实、Langfuse 独立回读均已验证。T-184 资源授权不在本期，Dify / 工具授权未声称完成。
+- 页面：本机 Chrome 实际验证平台发布、企业继承 / 覆盖 / 恢复 / 回滚、草稿真实模型测试、门户真实对话和刷新持久化、平台更新后的新旧会话隔离；中英、400px 布局已检查。
+- 遗留限制：旧会话缺少可核实入口 / 版本时保留可读并拒绝续聊，需新建；本机原生测试必须与 UTC 服务端日期口径一致，原有日期测试在非 UTC 清晨可能失败，已保留 main 复现证据。本期无生产服务器验收，未修改其他任务工作树。
+- 交付仅在 `task/T-183-portal-builtin-agent`，未合入 main、未推送 GitHub；由开发负责人进行 code review 和最终验收。
+
+## 独立验收记录（2026-11-27，未通过）
+
+验收对象：`e0d7c87`。本轮独立检查 PRD 24.1–24.5 / 24.7 与任务验收标准，未以先前开发自测替代验收。
+
+- 独立重跑 18 项专用回归（含真实 PostgreSQL 初次保存并发、降级保护、迁移回填与不可变 trigger）：18 tests / OK，12.244 秒。命令同上，日志 `/tmp/t183-independent-acceptance.log`。
+- 新增隔离诊断探针 `/tmp/t183_acceptance_probes.py`，日志 `/tmp/t183-acceptance-probes.log`，2 项均成功复现以下缺陷；探针 OK 表示复现成功，不是业务验收通过。仅使用独立测试夹具，没有修改实现或客户数据。
+- **P2：旧默认会话被误按下架应用隐藏。** `api/portal_chat.py:98` 将无新快照的旧默认会话设为 readonly，而 `_hidden`（109 行）把所有 readonly 会话套用 `delisted_history=hidden`。复现：默认兼容智能体创建会话，保留真实 Run.version_id 并还原迁移前 snapshot=NULL，设置下架历史隐藏；会话列表 items=[] / total=0，原消息读取 404。该会话未绑定下架应用，任务要求无法恢复的旧会话仍保留可读。应区分只读原因，避免默认 legacy 会话误入下架隐藏规则，并补迁移前旧会话的回归。
+- **P2：发布预览未进行模型可用性校验，也未展示字段旧值 / 新值。** `api/portal_agent.py:121–140` 只做配置 schema 合成；`BuiltinAgentPanel.tsx:65` 只显示名称、变更字段名和影响数量。复现：企业显式选择已停用的生产模型，preview 返回 200、effective 带该模型且没有可用性错误；随后 publish 返回 503 portal.agent_not_ready。应在预览阶段显示模型 / 兼容引用错误与字段前后有效值，保持预览和发布规则一致，并增加测试。
+
+结论：**验收未通过，退回开发中**。未合入 main、未推送，未修改业务代码。两个 P2 修复后，应独立复验原场景和相关门户 / 发布回归；本轮未重复跑 1945 项全量或浏览器链路，先前记录仍仅是开发阶段证据。
+
+## P2 修复记录（2026-11-27）
+
+- 旧默认会话：下架隐藏规则限定有应用引用的会话；缺少快照的历史默认会话保持只读可见，仍拒绝不可靠的续聊。补充回归并覆盖真正下架应用隐藏行为。
+- 发布预览：抽取只读 validate_publication，预览和发布复用模型及兼容引用校验；返回 can_publish、validation_errors、模型状态与每字段前后有效值 / 来源，前端显示中英差异并阻止已知无效配置发布。预览不写配置或版本。
+- 本轮实际观察到：54 项门户及 T-183 回归全部通过（38.739s），Ruff、前端 tsc / lint / i18n / renderer / build 通过。首轮新增历史用例未恢复员工登录导致失败，修正夹具后通过。该结果不替代此前完整 1945 项门禁，不宣称修复后全量重跑。
+- 续跑时本地环境已变化：原 /tmp 日志及 Python 环境、T-183 专用容器均不再存在；当前只观察到常规 Worker / LiteLLM / Mailpit。浏览器预览复验中断，未记为通过；需恢复验收栈后再进行页面独立复验。
+- 无迁移、无真实模型调用路径变更；未合入 main、未推送，状态恢复待验收。
+
+## 两个 P2 独立复验（2026-11-27）
+
+- 对象 cd52397，工作区干净时启动临时 Compose api 容器，挂载当前代码，恢复 PostgreSQL / Valkey；独立执行 test_portal_agent_config、test_portal_agent_settings、test_portal_builtin_chat、test_portal_agent_postgres、test_portal_chat，54 tests / OK（83.633s），日志 /tmp/t183-reaccept.log。
+- 原问题回归通过：旧默认会话在下架历史隐藏策略下仍列出、消息可读、续聊保持 409；真正下架应用仍隐藏。停用模型预览明确 can_publish=false / model_ready=false，错误码与发布一致；恢复继承返回 enterprise → platform 的前后有效值；兼容引用 / 平台模型校验通过。
+- 结论：两个 P2 的接口及相关回归复验通过，本轮无新增代码问题。尚未重新完成浏览器目视复验或重跑完整 1945 项，T-183 总体验收仍保留待验收，不改已完成、不合入或推送。
+
+## 最终独立验收（2026-11-29，通过）
+
+- **对象**：`cd52397`，本轮未改业务代码。保留原未提交的“两个 P2 独立复验”段落，并追加本轮结果；不将历史开发自测或失败轮次改写为通过。
+- **迁移及全量**：专用可重建库 `beework_t183_accept_20261129`，`TZ=UTC VALKEY_URL=redis://127.0.0.1:6379/0 TEST_PYTHON=local-artifacts/t182-python/bin/python TEST_DB_NAME=beework_t183_accept_20261129 ./scripts/test-postgres.sh`。升级 / schema check / 降级 base / 再升级全部通过，**1949 tests / OK，989.182s**；包含两个 P2、租户隔离、CSRF、审计、发布并发和真实 PostgreSQL 用例。未上调时限，未跳过失败用例。
+- **其他门禁**：全后端 Ruff 通过；专属 web 的 tsc / lint / i18n:check / test:renderer / build 全部通过（build 3.21s，既有大包提示保留）。完整 gateway e2e 通过：模型同步与撤权、双人审批停用、Key 401、恢复及 Key 200；临时模型已清理、验收租户 active。API 的双人审批开关本来为 true，无需修改 .env。
+- **P2 发布预览**：真实 Chrome 平台页英文预览显示旧欢迎语 / 新欢迎语及影响租户数；企业页取消欢迎语覆盖后，预览显示“企业欢迎 → 平台浏览器验收”、来源 enterprise → platform，未发布时线上值保持原状。临时创建 disabled 模型夹具并保存为企业草稿，预览 can_publish=false / model_ready=false、发布 503；浏览器中英文明确提示模型未就绪，预览后发布按钮禁用。已通过正常接口恢复原草稿并删除临时模型；未改变现有真实模型或发布版本。
+- **P2 旧默认历史**：本轮先真实创建合成测试对话 `81ba7106-d257-45e7-abb1-d791e986f7a1`，再暂时移除其新快照模拟迁移前数据（不是人工合成真实运行）；设置隐藏下架应用历史。列表仍显示该默认对话且 readonly，消息 GET 200、续聊 409；Chrome 实际打开后正文可读、输入禁用。夹具准备和恢复均记录审计；完成后恢复原快照与原 readonly 下架策略。正常下架应用隐藏仍由本轮全量中的相应用例验证。
+- **真实模型 / 用量 / 追踪**：隔离验收租户 `496f60bd-7238-4532-9e50-663728908f90`、合法 admin 门户席位，通过内置入口真实调用 Gemini，无普通应用选择。运行 `77968e31-7023-4dcf-9b46-9086ed2f25f1` succeeded，55 入 / 18 出 Token。使用生产用量同步从网关回读后，产生 1 条 UsageFact 且租户匹配（同步前为 0，未伪造账单）。trace `ab65437546c15a549df6cf0144feb0b7` 独立回读 13 observations，含 assistant.run / 10 阶段 / 检索 / ChatOpenAI。
+- **浏览器新对话**：`4b78e20c-dffe-437e-a78e-14c297910f8d` 无须选择应用，实际发送后收到 Gemini 中文回复及平台 BROWSER-V5 标记。实际截图在本会话 CUA 工具结果；没有声称仓库存在 PNG。字段预览与错误状态本轮覆盖中英文；窄屏与完整平台发布 / 恢复继承 / 回滚 / 新旧会话版本冻结的先前实际记录保留，本轮未重复所有历史操作。
+- **探针边界**：最初两个只读诊断脚本误用了 Run.trace_id / UsageFact.model_id 字段，已按实际模型字段修正后核对；这不是业务错误，也未因此修改实现。历史夹具首次断言在尚未移除快照时失败，准备完夹具后复验通过，原始过程不伪装为一次通过。
+- **交付证据**：`docs/qa/t183-2026-11-29/acceptance.json` 与 `real-chat.json`，包含检查摘要、真实标识和本机日志哈希。没有密钥、客户正文或 .env 修改。
+- **结论**：原两个 P2 已通过独立接口 / 页面及完整回归复验，全部任务标准满足，T-183 验收通过并改已完成。本轮只提交验收文档，未合入 main、未推送。T-184 的企业资源授权不在本期；没有生产服务器验收。
+
+## 合入记录（2026-11-29，本地 main）
+
+- 合入源 `8f89662`，主线基线 `d03d4d4`；独立集成工作树先处理文档冲突，保留 T-182 和 T-183 的最新验收结论，未覆盖其他 Agent 工作树。
+- T-180 的 0090 与 T-183 的 0091 同从 0089 分支，新增空合并迁移 `0092_merge_portal_retrieval`（revision 长度合规、upgrade / downgrade 均无额外数据变更），不修改已有迁移。合并后 Alembic 只有一个 head。
+- 独立库 `beework_t183_merge_20261129`：upgrade head / alembic check / downgrade base / upgrade head 全部通过，实际版本 0092。集成脚本初次因临时工作树的 Compose 项目名不同未找到 postgres，未运行迁移或测试；改为使用已存在的 beework PostgreSQL 容器及专用库后完成上述验证。
+- 合并后按 UTC 与真实 PostgreSQL，复验 test_portal_agent_config、test_portal_agent_settings、test_portal_builtin_chat、test_portal_agent_postgres、test_portal_chat、test_knowledge_retrieval、test_observability，**120 tests / OK（198.655s）**。覆盖门户、知识检索与主线 Worker 指标修复。合入前 T-183 1949 项完整门禁记录保留，本轮集成未重复全量。
+- 合并后的全后端 Ruff、前端 tsc / lint / i18n / build 通过；前端使用独立临时容器与现有依赖，不替换运行中的服务。PRD 第 24 章状态同步为 T-183 验收通过 / T-184 待开发；未改变产品规则。
+- 已合入本地 main，未推送；没有将常规业务数据库升级或切换验收服务源目录。最终部署迁移需执行到新的合并 head。

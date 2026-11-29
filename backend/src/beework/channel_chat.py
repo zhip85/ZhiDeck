@@ -66,7 +66,7 @@ def enforce_visitor_limit(ip: str | None, scope: str, *, per_second: float = 1.0
         raise ApiError(429, "rate_limited", "请求过于频繁，请稍后再试", {"Retry-After": str(decision.retry_after)})
 
 
-def resolve_target(db: Session, tenant: Tenant, assistant_id: UUID, environment: str, message: str) -> ChatTarget:
+def resolve_target(db: Session, tenant: Tenant, assistant_id: UUID, environment: str, message: str, *, frozen_version_id: UUID | None = None) -> ChatTarget:
     if environment not in ENVIRONMENTS or environment not in environments_for(db, tenant.id):
         raise ApiError(403, "environment_unavailable", "当前套餐不提供该环境")
     if tenant.status not in SERVING_TENANT_STATUSES:
@@ -77,6 +77,8 @@ def resolve_target(db: Session, tenant: Tenant, assistant_id: UUID, environment:
         )
     )
     if assistant is None:  # another tenant's assistant looks exactly like a missing one
+        raise ApiError(404, "assistant_not_found", "未找到指定智能体")
+    if assistant.status == "builtin" and frozen_version_id is None:
         raise ApiError(404, "assistant_not_found", "未找到指定智能体")
     if assistant.status == "disabled":
         raise ApiError(409, "assistant_disabled", "智能体已停用")
@@ -92,7 +94,12 @@ def resolve_target(db: Session, tenant: Tenant, assistant_id: UUID, environment:
     )
 
     if environment == "production":
-        version = live_version(db, assistant)
+        if frozen_version_id is not None:
+            from beework.models.assistants import AssistantVersion
+            version = db.scalar(select(AssistantVersion).where(AssistantVersion.id == frozen_version_id,
+                AssistantVersion.assistant_id == assistant.id, AssistantVersion.tenant_id == tenant.id))
+        else:
+            version = live_version(db, assistant)
         if version is None:
             raise ApiError(409, "assistant_not_published", "智能体还没有已发布的版本")
         dsl = AssistantDSLv1.model_validate(version.snapshot["dsl"])  # the frozen snapshot, never the draft

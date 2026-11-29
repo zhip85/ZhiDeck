@@ -51,7 +51,7 @@
 
 ## 完成记录（2026-11-29，Big Pickle / OpenCode）
 
-**结论：按规格第 1 项约定的降级方案完成，待验收。** 分支 `task/T-178-faq-segments`，未合入 main。
+**结论：按规格第 1 项约定的降级方案完成并通过验收，记为「已完成（有条件）」；条件见文末补记。** 分支 `task/T-178-faq-segments`，已合入本地 main（未推送）。
 
 ### 真实 Dify 片段接口验证（范围 1）
 
@@ -86,3 +86,9 @@
 - 第 8 项：见下方补记。
 
 ### 补记
+
+- 第 8 项（前端不变）：FAQ 页面与前端代码未改动；`npx tsc -b`、`npm run lint`、`npm run i18n:check`、`npm run build` 在合并 main 后的树上通过。
+- 后端全量 PostgreSQL 回归（`./scripts/test-postgres.sh`，合并 main 后的树）：**1967 项，1966 通过，1 项失败**。唯一失败为既有性能用例 `test_dashboard_year_queries_stay_under_500ms_p95`（`/api/v1/dashboard/overview` 365 天 P95 771.9 ms，阈值 500 ms）。失败原因是同一台机器上另一个会话的 T-182 全量回归同时在 Docker 内运行（复跑时 load average ≈ 11），本任务未改动 dashboard 或任何指标代码；该用例在机器空闲时通过。故本条记为有条件通过，不宣称性能门禁已通过。
+- 回归过程中另有一次 1 项 `test_concurrent_first_reads_of_the_seat_policy_create_a_single_row` 报错，原因是服务器重启前遗留的旧回归进程并发写同一测试库（`setUp` 删租户时被审计只追加触发器挡住）；清理旧进程后在全新测试库单独复跑 `test_postgres_integration` 27/27 通过。
+- 迁移：本任务没有新增迁移；`alembic upgrade head` 与 `alembic check` 在合并后的迁移链（含 T-183 的 0091 / 0092）上通过。
+

@@ -105,7 +105,8 @@ def tenant_test(payload: PortalAgentTest, member: Membership = Depends(require_t
                      action="portal_agent.tested", details={"fields": ", ".join(sorted(payload.config))}))
     run, _conversation = start_chat(db, target, source="test", channel_type="portal_test",
         channel_instance_id=None, external_id=str(member.user_id), end_user_name=None,
-        message=payload.message, conversation_id=None)
+        message=payload.message, conversation_id=None,
+        on_create=lambda conversation: setattr(conversation, "portal_agent_snapshot", _snapshot))
     reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=target.dsl.limits.timeout_seconds)
     return {"run_id": str(run.id), "content": reply["content"], "usage": reply["usage"]}
 

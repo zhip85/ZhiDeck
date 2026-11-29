@@ -119,7 +119,7 @@ def build_candidates(db: Session, tenant_id: UUID, config: dict[str, Any], scope
     if len(scope.entries) <= 2 * k:
         chosen = sorted(scope.entries.values(), key=lambda e: (-scores.get(str(e.id), 0.0), e.name.lower(), str(e.id)))
     else:
-        chosen = [item.entry for item in ranked[:k]]
+        chosen = [item.entry for item in ranked if str(item.entry.id) in scope.entries][:k]
     return [candidate_of(entry, scores.get(str(entry.id), 0.0)) for entry in chosen]
 
 

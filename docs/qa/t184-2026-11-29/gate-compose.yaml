@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: beework-t184-gate-postgres
+    environment:
+      POSTGRES_USER: beework
+      POSTGRES_PASSWORD: beework_local_only
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:15484:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U beework -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

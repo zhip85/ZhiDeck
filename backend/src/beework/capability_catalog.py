@@ -24,6 +24,7 @@ TARGET_FOR_MOUNT = {
     "chatflow": "chatflow_connection", "flow": "workflow_connection",
 }
 MOUNT_FOR_TARGET = {target: mount for mount, target in TARGET_FOR_MOUNT.items()}
+REFERENCE_PROVIDERS = []  # domain providers(db, tenant_id, target_type, target_id) -> list[Referrer]
 Edge = tuple[str, str, UUID]  # (relation, target_type, target_id)
 
 
@@ -131,6 +132,8 @@ def references_to(db: Session, tenant_id: UUID, target_type: str, target_id: UUI
             continue
         entry.name, entry.status = owner.name, owner.status
         result.append(entry)
+    for provider in REFERENCE_PROVIDERS:
+        result.extend(provider(db, tenant_id, target_type, target_id))
     return sorted(result, key=lambda r: (r.type, r.name.lower(), str(r.id)))
 
 

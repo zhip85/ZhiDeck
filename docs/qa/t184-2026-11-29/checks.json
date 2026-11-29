@@ -1,0 +1,112 @@
+{
+  "branch": "task/T-184-portal-capabilities",
+  "base": "e4fe229",
+  "full_backend": {
+    "result": "passed",
+    "tests": 1991,
+    "seconds": 717.552,
+    "database": "beework_t184_full",
+    "postgres": "dedicated postgres:17-alpine at 127.0.0.1:15484",
+    "timezone": "UTC",
+    "migration_upgrade_check_downgrade_upgrade": "passed"
+  },
+  "resource_suite": {
+    "result": "passed",
+    "tests": 25
+  },
+  "postgres_resource_checks": {
+    "result": "passed",
+    "tests": 4
+  },
+  "ruff": "passed",
+  "frontend": "tsc/lint/i18n/build passed",
+  "gateway": "passed; tenant restored, temporary model removed",
+  "first_full_attempt": {
+    "tests": 1988,
+    "failures": 1,
+    "test": "test_dashboard_year_queries_stay_under_500ms_p95",
+    "overview_p95_ms": 561.5,
+    "threshold_ms": 500,
+    "isolated_recheck": {
+      "result": "passed",
+      "overview_p95_ms": 492.8,
+      "report_p95_ms": 474.0
+    },
+    "second_full_attempt": {
+      "tests": 1991,
+      "failures": 1,
+      "overview_p95_ms": 851.6
+    },
+    "third_full_attempt": {
+      "tests": 1991,
+      "failures": 1,
+      "overview_p95_ms": 518.3,
+      "server": "dedicated PostgreSQL; other test container still running during this attempt"
+    },
+    "unmodified_main_comparison": {
+      "commit": "e4fe229",
+      "result": "failed",
+      "overview_p95_ms": 720.2
+    },
+    "dedicated_server_precheck": {
+      "result": "passed",
+      "overview_p95_ms": 307.1,
+      "report_p95_ms": 160.2
+    },
+    "context": "Shared-server performance unstable; final gate uses a dedicated PostgreSQL server of the same version. No code or threshold change."
+  },
+  "logs": {
+    "full": {
+      "path": "local-artifacts/t184-full.log",
+      "sha256": "de1bd857d5a41adc95d15e9e389ddc62a785bad79d77832ef86435c304237871"
+    },
+    "first_full": {
+      "path": "local-artifacts/t184-full-first.log",
+      "sha256": "9777d39ce4b047a0db159edf091b2a1adfb5338a13fe70d24e8b94e9b2d33915"
+    },
+    "second_full": {
+      "path": "local-artifacts/t184-full-second.log",
+      "sha256": "6c6671dc6a397cd3fd40d8a3d4a3653b1f71a652adbf1b077fec1c58684be7de"
+    },
+    "third_full": {
+      "path": "local-artifacts/t184-full-third.log",
+      "sha256": "4aa084687a9a2f35153cb9109cae202b59e1351fd549cb41e0be7970a34099c2"
+    },
+    "main_comparison": {
+      "path": "local-artifacts/t184-main-performance-comparison.log",
+      "sha256": "e3d11234eabd1eb98eebfe41f665ba0cef50d65de43a9cb2f3c0e55185f80ebe"
+    },
+    "dedicated_performance": {
+      "path": "local-artifacts/t184-dedicated-performance.log",
+      "sha256": "b8fde86c8ad5204412bd139b346b2b664626c12271392b0a085e5ba8dea3e925"
+    },
+    "performance": {
+      "path": "local-artifacts/t184-performance-recheck.log",
+      "sha256": "4708d94720700bd466d062a1b5db95da5933caf61f9b66acca20cf1ddbcd42e0"
+    },
+    "resources": {
+      "path": "local-artifacts/t184-resource-tests-final.log",
+      "sha256": "1346091460f23952778e3677e736d18a79d73ee627fcfb664005f44226ed0ffa"
+    },
+    "ruff": {
+      "path": "local-artifacts/t184-ruff.log",
+      "sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18"
+    },
+    "frontend": {
+      "path": "local-artifacts/t184-frontend-final.log",
+      "sha256": "5c694c674b1060742168145619bb0ece87935e34a3fcb5df7a35e62655b096f6"
+    },
+    "gateway": {
+      "path": "local-artifacts/t184-gateway.log",
+      "sha256": "8fe85b90e612ffb0496f20f7d68b4f204aa32d71171021f380c20c4303fdbc31"
+    }
+  },
+  "dashboard_performance_ms": {
+    "/api/v1/dashboard/overview": 150.0,
+    "/api/v1/dashboard/report": 83.6
+  },
+  "environment_artifacts": {
+    "gate-compose.yaml": "9a767efc40f322114d81ea9b193d290d0d5c4e1d0c0d1b583793d453023076d2",
+    "native-python.sh": "f8201555a9b74445ed0c53348d97f14a3bd629761d5cec816677106e076af197"
+  }
+}

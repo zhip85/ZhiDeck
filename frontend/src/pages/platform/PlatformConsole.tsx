@@ -1,4 +1,5 @@
 import { BuiltinAgentPanel } from '../portal-admin/BuiltinAgentPanel'
+import { PortalResourcesPanel } from '../portal-admin/PortalResourcesPanel'
 import {
   Building2,
   Boxes,
@@ -184,7 +185,7 @@ export function PlatformConsole({
               : isBaselinePage
                 ? <PlatformBaselinePage currentUserId={user.id} />
               : isPortalAgentPage
-                ? <BuiltinAgentPanel />
+                ? <><BuiltinAgentPanel /><PortalResourcesPanel /></>
               : isAiLabelPage
                 ? <PlatformAiLabelPage />
               : isSkillsPage

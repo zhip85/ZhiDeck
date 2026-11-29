@@ -1,0 +1,1086 @@
+{
+  "environment": "isolated local synthetic acceptance",
+  "runs": [
+    {
+      "run_id": "858b04e1-e17b-4ddc-8750-929c4942b886",
+      "status": "succeeded",
+      "retrieval_mode": "none",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/73161426aeec04043ffe7cb4e011c475",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.tool.skill:63c1686b-23f1-45dc-bb20-a12579ecb347",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.path.a.T184 lookup",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.slots",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.classify",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.recall",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [
+        {
+          "name": "skill:63c1686b-23f1-45dc-bb20-a12579ecb347",
+          "status": "ok",
+          "error_code": null,
+          "attempts": 1
+        }
+      ],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "none",
+              "citations": []
+            },
+            "route": {
+              "version": 2,
+              "path": "A",
+              "source": "classifier",
+              "target": {
+                "id": "d8c42a3f-b9d0-49af-8a40-62003f008764",
+                "name": "T184 lookup",
+                "kind": "skill"
+              },
+              "candidates": [
+                {
+                  "id": "d8c42a3f-b9d0-49af-8a40-62003f008764",
+                  "name": "T184 lookup",
+                  "kind": "skill",
+                  "score": 0.714,
+                  "confidence": 1.0
+                },
+                {
+                  "id": "41c543ad-4feb-46d6-940a-c623a486b410",
+                  "name": "T184 approval",
+                  "kind": "skill",
+                  "score": 0.238
+                },
+                {
+                  "id": "a380aba4-e49f-4b46-a81a-7c732585c0b9",
+                  "name": "T184 business specialist",
+                  "kind": "agent",
+                  "score": 0.19
+                }
+              ],
+              "confidence": 1.0,
+              "classifier_ms": 9569,
+              "slots": {
+                "status": "ok"
+              },
+              "executed": true
+            }
+          }
+        }
+      ],
+      "usage": [
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 394,
+          "tokens_out": 76,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        }
+      ],
+      "trace_id_matches_run": true,
+      "capability_external_cost": null,
+      "cost_note": "Unknown non-model capability costs remain unknown. UsageFact points use the configured catalog rates."
+    },
+    {
+      "run_id": "4541aea3-663e-41e6-8622-840dfde980dc",
+      "status": "succeeded",
+      "retrieval_mode": "dify",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/7295b700ee1afae12010d1378d697002",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.leaf.T184 business specialist",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.tool.agent:369fe793-e267-426d-b0a1-e98a25db2893",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.classify",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.recall",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [
+        {
+          "name": "agent:369fe793-e267-426d-b0a1-e98a25db2893",
+          "status": "ok",
+          "error_code": null,
+          "attempts": 1
+        }
+      ],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "dify",
+              "citations": []
+            },
+            "route": {
+              "version": 2,
+              "path": "B",
+              "source": "none",
+              "target": {
+                "id": "a380aba4-e49f-4b46-a81a-7c732585c0b9",
+                "name": "T184 business specialist",
+                "kind": "agent"
+              },
+              "candidates": [
+                {
+                  "id": "a380aba4-e49f-4b46-a81a-7c732585c0b9",
+                  "name": "T184 business specialist",
+                  "kind": "agent",
+                  "score": 0.333,
+                  "confidence": 1.0
+                },
+                {
+                  "id": "d8c42a3f-b9d0-49af-8a40-62003f008764",
+                  "name": "T184 lookup",
+                  "kind": "skill",
+                  "score": 0.167
+                },
+                {
+                  "id": "41c543ad-4feb-46d6-940a-c623a486b410",
+                  "name": "T184 approval",
+                  "kind": "skill",
+                  "score": 0.1
+                }
+              ],
+              "confidence": 1.0,
+              "classifier_ms": 2505,
+              "handoff": "not_direct"
+            }
+          }
+        }
+      ],
+      "usage": [
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 406,
+          "tokens_out": 80,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 306,
+          "tokens_out": 25,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": "agent:369fe793-e267-426d-b0a1-e98a25db2893",
+          "points": "0.0000",
+          "tokens_in": 40,
+          "tokens_out": 13,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 359,
+          "tokens_out": 19,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        }
+      ],
+      "trace_id_matches_run": true,
+      "capability_external_cost": null,
+      "cost_note": "Unknown non-model capability costs remain unknown. UsageFact points use the configured catalog rates."
+    },
+    {
+      "run_id": "d87b9a71-ef6a-469a-a05c-f3609aeb0bd5",
+      "status": "succeeded",
+      "retrieval_mode": "faq",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/d0f4c9fe7f653cd0836306a4aa2f561d",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "faq",
+              "citations": [
+                {
+                  "document_name": "FAQ · T184员工远程办公申请需要提前几天？",
+                  "chunk_id": "dc9d3dfd-9ff1-42bc-9419-a2738068ba80",
+                  "snippet": "T184员工远程办公申请需要提前几天？\n\n答：T184测试制度：员工远程办公必须提前3个工作日申请，审批编号为T184-REMOTE-3。",
+                  "kind": "faq",
+                  "kb_name": "T184 acceptance knowledge",
+                  "score": 0.9091
+                }
+              ]
+            },
+            "route": {
+              "version": 2,
+              "path": "A",
+              "source": "faq",
+              "target": {
+                "id": "db7845e9-3429-44c6-b534-f6f794f06c9b",
+                "name": "T184 acceptance knowledge",
+                "kind": "kb"
+              },
+              "candidates": []
+            }
+          }
+        }
+      ],
+      "usage": [],
+      "trace_id_matches_run": true,
+      "capability_external_cost": null,
+      "cost_note": "Unknown non-model capability costs remain unknown. UsageFact points use the configured catalog rates."
+    },
+    {
+      "run_id": "2b31c962-b657-462c-9369-9ae61cc05ff7",
+      "status": "succeeded",
+      "retrieval_mode": "none",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/30a116a2183c64d800890f4eb0ba0835",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "none",
+              "citations": []
+            },
+            "route": {}
+          }
+        }
+      ],
+      "usage": [
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 44,
+          "tokens_out": 127,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        }
+      ],
+      "trace_id_matches_run": true,
+      "capability_external_cost": null,
+      "cost_note": "Unknown non-model capability costs remain unknown. UsageFact points use the configured catalog rates."
+    },
+    {
+      "run_id": "e6f041c4-95d3-4818-9c5f-69c3d7befcde",
+      "status": "succeeded",
+      "retrieval_mode": "dify",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/b9a80bf2a33e3855b1bcaf6435b1355a",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.tool.api:03df3c9c-0f32-4a19-9972-f9dbfc744fa4:t184_echo",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.classify",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.recall",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [
+        {
+          "name": "api:03df3c9c-0f32-4a19-9972-f9dbfc744fa4:t184_echo",
+          "status": "ok",
+          "error_code": null,
+          "attempts": 1
+        }
+      ],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "dify",
+              "citations": []
+            },
+            "route": {
+              "version": 2,
+              "path": "B",
+              "source": "none",
+              "target": {
+                "id": "0793bb8c-1723-4ada-afe8-9d6fd5e188b5",
+                "name": "t184_echo",
+                "kind": "api_tool"
+              },
+              "candidates": [
+                {
+                  "id": "0793bb8c-1723-4ada-afe8-9d6fd5e188b5",
+                  "name": "t184_echo",
+                  "kind": "api_tool",
+                  "score": 0.317,
+                  "confidence": 0.95
+                },
+                {
+                  "id": "d8c42a3f-b9d0-49af-8a40-62003f008764",
+                  "name": "T184 lookup",
+                  "kind": "skill",
+                  "score": 0.111
+                },
+                {
+                  "id": "a380aba4-e49f-4b46-a81a-7c732585c0b9",
+                  "name": "T184 business specialist",
+                  "kind": "agent",
+                  "score": 0.063
+                }
+              ],
+              "confidence": 0.95,
+              "classifier_ms": 3661,
+              "handoff": "not_direct"
+            }
+          }
+        }
+      ],
+      "usage": [
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 412,
+          "tokens_out": 88,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 350,
+          "tokens_out": 34,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 536,
+          "tokens_out": 135,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        }
+      ],
+      "trace_id_matches_run": true,
+      "capability_external_cost": null,
+      "cost_note": "Unknown non-model capability costs remain unknown. UsageFact points use the configured catalog rates."
+    },
+    {
+      "run_id": "f15a3224-9451-495f-a72e-e8646b8de63a",
+      "status": "succeeded",
+      "retrieval_mode": "dify",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/a61f9da762d224c709beea4d22a092e2",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.classify",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.recall",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [
+        {
+          "name": "api:03df3c9c-0f32-4a19-9972-f9dbfc744fa4:t184_echo",
+          "status": "denied",
+          "error_code": "tool.approval_pending",
+          "attempts": 1
+        },
+        {
+          "name": "api:03df3c9c-0f32-4a19-9972-f9dbfc744fa4:t184_echo",
+          "status": "ok",
+          "error_code": null,
+          "attempts": 1
+        }
+      ],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "dify",
+              "citations": []
+            },
+            "route": {
+              "version": 2,
+              "path": "B",
+              "source": "none",
+              "target": {
+                "id": "0793bb8c-1723-4ada-afe8-9d6fd5e188b5",
+                "name": "t184_echo",
+                "kind": "api_tool"
+              },
+              "candidates": [
+                {
+                  "id": "0793bb8c-1723-4ada-afe8-9d6fd5e188b5",
+                  "name": "t184_echo",
+                  "kind": "api_tool",
+                  "score": 0.461,
+                  "confidence": 0.99
+                },
+                {
+                  "id": "d8c42a3f-b9d0-49af-8a40-62003f008764",
+                  "name": "T184 lookup",
+                  "kind": "skill",
+                  "score": 0.029
+                },
+                {
+                  "id": "a380aba4-e49f-4b46-a81a-7c732585c0b9",
+                  "name": "T184 business specialist",
+                  "kind": "agent",
+                  "score": 0.0
+                }
+              ],
+              "confidence": 0.99,
+              "classifier_ms": 3949,
+              "handoff": "not_direct"
+            }
+          }
+        }
+      ],
+      "usage": [
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 415,
+          "tokens_out": 75,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 353,
+          "tokens_out": 34,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 445,
+          "tokens_out": 39,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        }
+      ],
+      "trace_id_matches_run": true,
+      "capability_external_cost": null,
+      "cost_note": "Unknown non-model capability costs remain unknown. UsageFact points use the configured catalog rates."
+    },
+    {
+      "run_id": "246ebf5f-155a-4b4d-bb4f-e204bf433ea2",
+      "status": "succeeded",
+      "retrieval_mode": "dify",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/a81f85e38c8bd281d1bbd97421be4da6",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.classify",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.recall",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [
+        {
+          "name": "api:03df3c9c-0f32-4a19-9972-f9dbfc744fa4:t184_echo",
+          "status": "denied",
+          "error_code": "tool.approval_pending",
+          "attempts": 1
+        },
+        {
+          "name": "api:03df3c9c-0f32-4a19-9972-f9dbfc744fa4:t184_echo",
+          "status": "denied",
+          "error_code": "portal.resource_denied",
+          "attempts": 1
+        }
+      ],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "dify",
+              "citations": []
+            },
+            "route": {
+              "version": 2,
+              "path": "B",
+              "source": "none",
+              "target": {
+                "id": "0793bb8c-1723-4ada-afe8-9d6fd5e188b5",
+                "name": "t184_echo",
+                "kind": "api_tool"
+              },
+              "candidates": [
+                {
+                  "id": "0793bb8c-1723-4ada-afe8-9d6fd5e188b5",
+                  "name": "t184_echo",
+                  "kind": "api_tool",
+                  "score": 0.461,
+                  "confidence": 1.0
+                },
+                {
+                  "id": "d8c42a3f-b9d0-49af-8a40-62003f008764",
+                  "name": "T184 lookup",
+                  "kind": "skill",
+                  "score": 0.029
+                },
+                {
+                  "id": "a380aba4-e49f-4b46-a81a-7c732585c0b9",
+                  "name": "T184 business specialist",
+                  "kind": "agent",
+                  "score": 0.0
+                }
+              ],
+              "confidence": 1.0,
+              "classifier_ms": 1882,
+              "handoff": "not_direct"
+            }
+          }
+        }
+      ],
+      "usage": [
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 415,
+          "tokens_out": 74,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 353,
+          "tokens_out": 34,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 445,
+          "tokens_out": 29,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        }
+      ],
+      "trace_id_matches_run": true,
+      "capability_external_cost": null,
+      "cost_note": "Unknown non-model capability costs remain unknown. UsageFact points use the configured catalog rates."
+    }
+  ]
+}

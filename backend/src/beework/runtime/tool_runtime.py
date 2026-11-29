@@ -57,6 +57,7 @@ class ToolRuntime:
         check_stop: Callable[[], None] = lambda: None, clock: Any = None, max_calls: int = 20, deadline: float | None = None,
     ) -> None:
         self.bind, self.dsl, self.tenant_id = bind, dsl, tenant_id
+        self.run_id = run_id
         self._guard, self._span, self._allow_agents, self._clock = guard_output, span, allow_agents, clock
         self._config: dict[str, Any] = {}
         self.offered: list[OfferedTool] = self._resolve()
@@ -86,7 +87,11 @@ class ToolRuntime:
         with Session(bind=self.bind) as side:
             self._config = config_from_dsl(self.dsl)
             seen = registry.visible_entries(side, self.tenant_id, self._config)
+            from beework.portal_resource_runtime import filter_entries
+            allowed = {e.id for e in filter_entries(side, self.tenant_id, self.run_id, [i.entry for i in seen])}
             for item in sorted(seen, key=lambda i: self._mount_order(i.entry)):
+                if item.entry.id not in allowed:
+                    continue
                 entry = item.entry
                 name = tool_name_for(entry)
                 if not name or entry.kind == "kb" or (entry.kind == "agent" and not self._allow_agents):
@@ -130,6 +135,9 @@ class ToolRuntime:
 
         with Session(bind=self.bind) as side:
             found = registry.recall(side, self.tenant_id, self._config, query, k=FIND_RESULTS)
+            from beework.portal_resource_runtime import filter_entries
+            allowed = {e.id for e in filter_entries(side, self.tenant_id, self.run_id, [i.entry for i in found])}
+            found = [i for i in found if i.entry.id in allowed]
         by_entry = {tool.entry_id: tool for tool in self.offered}
         lines = []
         for item in found:
@@ -153,6 +161,12 @@ class ToolRuntime:
     def schemas(self) -> list[dict[str, Any]]:
         """OpenAI-style function definitions. With too many tools only the unlocked ones and ``find_capability`` are offered."""
         tools = [t for t in self.offered if t.alias in self._unlocked] if self.progressive else self.offered
+        from beework.models.capability_registry import CapabilityEntry
+        from beework.portal_resource_runtime import filter_entries
+        with Session(bind=self.bind) as side:
+            entries = list(side.scalars(select(CapabilityEntry).where(CapabilityEntry.id.in_([UUID(t.entry_id) for t in tools if t.entry_id]))))
+            allowed = {str(e.id) for e in filter_entries(side, self.tenant_id, self.run_id, entries)}
+        tools = [t for t in tools if t.entry_id is None or t.entry_id in allowed]
         definitions = self._definitions(tools)
         if self.progressive:
             definitions.append({"type": "function", "function": {

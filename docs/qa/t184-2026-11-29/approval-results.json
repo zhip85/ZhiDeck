@@ -1,0 +1,44 @@
+[
+  {
+    "revoked": false,
+    "reply": {
+      "conversation_id": "93a987ec-79f9-41e5-ad9d-7e24c6230558",
+      "run_id": "f15a3224-9451-495f-a72e-e8646b8de63a",
+      "message": {
+        "role": "assistant",
+        "content": "T184受控API调用失败，提示该操作需要人工审批，审批单已提交但尚未执行。请等待审批通过后再进行查询。\nBROWSER-V5"
+      },
+      "usage": {
+        "input_tokens": 798,
+        "output_tokens": 73
+      }
+    },
+    "approval": {
+      "id": "76862662-46e6-4640-96f0-f9246ac550ed",
+      "status": "approved",
+      "apply_status": "succeeded",
+      "apply_error": null
+    }
+  },
+  {
+    "revoked": true,
+    "reply": {
+      "conversation_id": "4b28733b-a5fb-4fe4-8488-12c9894259f3",
+      "run_id": "246ebf5f-155a-4b4d-bb4f-e204bf433ea2",
+      "message": {
+        "role": "assistant",
+        "content": "该操作需要人工审批，审批单已提交，目前尚未执行。请等待审批通过后自动执行。\n\nBROWSER-V5"
+      },
+      "usage": {
+        "input_tokens": 798,
+        "output_tokens": 63
+      }
+    },
+    "approval": {
+      "id": "fb62a6e8-4e97-4361-b991-77d4f27dbdaf",
+      "status": "approved",
+      "apply_status": "failed",
+      "apply_error": "资源不可用，未执行"
+    }
+  }
+]

@@ -192,6 +192,12 @@ def invoke_tool(
     provider = PROVIDERS.get(source)
     if provider is None:
         return _deny(db, ctx, name, source or "?", None, "tool.not_found", "工具不存在", index, started)
+    from beework.errors import ApiError
+    from beework.portal_resource_runtime import authorize_tool
+    try:
+        authorize_tool(db, ctx, name)
+    except ApiError:
+        return _deny(db, ctx, name, source, None, "portal.resource_denied", "资源不可用，未执行", index, started)
     spec = provider.lookup(db, ctx, name)
     if spec is None:
         return _deny(db, ctx, name, source, None, "tool.not_found", "工具不存在或不可用", index, started)
@@ -202,6 +208,12 @@ def invoke_tool(
     problems = validate(args, spec.parameters)
     if problems:
         return _deny(db, ctx, name, source, spec, "tool.invalid_arguments", "参数不正确：" + "；".join(problems[:5]), index, started)
+
+    from beework.portal_resource_runtime import reserve_call
+    try:
+        reserve_call(db, ctx)
+    except ApiError as exc:
+        return _deny(db, ctx, name, source, spec, exc.code, exc.detail, index, started)
 
     if ctx.approval_id is None and not ctx.allow_unavailable:
         from beework.tools import approval_gate  # late: the gate reads the approval engine
@@ -252,6 +264,12 @@ def _execute(
     try:
         while True:
             ctx.check_stop()  # a cancelled or timed-out run stops here, not after the next attempt
+            from beework.errors import ApiError
+            from beework.portal_resource_runtime import authorize_tool
+            try:
+                authorize_tool(db, ctx, name)
+            except ApiError:
+                return _deny(db, ctx, name, source, spec, "portal.resource_denied", "资源不可用，未执行", index, started)
             remaining = ctx.remaining()
             if attempts and remaining is not None and remaining <= 0:
                 break  # the budget ran out while waiting: the last failure is the outcome

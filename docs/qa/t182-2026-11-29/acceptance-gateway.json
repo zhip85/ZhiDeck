@@ -1,0 +1,13 @@
+{
+  "result": "passed",
+  "precondition": "TENANT_LIFECYCLE_REVIEW=true in temporary API only",
+  "checks": [
+    "model sync",
+    "platform and tenant key access",
+    "disabled model revoked",
+    "second reviewer approval",
+    "suspended tenant key 401",
+    "restored tenant key 200"
+  ],
+  "cleanup": "temporary model removed; tenant active; temporary API removed"
+}

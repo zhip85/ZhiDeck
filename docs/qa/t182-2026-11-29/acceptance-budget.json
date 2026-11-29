@@ -1,0 +1,29 @@
+{
+  "result": "provider connection error",
+  "measurements": [
+    {
+      "workers": 0,
+      "elapsed": 5.994270377999783,
+      "attempts": 2,
+      "failure": "error",
+      "calls": 2,
+      "active_at_return": 0
+    },
+    {
+      "workers": 0,
+      "active_after_wait": 0
+    },
+    {
+      "workers": 4,
+      "elapsed": 5.1698077940018266,
+      "attempts": 2,
+      "failure": "error",
+      "calls": 2,
+      "active_at_return": 0
+    },
+    {
+      "workers": 4,
+      "active_after_wait": 0
+    }
+  ]
+}

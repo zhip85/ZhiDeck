@@ -1,0 +1,12 @@
+{
+  "conversation_id": "81ba7106-d257-45e7-abb1-d791e986f7a1",
+  "run_id": "77968e31-7023-4dcf-9b46-9086ed2f25f1",
+  "message": {
+    "role": "assistant",
+    "content": "我可以协助您高效撰写各类邮件、报告和文档。BROWSER-V5"
+  },
+  "usage": {
+    "input_tokens": 55,
+    "output_tokens": 18
+  }
+}

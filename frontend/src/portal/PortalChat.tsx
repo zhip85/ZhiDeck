@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { ArrowUp, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { ArrowUp, Bot, Briefcase, Sparkles, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ApiRequestError } from '../api'
@@ -42,7 +42,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   const requestedApp = searchParams.get('app')
   useEffect(() => {
     if (appId || portal.apps.length === 0) return
-    const preferred = [requestedApp, portal.defaultAppId].map((id) => portal.apps.find((app) => app.id === id)?.id).find(Boolean)
+    const preferred = [requestedApp, portal.config.has_default_agent ? null : portal.defaultAppId].map((id) => portal.apps.find((app) => app.id === id)?.id).find(Boolean)
     if (preferred) setAppId(preferred)
     else if (!portal.config.has_default_agent) setAppId(portal.apps[0].id)  // with a default agent, "just ask" stays the starting point
   }, [appId, portal.apps, portal.config.has_default_agent, portal.defaultAppId, requestedApp])
@@ -51,7 +51,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   const canAsk = portal.config.has_default_agent || portal.apps.length > 0  // an app is optional once the administrator set a default agent
   const readonly = Boolean(conversation?.readonly)
   // What an empty conversation offers: the chosen app's questions, or the default agent's when just asking.
-  const suggestions = ((activeAppId ? portal.apps.find((app) => app.id === activeAppId)?.suggested_questions : portal.config.default_agent_questions) ?? []).slice(0, 4)
+  const suggestions = ((activeAppId ? portal.apps.find((app) => app.id === activeAppId)?.suggested_questions : portal.config.default_agent_questions) ?? []).slice(0, 6)
 
   async function send(message: string) {
     const content = message.trim()
@@ -111,11 +111,14 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     }
   }
 
+  const AgentIcon = portal.config.default_agent_icon === 'bot' ? Bot : portal.config.default_agent_icon === 'briefcase' ? Briefcase : Sparkles
   const empty = !conversationId && shown.length === 0
   const hour = new Date().getHours()
   const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
   const composer = (
     <form className="portal-composer" onSubmit={(event) => { event.preventDefault(); void send(text) }}>
+      {!activeAppId && portal.config.default_agent_ready === false && <p role="alert">{t('portal:builtin.notReady')}</p>}
+      {!activeAppId && empty && portal.config.default_agent_welcome && <p>{portal.config.default_agent_welcome}</p>}
       <textarea
         aria-label={t('inputLabel')}
         disabled={readonly || !canAsk}
@@ -130,7 +133,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
           <label className="portal-select">
             <span>{portal.config.has_default_agent ? t('appPickerOptional') : t('appPicker')}</span>
             <select disabled={sending || portal.apps.length === 0} onChange={(event) => setAppId(event.target.value)} value={appId}>
-              {portal.config.has_default_agent && <option value="">{t('defaultAgent')}</option>}
+              {portal.config.has_default_agent && <option value="">{portal.config.default_agent_name || t('defaultAgent')}</option>}
               {portal.apps.length === 0 && !portal.config.has_default_agent && <option value="">{t('noApps')}</option>}
               {portal.apps.map((app) => <option key={app.id} value={app.id}>{app.name}</option>)}
             </select>
@@ -146,6 +149,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     return (
       <section className="portal-home">
         <h1>{t(`greeting.${part}`, { name: portal.userName })}</h1>
+        {!activeAppId && portal.config.has_default_agent && <p><AgentIcon size={20} aria-hidden="true" /> {portal.config.default_agent_name || t('defaultAgent')}</p>}
         <p className="portal-home-sub">{t('askPrompt')}</p>
         {composer}
         {suggestions.length > 0 && !readonly && (

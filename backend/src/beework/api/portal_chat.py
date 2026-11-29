@@ -95,7 +95,7 @@ def _entry(db: Session, membership: Membership, conversation: Conversation, apps
         id=conversation.id, title=conversation.title or "新对话", app_id=conversation.portal_app_id,
         app_name=app.name if app is not None else None, project_id=conversation.project_id,
         pinned=conversation.pinned_at is not None, last_active_at=conversation.last_active_at,
-        readonly=not _app_available(db, app),
+        readonly=not _app_available(db, app) if conversation.portal_app_id else conversation.portal_agent_snapshot is None,
     )
 
 
@@ -106,7 +106,7 @@ def _apps_by_id(db: Session, conversations: list[Conversation]) -> dict[UUID, Po
 
 def _hidden(db: Session, membership: Membership, entry: ConversationEntry) -> bool:
     """A conversation of a delisted app is shown read-only or not at all, as the administrator set (T-141)."""
-    return entry.readonly and portal_service.load_settings(db, membership.tenant_id)[0].delisted_history == "hidden"
+    return entry.app_id is not None and entry.readonly and portal_service.load_settings(db, membership.tenant_id)[0].delisted_history == "hidden"
 
 
 def _project(db: Session, membership: Membership, project_id: UUID) -> PortalProject:
@@ -324,6 +324,8 @@ def chat(
     app_id = payload.app_id
     if app_id is None and existing is not None:
         app_id = existing.portal_app_id  # continuing a conversation: it keeps the app it began with (none: the default agent)
+    builtin = False
+    frozen_version_id = None
     if app_id is not None:
         app = _app_for_chat(db, membership, app_id)
         if existing is not None and existing.portal_app_id != app.id:
@@ -333,16 +335,39 @@ def chat(
         # Just asking: no app chosen, so the portal's default agent answers.
         if existing is not None and existing.portal_app_id is not None:
             raise ApiError(404, *NOT_FOUND)
-        app, source_id = None, _default_agent(db, membership)
+        from beework import portal_agent_settings
+        config = portal_agent_settings.effective(db, membership.tenant_id)
+        old_settings, _ = portal_service.load_settings(db, membership.tenant_id)
+        if existing is not None:
+            if existing.portal_agent_snapshot is None:
+                raise ApiError(409, "portal.legacy_origin_unknown", "无法可靠还原历史默认入口，请新建对话")
+            builtin = existing.portal_agent_snapshot.get("kind", "builtin") == "builtin"
+            source_id = existing.assistant_id
+            if not builtin:
+                frozen_version_id = UUID(existing.portal_agent_snapshot["assistant_version_id"]) if existing.portal_agent_snapshot.get("assistant_version_id") else None
+                if frozen_version_id is None:
+                    raise ApiError(409, "portal.legacy_version_unknown", "无法还原历史会话版本，请新建对话")
+        else:
+            builtin = config["mode"] == "builtin" or (config["mode"] is None and old_settings.default_assistant_id is None)
+            source_id = None if builtin else _default_agent(db, membership)
+        app = None
     project = None
     if payload.project_id is not None and payload.conversation_id is None:
         _feature(db, membership, "projects")
         project = _project(db, membership, payload.project_id)
     tenant = db.get(Tenant, membership.tenant_id)
-    target = resolve_target(db, tenant, source_id, "production", payload.message)  # the frozen live version
+    agent_snapshot = None
+    if builtin:
+        from beework.portal_agent_runtime import target_for
+        target, agent_snapshot = target_for(db, membership, existing, payload.message)
+    else:
+        target = resolve_target(db, tenant, source_id, "production", payload.message, frozen_version_id=frozen_version_id)
+        if app is None:
+            agent_snapshot = {"kind": "legacy_assistant", "assistant_version_id": str(target.version_id)}
     title = " ".join(payload.message.split())[:TITLE_MAX]
 
     def prepare(conversation: Conversation) -> None:
+        conversation.portal_agent_snapshot = agent_snapshot
         conversation.title, conversation.portal_app_id = title, app.id if app is not None else None
         conversation.project_id = project.id if project is not None else None
 

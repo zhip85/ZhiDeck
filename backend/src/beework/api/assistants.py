@@ -71,7 +71,7 @@ def _count_assistants(db: Session, tenant_id: UUID) -> int:
     return db.scalar(
         select(func.count())
         .select_from(Assistant)
-        .where(Assistant.tenant_id == tenant_id, Assistant.deleted_at.is_(None))
+        .where(Assistant.tenant_id == tenant_id, Assistant.deleted_at.is_(None), Assistant.status != "builtin")
     ) or 0
 
 
@@ -105,6 +105,7 @@ def _visible_statement(statement, membership: Membership, db: Session):
     whole tenant (``all``) or with one of its organizations (``specified``). Assistant scope sees only
     the listed assistants.
     """
+    statement = statement.where(Assistant.status != "builtin")
     role = _scoped_role(db, membership)
     if role is None or role.scope == "tenant":
         return statement

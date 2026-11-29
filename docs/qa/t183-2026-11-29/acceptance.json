@@ -1,0 +1,64 @@
+{
+  "code": "cd52397",
+  "database": "beework_t183_acceptance",
+  "ui": {
+    "platform_preview": "English old/new welcome and affected count displayed; no save/publish",
+    "enterprise_preview": "enterprise welcome -> platform welcome, source enterprise -> platform",
+    "invalid_model": "preview can_publish=false, model_ready=false, publication503; Chinese and English visible; publish disabled",
+    "legacy_history": "new synthetic real conversation snapshot temporarily removed to simulate pre-migration; hidden delisted policy leaves listed readonly, messages200, continue409; browser read verified",
+    "browser_conversation_id": "4b78e20c-dffe-437e-a78e-14c297910f8d",
+    "browser_reply_received": true,
+    "screenshots": "Actual CUA screenshots in conversation, no local PNG saved"
+  },
+  "real_run": {
+    "run_id": "77968e31-7023-4dcf-9b46-9086ed2f25f1",
+    "conversation_id": "81ba7106-d257-45e7-abb1-d791e986f7a1",
+    "model_id": "b59558d2-0f17-4e9d-b162-e6cd95bc5dc8",
+    "trace_id": "ab65437546c15a549df6cf0144feb0b7",
+    "langfuse_observations": 13,
+    "usage_fact": {
+      "count": 1,
+      "tenant_id": "496f60bd-7238-4532-9e50-663728908f90",
+      "tokens_in": 55,
+      "tokens_out": 18
+    }
+  },
+  "cleanup": {
+    "disabled_fixture_removed": true,
+    "enterprise_draft_restored": true,
+    "history_snapshot_restored": true,
+    "delisted_history_restored": "readonly",
+    "existing_published_versions_unchanged": true
+  },
+  "checks": {
+    "ruff": "passed",
+    "frontend": "tsc/lint/i18n/renderer/build passed",
+    "gateway": "full passed, tenant restored, temporary model removed",
+    "full_backend": {
+      "result": "passed",
+      "tests": 1949,
+      "seconds": 989.182,
+      "database": "beework_t183_accept_20261129",
+      "migrations": "upgrade/check/downgrade base/upgrade passed",
+      "timezone": "UTC"
+    },
+    "logs": {
+      "backend": {
+        "path": "local-artifacts/t183-accept-full-20261129.log",
+        "sha256": "1693e6eb6aceaa906390f593ccf2c817b976e29ecd749be31ef13d369478e6f1"
+      },
+      "frontend": {
+        "path": "local-artifacts/t183-accept-frontend-20261129.log",
+        "sha256": "ba543f2fcb1f33488b38ae725ddf532fde52250305c440cf95ba5c2c60f5db85"
+      },
+      "ruff": {
+        "path": "local-artifacts/t183-accept-ruff-20261129.log",
+        "sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18"
+      },
+      "gateway": {
+        "path": "local-artifacts/t183-accept-gateway-20261129.log",
+        "sha256": "0b6a8c3b73ed9aa6f69bddbd648ca17c001abc5c95694da312011725ba8ec93d"
+      }
+    }
+  }
+}

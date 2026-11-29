@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BuiltinAgentPanel } from './BuiltinAgentPanel'
 import { apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
 
@@ -80,6 +81,7 @@ export function SettingsPanel({ tenant }: { tenant: TenantMembership }) {
 
   return (
     <div className="portal-settings">
+      <BuiltinAgentPanel tenantId={tenant.id} />
       <div className="portal-settings-bar">
         <span>{dirty ? t('settings.unsaved') : t('settings.upToDate')}</span>
         <button className="secondary-button" disabled title={t('settings.previewSoon')} type="button">{t('settings.preview')}</button>
@@ -91,7 +93,6 @@ export function SettingsPanel({ tenant }: { tenant: TenantMembership }) {
         <legend><h2>{t('settings.brand.title')}</h2></legend>
         <p className="wizard-muted">{t('settings.brand.hint')}</p>
         <label className="kb-field"><span>{t('settings.brand.name')}</span><input maxLength={50} onChange={(event) => change('portal_name', event.target.value)} placeholder={t('settings.brand.namePlaceholder', { tenant: tenant.name })} value={form.portal_name} /></label>
-        <label className="kb-field"><span>{t('settings.brand.placeholder')}</span><input maxLength={100} onChange={(event) => change('input_placeholder', event.target.value)} placeholder={t('settings.brand.placeholderDefault')} value={form.input_placeholder} /></label>
         <div className="portal-app-row">
           <label className="kb-field">
             <span>{t('settings.brand.audience')}</span>
@@ -109,12 +110,7 @@ export function SettingsPanel({ tenant }: { tenant: TenantMembership }) {
             </select>
             <small>{t('settings.brand.defaultAgentHint')}</small>
           </label>
-          <label className="kb-field">
-            <span>{t('settings.brand.style')}</span>
-            <select onChange={(event) => change('answer_style', event.target.value as Settings['answer_style'])} value={form.answer_style}>
-              {(['concise', 'balanced', 'detailed'] as const).map((value) => <option key={value} value={value}>{t(`settings.style.${value}`)}</option>)}
-            </select>
-          </label>
+
         </div>
       </fieldset>
       {GROUPS.map((group) => (

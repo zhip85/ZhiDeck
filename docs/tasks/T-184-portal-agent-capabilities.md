@@ -1,6 +1,6 @@
 # T-184 门户内置企业 AI：企业资源授权与能力调度
 
-**状态**：待验收（Codex；2026-11-29；分支 `task/T-184-portal-capabilities`）
+**状态**：待验收（Codex；2026-11-30，Code review 修复完成；分支 `task/T-184-portal-capabilities`）
 
 **依赖**：T-183、T-160、T-162、T-165、T-181  
 **PRD**：演进 PRD v1.3 第 24.6–24.7、16.1、16.3、23 章  
@@ -75,3 +75,13 @@
 - `docker exec beework-t184-web sh -c 'npx tsc -b && npm run lint && npm run i18n:check && npm run build'`：通过；保留仓库现有 lint 警告及构建包体积提示，未新增错误。
 - `docker exec -i beework-t184-api python - < scripts/check_gateway_e2e.py`：通过，租户恢复、临时模型清理；隔离容器仅挂载源代码，所以使用仓库原始脚本的标准输入形式。
 - `git diff --check`、证据 JSON 解析通过；日志路径与 SHA-256 见 [checks.json](../qa/t184-2026-11-29/checks.json)。本分支待负责人 code review / 独立验收，未合入 main、未推送。
+
+## 2026-11-30 Code review 两项 P2 修复（已完成，待复审）
+
+- 审批超时：在实际工具执行入口为内置门户审批上下文建立新的执行 deadline，取当前平台上限与原运行预算的较小值，不把人工等待计入执行时间；不延长已有 deadline。HTTP 调用、重试与叶委派沿用这一上下文。
+- 超时失败：保留执行内部的 `RunTimedOut`，审批处理器将其记录为错误调用并追加失败反馈，避免误报为普通 Provider 异常或缺少会话反馈。
+- FAQ 优先：授权包装器先完成所有可用知识库的 FAQ 阶段，仅在没有命中时执行文档阶段；每个阶段仍保留查询前后权限检查，并使用既有 EngineRetriever 检索。
+- 新增 `test_portal_resources_review.py` 8 项回归：审批等待后的平台 5 秒限制、较小原运行预算、调用前超时 / 委派内部超时的错误记录与反馈、多知识库 FAQ 优先、FAQ 未命中后的文档回退及撤权过滤，以及普通调用错误记录兼容性、原始运行缺失时的拒绝保护。
+- 相关 108 项、Ruff、前端 tsc / lint / i18n / build、网关 e2e 已通过；独占 PostgreSQL 迁移升降级 / schema check 与 1999 项全量测试通过（1036.248s）。本轮无迁移、未修改前端业务代码；真实第三方资源的原始验收证据保留，本轮定向复现使用受控 Provider / Engine。
+
+- 最终日志与验证边界见 [本轮修复记录](../qa/t184-review-fix-2026-11-30/README.md) 及 [checks.json](../qa/t184-review-fix-2026-11-30/checks.json)。修复仍在任务分支，待再次 code review；未合入 main 或推送。

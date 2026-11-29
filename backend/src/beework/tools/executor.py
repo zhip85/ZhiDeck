@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from beework.models.tools import ToolInvocation
+from beework.runtime.errors import RunTimedOut
 from beework.tools.http import CALL_TIMEOUT, ToolHttpError
 from beework.tools.schema import validate
 
@@ -193,9 +194,10 @@ def invoke_tool(
     if provider is None:
         return _deny(db, ctx, name, source or "?", None, "tool.not_found", "工具不存在", index, started)
     from beework.errors import ApiError
-    from beework.portal_resource_runtime import authorize_tool
+    from beework.portal_resource_runtime import authorize_tool, constrain_approved_execution
     try:
         authorize_tool(db, ctx, name)
+        constrain_approved_execution(db, ctx)
     except ApiError:
         return _deny(db, ctx, name, source, None, "portal.resource_denied", "资源不可用，未执行", index, started)
     spec = provider.lookup(db, ctx, name)
@@ -283,7 +285,9 @@ def _execute(
                     output = provider.execute(db, ctx, spec, args)
             except (ToolError, ToolHttpError) as exc:
                 error = exc
-            except Exception:  # noqa: BLE001 — a provider bug must not take the run down or leak into the model's context
+            except Exception as exc:  # noqa: BLE001 — a provider bug must not take the run down or leak into the model's context
+                if ctx.approval_id is not None and isinstance(exc, RunTimedOut):
+                    raise  # The approval handler records its execution budget failure and delivers feedback.
                 log.warning("tool %s failed", name)  # no exception text: it may carry request data
                 attempt_ms.append(int((time.monotonic() - attempt_started) * 1000))
                 if state == "half_open":

@@ -1,5 +1,6 @@
 """Fail-closed portal employee authorization, shared by retrieval, tools and HITL."""
 
+import time
 from uuid import UUID
 
 from sqlalchemy import select
@@ -162,6 +163,35 @@ def _authorize_tool(db, ctx, name):
         raise ApiError(403, "portal.resource_denied", "资源不可用，未执行")
 
 
+def constrain_approved_execution(db, ctx):
+    """Approval waiting time is excluded; actual execution gets a fresh bounded budget."""
+    if ctx.approval_id is None:
+        return
+    with Session(bind=db.get_bind()) as fresh:
+        if context(fresh, ctx.tenant_id, ctx.run_id) is None:
+            identity = fresh.get(Assistant, ctx.assistant_id) if ctx.assistant_id else None
+            if identity is not None and identity.status == "builtin":
+                raise ApiError(403, "portal.resource_denied", "资源不可用，未执行")
+            return  # Preserve non-portal approval behaviour.
+        run = fresh.get(Run, ctx.run_id)
+        seconds = min(
+            resources.policy(fresh).timeout_seconds,
+            run.config.get("limits", {}).get("timeout_seconds", 60),
+        )
+    deadline = time.monotonic() + seconds
+    ctx.deadline = min(ctx.deadline, deadline) if ctx.deadline is not None else deadline
+    previous = ctx.check_stop
+
+    def check_stop():
+        previous()
+        if time.monotonic() >= ctx.deadline:
+            from beework.runtime.errors import RunTimedOut
+
+            raise RunTimedOut(seconds)
+
+    ctx.check_stop = check_stop
+
+
 def reserve_call(db, ctx):
     """One run-wide budget shared by root and leaf tools; approval executes its reserved call."""
     if ctx.approval_id is not None:
@@ -293,21 +323,31 @@ class PortalRetriever:
     def retrieve(self, *, tenant_id, query, bases, top_k):
         from beework.runtime.retrieval import RetrievalResult
 
-        chunks, modes = [], []
-        for base in bases:
-            with Session(bind=self.bind) as db:
-                authorized = filter_bases(db, tenant_id, self.run.id, [base])
-            if not authorized:
-                continue
-            result = self.delegate.retrieve(
-                tenant_id=tenant_id, query=query, bases=authorized, top_k=top_k
-            )
-            with Session(bind=self.bind) as db:
-                if not filter_bases(db, tenant_id, self.run.id, [base]):
+        modes = []
+        # Preserve EngineRetriever's global FAQ-first contract across all authorized bases.
+        # Mask the other dataset kind, while retaining per-base checks around every query.
+        for kind in ("faq", "document"):
+            chunks = []
+            for base in bases:
+                if not (base.faq_dataset_id if kind == "faq" else base.dataset_id):
                     continue
-            chunks.extend(result.chunks)
-            modes.append(result.mode)
-        chunks.sort(key=lambda c: c.score, reverse=True)
-        return RetrievalResult(
-            chunks=chunks[:top_k], mode="+".join(dict.fromkeys(modes)) if modes else "none"
-        )
+                with Session(bind=self.bind) as db:
+                    authorized = filter_bases(db, tenant_id, self.run.id, [base])
+                if not authorized:
+                    continue
+                scoped = [
+                    b.model_copy(update={"dataset_id" if kind == "faq" else "faq_dataset_id": None})
+                    for b in authorized
+                ]
+                result = self.delegate.retrieve(
+                    tenant_id=tenant_id, query=query, bases=scoped, top_k=top_k
+                )
+                with Session(bind=self.bind) as db:
+                    if not filter_bases(db, tenant_id, self.run.id, [base]):
+                        continue
+                chunks.extend(result.chunks)
+                modes.append(result.mode)
+            if chunks:
+                chunks.sort(key=lambda c: c.score, reverse=True)
+                return RetrievalResult(chunks=chunks[:top_k], mode="+".join(dict.fromkeys(modes)))
+        return RetrievalResult(chunks=[], mode="+".join(dict.fromkeys(modes)) if modes else "none")

@@ -1,0 +1,56 @@
+{
+  "base_revision": "f1508fe",
+  "scope": "two P2 fixes; development regression verification",
+  "migrations": "none added; upgrade/check/downgrade/upgrade passed",
+  "new_regressions": [
+    "PortalApprovalBudgetTests.test_approval_execution_gets_current_platform_timeout_after_waiting",
+    "PortalApprovalBudgetTests.test_approval_preserves_the_smaller_frozen_run_budget",
+    "PortalApprovalBudgetTests.test_timeout_inside_delegation_is_not_hidden_as_a_provider_bug",
+    "PortalApprovalBudgetTests.test_non_approval_provider_errors_keep_the_existing_invocation_record",
+    "PortalApprovalBudgetTests.test_missing_builtin_run_cannot_bypass_approved_execution_limits",
+    "PortalApprovalBudgetTests.test_approval_timeout_is_recorded_and_reported_without_executing",
+    "PortalFAQPriorityTests.test_multi_base_fallback_keeps_faqs_ahead_of_higher_scoring_documents",
+    "PortalFAQPriorityTests.test_documents_are_searched_only_after_all_faqs_miss_with_current_access"
+  ],
+  "related_tests": 108,
+  "full_tests": 1999,
+  "full_seconds": 1036.248,
+  "database": "dedicated PostgreSQL 17 at localhost:15484; beework_t184_review_fix",
+  "timezone": "UTC",
+  "dashboard_p95_ms": {
+    "/api/v1/dashboard/overview": 196.1,
+    "/api/v1/dashboard/report": 94.0
+  },
+  "ruff": "passed",
+  "frontend": "tsc/lint/i18n/build passed",
+  "gateway": "passed using public-IP dummy endpoint; tenant restored and temporary model removed; no provider call",
+  "real_provider_or_browser_reacceptance": "not performed in this fix round; controlled Provider/Engine regressions documented",
+  "logs": {
+    "full": {
+      "path": "local-artifacts/t184-review-fix-full.log",
+      "sha256": "5fd22758c7de9521081ca03f13de40e59efe970ba9986095d766e6ef3de6def4"
+    },
+    "targeted": {
+      "path": "local-artifacts/t184-review-fix-targeted-final.log",
+      "sha256": "3925d82b2f31a7ed1d072a287156ea059a74f11be878b5a783ea3c92c1f38a4f"
+    },
+    "ruff": {
+      "path": "local-artifacts/t184-review-fix-ruff.log",
+      "sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18"
+    },
+    "frontend": {
+      "path": "local-artifacts/t184-review-fix-frontend.log",
+      "sha256": "670cc9ef07d13cd05b93b70eea6451b7fef910617eb45b6bcc974fba7b13257f"
+    },
+    "gateway": {
+      "path": "local-artifacts/t184-review-fix-gateway.log",
+      "sha256": "d1916994d46854e0b8a3a55c0f3e17be53789b6334b6d022a0fd342cb9be62b2"
+    }
+  },
+  "restored_services": {
+    "api_live": 200,
+    "api_ready": 200,
+    "web": 200
+  },
+  "automated_gate_postgres_removed": true
+}

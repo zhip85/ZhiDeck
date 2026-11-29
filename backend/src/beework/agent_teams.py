@@ -132,6 +132,7 @@ class AgentProvider:
         return _spec(assistant)
 
     def execute(self, db: Session, ctx: ToolContext, spec: ToolSpec, args: dict[str, Any]) -> ToolOutput:
+        from beework.models.runtime import Run
         from beework.runtime.compiler import RuntimeDeps, StageClock, run_agent
         from beework.runtime.dsl import AssistantDSLv1
         from beework.runtime.retrieval import EngineRetriever
@@ -141,7 +142,25 @@ class AgentProvider:
         version = live_version(db, assistant) if assistant is not None else None
         if assistant is None or version is None:
             raise ToolError("tool.agent_unavailable", "该智能体当前不可用")
-        dsl = AssistantDSLv1.model_validate((version.snapshot or {})["dsl"])  # the frozen live version, never the draft
+        from beework.portal_resource_runtime import (
+            PortalRetriever,
+            allowed_bindings,
+            constrain_dsl,
+            filter_bases,
+        )
+        bindings = allowed_bindings(db, ctx.tenant_id, ctx.run_id)
+        if bindings is not None:
+            from beework.tools.policy import entry_for_tool
+            entry = entry_for_tool(db, ctx.tenant_id, spec.name)
+            binding = bindings.get(str(entry.id)) if entry else None
+            if not binding:
+                raise ToolError("portal.resource_denied", "资源不可用")
+            from beework.models.assistants import AssistantVersion
+            version = db.get(AssistantVersion, UUID(binding["version"]))
+            if version is None or version.assistant_id != assistant.id or version.tenant_id != ctx.tenant_id:
+                raise ToolError("portal.resource_denied", "资源不可用")
+        dsl = AssistantDSLv1.model_validate((version.snapshot or {})["dsl"])
+        dsl = constrain_dsl(db, ctx.tenant_id, ctx.run_id, dsl)
         task = str(args.get("task") or "").strip()
         if not task:
             raise ToolError("tool.invalid_arguments", "task 不能为空")
@@ -156,8 +175,8 @@ class AgentProvider:
             environment=ctx.environment, check_stop=ctx.check_stop, deadline=ctx.deadline,
         )
         deps = RuntimeDeps(
-            llm=model, retriever=EngineRetriever(), tenant_id=ctx.tenant_id,
-            resolve_bases=lambda ids: resolve_knowledge_bases(db, ctx.tenant_id, list(ids)),
+            llm=model, retriever=PortalRetriever(db.get_bind(), db.get(Run, ctx.run_id), EngineRetriever()) if bindings is not None else EngineRetriever(), tenant_id=ctx.tenant_id,
+            resolve_bases=lambda ids: filter_bases(db, ctx.tenant_id, ctx.run_id, resolve_knowledge_bases(db, ctx.tenant_id, list(ids))),
             check_stop=ctx.check_stop, span=ctx.span, hold_output=True, clock=StageClock(), tools=tools if tools.offered else None,
         )
         with ctx.span(f"leaf.{assistant.name}"):

@@ -216,6 +216,8 @@ def _intent_runtime(
     config = config_from_dsl(dsl)
     with Session(bind=bind) as side:
         scope = load_scope(side, run.tenant_id, config)
+        from beework.portal_resource_runtime import filter_entries
+        scope.entries = {str(e.id): e for e in filter_entries(side, run.tenant_id, run.id, list(scope.entries.values()))}
     if not scope.entries:
         return None
     model: list[BaseChatModel] = []
@@ -227,7 +229,10 @@ def _intent_runtime(
 
     def candidates(query: str) -> list[Candidate]:
         with Session(bind=bind) as side:
-            return build_candidates(side, run.tenant_id, config, scope, query, dsl.oc.intent.recall_k)
+            from beework.portal_resource_runtime import filter_entries
+            current = load_scope(side, run.tenant_id, config)
+            current.entries = {str(e.id): e for e in filter_entries(side, run.tenant_id, run.id, list(current.entries.values()))}
+            return build_candidates(side, run.tenant_id, config, current, query, dsl.oc.intent.recall_k)
 
     def classify(query: str, history: list[dict[str, str]], found: list[Candidate]) -> ClassifyResult:
         try:
@@ -442,6 +447,10 @@ def _execute_run(
     trace_url: str | None = None
     try:
         dsl = AssistantDSLv1.model_validate(run.config)
+        from beework.portal_resource_runtime import PortalRetriever, constrain_dsl, context
+        dsl = constrain_dsl(db, run.tenant_id, run.id, dsl)
+        if context(db, run.tenant_id, run.id) is not None:
+            retriever = PortalRetriever(bind, run, retriever or EngineRetriever())
         llm = llm_factory(run, dsl) if llm_factory else gateway_llm(db, run, dsl)
 
         def check_stop() -> None:
@@ -459,7 +468,8 @@ def _execute_run(
         def resolve_bases(requested: Sequence[UUID]) -> list[KnowledgeBaseRef]:
             # Called from a graph worker thread: own session. The tenant's current rows decide what is searched.
             with Session(bind=bind) as side:
-                return resolve_knowledge_bases(side, run.tenant_id, list(requested))
+                from beework.portal_resource_runtime import filter_bases
+                return filter_bases(side, run.tenant_id, run.id, resolve_knowledge_bases(side, run.tenant_id, list(requested)))
 
         end_user_id = None
         if run.conversation_id is not None:

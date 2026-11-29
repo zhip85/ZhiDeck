@@ -1,0 +1,13 @@
+{
+  "api_live": 200,
+  "api_ready": 200,
+  "web": 200,
+  "retained_services": [
+    "beework-t184-api",
+    "beework-t184-worker",
+    "beework-t184-web"
+  ],
+  "automated_gate_postgres_removed": true,
+  "browser_acceptance_database": "beework_t184_acceptance",
+  "retained_shared_test_database": "beework_t184_full"
+}

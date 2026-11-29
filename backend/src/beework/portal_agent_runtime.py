@@ -57,20 +57,23 @@ def target_for(db: Session, member: Membership, existing: Conversation | None, m
         from beework.models import AuditEvent
         db.add(AuditEvent(tenant_id=tenant.id, actor_user_id=member.user_id,
                          action="portal_agent.initialized", details={"assistant_id": str(assistant.id)}))
+    from beework.portal_resource_runtime import freeze, mount_snapshot
+    resources = freeze(db, tenant.id)
     platform, enterprise = settings.live(db, None), settings.live(db, tenant.id)
-    fingerprint = hashlib.sha256(json.dumps([config, str(model_id), str(platform.id) if platform else None,
+    fingerprint = hashlib.sha256(json.dumps([config, resources, str(model_id), str(platform.id) if platform else None,
         str(enterprise.id) if enterprise else None], sort_keys=True).encode()).hexdigest()
     version = db.get(AssistantVersion, assistant.live_version_id) if assistant.live_version_id else None
     if version is None or version.snapshot.get("portal_fingerprint") != fingerprint:
         dsl = AssistantDSLv1(prompt="\n\n".join(x for x in [config["base_prompt"], config["additional_prompt"]] if x),
                              model_alias=model_alias(model_id), answer_style=config["answer_style"], greeting=config["welcome"])
+        dsl = mount_snapshot(db, tenant.id, resources, dsl)
         version = AssistantVersion(tenant_id=tenant.id, assistant_id=assistant.id,
             version_seq=version.version_seq + 1 if version else 1, version=fingerprint[:16],
             snapshot={"dsl": dsl.model_dump(mode="json"), "model_id": str(model_id), "config": {}, "portal_fingerprint": fingerprint})
         db.add(version)
         db.flush()
         assistant.live_version_id = version.id
-    snapshot = {"kind": "builtin", "effective": config, "model_id": str(model_id), "assistant_version_id": str(version.id),
+    snapshot = {"kind": "builtin", "resources": resources, "effective": config, "model_id": str(model_id), "assistant_version_id": str(version.id),
                 "platform_version_id": str(platform.id) if platform else None,
                 "tenant_version_id": str(enterprise.id) if enterprise else None}
     return resolve_target(db, tenant, assistant.id, "production", message, frozen_version_id=version.id), snapshot

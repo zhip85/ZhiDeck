@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BuiltinAgentPanel } from './BuiltinAgentPanel'
+import { PortalResourcesPanel } from './PortalResourcesPanel'
 import { apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
 
@@ -82,6 +83,7 @@ export function SettingsPanel({ tenant }: { tenant: TenantMembership }) {
   return (
     <div className="portal-settings">
       <BuiltinAgentPanel tenantId={tenant.id} />
+      <PortalResourcesPanel tenantId={tenant.id} />
       <div className="portal-settings-bar">
         <span>{dirty ? t('settings.unsaved') : t('settings.upToDate')}</span>
         <button className="secondary-button" disabled title={t('settings.previewSoon')} type="button">{t('settings.preview')}</button>

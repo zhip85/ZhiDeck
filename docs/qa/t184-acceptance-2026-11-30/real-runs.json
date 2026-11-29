@@ -1,0 +1,382 @@
+{
+  "environment": "isolated local synthetic acceptance",
+  "runs": [
+    {
+      "run_id": "45ab1f14-4071-4502-a5f4-d2002dbdb8c1",
+      "status": "succeeded",
+      "retrieval_mode": "faq",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/2448acb676d14d768e6f55567682b591",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "faq",
+              "citations": [
+                {
+                  "document_name": "FAQ · T184员工远程办公申请需要提前几天？",
+                  "chunk_id": "dc9d3dfd-9ff1-42bc-9419-a2738068ba80",
+                  "snippet": "T184员工远程办公申请需要提前几天？\n\n答：T184测试制度：员工远程办公必须提前3个工作日申请，审批编号为T184-REMOTE-3。",
+                  "kind": "faq",
+                  "kb_name": "T184 acceptance knowledge",
+                  "score": 0.9091
+                }
+              ]
+            },
+            "route": {
+              "version": 2,
+              "path": "A",
+              "source": "faq",
+              "target": {
+                "id": "db7845e9-3429-44c6-b534-f6f794f06c9b",
+                "name": "T184 acceptance knowledge",
+                "kind": "kb"
+              },
+              "candidates": []
+            }
+          }
+        }
+      ],
+      "usage": [],
+      "trace_id_matches_run": true
+    },
+    {
+      "run_id": "b55bfe97-e126-41af-af96-fa38f1c388c2",
+      "status": "succeeded",
+      "retrieval_mode": "dify",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/c97fd42d7d4925b570e7db36f6741c33",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.leaf.T184 business specialist",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.tool.agent:369fe793-e267-426d-b0a1-e98a25db2893",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.classify",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.l2.recall",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [
+        {
+          "name": "agent:369fe793-e267-426d-b0a1-e98a25db2893",
+          "status": "ok",
+          "error_code": null,
+          "attempts": 1
+        }
+      ],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "dify",
+              "citations": []
+            },
+            "route": {
+              "version": 2,
+              "path": "B",
+              "source": "none",
+              "target": {
+                "id": "a380aba4-e49f-4b46-a81a-7c732585c0b9",
+                "name": "T184 business specialist",
+                "kind": "agent"
+              },
+              "candidates": [
+                {
+                  "id": "a380aba4-e49f-4b46-a81a-7c732585c0b9",
+                  "name": "T184 business specialist",
+                  "kind": "agent",
+                  "score": 0.208,
+                  "confidence": 1.0
+                }
+              ],
+              "confidence": 1.0,
+              "classifier_ms": 1995,
+              "handoff": "not_direct"
+            }
+          }
+        }
+      ],
+      "usage": [
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 229,
+          "tokens_out": 86,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 519,
+          "tokens_out": 25,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": "agent:369fe793-e267-426d-b0a1-e98a25db2893",
+          "points": "0.0000",
+          "tokens_in": 40,
+          "tokens_out": 13,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        },
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 572,
+          "tokens_out": 19,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        }
+      ],
+      "trace_id_matches_run": true
+    },
+    {
+      "run_id": "24754dd0-bdef-4d2e-9d30-ed511f0494ae",
+      "status": "succeeded",
+      "retrieval_mode": "none",
+      "error_code": null,
+      "trace_url": "https://cloud.langfuse.com/project/cmvj9axc901tvad0escisn275/traces/3553238593f2455fdaad2aa2f13028ee",
+      "trace_api": "v2/observations",
+      "trace_present": true,
+      "observations": [
+        {
+          "type": "SPAN",
+          "name": "oc.egress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_output",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.components",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "GENERATION",
+          "name": "ChatOpenAI",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.retrieval",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.execute",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.route",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.glossary_rewrite",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.memory",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.pii_input",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.admission",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "oc.ingress",
+          "level": "DEFAULT"
+        },
+        {
+          "type": "SPAN",
+          "name": "assistant.run",
+          "level": "DEFAULT"
+        }
+      ],
+      "tools": [],
+      "events": [
+        {
+          "type": "done",
+          "data": {
+            "retrieval": {
+              "mode": "none",
+              "citations": []
+            },
+            "route": {}
+          }
+        }
+      ],
+      "usage": [
+        {
+          "tool_name": null,
+          "points": "0.0000",
+          "tokens_in": 101,
+          "tokens_out": 124,
+          "tenant_id": "496f60bd-7238-4532-9e50-663728908f90"
+        }
+      ],
+      "trace_id_matches_run": true
+    }
+  ]
+}

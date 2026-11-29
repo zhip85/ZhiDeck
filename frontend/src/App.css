@@ -5349,3 +5349,8 @@ button.trial-fab:focus-visible { outline: 2px solid #fff; outline-offset: -4px; 
 .portal-builtin-agent textarea { min-height: 4rem; width: 100%; resize: vertical; }
 
 .portal-agent-preview-value { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+
+.portal-resource-panel fieldset { min-inline-size: 0; }
+.portal-resource-panel label { display: block; margin-block: 0.5rem; }
+.portal-resource-row { padding-block: 0.75rem; border-bottom: 1px solid var(--border); }
+.portal-resource-panel select, .portal-resource-panel pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }

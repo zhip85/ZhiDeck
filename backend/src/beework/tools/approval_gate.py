@@ -9,6 +9,7 @@ confirmation a write needs. A rejected, expired or withdrawn request never runs.
 
 import json
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
@@ -165,7 +166,8 @@ def append_hitl_feedback(
 
 @approval_action(ACTION)
 def run_approved_call(db: Session, context: ApplyContext) -> None:
-    from beework.tools.executor import ToolContext, invoke_tool
+    from beework.runtime.errors import RunTimedOut
+    from beework.tools.executor import ToolContext, ToolResult, _record, invoke_tool
 
     payload = context.payload
     name = str(payload["tool"])
@@ -190,7 +192,12 @@ def run_approved_call(db: Session, context: ApplyContext) -> None:
     )
     # The executor commits its records; a session of its own keeps that out of the approval's transaction and its row lock.
     with Session(bind=db.get_bind()) as side:
-        result = invoke_tool(side, ctx, name, payload.get("arguments") or {}, confirmed=True, call_index=1)
+        started = time.monotonic()
+        try:
+            result = invoke_tool(side, ctx, name, payload.get("arguments") or {}, confirmed=True, call_index=1)
+        except RunTimedOut as exc:
+            _record(side, ctx, name, name.partition(":")[0], None, "error", call_index=1, started=started, code=exc.code)
+            result = ToolResult(status="error", code=exc.code, content=exc.message, call_index=1)
 
     if conv_id is not None:
         try:

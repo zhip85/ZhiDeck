@@ -115,6 +115,10 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "portal_agent.published": "发布默认企业 AI 配置",
     "portal_agent.tested": "测试默认企业 AI 草稿",
     "portal_agent.initialized": "初始化门户内置企业 AI",
+    "portal_resources.draft_saved": "保存门户资源授权草稿",
+    "portal_resources.published": "发布门户资源授权",
+    "portal_resources.access_changed": "调整门户员工资源范围",
+    "portal_resources.call_reserved": "预留门户资源调用预算",
     "portal_app.created": "添加门户应用",
     "portal_app.updated": "修改门户应用",
     "portal_app.listed": "上架门户应用",
@@ -678,7 +682,7 @@ class AuditEvent(Base):
     def set_audit_metadata(self, _key: str, action: str) -> str:
         if action.startswith(("membership.", "role.", "organization.")):
             self.category = "members_permissions"
-        elif action.startswith(("assistant.", "channel.", "flow.", "portal_app.", "portal_settings.", "portal_agent.", "portal_seat", "portal_project", "portal_conversation", "portal_profile", "capability.", "flow_connection.", "registry")):
+        elif action.startswith(("assistant.", "channel.", "flow.", "portal_app.", "portal_settings.", "portal_agent.", "portal_resources.", "portal_seat", "portal_project", "portal_conversation", "portal_profile", "capability.", "flow_connection.", "registry")):
             self.category = "assistants"
         elif action.startswith("api_key."):
             self.category = "developer"
@@ -854,6 +858,7 @@ from beework.models import (  # noqa: E402,F401
     portal_agent,  # noqa: E402, F401
     portal_chat,
     portal_profile,
+    portal_resources,  # noqa: E402, F401
     portal_seats,
     runtime,
     tenant_contacts,

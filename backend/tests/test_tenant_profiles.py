@@ -307,7 +307,9 @@ class TenantProfileTests(unittest.TestCase):
         body = usage.json()
         for field in ("plan_name", "points_used", "seats_used", "projected_points", "history", "by_assistant", "budget", "environment_count"):
             self.assertIn(field, body)
-        self.assertEqual(len(body["history"]), 6)
+        from beework.api.usage import HISTORY_MONTHS
+
+        self.assertEqual(len(body["history"]), HISTORY_MONTHS)  # the 6-month trend the page renders
         self.assertEqual(self.client.get("/api/v1/members", headers=headers).status_code, 403)
         self.assertEqual(self.client.get("/api/v1/tenant/usage", headers=headers).status_code, 403)
         self.assertEqual(self.client.get("/api/v1/assistants", headers=headers).status_code, 403)

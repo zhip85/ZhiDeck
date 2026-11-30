@@ -64,4 +64,3 @@
 - i18n：`settings.usage` 增加 `billingTitle` / `billingSubtitle` / `billingBudgetHint`（中英），删除不再使用的 `platform.billingUsage.*`。
 - 验证：`npx tsc -b`、`npm run lint`（9 条既有警告、0 错误）、`npm run i18n:check`（31 个命名空间）、`npm run build` 通过；`backend/tests/test_tenant_profiles.py` 36 项通过，其中 `test_billing_role_only_reads_usage` 增加了 `/tenant/billing/usage` 必须返回 `history`（6 个月）、`by_assistant`、`budget`、`projected_points`、`environment_count` 的断言；开发环境实际调用返回完整负载。
 - 未做浏览器目视验收（当前会话无浏览器工具），建议在页面上确认中英文与窄屏布局；开发库点数接近 0，柱状图会很低，这是数据而非渲染问题。
-

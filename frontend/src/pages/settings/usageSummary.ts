@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
 
 export type Budget = {
@@ -37,15 +38,16 @@ export function useUsageSummary(
   endpoint = '/api/v1/tenant/usage',
   onLoad?: (summary: UsageSummary) => void,
 ) {
+  const { t } = useTranslation('settings')
   const [summary, setSummary] = useState<UsageSummary | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(() => {
     let active = true
     apiRequest<UsageSummary>(endpoint, {}, tenantId)
       .then((result) => { if (active) { setSummary(result); setError(''); onLoad?.(result) } })
-      .catch((requestError: Error) => { if (active) setError(requestError.message) })
+      .catch((requestError: Error) => { if (active) setError(requestError.message || t('usage.loadFailed')) })
     return () => { active = false }
-  }, [tenantId, endpoint, onLoad])
+  }, [tenantId, endpoint, onLoad, t])
   useEffect(() => load(), [load])
   return { summary, error, setError, reload: load }
 }

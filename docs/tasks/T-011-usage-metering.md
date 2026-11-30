@@ -55,3 +55,13 @@
 
 **审查修正（T-011）**
 - 修复默认告警不生效：预算行此前只在租户打开“订阅与用量”页时才创建，从没打开过的租户即使超过默认预算的 80%/100% 也不会收到任何告警（也不会触发暂停）。现在评估预算时会按默认值创建，已用测试复现并覆盖。
+
+**页面整合（2026-11-30，/billing 复用用量总览）**
+- 租户控制台侧栏「账单与用量」（`/billing`，只要求 `billing:view`）此前只渲染账期 / 套餐 / 点数 / 席位 4 行，而同数据的设置页 `UsagePage` 已经渲染套餐卡、点数 / 席位 / 预计月末、近 6 个月趋势、按智能体拆分、预算与导出。这个页面是独立账单管理员（`billing_admin` 只有 `billing:view`，无 `settings:view`，根路径重定向到 `/billing`）的唯一入口，因此保留菜单与角色，改为共用同一套总览。
+- 新增 `frontend/src/pages/settings/UsageOverview.tsx`（只读总览）与 `frontend/src/pages/settings/usageSummary.ts`（`Budget` / `UsageSummary` 类型 + `useUsageSummary` 数据加载，按端点参数决定服务端校验 `billing:view` 还是 `settings:view`）。
+- `/billing`：调 `/api/v1/tenant/billing/usage`，展示只读总览，并提示预算与告警在「设置 → 用量」配置；设置 → 用量：调 `/api/v1/tenant/usage`，总览 + 预算表单 + CSV 导出。
+- 权限模型未改：`billing_admin` 仍只有 `billing:view`，未获得设置页访问；CSV 导出仍要求 `settings:view`。
+- i18n：`settings.usage` 增加 `billingTitle` / `billingSubtitle` / `billingBudgetHint`（中英），删除不再使用的 `platform.billingUsage.*`。
+- 验证：`npx tsc -b`、`npm run lint`（9 条既有警告、0 错误）、`npm run i18n:check`（31 个命名空间）、`npm run build` 通过；`backend/tests/test_tenant_profiles.py` 36 项通过，其中 `test_billing_role_only_reads_usage` 增加了 `/tenant/billing/usage` 必须返回 `history`（6 个月）、`by_assistant`、`budget`、`projected_points`、`environment_count` 的断言；开发环境实际调用返回完整负载。
+- 未做浏览器目视验收（当前会话无浏览器工具），建议在页面上确认中英文与窄屏布局；开发库点数接近 0，柱状图会很低，这是数据而非渲染问题。
+

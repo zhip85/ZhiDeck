@@ -1,11 +1,4 @@
 {
-  "billingUsage": {
-    "title": "Billing and usage",
-    "month": "Period",
-    "plan": "Plan",
-    "points": "Points used",
-    "seats": "Console seats"
-  },
   "tenantIdentity": {
     "customerSuccess": "Customer success owner",
     "ownerUnavailable": "Previous owner is unavailable; select another",

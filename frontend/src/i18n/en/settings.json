@@ -40,6 +40,9 @@
   "usage": {
     "title": "Subscription & usage",
     "subtitle": "Current plan, this month's points, the monthly budget and alerts. Points come from the AI gateway's call records, summarised about every 5 minutes.",
+    "billingTitle": "Billing and usage",
+    "billingSubtitle": "Your current plan, this month's points and console seats, with the monthly usage trend and per-agent split below.",
+    "billingBudgetHint": "Monthly budgets and usage alerts are configured by the tenant administrator under Settings → Usage.",
     "loading": "Loading…",
     "loadFailed": "Could not load usage",
     "currentPlan": "Current plan",

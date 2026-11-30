@@ -1,11 +1,4 @@
 {
-  "billingUsage": {
-    "title": "账单与用量",
-    "month": "账期",
-    "plan": "套餐",
-    "points": "点数使用",
-    "seats": "控制台席位"
-  },
   "tenantIdentity": {
     "customerSuccess": "客户成功负责人",
     "ownerUnavailable": "原负责人已不可用，请重新选择",

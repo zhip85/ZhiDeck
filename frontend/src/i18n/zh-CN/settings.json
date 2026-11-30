@@ -40,6 +40,9 @@
   "usage": {
     "title": "订阅与用量",
     "subtitle": "当前套餐、本月点数用量、月度预算与告警。点数来自 AI 网关的调用记录，约每 5 分钟汇总一次。",
+    "billingTitle": "账单与用量",
+    "billingSubtitle": "当前套餐、本月点数与控制台席位；下方为月度用量趋势和按智能体拆分。",
+    "billingBudgetHint": "月度预算与用量告警由租户管理员在「设置 → 用量」中配置。",
     "loading": "正在加载…",
     "loadFailed": "无法加载用量",
     "currentPlan": "当前套餐",

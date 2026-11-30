@@ -303,6 +303,11 @@ class TenantProfileTests(unittest.TestCase):
         headers = self.csrf_headers() | {"X-Tenant-ID": str(self.target_id)}
         usage = self.client.get("/api/v1/tenant/billing/usage", headers=headers)
         self.assertEqual(usage.status_code, 200, usage.text)
+        # The billing-only page renders the same overview as the settings tab, so the payload must carry all of it.
+        body = usage.json()
+        for field in ("plan_name", "points_used", "seats_used", "projected_points", "history", "by_assistant", "budget", "environment_count"):
+            self.assertIn(field, body)
+        self.assertEqual(len(body["history"]), 6)
         self.assertEqual(self.client.get("/api/v1/members", headers=headers).status_code, 403)
         self.assertEqual(self.client.get("/api/v1/tenant/usage", headers=headers).status_code, 403)
         self.assertEqual(self.client.get("/api/v1/assistants", headers=headers).status_code, 403)

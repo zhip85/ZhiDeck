@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { ArrowUp, Bot, Briefcase, Sparkles, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { AlertTriangle, ArrowUp, ChevronRight, Mic, Paperclip, Sparkles, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ApiRequestError } from '../api'
 import { usePortal } from './portalContext'
+import PortalAppPicker from './PortalAppPicker'
 import type { PortalConversation, PortalMessage } from './portalTypes'
 
 type Shown = { key: string; id?: string; role: 'user' | 'assistant'; content: string; citations?: PortalMessage['citations']; feedback?: 'up' | 'down' | null }
@@ -23,7 +24,11 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<{ message: string; retry: string } | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [noticeSending, setNoticeSending] = useState(false)
+  const [noticeSent, setNoticeSent] = useState(false)
+  const [noticeError, setNoticeError] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const request = portal.request
 
   const load = useCallback(() => {
@@ -104,6 +109,25 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     } catch { /* the rating is optional; leave it unchanged */ }
   }
 
+  function selectResource(name: string) {
+    setAppId('')  // KB / skill / chatflow resources belong to the enterprise agent, not to a portal app
+    setText(t('home.resourcePrompt', { name }))
+    inputRef.current?.focus()
+  }
+
+  async function notifyAdmin() {
+    setNoticeSending(true)
+    setNoticeError('')
+    try {
+      await request('/api/v1/portal/me/model-config/notice', { method: 'POST', body: '{}' })
+      setNoticeSent(true)
+    } catch (failure) {
+      setNoticeError(failure instanceof Error && failure.message ? failure.message : t('chat.failed'))
+    } finally {
+      setNoticeSending(false)
+    }
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
@@ -111,36 +135,46 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     }
   }
 
-  const AgentIcon = portal.config.default_agent_icon === 'bot' ? Bot : portal.config.default_agent_icon === 'briefcase' ? Briefcase : Sparkles
+  const defaultAgentNotReady = !activeAppId && portal.config.has_default_agent && portal.config.default_agent_ready === false
+  const featured = portal.apps.filter((app) => app.featured)
+  const commonApps = (featured.length > 0 ? featured : portal.apps).slice(0, 3)
+  // A single usable target needs no chooser: the built-in enterprise agent is an implementation detail, not a product label.
+  const choices = portal.apps.length + (portal.config.has_default_agent ? 1 : 0)
+  const showAppPicker = !conversationId && choices > 1
   const empty = !conversationId && shown.length === 0
   const hour = new Date().getHours()
   const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
   const composer = (
     <form className="portal-composer" onSubmit={(event) => { event.preventDefault(); void send(text) }}>
-      {!activeAppId && portal.config.default_agent_ready === false && <p role="alert">{t('portal:builtin.notReady')}</p>}
-      {!activeAppId && empty && portal.config.default_agent_welcome && <p>{portal.config.default_agent_welcome}</p>}
+      {!activeAppId && empty && portal.config.default_agent_welcome && <p className="portal-composer-welcome">{portal.config.default_agent_welcome}</p>}
       <textarea
         aria-label={t('inputLabel')}
+        ref={inputRef}
         disabled={readonly || !canAsk}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder={portal.config.input_placeholder || t('askPrompt')}
+        placeholder={defaultAgentNotReady ? t('home.agentPlaceholder') : portal.config.input_placeholder || t('askPrompt')}
         rows={empty ? 3 : 2}
         value={text}
       />
       <div className="portal-composer-bar">
-        {!conversationId && (portal.apps.length > 0 || !portal.config.has_default_agent) && (
-          <label className="portal-select">
-            <span>{portal.config.has_default_agent ? t('appPickerOptional') : t('appPicker')}</span>
-            <select disabled={sending || portal.apps.length === 0} onChange={(event) => setAppId(event.target.value)} value={appId}>
-              {portal.config.has_default_agent && <option value="">{portal.config.default_agent_name || t('defaultAgent')}</option>}
-              {portal.apps.length === 0 && !portal.config.has_default_agent && <option value="">{t('noApps')}</option>}
-              {portal.apps.map((app) => <option key={app.id} value={app.id}>{app.name}</option>)}
-            </select>
-          </label>
+        {showAppPicker && (
+          <PortalAppPicker
+            apps={portal.apps}
+            disabled={sending}
+            hasDefaultAgent={portal.config.has_default_agent}
+            onChange={setAppId}
+            onResourceSelect={selectResource}
+            resources={portal.resources}
+            value={appId}
+          />
         )}
         {conversationId && conversation?.app_name && <small className="portal-hint">{conversation.app_name}</small>}
-        <button aria-label={t('send')} className="portal-send" disabled={sending || readonly || !text.trim() || !canAsk} type="submit"><ArrowUp size={16} /></button>
+        <div className="portal-composer-actions">
+          {portal.config.file_upload && <button aria-label={t('home.attachment')} disabled title={t('home.comingSoon')} type="button"><Paperclip size={16} /></button>}
+          {portal.config.voice_input && <button aria-label={t('home.voiceInput')} disabled title={t('home.comingSoon')} type="button"><Mic size={16} /></button>}
+          <button aria-label={t('send')} className="portal-send" disabled={sending || readonly || !text.trim() || !canAsk} type="submit"><ArrowUp size={16} /></button>
+        </div>
       </div>
     </form>
   )
@@ -149,15 +183,41 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     return (
       <section className="portal-home">
         <h1>{t(`greeting.${part}`, { name: portal.userName })}</h1>
-        {!activeAppId && portal.config.has_default_agent && <p><AgentIcon size={20} aria-hidden="true" /> {portal.config.default_agent_name || t('defaultAgent')}</p>}
-        <p className="portal-home-sub">{t('askPrompt')}</p>
+        <p className="portal-home-sub">{t('home.subtitle')}</p>
+        {defaultAgentNotReady && (
+          <div className="portal-notice" role="status">
+            <span className="portal-notice-icon"><AlertTriangle size={18} aria-hidden="true" /></span>
+            <div className="portal-notice-copy">
+              <strong>{t('home.agentUnavailable')}</strong>
+              <span>{t('home.agentUnavailableHint')}</span>
+            </div>
+            <button disabled={noticeSending || noticeSent} onClick={() => void notifyAdmin()} type="button">{noticeSent ? t('home.notifyAdminSent') : t('home.notifyAdmin')}</button>
+          </div>
+        )}
+        {noticeError && <p className="portal-error" role="alert">{noticeError}</p>}
         {composer}
         {suggestions.length > 0 && !readonly && (
           <div aria-label={t('suggested')} className="portal-suggestions">
             {suggestions.map((question) => <button disabled={sending} key={question} onClick={() => void send(question)} type="button">{question}</button>)}
           </div>
         )}
-        {!canAsk && <p className="portal-hint" role="status">{t('noAppsHint')}</p>}
+        {!canAsk && !defaultAgentNotReady && <p className="portal-hint" role="status">{t('noAppsHint')}</p>}
+        {portal.config.nav_app_library && commonApps.length > 0 && (
+          <section className="portal-home-apps">
+            <header>
+              <h2>{t('home.commonApps')}</h2>
+              <Link to="/portal/apps">{t('home.allApps')} <ChevronRight size={14} aria-hidden="true" /></Link>
+            </header>
+            <div className="portal-home-app-grid">
+              {commonApps.map((app) => (
+                <Link className="portal-home-app" key={app.id} to={`/portal?app=${app.id}`}>
+                  <span className="portal-app-icon"><Sparkles size={16} /></span>
+                  <span className="portal-home-app-copy"><strong>{app.name}</strong><small>{app.description || t('projects.noDescription')}</small></span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
         {error && <ChatError error={error} onRetry={(message) => void send(message)} />}
       </section>
     )

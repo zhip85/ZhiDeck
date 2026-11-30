@@ -289,21 +289,20 @@ class PortalResourceTests(PortalChatTests):
                 )
             )
 
-    def test_enterprise_binding_and_employee_acl_are_both_required(self):
+    def test_published_resource_is_granted_to_all_by_default_and_can_be_revoked(self):
         b, name = self.tool()
         ctx = self.principal([b])
         self.publish([b])
         with self.session_factory() as db:
-            self.assertEqual(allowed_bindings(db, ctx.tenant_id, ctx.run_id), {})
-        self.acl(b)
-        with self.session_factory() as db:
             self.assertIn(b["entry_id"], allowed_bindings(db, ctx.tenant_id, ctx.run_id))
             authorize_tool(db, ctx, name)
-        self.publish([])
-        self.acl(b)  # employee permission without enterprise authorization is still insufficient
+        self.acl(b, enabled=False)
         with self.session_factory() as db:
             with self.assertRaises(ApiError):
                 authorize_tool(db, ctx, name)
+        self.publish([])  # publication is still required even with the default grant
+        with self.session_factory() as db:
+            self.assertEqual(allowed_bindings(db, ctx.tenant_id, ctx.run_id), {})
 
     def test_revocation_is_immediate_even_in_a_retained_executor_session(self):
         b, name = self.tool()
@@ -737,6 +736,32 @@ class PortalResourceTests(PortalChatTests):
             ).status_code,
             404,
         )
+
+
+    def test_access_defaults_to_company_wide_before_any_grant_is_saved(self):
+        b, _ = self.tool()
+        state = self.client.get(PATH, headers=self.login("admin")).json()
+        option = next(option for option in state["options"] if option["entry_id"] == b["entry_id"])
+        self.assertEqual((option["access"]["enabled"], option["access"]["audience"]), (True, "all"))
+
+    def test_employee_picker_lists_published_resources_by_kind(self):
+        skill, _ = self.tool()
+        knowledge, _ = self.knowledge()
+        self.publish([skill, knowledge])  # no explicit ACL: published resources are visible to all employees
+        response = self.client.get("/api/v1/portal/me/agent-resources", headers=self.emp())
+        self.assertEqual(response.status_code, 200, response.text)
+        items = response.json()["items"]
+        self.assertEqual({item["kind"] for item in items}, {"skill", "kb"})
+        self.assertIn("Authorized task", [item["name"] for item in items])
+        self.assertIn("Employee handbook", [item["name"] for item in items])
+
+    def test_employee_picker_hides_resources_without_access(self):
+        skill, _ = self.tool()
+        self.publish([skill])
+        self.acl(skill, enabled=False, audience="all")
+        response = self.client.get("/api/v1/portal/me/agent-resources", headers=self.emp())
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["items"], [])
 
 
 def load_tests(loader, _tests, _pattern):

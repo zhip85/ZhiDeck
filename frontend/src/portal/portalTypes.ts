@@ -31,6 +31,7 @@ export type PortalSeat = {
 }
 
 export type PortalAppEntry = { id: string; name: string; description: string; category: string; icon: string; featured: boolean; mode: string; suggested_questions?: string[] }
+export type PortalResourceEntry = { id: string; name: string; description: string; kind: string; app_id: string | null }
 export type PortalConversation = {
   id: string; title: string; app_id: string | null; app_name: string | null; project_id: string | null
   pinned: boolean; last_active_at: string; readonly: boolean

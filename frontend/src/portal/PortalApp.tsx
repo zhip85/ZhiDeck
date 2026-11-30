@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronsUpDown, Hexagon, LayoutGrid, LogOut, Menu, MessageSquarePlus, Search, SquareArrowLeft, User, FolderKanban, X } from 'lucide-react'
+import { ChevronsUpDown, LayoutGrid, LogOut, Menu, MessageSquarePlus, Search, SquareArrowLeft, User, FolderKanban, Sun, X } from 'lucide-react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../api'
@@ -13,12 +13,27 @@ import { PortalLibrary } from './PortalLibrary'
 import { PortalProfile } from './PortalProfile'
 import { PortalSearch } from './PortalSearch'
 import { PortalProvider } from './portalContext'
-import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject, PortalSeat } from './portalTypes'
+import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject, PortalResourceEntry, PortalSeat } from './portalTypes'
 import './portal.css'
 
 function ConversationRoute() {
   const { conversationId = '' } = useParams()
   return <PortalChat conversationId={conversationId} key={conversationId} />
+}
+
+/** Sidebar history is grouped by when it was last used: today / last 7 days / earlier. */
+function groupHistory(conversations: PortalConversation[]) {
+  const startOfToday = new Date()
+  startOfToday.setHours(0, 0, 0, 0)
+  const startOfWeek = startOfToday.getTime() - 7 * 24 * 60 * 60 * 1000
+  const groups = { today: [] as PortalConversation[], week: [] as PortalConversation[], earlier: [] as PortalConversation[] }
+  for (const conversation of [...conversations].sort((a, b) => b.last_active_at.localeCompare(a.last_active_at))) {
+    const active = Date.parse(conversation.last_active_at)
+    if (active >= startOfToday.getTime()) groups.today.push(conversation)
+    else if (active >= startOfWeek) groups.week.push(conversation)
+    else groups.earlier.push(conversation)
+  }
+  return groups
 }
 
 /** The employee-side shell. Everything it shows is decided by the server's /portal/me/config. */
@@ -32,6 +47,7 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
   const [menu, setMenu] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [apps, setApps] = useState<PortalAppEntry[]>([])
+  const [resources, setResources] = useState<PortalResourceEntry[]>([])
   const [conversations, setConversations] = useState<PortalConversation[]>([])
   const [projects, setProjects] = useState<PortalProject[]>([])
   const [defaultAppId, setDefaultAppId] = useState<string | null>(null)
@@ -66,6 +82,7 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
   const reload = useCallback(() => {
     if (!seatReady) return
     apiRequest<PortalAppEntry[]>('/api/v1/portal/me/apps', {}, tenant.id).then(setApps).catch(() => undefined)
+    apiRequest<{ items: PortalResourceEntry[] }>('/api/v1/portal/me/agent-resources', {}, tenant.id).then((result) => setResources(result.items)).catch(() => setResources([]))
     apiRequest<{ items: PortalConversation[] }>('/api/v1/portal/me/conversations?limit=100', {}, tenant.id).then((result) => setConversations(result.items)).catch(() => undefined)
     apiRequest<{ default_app_id: string | null }>('/api/v1/portal/me/profile', {}, tenant.id).then((result) => setDefaultAppId(result.default_app_id)).catch(() => undefined)
     if (projectsOn) apiRequest<PortalProject[]>('/api/v1/portal/me/projects', {}, tenant.id).then(setProjects).catch(() => undefined)
@@ -101,13 +118,21 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
 
   const name = config.portal_name || t('defaultName')
   const pinned = config.nav_pinned ? conversations.filter((c) => c.pinned) : []
-  const recent = conversations.filter((c) => !(config.nav_pinned && c.pinned)).slice(0, 30)
+  const history = groupHistory(conversations)
+  const groups = [
+    ...(config.nav_pinned && pinned.length > 0 ? [{ key: 'pinned', label: t('pinned'), items: pinned }] : []),
+    ...(config.nav_recent ? [
+      { key: 'today', label: t('home.today'), items: history.today },
+      { key: 'week', label: t('home.last7Days'), items: history.week },
+      { key: 'earlier', label: t('home.earlier'), items: history.earlier },
+    ] : []),
+  ]
   const link = ({ isActive }: { isActive: boolean }) => `portal-nav-link${isActive ? ' active' : ''}`
 
   return (
     <PortalProvider
       onSeatLost={loadSeat}
-      value={{ tenantId: tenant.id, config, userName: user.display_name, apps, conversations, projects, defaultAppId, reload }}
+      value={{ tenantId: tenant.id, config, userName: user.display_name, apps, resources, conversations, projects, defaultAppId, reload }}
     >
     <div className="portal portal-shell">
       <header className="portal-mobilebar">
@@ -117,26 +142,22 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
       {drawer && <div className="portal-scrim" onClick={() => setDrawer(false)} />}
       <aside className={`portal-sidebar${drawer ? ' open' : ''}`}>
         <div className="portal-sidebar-head">
-          <Link className="portal-brand" to="/portal"><span className="portal-mark"><Hexagon size={18} strokeWidth={2.2} /></span><strong>{name}</strong></Link>
+          <Link className="portal-brand" to="/portal"><span className="portal-mark"><Sun size={18} strokeWidth={2.2} /></span><strong>{name}</strong></Link>
           <button aria-label={t('closeMenu')} className="portal-drawer-close" onClick={() => setDrawer(false)} type="button"><X size={18} /></button>
         </div>
         <nav aria-label={name} className="portal-nav">
-          <NavLink className={link} end to="/portal"><MessageSquarePlus size={16} />{t('newChat')}</NavLink>
+          <NavLink className={({ isActive }) => `portal-nav-link portal-nav-new${isActive ? ' active' : ''}`} end to="/portal"><MessageSquarePlus size={16} />{t('newChat')}</NavLink>
           {config.nav_search && <NavLink className={link} to="/portal/search"><Search size={16} />{t('search')}</NavLink>}
           {config.nav_projects && <NavLink className={link} to="/portal/projects"><FolderKanban size={16} />{t('projects')}</NavLink>}
           {config.nav_app_library && <NavLink className={link} to="/portal/apps"><LayoutGrid size={16} />{t('apps')}</NavLink>}
         </nav>
         <div className="portal-history">
-          {config.nav_pinned && (
-            <div className="portal-history-group"><small>{t('pinned')}</small>
-              {pinned.length === 0 ? <span>{t('noneYet')}</span> : pinned.map((c) => <PortalConversationItem conversation={c} key={c.id} />)}
+          {groups.every((group) => group.items.length === 0) ? <span>{t('noneYet')}</span> : groups.filter((group) => group.items.length > 0).map((group) => (
+            <div className="portal-history-group" key={group.key}>
+              <small>{group.label}</small>
+              {group.items.map((conversation) => <PortalConversationItem conversation={conversation} key={conversation.id} />)}
             </div>
-          )}
-          {config.nav_recent && (
-            <div className="portal-history-group"><small>{t('recent')}</small>
-              {recent.length === 0 ? <span>{t('noneYet')}</span> : recent.map((c) => <PortalConversationItem conversation={c} key={c.id} />)}
-            </div>
-          )}
+          ))}
         </div>
         <div className="portal-account" ref={menuRef}>
           {menu && (

@@ -80,6 +80,61 @@ def context(db, tenant_id, run_id):
     return frozen, member, snap
 
 
+def visible_to_member(db, member):
+    """Resources the employee may actually use now, for the enterprise-AI app picker.
+
+    Same fail-closed checks as ``allowed_bindings`` (policy, ACL, org scope, app audience, source availability), but
+    evaluated for the signed-in member rather than a frozen run. Returns ``(entry, binding)`` pairs.
+    """
+    policy = resources.policy(db)
+    if not policy.enabled:
+        return []
+    version = resources.live(db, member.tenant_id)
+    if version is None:
+        return []
+    from beework import portal_service
+
+    found = []
+    for binding in version.config["bindings"]:
+        try:
+            entry_id = UUID(str(binding["entry_id"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        entry = db.get(CapabilityEntry, entry_id, populate_existing=True)
+        if entry is None or entry.tenant_id != member.tenant_id or entry.removed_at is not None:
+            continue
+        if entry.kind not in policy.allowed_kinds:
+            continue
+        acl = db.get(PortalResourceAccess, (member.tenant_id, entry_id), populate_existing=True)
+        # No access row is the default grant to every employee; a row can narrow or revoke it.
+        if acl is not None and not acl.enabled:
+            continue
+        if acl is not None and acl.audience == "admins" and member.role != "tenant_admin":
+            continue
+        if acl is not None and acl.audience == "orgs":
+            orgs = set()
+            for value in acl.organization_ids:
+                orgs.update(organization_subtree(db, member.tenant_id, UUID(str(value))))
+            if member.organization_id not in orgs:
+                continue
+        if entry.kind == "agent":
+            try:
+                app = db.get(PortalApp, UUID(str(binding.get("app_id"))))
+            except (TypeError, ValueError):
+                continue
+            if app is None or not portal_service.in_audience(db, member, app):
+                continue
+        try:
+            if entry.kind in resources.FEATURES:
+                resources.ensure_entitlement(db, member.tenant_id, resources.FEATURES[entry.kind])
+            if not resources.available(db, member.tenant_id, entry, binding):
+                continue
+        except ApiError:
+            continue
+        found.append((entry, binding))
+    return found
+
+
 def allowed_bindings(db, tenant_id, run_id):
     ctx = context(db, tenant_id, run_id)
     if ctx is None:
@@ -102,13 +157,13 @@ def allowed_bindings(db, tenant_id, run_id):
             not entry
             or entry.tenant_id != tenant_id
             or entry.kind not in p.allowed_kinds
-            or not acl
-            or not acl.enabled
+            or (acl is not None and not acl.enabled)
         ):
             continue
-        if acl.audience == "admins" and member.role != "tenant_admin":
+        # No access row means all employees may use the published resource.
+        if acl is not None and acl.audience == "admins" and member.role != "tenant_admin":
             continue
-        if acl.audience == "orgs":
+        if acl is not None and acl.audience == "orgs":
             orgs = set()
             for org_id in acl.organization_ids:
                 orgs.update(organization_subtree(db, tenant_id, UUID(org_id)))

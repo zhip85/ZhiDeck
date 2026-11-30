@@ -3,10 +3,13 @@
   "title": "AI Portal",
   "subtitle": "List published agents for employees; they only see the name, description and category — never the type of the underlying resource.",
   "tabs": {
-    "apps": "Apps",
-    "members": "Members",
     "settings": "Portal settings",
-    "login": "Sign-in & identity",
+    "settingsHint": "Configure the default portal assistant and the employee experience together; assistant changes need publishing, experience changes save immediately.",
+    "catalog": "Catalog & access",
+    "catalogHint": "Authorize resources the default portal assistant can use, then package capabilities into employee-facing app entries.",
+    "apps": "App listing",
+    "appsHint": "App cards go live immediately and appear on the home page and in the picker.",
+    "members": "Employees & seats",
     "analytics": "Usage analytics"
   },
   "soon": "Coming soon",
@@ -92,7 +95,7 @@
     "save": "Save settings",
     "brand": {
       "title": "Portal basics",
-      "hint": "Manage the workspace name and default audience for new apps. Configure AI behavior in Default enterprise AI.",
+      "hint": "Manage the workspace name and default audience for new apps. Configure AI behavior in the default portal assistant.",
       "name": "Portal name",
       "namePlaceholder": "{{tenant}} AI",
       "placeholder": "Input hint",
@@ -101,7 +104,7 @@
       "style": "Default answer style",
       "defaultAgent": "Default agent",
       "defaultAgentNone": "None (employees must choose an app)",
-      "defaultAgentHint": "Used only in legacy-agent mode. After choosing a published agent, publish the entry mode in Default enterprise AI to switch."
+      "defaultAgentHint": "Used only in legacy-agent mode. After choosing a published agent, publish the entry mode in the default portal assistant to switch."
     },
     "style": {
       "concise": "Concise",
@@ -284,11 +287,11 @@
     "definitions": "Definitions: only employee-portal runs (source=portal); active employees = distinct employees who made a call; success rate = succeeded / (succeeded + failed), excluding in-flight and cancelled; rating = up / (up + down), hidden until there are ratings; changes compare with the previous period of equal length; “this month” is the UTC calendar month."
   },
   "builtin": {
-    "title": "Default enterprise AI",
+    "title": "Default portal assistant",
     "hint": "Save a draft, then publish. Fields without overrides inherit platform defaults.",
     "loading": "Loading configuration…",
     "mode": "Portal default entry",
-    "builtin": "Built-in enterprise AI",
+    "builtin": "Built-in portal assistant",
     "legacy": "Keep the selected legacy agent",
     "custom": "Enterprise override",
     "inherit": "Inherit platform",
@@ -314,7 +317,7 @@
       "model_policy": "Model strategy",
       "legacy_assistant_id": "Legacy mode agent"
     },
-    "notReady": "Enterprise AI has no available model. Contact your administrator.",
+    "notReady": "The default portal assistant has no available model. Contact your administrator.",
     "preview": "Publication preview",
     "affected": "Affects {{count}} tenants",
     "test": "Test draft",
@@ -331,7 +334,7 @@
     "emptyValue": "(empty)",
     "modelReady": "Chat model is available",
     "validation": {
-      "portal_agent_not_ready": "Enterprise AI has no available model. Contact your administrator.",
+      "portal_agent_not_ready": "The default portal assistant has no available model. Contact your administrator.",
       "portal_default_model_invalid": "Choose an available chat model.",
       "portal_default_agent_invalid": "Configure a published legacy agent in this enterprise first."
     },
@@ -346,16 +349,16 @@
     "legacyAgentHint": "Save with the entry mode, then publish to apply. Existing conversations are unchanged."
   },
   "resources": {
-    "title": "Enterprise AI resource authorization",
+    "title": "Resource authorization",
     "policyTitle": "Portal resource policy and runtime limits",
-    "hint": "No resources are granted by default. Both published enterprise bindings and employee access must permit use. Existing conversations never acquire newly added resources.",
+    "hint": "Published resources are visible to every employee by default. You can narrow the scope or revoke access per resource. Existing conversations never acquire newly added resources.",
     "policyHint": "The platform controls kinds and runtime limits only, without selecting or reading enterprise resources. Save a draft, then publish.",
     "loading": "Loading resource authorization…",
     "enabled": "Enable portal resource execution",
     "maxCalls": "Maximum tool calls per run",
     "timeout": "Run timeout cap (seconds)",
     "employeeAccess": "Employee resource access",
-    "accessHint": "Independent of publication history; changes take effect immediately. Organization scopes include descendants. Delegation also requires app visibility. Only tenant administrators may grant company-wide access.",
+    "accessHint": "Defaults to every employee when nothing is configured. Changes are independent of publication history and take effect immediately. Organization scopes include descendants. Delegation also requires app visibility. Only tenant administrators may grant company-wide access.",
     "accessEnabled": "Allow employees in this scope",
     "scope": "Employee scope",
     "all": "Whole company",

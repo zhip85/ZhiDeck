@@ -1,5 +1,6 @@
 """AI portal — application management for administrators (T-140, 演进 PRD 10.1–10.3)."""
 
+from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -14,7 +15,7 @@ from beework.api.conventions import ApiError, check_row_version, normalize_name
 from beework.api.portal_chat import suggested_questions_of
 from beework.auth import get_tenant_membership, require_csrf
 from beework.db import get_db
-from beework.models import AuditEvent, Membership, Organization, TenantRole, utc_now
+from beework.models import AuditEvent, Membership, Organization, TenantRole, User, utc_now
 from beework.models.assistants import Assistant
 from beework.models.portal import PortalApp, PortalAppOrganization, PortalSettings
 from beework.rbac import flatten_permissions, permissions_for_role, require_tenant_permission
@@ -322,6 +323,38 @@ def my_config(
         default_agent_welcome=agent_config["welcome"] if builtin else "",
         has_console=_can(db, membership, "dashboard:view"),
     )
+
+
+@router.post("/portal/me/model-config/notice", status_code=status.HTTP_204_NO_CONTENT)
+def notice_model_config(
+    membership: Membership = Depends(get_tenant_membership),
+    _: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> Response:
+    """An employee asks the tenant admins to finish the enterprise-agent model setup (employee home notice)."""
+    from beework.models.notifications import InAppNotification
+    from beework.notifications import notify
+
+    user = db.get(User, membership.user_id)
+    name = user.display_name if user else "员工"
+    # One request per employee per day: the button must not become a notification flood.
+    recent = db.scalar(
+        select(InAppNotification.id).where(
+            InAppNotification.tenant_id == membership.tenant_id,
+            InAppNotification.type == "portal.model_config_requested",
+            InAppNotification.params["employee_id"].as_string() == str(membership.user_id),
+            InAppNotification.created_at >= utc_now() - timedelta(hours=24),
+        )
+    )
+    if recent is None:
+        notify(
+            db, tenant_id=membership.tenant_id, role="tenant_admin", type="portal.model_config_requested",
+            title=f"{name} 请求配置企业 AI 模型",
+            body="员工在企业 AI 首页点击了“通知管理员”；请到「平台控制台 → 企业 AI」完成模型配置。",
+            link="/platform/portal-agent", params={"employee_id": str(membership.user_id), "name": name},
+        )
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _seat_state(db: Session, membership: Membership, state: str, source: str | None, auto: bool = False) -> PortalSeatState:

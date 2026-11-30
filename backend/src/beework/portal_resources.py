@@ -1,4 +1,7 @@
-"""Tenant-local published bindings; employee ACLs deliberately do not roll back."""
+"""Tenant-local published bindings; employee ACLs deliberately do not roll back.
+
+No access row means the resource is visible to all employees; an explicit row can narrow or revoke that.
+"""
 
 import hashlib
 import json
@@ -278,8 +281,8 @@ def change(
 def access_state(db, tenant_id, entry_id):
     row = db.get(PortalResourceAccess, (tenant_id, entry_id))
     return {
-        "enabled": row.enabled if row else False,
-        "audience": row.audience if row else "orgs",
+        "enabled": row.enabled if row else True,
+        "audience": row.audience if row else "all",
         "organization_ids": row.organization_ids if row else [],
         "row_version": row.row_version if row else 0,
     }

@@ -147,5 +147,34 @@
   },
   "defaultAgent": "General Q&A",
   "appPickerOptional": "App (optional)",
-  "suggested": "Suggested questions"
+  "suggested": "Suggested questions",
+  "home": {
+    "subtitle": "Ask questions, organize material, draft documents, or pick an AI app below.",
+    "agentUnavailable": "AI is unavailable",
+    "agentUnavailableHint": "Your administrator hasn't configured a model yet. Chat will work once it is set up.",
+    "agentPlaceholder": "Chat will be available once the model is configured",
+    "notifyAdmin": "Notify administrator",
+    "notifyAdminSent": "Administrator notified",
+    "commonApps": "Frequently used AI apps",
+    "allApps": "All apps",
+    "chooseApp": "Choose an app",
+    "searchApps": "Search AI apps",
+    "otherApps": "Other apps",
+    "useDefault": "Use default assistant",
+    "resourcePrompt": "Use \"{{name}}\" to help me: ",
+    "groups": {
+      "agent": "Business agents",
+      "kb": "Knowledge bases",
+      "skill": "Skills",
+      "flow": "Workflows",
+      "tool": "Tools",
+      "other": "Other"
+    },
+    "today": "Today",
+    "last7Days": "Last 7 days",
+    "earlier": "Earlier",
+    "attachment": "Attachment",
+    "voiceInput": "Voice input",
+    "comingSoon": "Coming soon"
+  }
 }

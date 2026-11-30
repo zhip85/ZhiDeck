@@ -41,6 +41,8 @@ from beework.schemas.portal_chat import (
     MessageEntry,
     MessageList,
     PortalAppEntry,
+    PortalResourceEntry,
+    PortalResourceList,
     ProjectBody,
     ProjectDetail,
     ProjectEntry,
@@ -124,6 +126,20 @@ def _project(db: Session, membership: Membership, project_id: UUID) -> PortalPro
 @router.get("/portal/me/apps", response_model=list[PortalAppEntry])
 def my_apps(membership: Membership = seat, db: Session = Depends(get_db)) -> list[PortalAppEntry]:
     return [_app_entry(db, a) for a in portal_service.visible_apps(db, membership)]
+
+
+@router.get("/portal/me/agent-resources", response_model=PortalResourceList)
+def my_agent_resources(membership: Membership = seat, db: Session = Depends(get_db)) -> PortalResourceList:
+    """KB / skill / chatflow / tool entries bound to the enterprise agent and allowed for this employee."""
+    from beework.portal_resource_runtime import visible_to_member
+
+    return PortalResourceList(items=[
+        PortalResourceEntry(
+            id=entry.id, name=entry.name, description=entry.description or entry.intent_description,
+            kind=entry.kind, app_id=UUID(str(binding["app_id"])) if binding.get("app_id") else None,
+        )
+        for entry, binding in visible_to_member(db, membership)
+    ])
 
 
 def suggested_questions_of(db: Session, assistant_id: UUID | None) -> list[str]:

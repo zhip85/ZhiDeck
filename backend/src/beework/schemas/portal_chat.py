@@ -18,6 +18,20 @@ class PortalAppEntry(BaseModel):
     suggested_questions: list[str] = []  # what an empty conversation with this app offers (the agent's own list)
 
 
+class PortalResourceEntry(BaseModel):
+    """A KB / skill / chatflow the enterprise agent may use for this employee, for the app picker."""
+
+    id: UUID
+    name: str
+    description: str
+    kind: str
+    app_id: UUID | None = None  # sub-agent resources map to a portal app
+
+
+class PortalResourceList(BaseModel):
+    items: list[PortalResourceEntry]
+
+
 class AppLibrary(BaseModel):
     items: list[PortalAppEntry]  # featured first
     categories: list[str]  # of the apps this employee can see (not of the search result), for the filter chips

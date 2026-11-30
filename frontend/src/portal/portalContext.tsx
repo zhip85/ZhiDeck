@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { ApiRequestError, apiRequest } from '../api'
-import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject } from './portalTypes'
+import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject, PortalResourceEntry } from './portalTypes'
 
 type PortalState = {
   tenantId: string
   config: PortalConfig
   userName: string
   apps: PortalAppEntry[]
+  resources: PortalResourceEntry[]
   conversations: PortalConversation[]
   projects: PortalProject[]
   defaultAppId: string | null

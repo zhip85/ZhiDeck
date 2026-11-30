@@ -147,5 +147,34 @@
   },
   "defaultAgent": "默认问答",
   "appPickerOptional": "应用（可选）",
-  "suggested": "推荐问题"
+  "suggested": "推荐问题",
+  "home": {
+    "subtitle": "可以提问、整理资料、撰写文档，或在下方选择 AI 应用。",
+    "agentUnavailable": "AI 暂时无法对话",
+    "agentUnavailableHint": "管理员尚未配置可用模型，配置完成后即可使用。",
+    "agentPlaceholder": "模型配置完成后即可开始对话",
+    "notifyAdmin": "通知管理员",
+    "notifyAdminSent": "已通知管理员",
+    "commonApps": "常用 AI 应用",
+    "allApps": "全部应用",
+    "chooseApp": "选择应用",
+    "searchApps": "搜索 AI 应用",
+    "otherApps": "其他应用",
+    "useDefault": "使用默认助手",
+    "resourcePrompt": "请使用「{{name}}」帮我：",
+    "groups": {
+      "agent": "业务智能体",
+      "kb": "知识库",
+      "skill": "技能",
+      "flow": "工作流",
+      "tool": "工具",
+      "other": "其他"
+    },
+    "today": "今天",
+    "last7Days": "7 天内",
+    "earlier": "更早",
+    "attachment": "附件",
+    "voiceInput": "语音输入",
+    "comingSoon": "即将开放"
+  }
 }

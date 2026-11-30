@@ -6,6 +6,7 @@ def compose_config(platform: dict, overrides: dict) -> dict:
     effective = PortalAgentConfig.model_validate(platform).model_dump(mode="json")
     custom = PortalAgentOverrides.model_validate(overrides).model_dump(mode="json", exclude_unset=True)
     mode = custom.pop("mode", None)
+    legacy_assistant_id = custom.pop("legacy_assistant_id", None)
     additional_prompt = custom.pop("additional_prompt", "")
     explicit_model = "model_id" in custom
     model_id = custom.pop("model_id", None)
@@ -16,5 +17,6 @@ def compose_config(platform: dict, overrides: dict) -> dict:
     validated = PortalAgentConfig.model_validate(effective).model_dump(mode="json")
     validated["additional_prompt"] = additional_prompt
     validated["mode"] = mode
+    validated["legacy_assistant_id"] = legacy_assistant_id
     validated["model_explicit"] = explicit_model
     return validated

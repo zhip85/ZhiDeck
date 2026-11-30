@@ -91,8 +91,8 @@
     "previewSoon": "Preview opens once the employee side is live",
     "save": "Save settings",
     "brand": {
-      "title": "Brand and default experience",
-      "hint": "Set the employee-side name, the input hint and default behaviour.",
+      "title": "Portal basics",
+      "hint": "Manage the workspace name and default audience for new apps. Configure AI behavior in Default enterprise AI.",
       "name": "Portal name",
       "namePlaceholder": "{{tenant}} AI",
       "placeholder": "Input hint",
@@ -167,7 +167,24 @@
       "hint": "What happens to employees' existing conversations once an app is delisted; either way no new calls can be started.",
       "readonly": "Keep, readable only (default)",
       "hidden": "Hide"
-    }
+    },
+    "workspaceTitle": "Portal settings",
+    "workspaceHint": "Shape a consistent AI workspace for employees, from the default AI to available features.",
+    "sectionsLabel": "Portal settings sections",
+    "experienceTitle": "Portal experience",
+    "experienceHint": "Manage the portal name, navigation and employee features. Save this section together; publish AI configuration and resource access separately.",
+    "overviewAudience": "Default audience for new apps",
+    "availableResources": "Available resources",
+    "resourceCount": "{{count}} available",
+    "aiStatus": "Default AI",
+    "published": "Published",
+    "initialConfig": "Initial configuration",
+    "saveTogether": "Save together",
+    "publishRequired": "Publish required",
+    "experienceTabHint": "Manage the portal name, navigation and employee features. Save this section to apply immediately.",
+    "aiTabHint": "Configure the default AI entry and conversation experience. Save a draft, then publish to apply to employees.",
+    "resourceTabHint": "Manage enterprise resources and employee access. Publish resource selections; employee access takes effect when saved separately.",
+    "draftToPublish": "Draft → Publish"
   },
   "preview": "Preview employee portal",
   "members": {
@@ -284,7 +301,7 @@
     "rollback": "Roll back to this version",
     "confirmRollback": "Publish this version again?",
     "fields": {
-      "name": "Name",
+      "name": "AI name",
       "icon": "Icon",
       "welcome": "Welcome message",
       "input_placeholder": "Input placeholder",
@@ -294,7 +311,8 @@
       "base_prompt": "Base instructions",
       "mode": "Default entry",
       "model_id": "Model",
-      "model_policy": "Model strategy"
+      "model_policy": "Model strategy",
+      "legacy_assistant_id": "Legacy mode agent"
     },
     "notReady": "Enterprise AI has no available model. Contact your administrator.",
     "preview": "Publication preview",
@@ -316,7 +334,16 @@
       "portal_agent_not_ready": "Enterprise AI has no available model. Contact your administrator.",
       "portal_default_model_invalid": "Choose an available chat model.",
       "portal_default_agent_invalid": "Configure a published legacy agent in this enterprise first."
-    }
+    },
+    "platformHint": "Define the AI identity, conversation experience and instructions inherited by enterprises. Save a draft, then publish.",
+    "versionBadge": "Platform version {{version}}",
+    "effectiveHint": "Published content. Draft changes apply after publishing.",
+    "noHistory": "No publications yet. Save and publish to create a version.",
+    "customShort": "Custom",
+    "inheritanceFor": "Configuration source for {{field}}",
+    "legacyAgent": "Legacy mode agent",
+    "chooseLegacyAgent": "Choose a published agent",
+    "legacyAgentHint": "Save with the entry mode, then publish to apply. Existing conversations are unchanged."
   },
   "resources": {
     "title": "Enterprise AI resource authorization",
@@ -360,6 +387,25 @@
       "skill": "Skill",
       "dify_workflow": "Dify workflow",
       "dify_chatflow": "Dify chatflow"
-    }
+    },
+    "search": "Search agents, skills or knowledge bases",
+    "filterType": "Filter by resource type",
+    "allTypes": "All types",
+    "selectedCount": "{{count}} selected",
+    "noMatches": "No matching resources. Adjust your search or filters.",
+    "accessOff": "Not granted",
+    "categoriesLabel": "Resource categories",
+    "categories": {
+      "all": "All",
+      "knowledge": "Knowledge bases",
+      "agents": "Business agents",
+      "tools": "Skills & tools",
+      "flows": "Flows"
+    },
+    "categoryCounts": "{{selected}} selected, {{available}} available",
+    "categoryCountsHint": "Category counts: selected / available; selections include unavailable resources",
+    "selectedOnly": "Selected only",
+    "matchingCount": "{{count}} resources shown",
+    "clearFilters": "Clear filters"
   }
 }

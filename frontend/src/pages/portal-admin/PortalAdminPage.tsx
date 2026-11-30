@@ -67,8 +67,8 @@ export function PortalAdminPage({ tenant }: { tenant: TenantMembership }) {
       <div className="page-heading">
         <div>
           <span className="eyebrow">{t('eyebrow')}</span>
-          <h1>{t('title')}</h1>
-          <p>{t('subtitle')}</p>
+          <h1>{t(tab === 'settings' ? 'settings.workspaceTitle' : 'title')}</h1>
+          <p>{t(tab === 'settings' ? 'settings.workspaceHint' : 'subtitle')}</p>
         </div>
         <a className="secondary-button" href="/portal" rel="noopener" target="_blank"><ExternalLink size={15} />{t('preview')}</a>
       </div>

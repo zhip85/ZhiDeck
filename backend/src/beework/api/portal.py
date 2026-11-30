@@ -251,7 +251,7 @@ def put_settings(
     if payload.row_version != (row.row_version if row else 0):  # 0 = this tenant has never saved settings
         who = f"{row.updated_by} " if row and row.updated_by else "其他人"
         raise ApiError(409, "conflict.stale", f"该对象已被 {who}修改，请刷新后重试")
-    values = {name: getattr(payload, name) for name in portal_service.SETTING_FIELDS}
+    values = {name: getattr(before, name) if name in {"default_assistant_id", "input_placeholder", "answer_style"} and name not in payload.model_fields_set else getattr(payload, name) for name in portal_service.SETTING_FIELDS}
     if values["default_assistant_id"] is not None and db.scalar(
         select(Assistant.id).where(
             Assistant.id == values["default_assistant_id"], Assistant.tenant_id == membership.tenant_id,
@@ -292,13 +292,15 @@ def my_config(
     """What the employee side reads: brand and switches, none of the administrative fields."""
     body, _row = portal_service.load_settings(db, membership.tenant_id)
     data = body.model_dump(exclude={"default_audience", "portal_name", "default_assistant_id"})
+    from beework import portal_agent_settings
+    agent_config = portal_agent_settings.effective(db, membership.tenant_id)
+    legacy_id = agent_config["legacy_assistant_id"]
+    body.default_assistant_id = UUID(legacy_id) if legacy_id else None
     has_default = body.default_assistant_id is not None and db.scalar(
         select(Assistant.id).where(Assistant.id == body.default_assistant_id, Assistant.tenant_id == membership.tenant_id,
                                    Assistant.deleted_at.is_(None), Assistant.status == "published")
     ) is not None
-    from beework import portal_agent_settings
     from beework.portal_agent_runtime import model_for
-    agent_config = portal_agent_settings.effective(db, membership.tenant_id)
     builtin = agent_config["mode"] == "builtin" or (agent_config["mode"] is None and body.default_assistant_id is None)
     questions = suggested_questions_of(db, body.default_assistant_id) if has_default else []
     ready = True

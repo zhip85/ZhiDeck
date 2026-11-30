@@ -26,7 +26,16 @@ def effective(db: Session, tenant_id: UUID) -> dict:
     if result["mode"] is None:
         row = db.get(PortalAgentSettings, scope_of(tenant_id))
         result["mode"] = "legacy_assistant" if row and row.legacy_mode else "builtin"
+    result["legacy_assistant_id"] = legacy_id(db, tenant_id, tenant.config if tenant else {})
     return result
+
+
+def legacy_id(db: Session, tenant_id: UUID, values: dict) -> str | None:
+    if "legacy_assistant_id" in values:
+        return values["legacy_assistant_id"]
+    from beework.models.portal import PortalSettings
+    old = db.get(PortalSettings, tenant_id)
+    return str(old.default_assistant_id) if old and old.default_assistant_id else None
 
 
 def state(db: Session, tenant_id: UUID | None) -> dict:
@@ -87,6 +96,10 @@ def change(db: Session, tenant_id: UUID | None, actor_id: UUID, expected: int, *
     schema = PortalAgentOverrides if tenant_id else PortalAgentConfig
     values = schema.model_validate(values).model_dump(mode="json", exclude_unset=bool(tenant_id))
     if tenant_id:
+        if "legacy_assistant_id" in values and values["legacy_assistant_id"]:
+            validate_legacy_reference(db, tenant_id, values["legacy_assistant_id"])
+        if publish:
+            values["legacy_assistant_id"] = legacy_id(db, tenant_id, values)
         compose_config(live(db, None).config if live(db, None) else {}, values)
     if publish:
         validate_publication(db, tenant_id, values)
@@ -118,8 +131,8 @@ def validate_publication(db: Session, tenant_id: UUID | None, values: dict) -> N
         if model is None or model.model_type != "chat" or model.status != "healthy":
             raise ApiError(422, "portal.default_model_invalid", "请选择可用的对话模型")
     if tenant_id:
-        from beework.models.assistants import Assistant
-        from beework.models.portal import PortalSettings
+        if values.get("legacy_assistant_id"):
+            validate_legacy_reference(db, tenant_id, values["legacy_assistant_id"])
         combined = compose_config(live(db, None).config if live(db, None) else {}, values)
         if combined["mode"] is None:
             combined["mode"] = effective(db, tenant_id)["mode"]
@@ -127,7 +140,16 @@ def validate_publication(db: Session, tenant_id: UUID | None, values: dict) -> N
             from beework.portal_agent_runtime import model_for
             model_for(db, tenant_id, combined)
         if combined["mode"] == "legacy_assistant":
-            portal = db.get(PortalSettings, tenant_id)
-            assistant = db.get(Assistant, portal.default_assistant_id) if portal and portal.default_assistant_id else None
-            if assistant is None or assistant.tenant_id != tenant_id or assistant.deleted_at is not None or assistant.status != "published":
-                raise ApiError(422, "portal.default_agent_invalid", "请先配置本企业已发布的兼容智能体")
+            validate_legacy_reference(db, tenant_id, legacy_id(db, tenant_id, values))
+
+
+def validate_legacy_reference(db: Session, tenant_id: UUID, assistant_id: str | None) -> None:
+    from beework.models.assistants import Assistant
+
+    if assistant_id:
+        assistant = db.get(Assistant, UUID(assistant_id))
+        if assistant is None or assistant.tenant_id != tenant_id or assistant.deleted_at is not None:
+            raise ApiError(404, "not_found", "未找到指定智能体")
+        if assistant.status == "published":
+            return
+    raise ApiError(422, "portal.default_agent_invalid", "请选择本企业已发布的兼容智能体")

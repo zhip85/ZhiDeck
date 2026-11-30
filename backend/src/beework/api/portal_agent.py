@@ -32,6 +32,8 @@ def _state(db, member):
         from beework.models import Tenant
         from beework.tenant_access import tenant_access_mode
         tenant = db.get(Tenant, member.tenant_id)
+        from beework.models.assistants import Assistant
+        result["assistant_options"] = [{"id": str(a.id), "name": a.name} for a in db.scalars(select(Assistant).where(Assistant.tenant_id == member.tenant_id, Assistant.deleted_at.is_(None), Assistant.status == "published").order_by(Assistant.name))]
         result["can_edit"] = _can(db, member, "portal:edit") and tenant_access_mode(tenant.status, member.role) == "full"
     else:
         result["can_edit"] = True
@@ -139,6 +141,8 @@ def _preview(db, tenant_id, payload):
                   if overrides.get(str(tid), {}).get("mode", "legacy_assistant" if tid in legacy else "builtin") == "builtin"]
         affected = {key: sum(("model_id" if key == "model_policy" else key) not in config for config in active) for key in changed}
     previous_effective = portal_agent_settings.effective(db, tenant_id) if tenant_id else before
+    if tenant_id:
+        effective["legacy_assistant_id"] = portal_agent_settings.legacy_id(db, tenant_id, values)
     if tenant_id and effective["mode"] is None:
         effective["mode"] = previous_effective["mode"]
     errors = []

@@ -291,8 +291,9 @@ def _unavailable() -> ApiError:
 
 def _default_agent(db: Session, membership: Membership) -> UUID:
     """The published agent the administrator chose for plain questions; without one, an app has to be chosen."""
-    settings_, _row = portal_service.load_settings(db, membership.tenant_id)
-    assistant_id = settings_.default_assistant_id
+    from beework import portal_agent_settings
+    legacy_id = portal_agent_settings.effective(db, membership.tenant_id)["legacy_assistant_id"]
+    assistant_id = UUID(legacy_id) if legacy_id else None
     usable = assistant_id is not None and db.scalar(
         select(Assistant.id).where(Assistant.id == assistant_id, Assistant.tenant_id == membership.tenant_id,
                                    Assistant.deleted_at.is_(None), Assistant.status == "published")

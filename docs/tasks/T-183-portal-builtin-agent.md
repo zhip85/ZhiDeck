@@ -144,3 +144,9 @@
 - 合并后按 UTC 与真实 PostgreSQL，复验 test_portal_agent_config、test_portal_agent_settings、test_portal_builtin_chat、test_portal_agent_postgres、test_portal_chat、test_knowledge_retrieval、test_observability，**120 tests / OK（198.655s）**。覆盖门户、知识检索与主线 Worker 指标修复。合入前 T-183 1949 项完整门禁记录保留，本轮集成未重复全量。
 - 合并后的全后端 Ruff、前端 tsc / lint / i18n / build 通过；前端使用独立临时容器与现有依赖，不替换运行中的服务。PRD 第 24 章状态同步为 T-183 验收通过 / T-184 待开发；未改变产品规则。
 - 已合入本地 main，未推送；没有将常规业务数据库升级或切换验收服务源目录。最终部署迁移需执行到新的合并 head。
+
+## 2026-11-30 后续整合：默认 AI 与门户体验
+
+- 用户批准按职责拆分：兼容智能体选择移入默认企业 AI，随草稿 / 发布 / 回滚版本化，原字段只作存量兼容；门户体验省略旧默认智能体 / 输入提示 / 回答风格时保留现值。无新迁移。
+- 新增 4 项接口与运行入口回归，门户专项 69 项通过；完整门禁与限制见 [本轮整合记录](../qa/portal-settings-consolidation-2026-11-30/README.md)。
+- 这是已验收 T-183 的后续开发记录，不继承旧验收结论；本轮待独立验收，已提交，未合入 / 推送，不修改原 T-183 已完成状态。

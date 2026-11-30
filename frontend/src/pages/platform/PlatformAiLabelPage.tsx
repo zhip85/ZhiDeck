@@ -1,3 +1,4 @@
+import { ScanEye, MessageSquareText, ShieldCheck, Save } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
@@ -32,7 +33,7 @@ export function PlatformAiLabelPage() {
     void load()
   }, [load])
 
-  if (!form || !settings) return <section className="settings-page"><p>{error || t('aiLabel.loading')}</p></section>
+  if (!form || !settings) return <section className="settings-page">{error ? <p role="alert">{error} <button className="text-button" type="button" onClick={() => void load()}>{t('assistants:retry')}</button></p> : <p role="status">{t('aiLabel.loading')}</p>}</section>
 
   const update = (patch: Partial<Form>) => { setForm({ ...form, ...patch }); setNotice('') }
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(settings))
@@ -56,11 +57,12 @@ export function PlatformAiLabelPage() {
   }
 
   return (
-    <section className="settings-page">
-      <header className="page-header"><div><h1>{t('aiLabel.title')}</h1><p>{t('aiLabel.subtitle')}</p></div></header>
+    <section className="settings-page platform-ai-label">
+      <header className="page-header ai-settings-heading"><div className="ai-settings-title"><span className="ai-settings-icon"><ScanEye size={24} /></span><div><h1>{t('aiLabel.title')}</h1><p>{t('aiLabel.subtitle')}</p></div></div></header>
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
-      <div className="panel mail-settings">
+      <div className="ai-label-layout"><div className="panel ai-settings-card ai-label-form">
+        <div className="ai-settings-card-heading"><h2>{t('aiLabel.appearance')}</h2><p>{t('aiLabel.appearanceHint')}</p></div>
         <label>{t('aiLabel.textZh')}<input maxLength={40} onChange={(event) => update({ text_zh: event.target.value })} value={form.text_zh} /></label>
         <label>{t('aiLabel.textEn')}<input maxLength={80} onChange={(event) => update({ text_en: event.target.value })} value={form.text_en} /></label>
         <label>{t('aiLabel.position')}
@@ -69,15 +71,17 @@ export function PlatformAiLabelPage() {
           </select>
         </label>
         <label>{t('aiLabel.imPrefix')}<input maxLength={80} onChange={(event) => update({ im_prefix: event.target.value })} value={form.im_prefix} /><small>{t('aiLabel.imPrefixHint')}</small></label>
-        <div className="ai-label-preview" aria-label={t('aiLabel.preview')}>
-          <strong>{t('aiLabel.preview')}</strong>
-          {form.position === 'bubble_corner' && <small>{sample}</small>}
-          <div className="ai-label-bubble">{t('aiLabel.sampleReply')}</div>
-          {form.position === 'bubble_footer' && <small>{sample}</small>}
-        </div>
-        <p className="usage-hint">{t('aiLabel.legal')}</p>
-        <div className="plans-actions"><button className="primary-button" disabled={!dirty || saving} onClick={() => void save()} type="button">{saving ? t('aiLabel.saving') : t('aiLabel.save')}</button></div>
-      </div>
+
+        <div className="ai-settings-actions"><span className="ai-settings-save-status">{t(dirty ? 'aiLabel.unsaved' : 'aiLabel.upToDate')}</span><button className="primary-button" disabled={!dirty || saving} onClick={() => void save()} type="button"><Save size={16} />{saving ? t('aiLabel.saving') : t('aiLabel.save')}</button></div>
+      </div><aside className="ai-label-preview-column">
+        <section className="panel ai-settings-card"><div className="ai-settings-card-heading"><h2><MessageSquareText size={18} />{t('aiLabel.preview')}</h2><p>{t('aiLabel.previewHint')}</p></div>
+          <div className="ai-label-chat-stage"><div className="ai-label-chat-avatar"><ScanEye size={18} /></div><div className="ai-label-chat-message">
+            <div className="ai-label-chat-bubble">{form.position === 'bubble_corner' && <span className="ai-label-chat-badge">{sample}</span>}<p>{t('aiLabel.sampleReply')}</p>{form.position === 'bubble_footer' && <span className="ai-label-chat-footer">{sample}</span>}</div>
+          </div></div>
+          <div className="ai-label-im-preview"><span>{t('aiLabel.imPreview')}</span><p><strong>{form.im_prefix}</strong> {t('aiLabel.sampleReply')}</p></div>
+        </section>
+        <div className="ai-label-compliance"><ShieldCheck size={20} /><p>{t('aiLabel.legal')}</p></div>
+      </aside></div>
     </section>
   )
 }

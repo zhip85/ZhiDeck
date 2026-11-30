@@ -367,7 +367,13 @@
     "saved": "已保存，新的回复立即使用新文案。",
     "loading": "加载中…",
     "loadFailed": "加载失败",
-    "saveFailed": "保存失败"
+    "saveFailed": "保存失败",
+    "appearance": "标识样式",
+    "appearanceHint": "统一设置各渠道的标识文案与呈现方式。",
+    "previewHint": "预览随编辑即时更新，保存后应用至渠道。",
+    "imPreview": "IM 渠道预览",
+    "unsaved": "有未保存的更改",
+    "upToDate": "已与保存的配置一致"
   },
   "tenantCompletion": {
     "company": "企业信息",

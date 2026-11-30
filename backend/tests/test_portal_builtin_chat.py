@@ -51,7 +51,10 @@ class PortalBuiltinChatTests(PortalChatTests):
             settings._lock(db, UUID(str(self.ids["tenant"])))
         with self.session_factory.begin() as db:
             row = db.get(PortalSettings, UUID(str(self.ids["tenant"])))
-            row.default_assistant_id = None  # SET NULL after a source is deleted
+            row.default_assistant_id = None  # Legacy storage no longer owns the published selection.
+            from beework.models import utc_now
+            from beework.models.assistants import Assistant
+            db.get(Assistant, UUID(self.assistant_id)).deleted_at = utc_now()
         response = self.send(self.emp(), app_id=None)
         self.assertEqual(response.status_code, 422, response.text)
         self.assertEqual(response.json()["code"], "portal.no_default_agent")

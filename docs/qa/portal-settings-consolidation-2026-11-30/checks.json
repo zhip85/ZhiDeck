@@ -1,0 +1,88 @@
+{
+  "date": "2026-11-30",
+  "branch": "fix/platform-ai-settings-ui",
+  "development": "implemented, pending independent acceptance",
+  "full": {
+    "tests": 2008,
+    "seconds": 907.417,
+    "result": "passed",
+    "migrations": "upgrade/check/downgrade/upgrade passed",
+    "timezone": "UTC",
+    "database": "beework_portal_consolidation",
+    "dashboard_p95_ms": {
+      "overview": 181.8,
+      "report": 102.6
+    }
+  },
+  "targeted": {
+    "tests": 69,
+    "seconds": 80.914,
+    "result": "passed",
+    "new_tests": 4
+  },
+  "ruff": "passed",
+  "frontend": {
+    "typecheck": "passed",
+    "lint": "passed with existing warnings",
+    "build": "passed with existing chunk warning",
+    "renderer": "passed",
+    "portal_dictionary_key_parity": "passed",
+    "repository_i18n": "failed: concurrent members dictionary key mismatch",
+    "style": "failed: 5 pre-existing non-token font sizes"
+  },
+  "gateway": "not passed: first missing review prerequisite; second existing enabled models not eligible under current catalog",
+  "cleanup": {
+    "local_test_tenant": "active",
+    "temporary_loopback_api": "stopped",
+    "no_new_containers": true,
+    "ordinary_api_ready": 200
+  },
+  "real_provider_calls_this_round": false,
+  "browser_acceptance": "not completed for current consolidation",
+  "logs": {
+    "full": {
+      "path": "local-artifacts/portal-consolidation-full-verified.log",
+      "sha256": "57ff2cc16663bea180a8f33e3caae7ab9ad9c097c2889c647d5d642a70e7ea5b"
+    },
+    "previous_full_failure": {
+      "path": "local-artifacts/portal-consolidation-full-final.log",
+      "sha256": "206bcb6e15d328937981784b38941c91c3bab74d134249029c1295f58f3080c8"
+    },
+    "targeted": {
+      "path": "local-artifacts/portal-consolidation-targeted-final.log",
+      "sha256": "ac9c66d9cab9dc82bae0b680c509efc3c551fde6ce7592f14476c0c445e1b2f0"
+    },
+    "build": {
+      "path": "local-artifacts/portal-consolidation-build-current.log",
+      "sha256": "10a9fef0444fb54d562da88672e842b0797d2c010baf7a586d12fa41883f51ea"
+    },
+    "renderer": {
+      "path": "local-artifacts/portal-consolidation-renderer.log",
+      "sha256": "d4220f5bd638693ffe6e6076b57759a7367ea6db8df5cecb4cdbdeabf7e0ef05"
+    },
+    "i18n_failure": {
+      "path": "local-artifacts/portal-consolidation-i18n-current.log",
+      "sha256": "33f3c6116f73bc4b966cd9b6ba431ed495a2905c313242c56410b04a8cd9ffcc"
+    },
+    "style_failure": {
+      "path": "local-artifacts/portal-consolidation-ui-extra.log",
+      "sha256": "0a2326c9f4acee815d7e5fceeafa38e6b1e160f7370e75286e20ca2cc42b2c69"
+    },
+    "gateway_missing_review": {
+      "path": "local-artifacts/portal-consolidation-gateway.log",
+      "sha256": "049b23defb5bce138f4faa19ef89291e8e98501254f9913645bbdeba94ce25b1"
+    },
+    "gateway_model_environment_failure": {
+      "path": "local-artifacts/portal-consolidation-gateway-verified.log",
+      "sha256": "8bfe92ea86d159e921ee20c89e82879933b9c5b3795a73e2c9e9848c7ea0b44b"
+    }
+  },
+  "submission_snapshot": {
+    "tree_before_documentation_update": "892a44650c7630307de5262446d0d398c8d7547b",
+    "typecheck": "passed",
+    "build": "passed",
+    "lint": "passed with 12 warnings",
+    "i18n": "passed (31 namespaces)",
+    "scope": "staged changes only, excluding other agents uncommitted files"
+  }
+}

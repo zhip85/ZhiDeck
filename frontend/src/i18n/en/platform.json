@@ -367,7 +367,13 @@
     "saved": "Saved. New replies use the new wording at once.",
     "loading": "Loading…",
     "loadFailed": "Could not load",
-    "saveFailed": "Could not save"
+    "saveFailed": "Could not save",
+    "appearance": "Label appearance",
+    "appearanceHint": "Set consistent wording and placement across channels.",
+    "previewHint": "Preview updates as you edit. Save to apply to channels.",
+    "imPreview": "IM channel preview",
+    "unsaved": "Unsaved changes",
+    "upToDate": "Matches saved settings"
   },
   "tenantCompletion": {
     "company": "Company",

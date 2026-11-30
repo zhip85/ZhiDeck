@@ -40,6 +40,7 @@ class PortalAgentOverrides(BaseModel):
     suggested_questions: list[str] = Field(default_factory=list, max_length=6)
     answer_style: Literal["concise", "balanced", "detailed"] = "balanced"
     mode: Literal["builtin", "legacy_assistant"] = "builtin"
+    legacy_assistant_id: UUID | None = None
     additional_prompt: str = Field(default="", max_length=3900)
     model_id: UUID | None = None
 

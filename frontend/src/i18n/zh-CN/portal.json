@@ -91,8 +91,8 @@
     "previewSoon": "员工端上线后开放预览",
     "save": "保存设置",
     "brand": {
-      "title": "品牌与默认体验",
-      "hint": "设置员工端名称、输入提示和默认行为。",
+      "title": "门户基础设置",
+      "hint": "管理工作空间名称与新建应用的默认可见范围；AI 行为在“默认企业 AI”中配置。",
       "name": "门户名称",
       "namePlaceholder": "{{tenant}} AI",
       "placeholder": "输入框提示语",
@@ -167,7 +167,24 @@
       "hint": "应用下架后，员工已有的会话如何处理；无论选哪种，都不能再发起新的调用。",
       "readonly": "保留，只读可看（默认）",
       "hidden": "隐藏"
-    }
+    },
+    "workspaceTitle": "门户设置",
+    "workspaceHint": "为员工配置一致的 AI 工作空间，从默认 AI 到功能入口统一管理。",
+    "sectionsLabel": "门户设置分区",
+    "experienceTitle": "门户体验",
+    "experienceHint": "管理门户名称、导航与员工功能。此区域统一保存，AI 配置与资源授权需在各自区域单独发布。",
+    "overviewAudience": "新建应用默认范围",
+    "availableResources": "可授权资源",
+    "resourceCount": "{{count}} 项可用",
+    "aiStatus": "默认 AI",
+    "published": "已发布",
+    "initialConfig": "内置初始配置",
+    "saveTogether": "统一保存",
+    "publishRequired": "需发布",
+    "experienceTabHint": "管理门户名称、导航与员工功能。本页设置统一保存，保存后立即生效。",
+    "aiTabHint": "配置员工打开门户后的默认 AI 入口与对话体验。修改先保存为草稿，发布后对员工生效。",
+    "resourceTabHint": "控制门户内可调用的企业资源与员工访问范围。资源列表需发布；员工范围单独保存后立即生效。",
+    "draftToPublish": "草稿 → 发布"
   },
   "preview": "预览员工端",
   "members": {
@@ -284,7 +301,7 @@
     "rollback": "回滚至此版本",
     "confirmRollback": "确认以此版本重新发布？",
     "fields": {
-      "name": "名称",
+      "name": "AI 名称",
       "icon": "图标标识",
       "welcome": "欢迎语",
       "input_placeholder": "输入提示语",
@@ -294,7 +311,8 @@
       "base_prompt": "基础提示词",
       "mode": "默认入口",
       "model_id": "模型",
-      "model_policy": "模型策略"
+      "model_policy": "模型策略",
+      "legacy_assistant_id": "兼容模式智能体"
     },
     "notReady": "企业 AI 尚未配置可用模型，请联系企业管理员。",
     "preview": "发布预览",
@@ -316,7 +334,16 @@
       "portal_agent_not_ready": "企业 AI 尚未配置可用模型，请联系企业管理员。",
       "portal_default_model_invalid": "请选择可用的对话模型。",
       "portal_default_agent_invalid": "请先配置本企业已发布的兼容智能体。"
-    }
+    },
+    "platformHint": "定义企业默认继承的 AI 名称、对话体验和基础要求。保存草稿后发布生效。",
+    "versionBadge": "平台版本 {{version}}",
+    "effectiveHint": "以下为已发布的内容，草稿在发布后生效。",
+    "noHistory": "尚无发布记录，保存并发布后将在这里显示。",
+    "customShort": "自定义",
+    "inheritanceFor": "{{field}}的配置来源",
+    "legacyAgent": "兼容模式智能体",
+    "chooseLegacyAgent": "请选择已发布的智能体",
+    "legacyAgentHint": "与入口模式一起保存草稿、发布后生效；不改变已有会话。"
   },
   "resources": {
     "title": "企业 AI 资源授权",
@@ -360,6 +387,25 @@
       "skill": "技能",
       "dify_workflow": "Dify 工作流",
       "dify_chatflow": "Dify 对话流"
-    }
+    },
+    "search": "搜索智能体、技能或知识库",
+    "filterType": "按资源类型筛选",
+    "allTypes": "全部类型",
+    "selectedCount": "{{count}} 项已选择",
+    "noMatches": "没有匹配的资源，请调整搜索或筛选条件。",
+    "accessOff": "未授权",
+    "categoriesLabel": "资源分类",
+    "categories": {
+      "all": "全部",
+      "knowledge": "知识库",
+      "agents": "业务智能体",
+      "tools": "技能与工具",
+      "flows": "流程"
+    },
+    "categoryCounts": "已选择 {{selected}} 项，可用 {{available}} 项",
+    "categoryCountsHint": "分类数量：已选择 / 可用；已选择包含已失效资源",
+    "selectedOnly": "仅看已选择",
+    "matchingCount": "显示 {{count}} 项资源",
+    "clearFilters": "清除筛选"
   }
 }

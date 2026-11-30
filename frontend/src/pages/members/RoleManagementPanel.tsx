@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Plus,
   X,
 } from 'lucide-react'
 import { apiRequest } from '../../api'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import type { Organization, PermissionCatalog, RoleDraft, TenantRole } from '../../types'
 
 export function RoleManagementPanel({
@@ -20,10 +22,12 @@ export function RoleManagementPanel({
   tenantId: string
   onRolesChanged: (roles: TenantRole[]) => void
 }) {
+  const { t } = useTranslation('members')
   const [draft, setDraft] = useState<RoleDraft | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [assistantChoices, setAssistantChoices] = useState<{ id: string; name: string }[]>([])
+  const [deleting, setDeleting] = useState<TenantRole | null>(null)
 
   useEffect(() => {
     if (draft?.scope !== 'assistant') return
@@ -92,7 +96,7 @@ export function RoleManagementPanel({
   }
 
   async function deleteRole(role: TenantRole) {
-    if (!role.id || !window.confirm(`删除角色“${role.name}”？此操作不可撤销。`)) return
+    if (!role.id) return
     setError('')
     try {
       await apiRequest<void>(`/api/v1/roles/${role.id}`, { method: 'DELETE' }, tenantId)
@@ -162,7 +166,7 @@ export function RoleManagementPanel({
                   <button
                     className="text-action danger-text-action"
                     disabled={role.member_count > 0}
-                    onClick={() => void deleteRole(role)}
+                    onClick={() => setDeleting(role)}
                     type="button"
                   >删除</button>
                 </span>
@@ -171,6 +175,7 @@ export function RoleManagementPanel({
           </article>
         ))}
       </div>
+      {deleting && <ConfirmDialog title={t('confirm.deleteRoleTitle')} body={t('confirm.deleteRoleBody', { name: deleting.name })} danger onCancel={() => setDeleting(null)} onConfirm={async () => { await deleteRole(deleting); setDeleting(null) }} />}
       {draft && (
         <form className="role-editor" onSubmit={(event) => void saveRole(event)}>
           <div className="role-editor-heading">

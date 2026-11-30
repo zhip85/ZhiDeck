@@ -25,6 +25,7 @@
   "editApp": "Edit AI app",
   "loading": "Loading…",
   "loadFailed": "Failed to load",
+  "partialLoadFailed": "Some content failed to load. Retry, or continue editing the rest.",
   "actionFailed": "The action failed. Please try again.",
   "empty": "No portal apps yet. Add a published agent, then list it for employees.",
   "emptyFiltered": "No matching apps",
@@ -49,6 +50,7 @@
   "audienceLabel": "Visible to",
   "pickOrganizations": "Pick the organizations (their sub-organizations included)",
   "noOrganizations": "No organizations to choose from",
+  "orgsLoadFailed": "Could not load organizations. Please retry.",
   "featured": "Feature this app for employees",
   "category": {
     "efficiency": "Productivity",

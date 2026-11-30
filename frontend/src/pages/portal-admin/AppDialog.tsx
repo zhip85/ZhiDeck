@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
+import { useDialogFocus } from '../../components/useDialogFocus'
 import type { TenantMembership } from '../../types'
 import { PRESET_CATEGORIES } from './types'
 import type { Audience, PortalApp, SourceEntry } from './types'
@@ -19,20 +20,42 @@ export function AppDialog({ tenant, app, onClose, onSaved }: { tenant: TenantMem
   const [description, setDescription] = useState(app?.description ?? '')
   const [category, setCategory] = useState(app?.category ?? t(`category.${PRESET_CATEGORIES[1]}`))
   const [audience, setAudience] = useState<Audience>(app?.audience ?? 'all')
-  const [audienceTouched, setAudienceTouched] = useState(Boolean(app))
+  const audienceTouched = useRef(Boolean(app))
   const [orgIds, setOrgIds] = useState<string[]>(app?.organization_ids ?? [])
   const [featured, setFeatured] = useState(app?.featured ?? false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [loadWarning, setLoadWarning] = useState('')
+  const [sourcesFailed, setSourcesFailed] = useState(false)
+  const [orgsFailed, setOrgsFailed] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const locked = app?.status === 'listed'
+  const dialogRef = useDialogFocus<HTMLFormElement>(() => { if (!saving) onClose() })
 
   useEffect(() => {
-    apiRequest<{ items: SourceEntry[] }>('/api/v1/portal/app-sources', {}, tenant.id).then((r) => setSources(r.items)).catch(() => setSources([]))
-    // New apps start with the audience the administrator chose as the portal default (T-141).
-    if (!app) apiRequest<{ default_audience: Audience }>('/api/v1/portal/settings', {}, tenant.id).then((r) => setAudience((current) => (audienceTouched ? current : r.default_audience))).catch(() => undefined)
-    apiRequest<{ organizations: Org[] }>('/api/v1/organizations', {}, tenant.id).then((r) => setOrgs(r.organizations)).catch(() => setOrgs([]))
+    let active = true
+    setLoading(true)
+    setLoadWarning('')
+    setSourcesFailed(false)
+    setOrgsFailed(false)
+    // Load independently: a failure in one lookup must not blank the form or block editing the others.
+    Promise.allSettled([
+      apiRequest<{ items: SourceEntry[] }>('/api/v1/portal/app-sources', {}, tenant.id),
+      app ? Promise.resolve(null) : apiRequest<{ default_audience: Audience }>('/api/v1/portal/settings', {}, tenant.id),
+      apiRequest<{ organizations: Org[] }>('/api/v1/organizations', {}, tenant.id),
+    ]).then(([sourceResult, settings, organizations]) => {
+      if (!active) return
+      if (sourceResult.status === 'fulfilled') setSources(sourceResult.value.items)
+      else setSourcesFailed(true)
+      if (organizations.status === 'fulfilled') setOrgs(organizations.value.organizations)
+      else setOrgsFailed(true)
+      if (settings.status === 'fulfilled' && settings.value && !audienceTouched.current) setAudience(settings.value.default_audience)
+      if ([sourceResult, settings, organizations].some((result) => result.status === 'rejected')) setLoadWarning(t('partialLoadFailed'))
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenant.id])
+  }, [tenant.id, loadAttempt])
 
   const presets = PRESET_CATEGORIES.map((key) => t(`category.${key}`))
   const categoryOptions = presets.includes(category) || !category ? presets : [category, ...presets] // keep a custom historical value
@@ -67,10 +90,12 @@ export function AppDialog({ tenant, app, onClose, onSaved }: { tenant: TenantMem
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="presentation">
-      <form aria-labelledby="portal-app-title" aria-modal="true" className="create-modal portal-app-dialog" onClick={(event) => event.stopPropagation()} onSubmit={(event) => void submit(event)} role="dialog">
+    <div className="modal-backdrop" onClick={() => { if (!saving) onClose() }} role="presentation">
+      <form ref={dialogRef} tabIndex={-1} aria-labelledby="portal-app-title" aria-modal="true" className="create-modal portal-app-dialog" onClick={(event) => event.stopPropagation()} onSubmit={(event) => void submit(event)} role="dialog">
         <span className="eyebrow">AI PORTAL</span>
         <h2 id="portal-app-title">{t(app ? 'editApp' : 'addApp')}</h2>
+        {loading && <p role="status">{t('loading')}</p>}
+        {!loading && loadWarning && <p className="notice-warn" role="status">{loadWarning} <button className="text-button" onClick={() => setLoadAttempt((value) => value + 1)} type="button">{t('assistants:retry')}</button></p>}
         <label className="kb-field">
           <span>{t('source')} <em>*</em></span>
           <select disabled={locked} onChange={(event) => pickSource(event.target.value)} required value={sourceKey}>
@@ -78,7 +103,7 @@ export function AppDialog({ tenant, app, onClose, onSaved }: { tenant: TenantMem
             {app && app.source_id && !selected && <option value={sourceKey}>{app.source_name ?? t('sourceMissing')}</option>}
             {sources.map((entry) => <option key={`${entry.source_type}:${entry.source_id}`} value={`${entry.source_type}:${entry.source_id}`}>{entry.name}</option>)}
           </select>
-          <small>{locked ? t('sourceLocked') : sources.length === 0 ? t('noSources') : t('sourceHint')}</small>
+          <small>{locked ? t('sourceLocked') : sourcesFailed ? t('loadFailed') : !loading && sources.length === 0 ? t('noSources') : t('sourceHint')}</small>
         </label>
         <label className="kb-field">
           <span>{t('appName')} <em>*</em></span>
@@ -97,7 +122,7 @@ export function AppDialog({ tenant, app, onClose, onSaved }: { tenant: TenantMem
           </label>
           <label className="kb-field">
             <span>{t('audienceLabel')}</span>
-            <select onChange={(event) => { setAudienceTouched(true); setAudience(event.target.value as Audience) }} value={audience}>
+            <select onChange={(event) => { audienceTouched.current = true; setAudience(event.target.value as Audience) }} value={audience}>
               <option value="all">{t('audience.all')}</option>
               <option value="orgs">{t('audience.orgs')}</option>
               <option value="admins">{t('audience.admins')}</option>
@@ -113,14 +138,15 @@ export function AppDialog({ tenant, app, onClose, onSaved }: { tenant: TenantMem
                 {org.name}
               </label>
             ))}
-            {orgs.length === 0 && <small>{t('noOrganizations')}</small>}
+            {orgsFailed && <small className="form-error">{t('orgsLoadFailed')}</small>}
+            {!loading && !orgsFailed && orgs.length === 0 && <small>{t('noOrganizations')}</small>}
           </fieldset>
         )}
         <label className="portal-featured"><input checked={featured} onChange={(event) => setFeatured(event.target.checked)} type="checkbox" /> {t('featured')}</label>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="confirm-actions">
           <button className="secondary-button" disabled={saving} onClick={onClose} type="button">{t('cancel')}</button>
-          <button className="primary-button" disabled={saving || !sourceKey || !name.trim()} type="submit">{saving ? t('saving') : t(app ? 'save' : 'addAndKeepDraft')}</button>
+          <button className="primary-button" disabled={loading || saving || !sourceKey || !name.trim()} type="submit">{saving ? t('saving') : t(app ? 'save' : 'addAndKeepDraft')}</button>
         </div>
       </form>
     </div>

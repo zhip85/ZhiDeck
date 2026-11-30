@@ -193,7 +193,7 @@ h3 { font-size: var(--fs-md); }
   box-shadow: 0 0 0 3px var(--mint);
 }
 
-:where(main, .create-modal) :where(input, textarea)::placeholder { color: #9aa6a1; }
+:where(main, .create-modal) :where(input, textarea)::placeholder { color: var(--muted); }
 
 :where(main) :where(input, select, textarea):disabled { background: #f6f8f6; color: var(--muted); cursor: not-allowed; }
 

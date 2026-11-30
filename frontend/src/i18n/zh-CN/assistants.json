@@ -93,6 +93,7 @@
     "cancel": "取消",
     "confirm": "确认",
     "working": "处理中…",
+    "failed": "操作失败，请重试",
     "discardTitle": "放弃未保存的内容？",
     "discardBody": "关闭后当前填写的内容不会保留。",
     "discard": "放弃",

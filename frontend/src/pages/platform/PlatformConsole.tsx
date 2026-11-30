@@ -97,7 +97,6 @@ export function PlatformConsole({
           <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} end title={collapsed ? t('overviewPage') : undefined} to="/platform">
             <LayoutDashboard size={18} strokeWidth={1.8} /><span>{t('overviewPage')}</span>
           </NavLink>
-        </nav>
         <div className="nav-caption nav-caption-lower">{t('opsData')}</div>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('tenants') : undefined} to="/platform/tenants">
           <Building2 size={18} strokeWidth={1.8} /><span>{t('tenants')}</span>
@@ -141,6 +140,7 @@ export function PlatformConsole({
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('auditPage') : undefined} to="/platform/audit">
           <FileText size={18} strokeWidth={1.8} /><span>{t('auditPage')}</span>
         </NavLink>
+        </nav>
         <div className="sidebar-spacer" />
         <HelpLink card url={user.help_center_url} />
         </div>

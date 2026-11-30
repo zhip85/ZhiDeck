@@ -449,8 +449,6 @@ function App() {
             </NavLink>
             </Fragment>
           ))}
-        </nav>
-
         <div className="nav-caption nav-caption-lower">{t('nav:manage')}</div>
         {canViewOperations && (
           <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:operations') : undefined} to="/operations">
@@ -506,6 +504,7 @@ function App() {
             <span>{t('nav:platform')}</span>
           </NavLink>
         )}
+        </nav>
 
         <div className="sidebar-spacer" />
         {hasPermission('capabilities:view') && <div className="plan-card">

@@ -66,7 +66,6 @@
 .portal-notice button:disabled { opacity: 0.7; cursor: default; }
 .portal-notice-error { margin: -4px 0 0; }
 .portal-composer { width: 100%; display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-card); text-align: left; }
-.portal-composer-welcome { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); }
 .portal-composer textarea { width: 100%; resize: none; border: 0; outline: 0; font: inherit; font-size: var(--fs-md); background: transparent; color: var(--ink); }
 .portal-composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .portal-app-picker-wrap { position: relative; }

@@ -10,6 +10,7 @@
 4. `docs/BeeWork-PRD.md` 中任务引用的章节编号；有疑问再看 `docs/BeeWork-prototype.html`。
    **2026-11-10 起**：演进 PRD `docs/PRD-ai-portal-and-agent-evolution.md`（约 1000 行，可整篇读）与原型 `docs/ai-portal-prototype.html` 优先于原 PRD；任务规格里的“演进 PRD x.y”指它。界面上只有“智能体”（= 原助理），Chatflow / Workflow 在“流程画布”。
 5. `docs/development-status.md`：当前实现状态与已知限制。
+6. 涉及新建或修改前端页面时，必读 `docs/design-system.md`：按其中的页面、交互和验收要求实现并记录检查结果。
 
 ## 工作流程
 
@@ -42,6 +43,7 @@ docker compose exec api python /app/scripts/check_gateway_e2e.py   # 涉及模�
 - 锁租户行用 `api.common.lock_tenant`，不要对 `tenants` 用裸 `with_for_update()`。
 - 模型调用只经 LiteLLM，知识检索只经知识引擎（Dify；RAGFlow 为可选实现，未验证），追踪只经 Langfuse；不要在 BeeWork 里自建这些能力，也不要读写它们的内部存储。
 - 不提交任何真实密钥；不修改 `.env`。
+- 新建前端功能页面必须遵守 `docs/design-system.md`；修改现有页面时，对本次改动范围适用，不借机重做无关页面。例外按规范中的例外流程处理。
 - 不顺手重构与任务无关的代码；发现问题写进完成记录的“遗留问题”。
 
 ## 读取大文件

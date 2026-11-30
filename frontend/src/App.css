@@ -5080,12 +5080,14 @@ tr.selected { background: var(--brand-soft); }
 @media (max-width: 760px) {
   .sidebar-scroll, .sidebar-footer { display: contents; }
   .sidebar-scroll[data-more='true'] { -webkit-mask-image: none; mask-image: none; }
-  .sidebar .primary-nav, .platform-sidebar .primary-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .sidebar .primary-nav::-webkit-scrollbar { display: none; }
+  .sidebar .primary-nav, .platform-sidebar .primary-nav { flex: 1 1 0; min-width: 0; justify-content: flex-start; overflow-x: auto; scrollbar-width: thin; }
+  .sidebar .primary-nav .nav-link, .platform-sidebar .primary-nav .nav-link { flex: 0 0 auto; gap: 6px; white-space: nowrap; }
+  .sidebar .primary-nav .nav-link > span:not(.nav-count), .platform-sidebar .primary-nav .nav-link > span:not(.nav-count) { display: inline; }
+  .sidebar .nav-group-caption, .platform-sidebar .nav-group-caption, .sidebar-copyright { display: none; }
   .main-area, .platform-main, .page-content { min-width: 0; }
   .settings-tabs { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
   .table-wrap { overflow-x: auto; }
-  .sidebar, .platform-sidebar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .sidebar, .platform-sidebar { overflow: hidden; }
   .sidebar-toggle { display: none; }
   .page-heading { flex-wrap: wrap; gap: 12px; }
   .settings-page > *, .usage-page > *, .privacy-page > * { min-width: 0; }  /* a grid item as wide as its table would stretch the whole page */

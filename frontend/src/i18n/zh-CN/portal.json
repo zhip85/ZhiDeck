@@ -25,6 +25,7 @@
   "editApp": "编辑 AI 应用",
   "loading": "加载中…",
   "loadFailed": "加载失败",
+  "partialLoadFailed": "部分内容加载失败，请重试；其余内容可正常编辑。",
   "actionFailed": "操作失败，请稍后重试",
   "empty": "还没有门户应用。添加一个已发布的智能体，再上架给员工。",
   "emptyFiltered": "没有匹配的应用",
@@ -49,6 +50,7 @@
   "audienceLabel": "可见范围",
   "pickOrganizations": "选择可见的组织（含其下级组织）",
   "noOrganizations": "没有可选择的组织",
+  "orgsLoadFailed": "组织列表加载失败，请重试",
   "featured": "在员工端推荐此应用",
   "category": {
     "efficiency": "效率工具",

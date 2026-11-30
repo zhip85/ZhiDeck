@@ -93,6 +93,7 @@
     "cancel": "Cancel",
     "confirm": "Confirm",
     "working": "Working…",
+    "failed": "The action failed. Please try again.",
     "discardTitle": "Discard unsaved changes?",
     "discardBody": "What you have entered will be lost when you close.",
     "discard": "Discard",

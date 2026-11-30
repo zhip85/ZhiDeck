@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Building2,
   Plus,
@@ -8,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { apiRequest } from '../../api'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RoleManagementPanel } from './RoleManagementPanel'
 import { roleLabel } from '../../roles'
 import type { CreatedMemberInvitation, MemberInvitation, Organization, PermissionCatalog, TenantMember, TenantMembership, TenantRole } from '../../types'
@@ -21,6 +23,7 @@ export function MembersPage({
   currentUserId: string
   onMembershipChanged: () => Promise<void>
 }) {
+  const { t } = useTranslation('members')
   const [members, setMembers] = useState<TenantMember[]>([])
   const [invitations, setInvitations] = useState<MemberInvitation[]>([])
   const [seatLimit, setSeatLimit] = useState(0)
@@ -41,6 +44,7 @@ export function MembersPage({
   const [creatingOrganization, setCreatingOrganization] = useState(false)
   const [editingOrganizationId, setEditingOrganizationId] = useState('')
   const [editedOrganizationName, setEditedOrganizationName] = useState('')
+  const [confirmation, setConfirmation] = useState<{ title: string; body: string; action: () => Promise<void> } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -145,7 +149,6 @@ export function MembersPage({
   }
 
   async function revokeInvitation(invitation: MemberInvitation) {
-    if (!window.confirm(`撤销发送给 ${invitation.email} 的邀请？旧邀请链接将立即失效。`)) return
     setError('')
     try {
       await apiRequest<void>(
@@ -176,8 +179,6 @@ export function MembersPage({
 
   async function changeMemberStatus(member: TenantMember) {
     const status = member.status === 'active' ? 'suspended' : 'active'
-    const action = status === 'suspended' ? '暂停' : '恢复'
-    if (!window.confirm(`${action}${member.display_name}？${status === 'suspended' ? '其当前登录会话将立即失效。' : '恢复操作需要有可用席位。'}`)) return
     setUpdatingMember(member.id)
     setError('')
     try {
@@ -191,14 +192,13 @@ export function MembersPage({
       }
       await refreshMembers()
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : `${action}成员失败`)
+      setError(requestError instanceof Error ? requestError.message : t(status === 'suspended' ? 'error.suspend' : 'error.restore'))
     } finally {
       setUpdatingMember('')
     }
   }
 
   async function removeMember(member: TenantMember) {
-    if (!window.confirm(`移除 ${member.display_name}？该操作不能撤销；其企业成员关系将删除。`)) return
     setUpdatingMember(member.id)
     setError('')
     try {
@@ -210,7 +210,7 @@ export function MembersPage({
       await refreshMembers()
       await onMembershipChanged()
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '移除成员失败')
+      setError(requestError instanceof Error ? requestError.message : t('error.remove'))
     } finally {
       setUpdatingMember('')
     }
@@ -294,7 +294,6 @@ export function MembersPage({
   }
 
   async function deleteOrganization(organization: Organization) {
-    if (!window.confirm(`删除部门“${organization.name}”？此操作不可撤销。`)) return
     setError('')
     try {
       await apiRequest<void>(
@@ -406,7 +405,7 @@ export function MembersPage({
                     <button className="text-action" onClick={() => void resendInvitation(invitation)} type="button">重新生成</button>
                   )}
                   {invitationStatus === 'pending' && (
-                    <button className="text-action danger-action" onClick={() => void revokeInvitation(invitation)} type="button">撤销</button>
+                    <button className="text-action danger-action" onClick={() => setConfirmation({ title: t('confirm.revokeTitle'), body: t('confirm.revokeBody', { name: invitation.email }), action: () => revokeInvitation(invitation) })} type="button">{t('revoke')}</button>
                   )}
                 </div>
               )
@@ -476,7 +475,7 @@ export function MembersPage({
                         <button
                           aria-label={`删除${organization.name}`}
                           className="icon-button organization-delete"
-                          onClick={() => void deleteOrganization(organization)}
+                          onClick={() => setConfirmation({ title: t('confirm.deleteDepartmentTitle'), body: t('confirm.deleteDepartmentBody', { name: organization.name }), action: () => deleteOrganization(organization) })}
                           type="button"
                         ><Trash2 size={14} /></button>
                       </span>
@@ -574,20 +573,20 @@ export function MembersPage({
                         </select>
                       ) : <span className="role-text">{roleLabel(member.role, member.custom_role_name)}</span>}
                     </td>
-                    <td><span className={`member-status ${member.status === 'active' ? 'active' : 'inactive'}`}><i />{member.status === 'active' ? '启用' : '已暂停'}</span></td>
+                    <td><span className={`member-status ${member.status === 'active' ? 'active' : 'inactive'}`}><i />{member.status === 'active' ? t('active') : t('suspended')}</span></td>
                     <td className="member-actions-cell">
                       <button
                         className="text-action"
                         disabled={updatingMember === member.id}
-                        onClick={() => void changeMemberStatus(member)}
+                        onClick={() => setConfirmation({ title: t(member.status === 'active' ? 'confirm.suspendTitle' : 'confirm.restoreTitle'), body: t(member.status === 'active' ? 'confirm.suspendBody' : 'confirm.restoreBody', { name: member.display_name }), action: () => changeMemberStatus(member) })}
                         type="button"
-                      >{member.status === 'active' ? '暂停' : '恢复'}</button>
+                      >{member.status === 'active' ? t('suspend') : t('restore')}</button>
                       <button
                         className="text-action danger-action"
                         disabled={updatingMember === member.id}
-                        onClick={() => void removeMember(member)}
+                        onClick={() => setConfirmation({ title: t('confirm.removeTitle'), body: t('confirm.removeBody', { name: member.display_name }), action: () => removeMember(member) })}
                         type="button"
-                      >移除</button>
+                      >{t('remove')}</button>
                     </td>
                   </tr>
                 ))}
@@ -596,6 +595,7 @@ export function MembersPage({
           </div>
         )}
       </div>
+      {confirmation && <ConfirmDialog title={confirmation.title} body={confirmation.body} danger onCancel={() => setConfirmation(null)} onConfirm={async () => { await confirmation.action(); setConfirmation(null) }} />}
     </section>
   )
 }

@@ -146,7 +146,6 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
   const composer = (
     <form className="portal-composer" onSubmit={(event) => { event.preventDefault(); void send(text) }}>
-      {!activeAppId && empty && portal.config.default_agent_welcome && <p className="portal-composer-welcome">{portal.config.default_agent_welcome}</p>}
       <textarea
         aria-label={t('inputLabel')}
         ref={inputRef}
@@ -183,7 +182,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     return (
       <section className="portal-home">
         <h1>{t(`greeting.${part}`, { name: portal.userName })}</h1>
-        <p className="portal-home-sub">{t('home.subtitle')}</p>
+        <p className="portal-home-sub">{!activeAppId && portal.config.default_agent_welcome ? portal.config.default_agent_welcome : t('home.subtitle')}</p>
         {defaultAgentNotReady && (
           <div className="portal-notice" role="status">
             <span className="portal-notice-icon"><AlertTriangle size={18} aria-hidden="true" /></span>

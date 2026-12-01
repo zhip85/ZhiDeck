@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -122,9 +122,28 @@ class ApiTestCallRequest(BaseModel):
 
 
 class SkillCheck(BaseModel):
-    key: Literal["structure", "executables", "secrets", "dependencies"]
+    key: Literal["structure", "executables", "secrets", "dependencies", "steps"]
     status: Literal["pending", "running", "passed", "warning", "failed"]
     issues: list[dict] = Field(default_factory=list)
+
+
+class SkillStep(BaseModel):
+    id: str
+    call: str
+    depends_on: list[str] = Field(default_factory=list)
+    on_error: Literal["fail", "skip", "retry"] = "fail"
+    args: dict = Field(default_factory=dict)
+
+
+class SkillWorkflow(BaseModel):
+    """A step-type Skill's declaration, read-only in the detail page (T-164)."""
+
+    name: str = ""
+    description: str = ""
+    uses: list[str] = Field(default_factory=list)
+    inputs: dict = Field(default_factory=dict)
+    steps: list[SkillStep] = Field(default_factory=list)
+    output: Any = None
 
 
 class SkillDetail(BaseModel):
@@ -138,6 +157,29 @@ class SkillDetail(BaseModel):
     checks: list[SkillCheck] = Field(default_factory=list)
     checked_at: datetime | None = None
     enable_warning: str | None = None
+    workflow: SkillWorkflow | None = None
+    workflow_writes: bool = False
+
+
+class SkillRunRequest(BaseModel):
+    inputs: dict = Field(default_factory=dict)
+    confirmed: bool | None = None  # the whole run's writes are confirmed once, at the Skill level
+
+
+class SkillRunStep(BaseModel):
+    id: str
+    status: Literal["ok", "error", "skipped"]
+    content: str = ""
+    code: str | None = None
+    ms: int = 0
+
+
+class SkillRunResult(BaseModel):
+    ok: bool
+    status: Literal["ok", "error", "cancelled", "confirmation_required"]
+    content: str = ""
+    code: str | None = None
+    steps: list[SkillRunStep] = Field(default_factory=list)
 
 
 class SkillUpdateRequest(BaseModel):

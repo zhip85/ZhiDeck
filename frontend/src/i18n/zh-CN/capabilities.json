@@ -134,7 +134,27 @@
       "structure": "包结构与清单",
       "executables": "危险脚本与可执行文件",
       "secrets": "密钥与敏感信息",
-      "dependencies": "权限与外部依赖"
+      "dependencies": "权限与外部依赖",
+      "steps": "步骤编排"
+    },
+    "workflow": {
+      "title": "步骤（{{count}}）",
+      "hint": "按依赖关系执行；互不依赖的步骤并行。脚本与本页都不会被执行。",
+      "uses": "调用的能力",
+      "dependsOn": "依赖",
+      "writes": "包含写操作，运行前需确认",
+      "run": "试运行",
+      "inputs": "输入（JSON）",
+      "invalidInputs": "输入必须是 JSON 对象",
+      "running": "运行中…",
+      "confirm": "该 Skill 的步骤会修改数据，确认后才会真正调用",
+      "confirmButton": "确认运行",
+      "output": "输出",
+      "state": {
+        "ok": "成功",
+        "error": "失败",
+        "skipped": "已跳过"
+      }
     },
     "state": {
       "pending": "等待",

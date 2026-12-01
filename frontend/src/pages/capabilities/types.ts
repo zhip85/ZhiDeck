@@ -45,8 +45,12 @@ export type ApiDetail = {
 export type ApiParseResult = { ok: boolean; tool_count: number; tools: ApiTool[]; error: string | null; line: number | null }
 export type ApiCallResult = { ok: boolean; status: 'ok' | 'error' | 'cancelled' | 'confirmation_required'; content: string; code: string | null; capability: Capability | null }
 
-export type SkillCheck = { key: 'structure' | 'executables' | 'secrets' | 'dependencies'; status: 'pending' | 'running' | 'passed' | 'warning' | 'failed'; issues: Record<string, unknown>[] }
-export type SkillDetail = { builtin: boolean; platform_active: boolean; filename: string; size_bytes: number; files: Record<string, unknown>[]; has_scripts: boolean; security_status: 'pending' | 'running' | 'passed' | 'failed'; checks: SkillCheck[]; checked_at: string | null; enable_warning: string | null }
+export type SkillCheck = { key: 'structure' | 'executables' | 'secrets' | 'dependencies' | 'steps'; status: 'pending' | 'running' | 'passed' | 'warning' | 'failed'; issues: Record<string, unknown>[] }
+export type SkillStep = { id: string; call: string; depends_on: string[]; on_error: 'fail' | 'skip' | 'retry'; args: Record<string, unknown> }
+export type SkillWorkflow = { name: string; description: string; uses: string[]; inputs: Record<string, unknown>; steps: SkillStep[]; output: unknown }
+export type SkillDetail = { builtin: boolean; platform_active: boolean; filename: string; size_bytes: number; files: Record<string, unknown>[]; has_scripts: boolean; security_status: 'pending' | 'running' | 'passed' | 'failed'; checks: SkillCheck[]; checked_at: string | null; enable_warning: string | null; workflow: SkillWorkflow | null; workflow_writes: boolean }
+export type SkillRunStep = { id: string; status: 'ok' | 'error' | 'skipped'; content: string; code: string | null; ms: number }
+export type SkillRunResult = { ok: boolean; status: 'ok' | 'error' | 'cancelled' | 'confirmation_required'; content: string; code: string | null; steps: SkillRunStep[] }
 
 export type Capability = {
   id: string

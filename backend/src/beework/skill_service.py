@@ -6,16 +6,26 @@ skill's own load tool when it needs them (CAP-027). Scripts in a package are sto
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from threading import Lock
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from beework import file_store, malware, skill_package
+from beework import file_store, malware, skill_package, skill_workflow
 from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS, MountItem
 from beework.models.capabilities import Capability, PlatformSkill, Skill
 from beework.object_store import tenant_key
-from beework.tools.executor import PROVIDERS, ToolContext, ToolError, ToolOutput, ToolSpec
+from beework.tools.executor import (
+    PROVIDERS,
+    ToolConfirmationRequired,
+    ToolContext,
+    ToolError,
+    ToolOutput,
+    ToolSpec,
+    invoke_tool,
+)
 from beework.worker.queue import enqueue, job_handler
 
 MAX_RESOURCE_CHARS = 64_000
@@ -84,6 +94,15 @@ def store_package(skill: Skill, filename: str, data: bytes, package: skill_packa
     file_store.save(key, data)
     skill.package_key, skill.filename, skill.size_bytes = key, filename[:200], len(data)
     skill.manifest, skill.has_scripts = package.manifest[:300], package.has_scripts
+    workflow = None
+    if package.workflow_raw is not None and package.workflow_error is None:
+        try:
+            workflow = skill_workflow.parse_workflow(package.workflow_raw).to_dict()
+        except skill_workflow.WorkflowError:
+            workflow = None
+    # A step-type Skill is kept as a declaration now; whether it writes is recomputed against the registry by the check.
+    skill.workflow = workflow
+    skill.workflow_writes = workflow is not None
     skill.security_status, skill.checks, skill.checked_at = "pending", skill_package.pending_checks(), None
     skill.scan_status, skill.scan_signature = "scanning", None
 
@@ -101,7 +120,7 @@ ON_PASSED: list[Callable[[Session, Capability, Skill], None]] = []
 
 @job_handler("skills.security_check")
 def security_check_job(db: Session, payload: dict) -> None:
-    """Runs the four checks one after another, committing after each so the page can show N/4 (CAP-023). A newer file
+    """Runs the checks one after another, committing after each so the page can show N/total (CAP-023). A newer file
     makes this run obsolete: it stops without touching the newer state."""
     skill = db.get(Skill, UUID(payload["capability_id"]))
     if skill is None or skill.package_version != payload["version"] or skill.package_key is None:
@@ -137,7 +156,23 @@ def security_check_job(db: Session, payload: dict) -> None:
         results.append({"key": key, "status": "running", "issues": []})
         skill.checks = results + skill_package.pending_checks()[len(results):]
         db.commit()
-        status, issues = skill_package.CHECKS[key](package)
+        if key == "steps":
+            # The graph itself first, then the references — those need this tenant's registry (T-164).
+            if package.workflow_error:
+                status, issues = "failed", [{"path": "skill.yaml", "reason": package.workflow_error}]
+                workflow, writes = None, False
+            else:
+                from beework.capability_registry import ensure_backfilled
+
+                ensure_backfilled(db, skill.tenant_id)
+                status, issues, workflow, writes = skill_workflow.check(db, skill.tenant_id, package.workflow_raw)
+            if status == "passed" and workflow is not None:
+                skill.workflow = workflow.to_dict()
+            else:
+                skill.workflow = None
+            skill.workflow_writes = writes if status == "passed" else False
+        else:
+            status, issues = skill_package.CHECKS[key](package)
         results[-1] = {"key": key, "status": status, "issues": issues[:50]}
         skill.checks = results + skill_package.pending_checks()[len(results):]
         db.commit()
@@ -224,7 +259,27 @@ def tool_name(capability_id: UUID) -> str:
     return f"skill:{capability_id}"
 
 
-def _spec(cap: Capability) -> ToolSpec:
+def _workflow_of(skill: Skill) -> skill_workflow.Workflow | None:
+    if not skill.workflow:
+        return None
+    try:
+        return skill_workflow.parse_workflow(skill.workflow)
+    except skill_workflow.WorkflowError:
+        return None
+
+
+def _spec(db: Session, cap: Capability, skill: Skill) -> ToolSpec:
+    workflow = _workflow_of(skill)
+    if workflow is not None:
+        # Read the write flag live: a referenced capability may have become a write since the last check, and a write must
+        # never slip through without the confirmation the executor asks for when ``writes`` is set.
+        writes = skill_workflow.referenced_writes(db, cap.tenant_id, workflow.uses)
+        return ToolSpec(
+            name=tool_name(cap.id), source="skill", capability_id=cap.id,
+            parameters=workflow.inputs or {"type": "object", "properties": {}},
+            writes=writes,
+            description=f"执行 Skill「{cap.name}」的步骤：{cap.description}"[:300],
+        )
     return ToolSpec(
         name=tool_name(cap.id), source="skill", capability_id=cap.id,
         parameters={"type": "object", "properties": {"resource": {"type": "string", "maxLength": 300}}, "additionalProperties": False},
@@ -234,11 +289,63 @@ def _spec(cap: Capability) -> ToolSpec:
 
 def skill_tool_specs(db: Session, tenant_id: UUID, capability_ids: list[UUID]) -> list[ToolSpec]:
     """What the model sees of the mounted skills: name + description, as one load tool per skill (CAP-027)."""
-    return [_spec(cap) for cap, skill in _rows(db, tenant_id, capability_ids) if is_usable(db, cap, skill)]
+    return [_spec(db, cap, skill) for cap, skill in _rows(db, tenant_id, capability_ids) if is_usable(db, cap, skill)]
+
+
+def run_workflow(
+    db: Session, ctx: ToolContext, workflow: skill_workflow.Workflow, inputs: dict[str, Any], *,
+    tool: str, skill_capability_id: UUID, confirmed: bool | None = None,
+) -> skill_workflow.WorkflowRun:
+    """Execute the declared steps through the controlled executor: every step is a normal tool call, inside its own session
+    (layers run in parallel), allowed only for the capabilities the Skill declared in ``uses``."""
+    try:
+        entries = skill_workflow.resolve_refs(db, ctx.tenant_id, workflow.uses)
+    except skill_workflow.WorkflowError as exc:
+        raise ToolError("tool.skill_workflow", exc.reason) from exc
+    names = {ref: skill_workflow.tool_name_for(entry) for ref, entry in entries.items()}
+    writes = skill_workflow.referenced_writes(db, ctx.tenant_id, workflow.uses, strict=True)
+    if writes and confirmed is not True:
+        if confirmed is None:
+            raise ToolConfirmationRequired({
+                "tool": tool,
+                "description": "该 Skill 的步骤会修改数据，确认后才会真正调用",
+                "steps": [step.id for step in workflow.steps],
+            })
+        raise ToolError("tool.cancelled", "用户取消")
+    step_names = {step.id: names[step.call] for step in workflow.steps}
+    allowed = frozenset(names.values())
+    bind = db.get_bind()
+    counter = Lock()
+    # Preserve nested invocation indices within a single run. The outer call allocator and
+    # nested Skill contexts share this offset, preventing idempotency-key collisions.
+    call_index_base = ctx._calls
+
+    def call(name: str, args: dict[str, Any], step: skill_workflow.Step) -> skill_workflow.StepRun:
+        with counter:
+            index = ctx.next_index()
+        with Session(bind=bind) as step_db:
+            step_ctx = ToolContext(
+                tenant_id=ctx.tenant_id, allowed=allowed, run_id=ctx.run_id, conversation_id=ctx.conversation_id,
+                assistant_id=ctx.assistant_id, end_user=ctx.end_user, depth=ctx.depth + 1,
+                environment=ctx.environment, check_stop=ctx.check_stop, guard_output=ctx.guard_output,
+                span=ctx.span, deadline=ctx.deadline, sleep=ctx.sleep,
+                skill_id=skill_capability_id, step_id=step.id,
+                call_index_base=index,
+            )
+            result = invoke_tool(step_db, step_ctx, name, args, confirmed=True, call_index=index)
+        return skill_workflow.StepRun(
+            step.id, "ok" if result.status == "ok" else "error", result.content, result.code,
+        )
+
+    return skill_workflow.execute(
+        workflow, inputs, step_names, call,
+        span_for=lambda step: ctx.span(f"skill.{workflow.name or tool}.{step.id}"),
+        check_stop=ctx.check_stop, deadline=ctx.deadline,
+    )
 
 
 class SkillProvider:
-    """``skill:{capability id}`` — loading instructions is a read; nothing is executed."""
+    """``skill:{capability id}`` — loading instructions is a read; a step-type Skill runs its declared calls."""
 
     def lookup(self, db: Session, ctx: ToolContext, name: str) -> ToolSpec | None:
         try:
@@ -248,11 +355,21 @@ class SkillProvider:
         rows = _rows(db, ctx.tenant_id, [cap_id])
         if not rows or not is_usable(db, *rows[0]):
             return None
-        return _spec(rows[0][0])
+        return _spec(db, *rows[0])
 
     def execute(self, db: Session, ctx: ToolContext, spec: ToolSpec, args: dict) -> ToolOutput:
         skill = db.get(Skill, spec.capability_id)
         assert skill is not None
+        workflow = _workflow_of(skill)
+        if workflow is not None:
+            try:
+                run = run_workflow(
+                    db, ctx, workflow, args, tool=spec.name,
+                    skill_capability_id=skill.capability_id, confirmed=True,
+                )
+            except skill_workflow.StepFailed as exc:
+                raise ToolError(exc.step.code or "tool.failed", f"步骤 {exc.step.id} 失败：{exc.step.content}"[:300]) from exc
+            return ToolOutput(content=run.content, response_bytes=len(run.content.encode("utf-8")))
         text = skill_text(db, skill, args.get("resource"))
         platform = platform_of(db, skill)
         if platform is not None and platform.slug in LOAD_HOOKS:

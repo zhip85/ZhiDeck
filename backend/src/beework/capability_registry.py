@@ -90,10 +90,16 @@ def _from_capability(session: Session, cap: Capability) -> list[Desired]:
         ]
     if cap.kind == "skill":
         skill = session.get(Skill, cap.id)
+        workflow = (skill.workflow if skill is not None else None) or None
+        parameters = (
+            workflow.get("inputs") or {"type": "object", "properties": {}}
+            if workflow
+            else {"type": "object", "properties": {"resource": {"type": "string", "maxLength": 300}}, "additionalProperties": False}
+        )
         return [
-            Desired("skill", "", _clip(cap.name, 200), _clip(cap.description, 500),
-                    {"type": "object", "properties": {"resource": {"type": "string", "maxLength": 300}}, "additionalProperties": False},
-                    meta={"source_name": cap.name, "builtin": bool(skill and skill.platform_skill_id)})
+            Desired("skill", "", _clip(cap.name, 200), _clip(cap.description, 500), parameters,
+                    writes=bool(skill and workflow and skill.workflow_writes),
+                    meta={"source_name": cap.name, "builtin": bool(skill and skill.platform_skill_id), "step": bool(workflow)})
         ]
     return []
 
@@ -224,7 +230,9 @@ def _sync_after_flush(session: Session, _context) -> None:
             if obj in session.new or _changed(obj, "name", "description", "deleted_at"):
                 capabilities[obj.id] = obj
         elif isinstance(obj, (McpConnection, ApiPlugin, Skill)):
-            if obj in session.new or _changed(obj, *(("tools",) if not isinstance(obj, Skill) else ("platform_skill_id",))):
+            if obj in session.new or _changed(
+                obj, *(("tools",) if not isinstance(obj, Skill) else ("platform_skill_id", "workflow", "workflow_writes"))
+            ):
                 cap = session.get(Capability, obj.capability_id)
                 if cap is not None:
                     capabilities[cap.id] = cap

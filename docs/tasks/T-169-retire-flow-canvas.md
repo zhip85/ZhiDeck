@@ -22,6 +22,10 @@
 - [ ] 有画布数据时迁移拒绝并报告数量；无数据时成功。
 - [ ] 代码库里不再引用 `models.agents`、`agent_service`、`/api/v1/agents`、`flow-studio`（除历史迁移文件与文档的历史记录）。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-12，Claude Sonnet 5.5）
 
 **迁移** `0051_retire_flow_canvas`（可降级）：升级前检查未删除（`deleted_at IS NULL`）的画布，**有则拒绝并报告数量**，设置环境变量 `BEEWORK_DROP_FLOW_CANVAS=1` 确认丢弃后才执行（软删除的不阻塞）；删除画布的引用记录（`referrer_type` 或 `target_type` 为 `flow`）；遗留的 `native` 流程连接置为停用；删除 `flow_connections.flow_id`（外键与索引）、`flow_versions`、`agents`。降级重建空表与列。

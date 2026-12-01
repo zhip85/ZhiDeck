@@ -14,3 +14,7 @@ PRD 只有一种平台角色，建议拆分为平台超级管理员、租户运�
 ## 决策后的实现范围（预案）
 
 - 平台权限点目录（与租户 `PERMISSION_CATALOG` 分开）、平台角色表、`require_platform_permission("tenants:edit")` 依赖替换 T-001 的 `require_platform_admin`；平台菜单按权限显示；平台审计带角色。
+
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。

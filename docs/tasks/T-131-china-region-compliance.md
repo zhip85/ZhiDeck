@@ -16,6 +16,10 @@
 
 - [x] 测试：中国区域租户启用非备案模型被拒；各渠道输出带标识。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 - **区域目录**：新增 `backend/src/beework/regions.py`（`REGION_CODES`、`CHINA_REGIONS`、各区域合规制度）。上海改为**北京**：代码 `cn_shanghai` → `cn_beijing`，迁移 `0071` 把已有租户与模型的区域改名；schema、前端枚举与下拉、PRD、T-050 文档同步。`governance.CHINA_REGIONS` 仍可导入，基线规则“中国区域租户”范围（`region_cn`）随之指向北京。

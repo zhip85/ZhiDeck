@@ -14,6 +14,10 @@
 
 - [x] CI 中各扫描步骤运行并在发现高危时失败；带资源 ID 的路由全部纳入隔离守卫清单，新路由缺少租户/平台守卫时测试失败，真实资源 ID 的跨租户 404 由各领域双租户回归测试验证。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-18，GPT-5）
 
 - Web：API 与生产静态站增加 CSP（不允许内联脚本 / eval）、HSTS（正式域名）、防嗅探、防嵌入、Referrer / Permissions Policy；H5 自己的 `frame-ancestors` 不被全局策略覆盖。Caddy 去掉 Server 响应头。既有 Cookie 为 Secure（生产）、HttpOnly 会话、SameSite=Strict；Widget 仍只对渠道白名单验证后的 Origin 返回 CORS。

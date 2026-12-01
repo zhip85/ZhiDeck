@@ -19,6 +19,10 @@
 - [x] 测试：签名可由公开的验证示例代码复算；重试时间表（可注入时钟）；24 小时后停用；投递 ID 在重试中保持不变（接收方可去重）。
 - [x] 内网地址端点保存被拒。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 分支 `task/T-087-webhooks`。**迁移 `0060_webhooks`**（`domain_events`、`webhook_endpoints`、`webhook_deliveries`）。已在开发库执行；升降级与 `alembic check` 在一次性 PostgreSQL 库通过；开发栈 Worker 已重启以加载新任务。

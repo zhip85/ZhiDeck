@@ -13,6 +13,10 @@
 
 - [x] 测试：开启“管理员必须 MFA”后未绑定的管理员登录被引导绑定；IP 白名单外请求 403；密码过期强制修改；时间窗内 TOTP 重放被拒。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 分支 `task/T-093-login-policies-mfa`。**迁移 `0062_login_policy_mfa`**（`tenant_login_policies`、`user_mfa`、`mfa_recovery_codes`；`users.password_changed_at`（已有账号按创建日期回填）；`auth_sessions.restricted_reason`）。已在开发库执行；升降级与 `alembic check` 在一次性 PostgreSQL 库通过；开发栈 Worker 已重启。

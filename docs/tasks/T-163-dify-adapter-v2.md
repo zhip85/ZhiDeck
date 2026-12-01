@@ -30,6 +30,10 @@ Dify 应用 API Key（Chatflow 与 Workflow 各一个）。
 
 范围第 1 项“去掉 native 来源”已随 `T-169` 完成（接口与前端不再提供本平台画布来源；遗留的 native 连接显示为失效，可改成 Dify 连接；`flow_connections.flow_id` 已在迁移 0051 删除）。其余各项仍待做。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-13，Claude Sonnet 5.5）
 
 分支 `task/T-163-dify-adapter-v2`。迁移 `0053_dify_adapter_v2`（`flow_connections` 加 `app_mode`、`parameters`、`parameters_synced_at`、`parameters_error`、`sticky`、`idle_ttl_minutes`、`exit_words`；新表 `dify_conversations`；PostgreSQL 升级 → `alembic check` 无差异 → 降级 → 升级已验证）。**注意：`task/T-008-email-delivery` 分支也用了 `0053`（`0053_mail_deliveries`），两者合入时必须重编号（后合入的改成 `0054` 并把 `down_revision` 指向先合入的）。**

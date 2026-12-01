@@ -24,6 +24,10 @@
 
 - 租户 / 平台默认策略的管理界面（先用配置文件 / 平台设置里的几个字段）。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-13，Claude Sonnet 5.5）
 
 分支 `task/T-165-execution-policy`。迁移 `0054_execution_policy`（`tool_invocations` 加 `attempts`、`policy`、`breaker_state`、`attempt_ms`；PostgreSQL 升级 → `alembic check` 无差异 → 降级 → 升级已验证）。

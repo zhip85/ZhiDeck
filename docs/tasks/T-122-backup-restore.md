@@ -13,6 +13,10 @@
 
 - [x] 演练记录与 Runbook 提交到 `docs/ops/`；重建任务有测试。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 - **选型**：WAL-G v3.0.9（单二进制、原生 S3 兼容、libsodium 加密）；镜像 `ops/backup/Dockerfile`（Debian 的 `postgres` + WAL-G，二进制由 `fetch-walg.sh` 下载并校验和后复制进去，构建不联网）。基础备份 `backup.sh`（含 30 天保留），时间点恢复 `restore.sh`，整套演练 `drill.sh`。

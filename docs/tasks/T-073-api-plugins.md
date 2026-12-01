@@ -15,6 +15,10 @@
 - [ ] 解析器单元测试：Petstore 示例、缺 operationId、外部 `$ref` 被拒、GraphQL Mutation 标记为写操作、错误行号。
 - [ ] 测试：非 Base URL 主机的请求被执行器拒绝（同主机约束）。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-12，Claude Sonnet 5.5）
 
 **迁移**：`0050_api_plugins`（新表 `api_plugins`，依赖 `0049_flow_connections`，所以本分支叠在 T-075 之上；可降级）。已在一次性 PostgreSQL 库上验证：升级 → `alembic check` 无差异 → 降级 → 再升级。`requirements.txt` 显式加入 `pyyaml>=6,<7`（原先是 langchain 的间接依赖）。

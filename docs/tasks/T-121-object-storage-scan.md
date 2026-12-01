@@ -14,6 +14,10 @@
 - [x] 测试：EICAR 测试文件被识别为 infected 并拒绝后续处理；不同租户前缀不可互访（签名 URL 不能越权）。
 
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 分支 `task/T-121-object-store`。**迁移 `0064_upload_scan`**（`knowledge_documents` 与 `skills` 加 `scan_status`、`scan_signature`；既有行读作 `skipped`）。**新增依赖 `boto3`**（Apache-2.0，经你同意）。

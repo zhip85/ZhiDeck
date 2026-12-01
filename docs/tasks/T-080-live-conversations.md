@@ -20,6 +20,10 @@
 - [x] 测试：组织范围外的会话不出现；跨租户详情 404；查看者看到脱敏内容；环境过滤生效。
 - [x] 质量分任务幂等（同一会话只评一次）且模型可替换（假模型测试）。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 分支 `task/T-080-live-conversations`。**迁移 `0063_conversation_quality`**（`conversations.quality_detail`）。已在开发库执行；升降级与 `alembic check` 在一次性 PostgreSQL 库通过；开发栈 Worker 已重启。

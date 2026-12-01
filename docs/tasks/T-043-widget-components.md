@@ -16,6 +16,10 @@
 - [x] 简化 schema 解析器与校验器单元测试（可选字段、数组、嵌套对象、类型不符）。
 - [x] 测试：XSS 载荷在渲染器中被转义（前端测试）；被快照使用的组件删除 409；模板弃用后不可新复制。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 分支 `task/T-043-widget-components`。**迁移 `0058_widget_components`**（`widget_templates`、`tenant_components`；`channel_instances.component_ids`）。已在开发库执行并装好 4 个预置模板；升降级与 `alembic check` 在一次性 PostgreSQL 库通过。

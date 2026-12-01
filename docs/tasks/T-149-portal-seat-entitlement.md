@@ -36,6 +36,10 @@
 - 按月活跃（`active`）的月度去重统计、月初重置与超额告警：只存储与展示，计量在 T-147 / T-011 扩展时做（演进 PRD 13.6、13.7）。
 - 门户席位的计费与账单（T-102）。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-11，Claude Sonnet 5.5）
 
 **数据与迁移**：`0045_portal_seat_grant`（可降级）。门户席位随订阅快照保存在既有 JSON 字段里：`entitlements.portal_mode` / `portal_overage`、`quotas.portal_seats`（`unlimited` 为空）、`overage_policy.portal_seats`（`grace_*` → `soft`，`hard` → `hard`）。迁移给全部套餐版本与历史订阅快照回填其套餐默认值；代码读取时也对没有字段的快照回退到套餐默认值。无新表。

@@ -14,6 +14,10 @@
 
 - [x] 测试：汇总频率把同一小时内的多条事件合并为一封；停用规则不发送；接收人为角色时按当前成员解析；跨租户事件不会发给其他租户成员。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 分支 `task/T-088-notification-rules`。**迁移 `0061_notification_rules`**（`notification_rules`、`notification_queue`）。已在开发库执行；升降级与 `alembic check` 在一次性 PostgreSQL 库通过；开发栈 Worker 已重启。

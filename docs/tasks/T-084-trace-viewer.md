@@ -28,6 +28,10 @@
 - **旧接口**：`GET /api/public/traces/{id}` 返回 410；`GET /api/public/v2/traces/{id}` 返回 404。BeeWork 不依赖它们。
 - **删除**：`DELETE /api/public/traces`，请求体 `{"traceIds": [...]}`，200（批量）；`DELETE /api/public/traces/{id}` 也可用。不存在的 id 不报错（只用不存在的 id 试过，没有删除任何真实数据）。`POST /api/public/traces/delete` 是 405。所以保留期清理**可以**在 Langfuse 侧真正删除，不需要依赖项目级保留设置。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-14，Claude Sonnet 5.5）
 
 分支 `task/T-084-call-tracing`。**无迁移**。

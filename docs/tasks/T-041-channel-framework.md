@@ -21,6 +21,10 @@
 - [x] 测试：快照不可变（触发器）；组件被修改后已发布快照不变且列表显示“有未发布修改”（CHN-025）；停用类型后新建 403；套餐未开通 403。
 - [x] T-040 的网站渠道迁移到新框架后原有验收测试仍通过。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录
 
 分支 `task/T-041-channel-framework`。**迁移 `0057_channel_framework`**（新表 `channel_types`、`channel_snapshots`；`channel_instances` 加 `config`、`secret_config`、`health_failures`、`health_error`、`health_checked_at`；T-040 已发布的快照回填为历史行；PostgreSQL 触发器拒绝更新快照）。已在开发库执行，升降级与 `alembic check` 通过。

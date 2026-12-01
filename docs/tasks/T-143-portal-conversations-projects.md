@@ -25,6 +25,10 @@
 
 租户管理员**默认不能**查看员工的门户对话与项目；管理端的会话查看只覆盖智能体 / 渠道会话。是否提供“允许管理员查看”的租户设置，等有合规需求再做，本任务不做。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-11，Claude Sonnet 5.5）
 
 **迁移**：`0047_portal_chat`（可降级）：新表 `portal_projects`（租户、所有者 `user_id`、名称、说明、软删除）；`conversations` 增加 `title`、`portal_app_id`、`project_id`、`pinned_at`、`deleted_at` 与索引 `ix_conversations_portal_owner`。沿用现有 `conversations` / `messages` / `runs`，没有另建会话表。

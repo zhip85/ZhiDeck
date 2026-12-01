@@ -89,6 +89,10 @@
 - 前端收尾：`docker exec beework-t183-web sh -c 'npx tsc -b && npm run lint && npm run build'` 通过；此前 renderer / i18n 检查亦通过。
 - 当前本地验收入口 `http://localhost:15183`（专属 API `18003`），容器 `beework-t183-web` / `beework-t183-api` / `beework-t183-worker` 与普通开发栈隔离，保留以便审查；其中平台版本 5 包含 BROWSER-V5 测试标记。没有修改常规租户的配置或其他 Agent 的 T-180 工作树。
 
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
 ## 完成记录（2026-11-27）
 
 - 开发状态：待验收，负责人 Codex；改动文件、迁移 / 降级保护、接口和真实引擎验证见上方实施记录。

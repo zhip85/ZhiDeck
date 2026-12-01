@@ -364,7 +364,8 @@ def trivial_arguments(kind: str, schema: dict[str, Any], query: str) -> dict[str
     if kind == "agent":
         return {"task": query}
     if kind == "skill":
-        return {}
+        # An instruction Skill needs no arguments; a step-type one does when its inputs are required.
+        return None if schema.get("required") else {}
     if kind == "dify_chatflow" and set(properties) <= {"query"}:
         return {"query": query}
     if kind == "dify_workflow":

@@ -1,4 +1,4 @@
-"""Skill packages (T-074, CAP-020–025): safe unpacking and the four automated security checks.
+"""Skill packages (T-074, CAP-020–025): safe unpacking and the automated security checks.
 
 Nothing in a package is ever executed (architecture decision of T-074): scripts are reported, not run. Unpacking happens in
 memory with hard limits, so a hostile archive cannot write outside anything or exhaust the disk.
@@ -25,7 +25,9 @@ BINARY_SUFFIXES = (".exe", ".dll", ".so", ".dylib", ".bin", ".msi", ".app", ".ja
 MAGIC = {b"\x7fELF": "ELF 可执行文件", b"MZ": "Windows 可执行文件", b"\xcf\xfa\xed\xfe": "Mach-O 可执行文件", b"\xfe\xed\xfa\xcf": "Mach-O 可执行文件", b"\xca\xfe\xba\xbe": "Mach-O / Java 可执行文件"}
 DEPENDENCY_FILES = ("requirements.txt", "package.json", "pyproject.toml", "Pipfile", "Gemfile", "go.mod", "Cargo.toml")
 
-CHECK_KEYS = ("structure", "executables", "secrets", "dependencies")
+CHECK_KEYS = ("structure", "executables", "secrets", "dependencies", "steps")
+WORKFLOW_FILE = "skill.yaml"
+MAX_WORKFLOW_BYTES = 256 * 1024
 
 
 class PackageError(Exception):
@@ -44,6 +46,8 @@ class Package:
     description: str
     has_scripts: bool = False
     manifest: list[dict] = field(default_factory=list)
+    workflow_raw: dict | None = None
+    workflow_error: str | None = None
 
     @property
     def skill_md(self) -> str:
@@ -110,6 +114,32 @@ def unpack(filename: str, data: bytes) -> dict[str, bytes]:
     return files
 
 
+def _workflow_path(files: dict[str, bytes], skill_md: str) -> str | None:
+    """``skill.yaml`` next to SKILL.md (at the package root or inside the single top-level folder)."""
+    parent = str(PurePosixPath(skill_md).parent)
+    base = "" if parent == "." else f"{parent}/"
+    for name in (WORKFLOW_FILE, "skill.yml"):
+        if base + name in files:
+            return base + name
+    return None
+
+
+def _load_workflow(files: dict[str, bytes], skill_md: str) -> tuple[dict | None, str | None]:
+    path = _workflow_path(files, skill_md)
+    if path is None:
+        return None, None
+    content = files[path]
+    if len(content) > MAX_WORKFLOW_BYTES:
+        return None, f"skill.yaml 超过 {MAX_WORKFLOW_BYTES // 1024} KB"
+    try:
+        data = yaml.safe_load(content.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+        return None, f"skill.yaml 不是有效的 YAML：{exc}"[:300]
+    if not isinstance(data, dict):
+        return None, "skill.yaml 必须是一个映射"
+    return data, None
+
+
 def load(filename: str, data: bytes) -> Package:
     """Unpack and read SKILL.md: at the root, or at the root of a single top-level folder (CAP-021)."""
     files = unpack(filename, data)
@@ -128,11 +158,15 @@ def load(filename: str, data: bytes) -> Package:
         raise PackageError("SKILL.md 需要包含 name 与 description 的 frontmatter")
     manifest = [{"path": path, "size": len(content)} for path, content in sorted(files.items())]
     has_scripts = any(path.lower().endswith(SCRIPT_SUFFIXES) or content[:2] == b"#!" for path, content in files.items())
-    return Package(files, skill_md, name.strip()[:50], description.strip()[:500], has_scripts, manifest)
+    workflow_raw, workflow_error = _load_workflow(files, skill_md)
+    return Package(
+        files, skill_md, name.strip()[:50], description.strip()[:500], has_scripts, manifest,
+        workflow_raw, workflow_error,
+    )
 
 
 # ---------------------------------------------------------------------------
-# The four checks (CAP-023). Each returns (status, issues); status is passed | warning | failed.
+# The checks (CAP-023). Each returns (status, issues); status is passed | warning | failed.
 # ---------------------------------------------------------------------------
 
 Issue = dict[str, str]
@@ -243,11 +277,28 @@ def check_dependencies(package: Package) -> tuple[str, list[Issue]]:
     return ("warning" if notes else "passed"), notes
 
 
+def check_steps(package: Package) -> tuple[str, list[Issue]]:
+    """The step graph itself: schema, DAG and expressions. References to registered capabilities need the tenant's registry,
+    so they are checked separately while the package is inspected (``skill_service.security_check_job``)."""
+    if package.workflow_error:
+        return "failed", [{"path": WORKFLOW_FILE, "reason": package.workflow_error}]
+    if package.workflow_raw is None:
+        return "passed", []
+    from beework.skill_workflow import WorkflowError, parse_workflow
+
+    try:
+        parse_workflow(package.workflow_raw)
+    except WorkflowError as exc:
+        return "failed", [{"path": WORKFLOW_FILE, "reason": exc.reason}]
+    return "passed", []
+
+
 CHECKS = {
     "structure": check_structure,
     "executables": check_executables,
     "secrets": check_secrets,
     "dependencies": check_dependencies,
+    "steps": check_steps,
 }
 
 

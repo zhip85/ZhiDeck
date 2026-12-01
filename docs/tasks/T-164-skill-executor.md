@@ -40,8 +40,39 @@ output: "{{steps.policy.output}}"
 
 ## 验收标准
 
-- [ ] 测试：依赖拓扑与并行（独立步骤不互相等待）；环、缺依赖、越权的 `call`、表达式错误被拒；`on_error` 三种行为；总超时与取消；写操作二次确认；步骤只能调用声明的能力（伪造 `call` 被拒）；输出大小上限；说明型 Skill 不受影响。
-- [ ] 路径 A / L3 都能调用步骤型 Skill 并得到整合后的输出。
+- [x] 测试：依赖拓扑与并行（独立步骤不互相等待）；环、缺依赖、越权的 `call`、表达式错误被拒；`on_error` 三种行为；总超时与取消；写操作二次确认；步骤只能调用声明的能力（伪造 `call` 被拒）；输出大小上限；说明型 Skill 不受影响。
+- [x] 路径 A / L3 都能调用步骤型 Skill 并得到整合后的输出（L3 经受控执行器验证；路径 A 共用同一执行器，未单独做端到端模型调用）。
+
+## 完成记录（2026-12-01）
+
+- 分支：`task/T-164-skill-executor`（工作树 `~/AI/BeeWork-t164`）。负责人：deepseek-v4.1-flash-free。
+- 改动文件：
+  - 新增 `backend/src/beework/skill_workflow.py`：`skill.yaml` 解析与校验、`{{...}}` 表达式（仅 `inputs` / `steps.<id>.output.<路径>`、拼接、`default`）、拓扑分层与并行执行、`cap:` 引用解析、`on_error`、输出与步数上限。
+  - `backend/src/beework/skill_package.py`：读取 `skill.yaml`，新增 `steps` 检查项与 `workflow_raw` / `workflow_error`。
+  - `backend/src/beework/skill_service.py`：存储规范化 workflow、检查时按注册中心重算 `workflow_writes`、步骤型 provider 分支与每步独立会话执行、`skill_id` / `step_id` 记录。
+  - `backend/src/beework/capability_registry.py`：步骤型 Skill 的 `input_schema` / `writes` 派生与变更监听。
+  - `backend/src/beework/runtime/intent.py`：步骤型 Skill 有必填输入时交给模型抽取参数。
+  - `backend/src/beework/tools/executor.py`、`backend/src/beework/models/tools.py`：`ToolContext.skill_id` / `step_id` 与 `tool_invocations` 记录。
+  - `backend/src/beework/models/capabilities.py`：`Skill.workflow` / `workflow_writes`。
+  - `backend/src/beework/schemas/capabilities.py`、`backend/src/beework/api/capabilities.py`：`SkillDetail.workflow`、第 5 项检查、`POST /capabilities/skills/{id}/run` 试运行。
+  - 前端 `frontend/src/pages/capabilities/SkillFormPage.tsx`、`types.ts`、`i18n/{zh-CN,en}/capabilities.json`：只读步骤列表、试运行与二次确认、检查总数为实际项数。
+  - 测试：新增 `backend/tests/test_skill_workflow.py`（36 项，含继承的既有断言）；`backend/tests/test_skills.py` 改为按 `CHECK_KEYS` 数量断言。
+- 迁移：`0095_skill_workflow`（`down_revision = "0094_portal_call_budget"`）：`skills.workflow`、`skills.workflow_writes`、`tool_invocations.skill_id`、`tool_invocations.step_id`；可降级。
+- 接口：`POST /api/v1/capabilities/skills/{id}/run`，body `{inputs, confirmed?}`；返回整体内容与每步 `{id, status, content, code, ms}`。写操作在 Skill 层一次性确认。
+- 验证命令与结果：
+  - `ruff check .`：通过。
+  - PostgreSQL：`alembic upgrade head` → `alembic check`（无新操作）→ `downgrade 0094_portal_call_budget` → `upgrade head`：通过。
+  - 全量后端 2065 项：1 项失败 `test_portal_seat_check`（在 main 上同样失败，与 T-164 无关），3 项跳过；其余通过。
+  - `test_skill_workflow` 36 项：通过；`test_skills` 31 项：通过；`test_capability_registry` 23 项：通过。
+  - 前端 `npx tsc -b && npm run lint && npm run build`：通过（0 error，12 条既有 warning）；`npm run i18n:check`：通过。
+  - 设计规范检查：沿用 `capability-form` / `skill-checks` / `kb-field` / `secondary-button` 等既有样式与中英双语，无新增占位或本地假数据；未新增 px 字号（`npm run style:check` 仅报 `src/App.css` 5 处 main 上已有的 px 字号，与本次无关）。
+- 真实第三方引擎：未新连；测试中的步骤调用使用平台内 Skill（受控执行器真实执行），未连真实 MCP / API 供应商。
+- 遗留问题：
+  - `on_error: retry` 复用注册项的 T-165 重试策略，没有额外的步骤级重试；`fail` 与 `retry` 在策略耗尽后表现一致。
+  - 试运行会真实调用被引用的能力；写操作需 `confirmed: true`。
+  - 路径 A 的模型端到端调用未单独验收；步骤型 Skill 与解释型共用 `invoke_tool`。
+  - 步骤 span 在并行线程中创建，依赖 Langfuse 客户端的线程安全；未在真实 Langfuse 环境验证。
+  - 与 T-148 分支各自的 `0095_*` 迁移在合并时会出现双 head，需合并 revision。
 
 ## 需要产品确认
 

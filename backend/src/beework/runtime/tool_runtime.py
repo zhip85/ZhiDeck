@@ -207,9 +207,10 @@ class ToolRuntime:
         try:
             with Session(bind=self.bind) as side, (self._clock.external() if self._clock is not None else nullcontext()):
                 result = invoke_tool(side, self.ctx, tool.spec.name, args)
-        except ToolConfirmationRequired:
+        except ToolConfirmationRequired as exc:
+            # Preserve the normal HITL payload so the runtime can surface and resume it.
             result = ToolResult(
-                status="error", code="tool.confirmation_unsupported",
-                content="该工具会修改数据，需要用户确认；当前对话暂不支持确认，未执行。请改用只读方式或告知用户在其他渠道操作。",
+                status="error", code="tool.confirmation_required",
+                content=json.dumps({"confirmation_required": exc.payload}, ensure_ascii=False),
             )
         return result, int((time.monotonic() - started) * 1000)

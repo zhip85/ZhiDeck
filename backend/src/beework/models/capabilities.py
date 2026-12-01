@@ -154,6 +154,10 @@ class Skill(Base):
     package_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # bumps on every new file
     manifest: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # [{path, size}]
     has_scripts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Step-type Skill (T-164): the normalised skill.yaml, or NULL for an instruction-type Skill.
+    workflow: Mapped[dict | None] = mapped_column(JSON)
+    # Whether any capability the workflow calls writes; conservative when the references cannot be resolved. Drives approval.
+    workflow_writes: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     security_status: Mapped[str] = mapped_column(String(10), nullable=False, default="pending")  # pending | running | passed | failed
     # Malware scan of the package file (T-121): scanning | clean | infected | skipped.
     scan_status: Mapped[str] = mapped_column(String(10), nullable=False, default="skipped", server_default="skipped")

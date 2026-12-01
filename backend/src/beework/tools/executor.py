@@ -117,8 +117,12 @@ class ToolContext:
     sleep: Callable[[float], None] = time.sleep  # a seam for the retry waits
     # Set when the call is the execution of an approved request (T-181): it is the idempotency key and stands for the confirmation.
     approval_id: UUID | None = None
+    # A step of a step-type Skill (T-164): which Skill and step this call belongs to, for the record and the trace.
+    skill_id: UUID | None = None
+    step_id: str | None = None
     secrets: set[str] = field(default_factory=set)
     _calls: int = 0
+    call_index_base: int = 0
 
     def remaining(self) -> float | None:
         return None if self.deadline is None else self.deadline - time.monotonic()
@@ -129,7 +133,7 @@ class ToolContext:
 
     def next_index(self) -> int:
         self._calls += 1
-        return self._calls
+        return self.call_index_base + self._calls
 
     def scrub(self, text: str) -> str:
         for secret in sorted(self.secrets, key=len, reverse=True):
@@ -165,6 +169,7 @@ def _record(
         ToolInvocation(
             tenant_id=ctx.tenant_id, run_id=ctx.run_id, assistant_id=ctx.assistant_id, call_index=call_index,
             tool_name=name[:200], source=source[:16], capability_id=spec.capability_id if spec else None,
+            skill_id=ctx.skill_id, step_id=ctx.step_id,
             is_write=bool(spec and spec.writes), status=status, error_code=code,
             duration_ms=int((time.monotonic() - started) * 1000), request_bytes=request_bytes,
             response_bytes=response_bytes, idempotency_key=key, attempts=attempts, policy=policy, breaker_state=breaker_state,

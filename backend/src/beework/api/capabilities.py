@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from beework import api_plugin_service as api_svc
 from beework import capability_service as svc
-from beework import file_store, skill_package, skill_service
+from beework import file_store, skill_package, skill_service, skill_workflow
 from beework.api.assistants import _actor_name
 from beework.api.conventions import (
     ApiError,
@@ -51,7 +51,11 @@ from beework.schemas.capabilities import (
     PlatformSkillResponse,
     PlatformSkillUpdate,
     SkillDetail,
+    SkillRunRequest,
+    SkillRunResult,
+    SkillRunStep,
     SkillUpdateRequest,
+    SkillWorkflow,
     TestResult,
 )
 from beework.tools.executor import ToolConfirmationRequired, ToolContext, ToolError, invoke_tool
@@ -162,6 +166,8 @@ def _skill_detail(db: Session, skill: Skill) -> SkillDetail:
         size_bytes=skill.size_bytes, files=(skill.manifest or [])[:200], has_scripts=skill.has_scripts,
         security_status=skill.security_status, checks=skill.checks or [], checked_at=skill.checked_at,  # type: ignore[arg-type]
         enable_warning=skill.enable_warning,
+        workflow=SkillWorkflow.model_validate(skill.workflow) if skill.workflow else None,
+        workflow_writes=skill.workflow_writes,
     )
 
 
@@ -782,6 +788,63 @@ def recheck_skill(
     skill_service.queue_check(db, skill)
     db.commit()
     return _response(db, membership, cap)
+
+
+@router.post("/capabilities/skills/{capability_id}/run", response_model=SkillRunResult)
+def run_skill(
+    capability_id: UUID,
+    payload: SkillRunRequest,
+    membership: Membership = Depends(require_tenant_permission("capabilities:edit")),
+    _: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> SkillRunResult:
+    """T-164 试运行: run the steps with the given inputs and show each step. A write needs ``confirmed: true`` once for the
+    whole Skill — the same second confirmation an end user gives — and the run is audited."""
+    from beework.tools.schema import validate
+
+    cap = _load(db, membership, capability_id, "skill")
+    ensure_entitlement(db, cap.tenant_id, "skills")
+    skill = db.get(Skill, cap.id)
+    assert skill is not None
+    workflow = skill_service._workflow_of(skill)
+    if workflow is None:
+        raise ApiError(422, "capability.not_workflow", "该 Skill 是说明型，没有可试运行的步骤")
+    if not skill_service.is_usable(db, cap, skill):
+        raise ApiError(409, "capability.not_available", "Skill 尚未通过安全检查，暂不能试运行")
+    problems = validate(payload.inputs, workflow.inputs or {"type": "object", "properties": {}})
+    if problems:
+        raise ApiError(422, "validation.invalid", "参数不正确：" + "；".join(problems[:5]))
+    ctx = ToolContext(tenant_id=cap.tenant_id, allowed=frozenset(), allow_unavailable=True)
+    try:
+        run = skill_service.run_workflow(
+            db, ctx, workflow, payload.inputs, tool=skill_service.tool_name(cap.id),
+            skill_capability_id=cap.id, confirmed=payload.confirmed,
+        )
+    except ToolConfirmationRequired:
+        return SkillRunResult(
+            ok=False, status="confirmation_required", code="tool.confirmation_required",
+            content="该 Skill 的步骤会修改数据，确认后才会真正调用",
+        )
+    except skill_workflow.StepFailed as exc:
+        _audit(db, membership, "capability.tested", cap, kind="workflow", result="error")
+        db.commit()
+        return SkillRunResult(
+            ok=False, status="error", content=f"步骤 {exc.step.id} 失败：{exc.step.content}"[:500], code=exc.step.code,
+            steps=[
+                SkillRunStep(id=step.id, status=step.status, content=step.content[:500], code=step.code, ms=step.ms)
+                for step in exc.runs
+            ],
+        )
+    except ToolError as exc:
+        _audit(db, membership, "capability.tested", cap, kind="workflow", result="error")
+        db.commit()
+        return SkillRunResult(ok=False, status="cancelled" if exc.code == "tool.cancelled" else "error", content=exc.message, code=exc.code)
+    _audit(db, membership, "capability.tested", cap, kind="workflow", result="ok")
+    db.commit()
+    return SkillRunResult(
+        ok=True, status="ok", content=run.content,
+        steps=[SkillRunStep(id=step.id, status=step.status, content=step.content[:500], code=step.code, ms=step.ms) for step in run.steps],
+    )
 
 
 def _after_check_passed(db: Session, cap: Capability, skill: Skill) -> None:

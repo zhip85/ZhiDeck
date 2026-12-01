@@ -134,7 +134,27 @@
       "structure": "Package structure and manifest",
       "executables": "Dangerous scripts and executables",
       "secrets": "Secrets and sensitive data",
-      "dependencies": "Permissions and external dependencies"
+      "dependencies": "Permissions and external dependencies",
+      "steps": "Step orchestration"
+    },
+    "workflow": {
+      "title": "Steps ({{count}})",
+      "hint": "Runs in dependency order; independent steps run in parallel. Neither scripts nor this page execute anything.",
+      "uses": "Capabilities called",
+      "dependsOn": "Depends on",
+      "writes": "Includes writes; a run asks first",
+      "run": "Dry run",
+      "inputs": "Inputs (JSON)",
+      "invalidInputs": "Inputs must be a JSON object",
+      "running": "Running…",
+      "confirm": "The steps of this Skill change data; it only runs after you confirm",
+      "confirmButton": "Confirm and run",
+      "output": "Output",
+      "state": {
+        "ok": "OK",
+        "error": "Failed",
+        "skipped": "Skipped"
+      }
     },
     "state": {
       "pending": "Waiting",

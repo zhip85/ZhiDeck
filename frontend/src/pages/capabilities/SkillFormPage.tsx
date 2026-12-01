@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, FormEvent } from 'react'
-import { AlertTriangle, ArrowLeft, CheckCircle2, CircleDashed, Loader2, ShieldCheck, Upload, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCircle2, CircleDashed, Loader2, Play, ShieldCheck, Upload, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import type { TenantMembership } from '../../types'
 import { RoutingPolicy } from './RoutingPolicy'
-import type { Capability } from './types'
+import type { Capability, SkillRunResult } from './types'
 
 const MAX_BYTES = 20 * 1024 * 1024
 const ACCEPT = '.zip,.skill,.md'
@@ -26,7 +26,7 @@ function frontmatter(text: string): { name?: string; description?: string } {
   return out
 }
 
-/** Upload / edit a Skill (CAP-020–026). The four checks run in the worker; this page polls them (N/4). Built-in skills
+/** Upload / edit a Skill (CAP-020–026). The checks run in the worker; this page polls them. Built-in skills
  * are read-only. */
 export function SkillFormPage({ tenant }: { tenant: TenantMembership }) {
   const { t } = useTranslation('capabilities')
@@ -42,6 +42,9 @@ export function SkillFormPage({ tenant }: { tenant: TenantMembership }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [runInputs, setRunInputs] = useState('{}')
+  const [runResult, setRunResult] = useState<SkillRunResult | null>(null)
+  const [runBusy, setRunBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   const apply = useCallback((next: Capability) => { setCap(next); setName(next.name); setDescription(next.description) }, [])
@@ -117,6 +120,28 @@ export function SkillFormPage({ tenant }: { tenant: TenantMembership }) {
     try { apply(await apiRequest<Capability>(`/api/v1/capabilities/skills/${cap.id}/recheck`, { method: 'POST' }, tenant.id)) } catch (requestError) { setError(requestError instanceof Error ? requestError.message : t('actionFailed')) } finally { setBusy(false) }
   }
 
+  async function dryRun(confirmed?: boolean) {
+    if (!cap) return
+    let inputs: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(runInputs || '{}')
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('object')
+      inputs = parsed as Record<string, unknown>
+    } catch {
+      setError(t('skill.workflow.invalidInputs')); return
+    }
+    setRunBusy(true); setError('')
+    try {
+      setRunResult(await apiRequest<SkillRunResult>(`/api/v1/capabilities/skills/${cap.id}/run`, {
+        method: 'POST', body: JSON.stringify({ inputs, confirmed: confirmed ?? null }),
+      }, tenant.id))
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : t('actionFailed'))
+    } finally {
+      setRunBusy(false)
+    }
+  }
+
   if (loading) return <section className="capability-form"><p>{t('loading')}</p></section>
   if (!creating && !cap) return <section className="capability-form"><p className="form-error" role="alert">{error || t('notFound')}</p></section>
 
@@ -152,7 +177,7 @@ export function SkillFormPage({ tenant }: { tenant: TenantMembership }) {
           {skill && !builtin && (
             <div className="skill-checks">
               <div className="capability-tools-head">
-                <span>{checking ? t('skill.checking', { done, total: 4 }) : skill.security_status === 'passed' ? t('skill.allPassed') : skill.security_status === 'failed' ? t('skill.failed') : t('skill.notChecked')}</span>
+                <span>{checking ? t('skill.checking', { done, total: skill.checks.length || 5 }) : skill.security_status === 'passed' ? t('skill.allPassed') : skill.security_status === 'failed' ? t('skill.failed') : t('skill.notChecked')}</span>
                 {editable && skill.security_status === 'failed' && <button className="secondary-button" disabled={busy} onClick={() => void recheck()} type="button">{t('skill.recheck')}</button>}
               </div>
               <p className="wizard-muted">{t('skill.gate')}</p>
@@ -172,6 +197,50 @@ export function SkillFormPage({ tenant }: { tenant: TenantMembership }) {
               </ol>
               {skill.enable_warning && <p className="form-error" role="alert">{skill.enable_warning}</p>}
               {skill.files.length > 0 && <details><summary>{t('skill.files', { count: skill.files.length })}</summary><ul className="skill-files">{skill.files.map((entry) => <li key={String(entry.path)}><code>{String(entry.path)}</code><small>{Number(entry.size).toLocaleString()} B</small></li>)}</ul></details>}
+            </div>
+          )}
+          {skill?.workflow && (
+            <div className="skill-checks">
+              <div className="capability-tools-head">
+                <span>{t('skill.workflow.title', { count: skill.workflow.steps.length })}</span>
+                {skill.workflow_writes && <em>{t('skill.workflow.writes')}</em>}
+              </div>
+              <p className="wizard-muted">{t('skill.workflow.hint')}</p>
+              {skill.workflow.uses.length > 0 && <p className="wizard-muted">{t('skill.workflow.uses')}: {skill.workflow.uses.join('、')}</p>}
+              <ol>
+                {skill.workflow.steps.map((step) => {
+                  const outcome = runResult?.steps.find((item) => item.id === step.id)
+                  return (
+                    <li className={`skill-check ${outcome ? (outcome.status === 'ok' ? 'passed' : 'failed') : ''}`} key={step.id}>
+                      <strong>{step.id}</strong>
+                      <code>{step.call}</code>
+                      {step.depends_on.length > 0 && <em>{t('skill.workflow.dependsOn')}: {step.depends_on.join(', ')}</em>}
+                      {outcome && <em>{t(`skill.workflow.state.${outcome.status}`)} · {outcome.ms} ms</em>}
+                      {outcome?.content && <small>{outcome.content}</small>}
+                    </li>
+                  )
+                })}
+              </ol>
+              {editable && (
+                <>
+                  <label className="kb-field">
+                    <span>{t('skill.workflow.inputs')}</span>
+                    <textarea onChange={(event) => setRunInputs(event.target.value)} rows={4} value={runInputs} />
+                  </label>
+                  <div className="capability-tools-head">
+                    <button className="secondary-button" disabled={runBusy || Boolean(checking)} onClick={() => void dryRun()} type="button">
+                      {runBusy ? <Loader2 className="spin" size={14} /> : <Play size={14} />} {runBusy ? t('skill.workflow.running') : t('skill.workflow.run')}
+                    </button>
+                    {runResult?.status === 'confirmation_required' && <em>{t('skill.workflow.confirm')}</em>}
+                    {runResult?.status === 'confirmation_required' && (
+                      <button className="primary-button" disabled={runBusy} onClick={() => void dryRun(true)} type="button">{t('skill.workflow.confirmButton')}</button>
+                    )}
+                  </div>
+                  {runResult && runResult.status !== 'confirmation_required' && (
+                    <details open={runResult.ok}><summary>{t('skill.workflow.output')}</summary><pre className="skill-files">{runResult.content}</pre></details>
+                  )}
+                </>
+              )}
             </div>
           )}
           {notice && <p className="assistants-notice" role="status">{notice}</p>}

@@ -154,11 +154,11 @@ class SkillTests(test_assistants.AssistantTests):
         self.assertEqual(response.status_code, 201, response.text)
         cap = response.json()
         self.assertEqual((cap["name"], cap["description"], cap["status"], cap["kind"]), ("退货助手", "处理退货与退款问题的步骤", "draft", "skill"))
-        self.assertEqual((cap["skill"]["security_status"], [c["status"] for c in cap["skill"]["checks"]], cap["meta"]), ("pending", ["pending"] * 4, "待安全检查 · SKILL.md"))
+        self.assertEqual((cap["skill"]["security_status"], [c["status"] for c in cap["skill"]["checks"]], cap["meta"]), ("pending", ["pending"] * len(skill_package.CHECK_KEYS), "待安全检查 · SKILL.md"))
         self.assertNotIn("退货助手", self.candidates())  # CAP-026: not mountable before the checks pass
         self.drain()
         after = self.get(cap["id"])
-        self.assertEqual((after["status"], after["skill"]["security_status"], [c["status"] for c in after["skill"]["checks"]]), ("available", "passed", ["passed"] * 4))
+        self.assertEqual((after["status"], after["skill"]["security_status"], [c["status"] for c in after["skill"]["checks"]]), ("available", "passed", ["passed"] * len(skill_package.CHECK_KEYS)))
         self.assertEqual(after["meta"], "安全检查通过 · SKILL.md")
         self.assertIn("退货助手", self.candidates())
 

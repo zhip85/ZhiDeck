@@ -27,6 +27,9 @@ class ToolInvocation(Base, TenantOwnedMixin):
     tool_name: Mapped[str] = mapped_column(String(200), nullable=False)
     source: Mapped[str] = mapped_column(String(16), nullable=False)  # mcp | api | workflow | skill | connection
     capability_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    # T-164: a call made by a step of a step-type Skill.
+    skill_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    step_id: Mapped[str | None] = mapped_column(String(64))
     is_write: Mapped[bool] = mapped_column(nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False)  # ok | error | cancelled | denied
     error_code: Mapped[str | None] = mapped_column(String(64))

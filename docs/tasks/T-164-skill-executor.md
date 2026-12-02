@@ -202,3 +202,17 @@ output: "{{steps.policy.output}}"
 - 回归覆盖：`test_agent_runtime.py` 验证同一次运行的两次写操作独立确认，以及取消提交失败后原操作仍可批准并续跑。`test_portal_chat.py` 验证门户拒绝陈旧序号并接受当前序号。
 - 验证记录：Ruff 0.14.0 全后端通过。在一次性 API 容器按锁文件安装依赖，独立 PostgreSQL 库完成 `alembic upgrade head`、`alembic check`、`alembic downgrade base`、再次升级和 `python -m unittest discover -s tests -v`，2093 项通过。确认恢复、门户和 Skill 定向回归 110 项通过。前端类型检查、lint、构建、i18n、renderer 均通过，lint 为 0 错误及 12 条警告。`style:check` 仍报告 `App.css` 5 处既有问题。`git diff --check` 通过。
 - 环境与遗留：API 和 Worker 镜像重建仍受 macOS 钥匙串限制。运行复验使用锁文件安装依赖的一次性容器。浏览器确认、拒绝和续跑的目视检查，以及路径 A 的端到端验收仍待复验。本轮复用 PostgreSQL 和测试工具，未新连外部模型或工具供应商。本轮无新增迁移。
+
+### 第 5 轮
+
+- 阶段：本地复验
+- 执行者：Codex（GPT-6.2-sol）
+- 日期：2026-12-02
+- 结论：不通过，转「返修中」。复验对象为任务分支本地提交 `f802e3d`。GitHub 认证失败，未能核对远端分支。
+- R4-1 已修复，陈旧序号返回 409，第二步需要独立确认。
+- R4-2 已修复，拒绝事务提交失败后仍保留恢复点并可续跑。
+- 验证：在隔离 PostgreSQL 库独立复跑 `test_agent_runtime`、`test_portal_chat`、`test_skill_workflow`，110 项通过。本轮未重跑全量或浏览器。常驻镜像和路径 A 端到端仍待验证。
+
+#### Findings
+
+- R5-1（高）控制台确认未校验运行来源与发起人。涉及 `backend/src/beework/api/runs.py` 的 `_load_run`、`confirm_run` 及待确认运行的取消分支。该入口只检查 `assistants:test`、租户和智能体可见范围。同一租户能看到该智能体的其他成员可能代替发起人决定待执行写操作。对关联同一可见智能体的门户运行，这个入口还缺少门户专用接口的会话归属检查。现有控制台权限测试覆盖无测试权限者和跨租户成员，缺少具有测试权限的同租户非发起人以及来源隔离用例。

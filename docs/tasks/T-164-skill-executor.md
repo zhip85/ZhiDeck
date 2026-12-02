@@ -276,3 +276,15 @@ output: "{{steps.policy.output}}"
 #### Findings
 
 - R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx`、`frontend/src/pages/assistants/TestConsole.tsx`。浏览器控制宿主不可用，Chrome 无法启动，隔离服务也未运行，因此无法观察用户操作后的界面状态、焦点顺序、待确认信息刷新恢复及确认后的实际续跑结果。
+
+### 第 11 轮
+
+- 阶段：浏览器交互复验
+- 执行者：Codex（GPT-6.2-sol）
+- 日期：2026-12-02
+- 结论：不通过，保留「待复验」。验收对象为本地 `main` 提交 `17c54cf`。浏览器 inventory 仍报告 `The browser access host is unavailable`；按 URL 获取浏览器连接失败，再次启动 Chrome 超时。
+- R7-1 未能复验。涉及 `frontend/src/portal/PortalChat.tsx` 和 `frontend/src/pages/assistants/TestConsole.tsx`。本轮未进入门户或控制台页面，批准、拒绝、续跑、鼠标/键盘操作和刷新恢复均无浏览器证据；未发现新的已证实功能缺陷。
+
+#### Findings
+
+- R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx`、`frontend/src/pages/assistants/TestConsole.tsx`。浏览器控制宿主不可用且 Chrome 启动超时，导致无法观察待确认卡片交互、键盘焦点顺序、刷新恢复及确认后的前端事件流状态。

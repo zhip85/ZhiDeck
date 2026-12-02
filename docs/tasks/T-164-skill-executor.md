@@ -300,3 +300,15 @@ output: "{{steps.policy.output}}"
 #### Findings
 
 - R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx`、`frontend/src/pages/assistants/TestConsole.tsx`。当前浏览器宿主不可用，且 `localhost:5173` 无服务响应，无法观察页面交互及状态恢复。
+
+### 第 13 轮
+
+- 阶段：验收
+- 执行者：开发负责人（用户手工浏览器验收，由 Codex 记录）
+- 日期：2026-12-02
+- 结论：通过，T-164 转「已完成」。开发负责人确认浏览器交互手工验收通过。
+- R7-1（浏览器交互验收证据缺口）关闭。涉及 `frontend/src/portal/PortalChat.tsx` 和 `frontend/src/pages/assistants/TestConsole.tsx`。本轮结论依据开发负责人的手工验收确认；Codex 未能独立复现浏览器操作，具体手工步骤未记录。此前后端确认、拒绝、续跑和真实路径 A 的验证记录见第 8 轮。
+
+#### Findings
+
+- R7-1（中，已关闭）`frontend/src/portal/PortalChat.tsx`、`frontend/src/pages/assistants/TestConsole.tsx`。原问题是缺少实际浏览器交互证据，失效机制为自动化与 HTTP 检查不能证明页面控件、焦点和刷新恢复可用；开发负责人确认手工浏览器验收通过，本项关闭。

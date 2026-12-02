@@ -76,6 +76,11 @@ def _load_run(db: Session, membership: Membership, run_id: UUID, *, lock: bool =
     return run
 
 
+def _require_console_run_owner(run: Run, membership: Membership) -> None:
+    if run.source not in ("debug", "test") or run.created_by != membership.user_id:
+        raise ApiError(404, "not_found", "未找到指定运行")
+
+
 @router.post(
     "/assistants/{assistant_id}/runs",
     response_model=CreateRunResponse,
@@ -200,6 +205,7 @@ def confirm_run(
 ) -> RunResponse:
     """Approve or reject the write a resumable run paused on (T-164). The open event stream continues after approval."""
     run = _load_run(db, membership, run_id, lock=True)
+    _require_console_run_owner(run, membership)
     resolve_confirmation(
         db, run, approved=payload.approved, confirmation_seq=payload.confirmation_seq, actor_user_id=membership.user_id,
     )
@@ -227,6 +233,7 @@ def cancel_run(
     if run.status in TERMINAL_STATUSES:
         raise ApiError(409, "run.not_cancellable", "运行已结束")
     if run.status == "awaiting":
+        _require_console_run_owner(run, membership)
         resolve_confirmation(
             db, run, approved=False, confirmation_seq=int((run.pending_confirmation or {}).get("seq") or 0),
             actor_user_id=membership.user_id,

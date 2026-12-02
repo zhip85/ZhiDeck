@@ -323,6 +323,63 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
         other = self.login("other@example.com", tenant=self.ids["other"])
         self.assertEqual(self.client.post(f"/api/v1/runs/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=other).status_code, 404)
 
+        # A builder can see and test the same assistant, but does not own this run.
+        with self.session_factory.begin() as db:
+            membership = db.scalar(
+                select(test_runtime.Membership)
+                .join(test_runtime.User, test_runtime.User.id == test_runtime.Membership.user_id)
+                .where(test_runtime.User.email == "viewer@example.com")
+            )
+            membership.role = "builder"
+        builder = self.login("viewer@example.com")
+        run_url = f"/api/v1/runs/{run_id}"
+        self.assertEqual(self.client.get(run_url, headers=builder).status_code, 200)
+        for approved in (True, False):
+            response = self.client.post(
+                f"{run_url}/confirm", json={"approved": approved, "confirmation_seq": 0}, headers=builder,
+            )
+            self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.post(f"{run_url}/cancel", headers=builder).status_code, 404)
+        self.assertEqual(self.run_row(run_id).status, "awaiting")
+        self.assertEqual(self.mcp.executed, [])
+        owner = self.login("admin@example.com")
+        cancelled = self.client.post(f"{run_url}/cancel", headers=owner)
+        self.assertEqual(cancelled.status_code, 200, cancelled.text)
+        self.assertEqual(cancelled.json()["status"], "cancelled")
+
+    def test_the_console_cannot_resolve_a_portal_confirmation(self) -> None:
+        self.mount_tools()
+        llm = ToolChat(script=[[tool_call("mcp_3_update", {"q": "x"}, "w")], "完成"])
+        run_id, _ = self.run_agent(llm)
+        with self.session_factory.begin() as db:
+            # Keep the caller as the persisted creator to test source isolation independently.
+            db.get(test_runtime.Run, UUID(run_id)).source = "portal"
+
+        run_url = f"/api/v1/runs/{run_id}"
+        for approved in (True, False):
+            response = self.client.post(
+                f"{run_url}/confirm", json={"approved": approved, "confirmation_seq": 0}, headers=self.headers,
+            )
+            self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.post(f"{run_url}/cancel", headers=self.headers).status_code, 404)
+        self.assertEqual(self.run_row(run_id).status, "awaiting")
+        self.assertEqual(self.mcp.executed, [])
+        with postgres_checkpointer() as checkpointer:
+            self.assertIsNotNone(checkpointer.get_tuple({"configurable": {"thread_id": run_id}}))
+            checkpointer.delete_thread(run_id)
+
+    def test_the_owner_can_confirm_a_published_version_test_run(self) -> None:
+        self.mount_tools()
+        llm = ToolChat(script=[[tool_call("mcp_3_update", {"q": "x"}, "w")], "完成"])
+        run_id, _ = self.run_agent(llm, source="test")
+        response = self.client.post(
+            f"/api/v1/runs/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.run_in_worker(run_id, llm)
+        self.assertEqual(self.run_row(run_id).status, "succeeded")
+        self.assertEqual(self.mcp.executed, [(f"mcp:{CAP}:update", {"q": "x"})])
+
     def test_the_iteration_limit_ends_the_loop_with_an_answer_from_what_was_gathered(self) -> None:
         self.mount_tools()
         self.configure(max_output_tokens=512)

@@ -255,7 +255,12 @@ class PortalChatTests(test_open_api.OpenApiTests):
         self.assertIn("event: confirmation_required", events.text)
         missing_decision = self.client.post(f"/api/v1/portal/me/chat/{run_id}/confirm", json={}, headers=headers)
         self.assertEqual(missing_decision.status_code, 422)
-        approved = self.client.post(f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=headers)
+        # This test seeds the pending state without a checkpoint. The real worker resume is covered by AgentRuntimeTests.
+        with mock.patch("beework.run_confirmation.enqueue") as enqueue_resume:
+            approved = self.client.post(
+                f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=headers,
+            )
+        enqueue_resume.assert_called_once()
         self.assertEqual((approved.status_code, approved.json()["status"]), (200, "queued"), approved.text)
         with self.session_factory() as db:
             self.assertEqual(db.get(Run, UUID(run_id)).pending_confirmation["status"], "confirmed")

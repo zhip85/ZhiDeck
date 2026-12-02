@@ -256,3 +256,11 @@ output: "{{steps.policy.output}}"
 #### Findings
 
 - R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx` 和 `frontend/src/pages/assistants/TestConsole.tsx` 的浏览器交互仍未验证。隔离页面服务已启动，浏览器控制服务返回不可用，未能检查点击、焦点及实际页面刷新后的恢复行为。HTTP 走查已覆盖后端状态和续跑结果。
+
+### 第 9 轮
+
+- 阶段：浏览器复验
+- 执行者：Codex（GPT-6.2-sol）
+- 日期：2026-12-02
+- 结论：不通过，保留「待复验」。本轮验收对象为本地提交 `e4eedd4`。隔离服务的门户和控制台登录页均返回 HTTP 200，浏览器控制服务返回不可用，本机 Chrome 启动请求和 Finder 控制请求均超时。
+- R7-1 未能复验。涉及 `frontend/src/portal/PortalChat.tsx` 和 `frontend/src/pages/assistants/TestConsole.tsx`。批准、拒绝、续跑、鼠标与键盘操作以及页面刷新恢复均未取得浏览器证据。本轮未发现新的已证实功能缺陷。

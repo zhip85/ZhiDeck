@@ -104,7 +104,15 @@
     "unavailable": "This app was delisted or is unavailable; you can't send more messages.",
     "readonly": "This app was delisted or is unavailable. You can read this conversation but not continue it.",
     "up": "Helpful",
-    "down": "Not helpful"
+    "down": "Not helpful",
+    "confirmationRejected": "Cancelled. Nothing was run.",
+    "confirmation": {
+      "title": "Confirmation needed",
+      "hint": "This operation changes data and runs only after you confirm.",
+      "inputs": "Skill inputs",
+      "approve": "Run it",
+      "reject": "Cancel"
+    }
   },
   "conv": {
     "rename": "Rename",

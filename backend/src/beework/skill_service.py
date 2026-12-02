@@ -356,6 +356,22 @@ class SkillProvider:
             return None
         return _spec(db, *rows[0])
 
+    def confirmation_payload(self, db: Session, ctx: ToolContext, spec: ToolSpec, name: str, _args: dict) -> dict:
+        skill = db.get(Skill, spec.capability_id)
+        workflow = _workflow_of(skill) if skill is not None else None
+        if workflow is None:
+            return {}
+        write_steps = [
+            {"id": step.id, "call": step.call, "args": step.args}
+            for step in workflow.steps
+            if skill_workflow.referenced_writes(db, ctx.tenant_id, (step.call,), strict=True)
+        ]
+        return {
+            "description": "该 Skill 的步骤会修改数据，确认后才会真正调用",
+            "steps": [step.id for step in workflow.steps],
+            "write_steps": write_steps,
+        }
+
     def execute(self, db: Session, ctx: ToolContext, spec: ToolSpec, args: dict) -> ToolOutput:
         skill = db.get(Skill, spec.capability_id)
         assert skill is not None

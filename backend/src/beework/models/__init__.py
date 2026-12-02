@@ -175,6 +175,8 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "memory.user_deleted": "删除终端用户的全部记忆",
     "memory.retention_purged": "清理过期记忆",
     "assistant.run_cancelled": "取消智能体运行",
+    "assistant.run_confirmed": "确认智能体写操作",
+    "assistant.run_confirmation_rejected": "拒绝智能体写操作",
     "assistant.test_case_created": "创建测试用例",
     "assistant.test_case_updated": "更新测试用例",
     "assistant.test_case_copied": "复制测试用例",

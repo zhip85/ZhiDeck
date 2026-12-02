@@ -104,7 +104,15 @@
     "unavailable": "该应用已下架或暂时不可用，不能继续发送消息",
     "readonly": "该应用已下架或暂不可用，这段对话只能查看，不能继续发送。",
     "up": "有帮助",
-    "down": "没有帮助"
+    "down": "没有帮助",
+    "confirmationRejected": "操作已取消，未执行。",
+    "confirmation": {
+      "title": "需要确认",
+      "hint": "该操作会修改数据，确认后才会执行。",
+      "inputs": "Skill 输入参数",
+      "approve": "确认执行",
+      "reject": "取消"
+    }
   },
   "conv": {
     "rename": "重命名",

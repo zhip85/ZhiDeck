@@ -186,6 +186,8 @@ def route_stage(dsl: AssistantDSLv1, deps: RuntimeDeps, *, dry_run: bool = False
     def node(state: RuntimeState) -> RuntimeState:
         if state.get("blocked"):
             return {}
+        if state.get("resume"):
+            return {"target": "assistant"}  # a confirmed write resumes the existing tool loop, never L2 again
         runtime: IntentRuntime | None = deps.routing
         history = state.get("history", [])
         original = state["input"]

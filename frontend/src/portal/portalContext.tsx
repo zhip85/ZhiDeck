@@ -16,12 +16,13 @@ type PortalState = {
   /** Request helper for portal endpoints: when the server says the seat is gone, the shell falls back to the no-seat page. */
   request: <T>(path: string, options?: RequestInit) => Promise<T>
   streamChat: (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void) => Promise<void>
+  streamRun: (runId: string, afterSeq: number, onEvent: (name: string, data: Record<string, unknown>) => void) => Promise<void>
 }
 
 const PortalContext = createContext<PortalState | null>(null)
 
 export function PortalProvider({ value, onSeatLost, children }: {
-  value: Omit<PortalState, 'request' | 'streamChat'>
+  value: Omit<PortalState, 'request' | 'streamChat' | 'streamRun'>
   onSeatLost: () => void
   children: ReactNode
 }) {
@@ -68,7 +69,42 @@ export function PortalProvider({ value, onSeatLost, children }: {
     }
   }, [tenantId, onSeatLost])
 
-  const state = useMemo(() => ({ ...value, request, streamChat }), [value, request, streamChat])
+  const streamRun = useCallback(async (
+    runId: string, afterSeq: number, onEvent: (name: string, data: Record<string, unknown>) => void,
+  ) => {
+    const response = await fetch(`/api/v1/portal/me/chat/${runId}/events?after_seq=${afterSeq}`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'text/event-stream', 'X-Tenant-ID': tenantId },
+    })
+    if (!response.ok || !response.body) {
+      const payload = await response.json().catch(() => ({}))
+      const code = typeof payload.code === 'string' ? payload.code : 'error'
+      if (code === 'portal.seat_required') onSeatLost()
+      throw new ApiRequestError(typeof payload.detail === 'string' ? payload.detail : '', code, response.status)
+    }
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    for (;;) {
+      const { value: chunk, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(chunk, { stream: true })
+      let boundary = buffer.indexOf('\n\n')
+      while (boundary >= 0) {
+        const frame = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        boundary = buffer.indexOf('\n\n')
+        const name = /^event: (.+)$/m.exec(frame)?.[1]
+        const data = /^data: (.+)$/m.exec(frame)?.[1]
+        if (name && data) {
+          onEvent(name, JSON.parse(data) as Record<string, unknown>)
+          if (['done', 'error', 'cancelled'].includes(name)) return
+        }
+      }
+    }
+  }, [tenantId, onSeatLost])
+
+  const state = useMemo(() => ({ ...value, request, streamChat, streamRun }), [value, request, streamChat, streamRun])
   return <PortalContext.Provider value={state}>{children}</PortalContext.Provider>
 }
 

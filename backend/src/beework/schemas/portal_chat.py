@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -63,6 +63,15 @@ class ChatRequest(BaseModel):
         return value
 
 
+class ChatConfirmation(BaseModel):
+    approved: bool
+    confirmation_seq: int = Field(ge=0, strict=True)
+
+
+class ChatConfirmationResponse(BaseModel):
+    status: str
+
+
 class ChatReply(BaseModel):
     conversation_id: UUID
     run_id: UUID
@@ -116,9 +125,22 @@ class MessageEntry(BaseModel):
     created_at: datetime
 
 
+class PendingChatConfirmation(BaseModel):
+    run_id: UUID
+    seq: int
+    confirmation_seq: int
+    status: Literal["pending", "confirmed"] = "pending"
+    tool: str | None = None
+    description: str | None = None
+    arguments: dict[str, Any] | None = None
+    steps: list[str] = Field(default_factory=list)
+    write_steps: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class MessageList(BaseModel):
     conversation: ConversationEntry
     messages: list[MessageEntry]
+    pending_confirmation: PendingChatConfirmation | None = None
 
 
 class ProjectBody(BaseModel):

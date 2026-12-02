@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from beework.runtime.dsl import AssistantDSLv1
+from beework.runtime.errors import RunConfirmationRequired
 from beework.tools.executor import (
     ToolConfirmationRequired,
     ToolContext,
@@ -55,6 +57,7 @@ class ToolRuntime:
         span: Callable[[str], AbstractContextManager] = lambda name: nullcontext(),
         depth: int = 1, allow_agents: bool = True, environment: str = "production",
         check_stop: Callable[[], None] = lambda: None, clock: Any = None, max_calls: int = 20, deadline: float | None = None,
+        resumable: bool = False, call_index_start: int = 0,
     ) -> None:
         self.bind, self.dsl, self.tenant_id = bind, dsl, tenant_id
         self.run_id = run_id
@@ -65,12 +68,20 @@ class ToolRuntime:
         self._unlocked: set[str] = set()
         self._entry_names = self._names()
         self.max_calls, self._calls, self._seen_calls = max_calls, 0, set()
+        self._resumable = resumable
+        self._call_index = max(0, call_index_start)
+        self._call_index_lock = Lock()
         self.ctx = ToolContext(
             tenant_id=tenant_id, allowed=frozenset(tool.spec.name for tool in self.offered), run_id=run_id,
             conversation_id=conversation_id,
             assistant_id=assistant_id, end_user=end_user, depth=depth, guard_output=guard_output, span=span,
-            environment=environment, check_stop=check_stop, deadline=deadline,
+            environment=environment, check_stop=check_stop, deadline=deadline, call_index_source=self._next_call_index,
         )
+
+    def _next_call_index(self) -> int:
+        with self._call_index_lock:
+            self._call_index += 1
+            return self._call_index
 
     # -- what is offered ------------------------------------------------------------------------------
 
@@ -189,8 +200,13 @@ class ToolRuntime:
 
     # -- a call ------------------------------------------------------------------------------------------
 
-    def call(self, alias: str, args: dict[str, Any]) -> tuple[ToolResult, int]:
-        """(result, duration in ms). An unknown alias — the model invented a tool — is refused, never guessed at."""
+    def call(
+        self, alias: str, args: dict[str, Any], *, confirmed: bool | None = None, call_index: int | None = None,
+    ) -> tuple[ToolResult, int]:
+        """(result, duration in ms). An unknown alias — the model invented a tool — is refused, never guessed at.
+
+        ``confirmed`` / ``call_index`` are used only when resuming a paused write: the original index keeps its idempotency key.
+        """
         started = time.monotonic()
         if alias == FIND_CAPABILITY and self.progressive:
             return ToolResult(status="ok", content=self.find(str(args.get("query") or ""))), int((time.monotonic() - started) * 1000)
@@ -206,10 +222,18 @@ class ToolRuntime:
         self._calls += 1
         try:
             with Session(bind=self.bind) as side, (self._clock.external() if self._clock is not None else nullcontext()):
-                result = invoke_tool(side, self.ctx, tool.spec.name, args)
-        except ToolConfirmationRequired:
-            # The chat runtime has no resume path for a write confirmation yet. Give the model a clear refusal instead
-            # of raw JSON, so it asks the user to confirm in the capability centre rather than retrying blindly.
+                result = invoke_tool(
+                    side, self.ctx, tool.spec.name, args, confirmed=confirmed, call_index=call_index,
+                )
+        except ToolConfirmationRequired as exc:
+            if self._resumable:
+                index = exc.payload.get("call_index")
+                raise RunConfirmationRequired(
+                    payload=exc.payload, alias=alias, arguments=args,
+                    call_index=index if isinstance(index, int) else call_index,
+                ) from exc
+            # An external channel has no UI to ask through. Give the model a clear refusal instead of raw JSON, so it
+            # asks the user to confirm in the capability centre rather than retrying blindly.
             result = ToolResult(
                 status="error", code="tool.confirmation_required",
                 content="该操作需要用户确认后才能执行。请在能力中心确认后重试。",

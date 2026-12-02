@@ -20,13 +20,21 @@ from langchain_core.messages import (
     HumanMessage,
     SystemMessage,
     ToolMessage,
+    messages_from_dict,
+    messages_to_dict,
 )
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
 
 from beework.governance.glossary_runtime import retrieval_query
+from beework.pii import redact_data
 from beework.runtime.dsl import AssistantDSLv1, KnowledgeBaseRef
-from beework.runtime.errors import RunCancelled, RuntimeFailure  # noqa: I001
+from beework.runtime.errors import (  # noqa: I001
+    RunCancelled,
+    RunConfirmationRequired,
+    RuntimeFailure,
+)
 from beework.runtime.retrieval import Retriever
 
 STAGE_ORDER: tuple[str, ...] = (
@@ -76,6 +84,9 @@ class RuntimeState(TypedDict, total=False):
     # Components (T-059): the widgets the channel's SDK renders / the open API returns, and the per-block record for the trace.
     widgets: list[dict[str, Any]]
     component_info: dict[str, Any]
+    # A paused write (T-164): the messages, the remaining calls and the original call index to resume from.
+    resume: dict[str, Any]
+    confirmation: dict[str, Any] | None
 
 
 class StageClock:
@@ -131,6 +142,7 @@ class RuntimeDeps:
     # model once more when the OC says so and returns ``(new_text, usage)``.
     components: Any = None
     retry_components: Callable[[RuntimeState, str, list[str]], tuple[str | None, dict[str, int | None]]] | None = None
+    redact_confirmation: Callable[[dict[str, Any]], dict[str, Any]] = lambda payload: payload
 
 
 Node = Callable[[RuntimeState], RuntimeState]
@@ -234,6 +246,8 @@ def _system_prompt(dsl: AssistantDSLv1, state: RuntimeState, *, tools: bool = Fa
 def run_agent(dsl: AssistantDSLv1, deps: RuntimeDeps, state: RuntimeState, writer: Callable[[Any], None]) -> RuntimeState:
     """The answering core: knowledge retrieval, then the model with its tool-calling loop (T-061). The ``execute`` stage
     runs it for the main agent; a leaf agent called as a tool (T-066) runs it with its own frozen DSL and a silent writer."""
+    if state.get("resume"):
+        return _resume_agent(dsl, deps, state, writer, state["resume"])
     update: RuntimeState = {}
     bases = deps.resolve_bases([base.kb_id for base in dsl.knowledge.bases]) if dsl.knowledge.bases else []
     with deps.clock.external(), deps.span("retrieval"):
@@ -273,8 +287,14 @@ def run_agent(dsl: AssistantDSLv1, deps: RuntimeDeps, state: RuntimeState, write
         if not reply.tool_calls:
             break
         messages.append(reply)
-        for call in reply.tool_calls:
-            messages.append(_run_tool(deps, writer, call))
+        for index, call in enumerate(reply.tool_calls):
+            try:
+                messages.append(_run_tool(deps, writer, call))
+            except RunConfirmationRequired as exc:
+                exc.messages, exc.remaining_calls = messages, reply.tool_calls[index:]
+                exc.usage, exc.text, exc.round = usage, text, _round
+                update["confirmation"] = _confirmation_state(exc, deps)
+                return update
     else:
         if offered:  # still asking for tools after the limit: answer from what was gathered, tools off
             messages.append(SystemMessage(content="已达到工具调用次数上限，不能再调用工具。请根据已有信息直接回答。"))
@@ -283,6 +303,86 @@ def run_agent(dsl: AssistantDSLv1, deps: RuntimeDeps, state: RuntimeState, write
     update["text"] = text
     update["usage"] = usage
     return update
+
+
+def _resume_agent(
+    dsl: AssistantDSLv1, deps: RuntimeDeps, state: RuntimeState, writer: Callable[[Any], None], resume: dict[str, Any],
+) -> RuntimeState:
+    """Continue a paused tool loop: the stored messages already contain retrieval and the assistant's tool call; only the
+    confirmed call and the calls after it still need to run. The original index keeps the write's idempotency key."""
+    update: RuntimeState = {
+        "retrieval_mode": state.get("retrieval_mode", "none"), "context": state.get("context", []),
+    }
+    messages = messages_from_dict(resume.get("messages") or [])
+    usage = dict(resume.get("usage") or {"input": None, "output": None})
+    text = str(resume.get("text") or "")
+    start_round = int(resume.get("round") or 0)
+    remaining = list(resume.get("remaining_calls") or [])
+    model = _ModelCaller(deps, writer)
+    for index, call in enumerate(remaining):
+        try:
+            messages.append(_run_tool(
+                deps, writer, call, confirmed=index == 0,
+                call_index=resume.get("call_index") if index == 0 else None,
+            ))
+        except RunConfirmationRequired as exc:
+            exc.messages, exc.remaining_calls = messages, remaining[index:]
+            exc.usage, exc.text, exc.round = usage, text, start_round
+            update["confirmation"] = _confirmation_state(exc, deps)
+            return update
+    offered = deps.tools.schemas() if deps.tools is not None else []
+    rounds = range(start_round + 1, dsl.limits.max_iterations if offered else start_round + 2)
+    for _round in rounds:
+        if deps.tools is not None:
+            offered = deps.tools.schemas()
+        reply, round_usage, text = model.call(messages, offered)
+        usage = _add_usage(usage, round_usage)
+        if not reply.tool_calls:
+            break
+        messages.append(reply)
+        for index, call in enumerate(reply.tool_calls):
+            try:
+                messages.append(_run_tool(deps, writer, call))
+            except RunConfirmationRequired as exc:
+                exc.messages, exc.remaining_calls = messages, reply.tool_calls[index:]
+                exc.usage, exc.text, exc.round = usage, text, _round
+                update["confirmation"] = _confirmation_state(exc, deps)
+                return update
+    else:
+        if offered:
+            messages.append(SystemMessage(content="已达到工具调用次数上限，不能再调用工具。请根据已有信息直接回答。"))
+            reply, round_usage, text = model.call(messages, [])
+            usage = _add_usage(usage, round_usage)
+    update["text"] = text
+    update["usage"] = usage
+    return update
+
+
+def _confirmation_state(exc: RunConfirmationRequired, deps: RuntimeDeps) -> dict[str, Any]:
+    """Keep the internal continuation in the graph checkpoint, separate from the user-visible confirmation."""
+    return {
+        "display": redact_data(exc.payload, deps.redact_confirmation),
+        "continuation": {
+            "alias": exc.alias,
+            "arguments": exc.arguments,
+            "call_index": exc.call_index,
+            "messages": messages_to_dict(exc.messages or []),
+            "remaining_calls": exc.remaining_calls,
+            "usage": exc.usage,
+            "text": exc.text,
+            "round": exc.round,
+        },
+    }
+
+
+def _await_confirmation(state: RuntimeState) -> RuntimeState:
+    pending = state.get("confirmation")
+    if pending is None:
+        return {}
+    approved = interrupt(pending["display"])
+    if approved is not True:
+        raise RuntimeFailure("tool.confirmation_required", "写操作必须经用户明确确认后才能执行")
+    return {"resume": pending["continuation"], "confirmation": None}
 
 
 @register_stage("execute")
@@ -308,11 +408,14 @@ def _add_usage(total: dict[str, int | None], new: dict[str, int | None]) -> dict
     return {key: (total.get(key) or 0) + (new.get(key) or 0) if (total.get(key) is not None or new.get(key) is not None) else None for key in ("input", "output")}
 
 
-def _run_tool(deps: RuntimeDeps, writer: Callable[[Any], None], call: dict[str, Any]) -> ToolMessage:
+def _run_tool(
+    deps: RuntimeDeps, writer: Callable[[Any], None], call: dict[str, Any], *,
+    confirmed: bool | None = None, call_index: int | None = None,
+) -> ToolMessage:
     """One tool call of the model, through the controlled executor; the outcome is also a step event for the console."""
     alias, args = str(call.get("name") or ""), call.get("args") if isinstance(call.get("args"), dict) else {}
     deps.check_stop()
-    result, duration_ms = deps.tools.call(alias, args)
+    result, duration_ms = deps.tools.call(alias, args, confirmed=confirmed, call_index=call_index)
     writer({"type": "step", "name": "tool", "tool": alias, "status": "completed" if result.status == "ok" else "failed",
             "duration_ms": duration_ms, "code": result.code, "entry_id": deps.tools.entry_id(alias)})
     content = result.content if result.status == "ok" else f"[工具调用失败：{result.content}]"
@@ -420,14 +523,23 @@ def _instrumented(name: str, node: Node, deps: RuntimeDeps) -> Node:
     return wrapped
 
 
-def compile_assistant(dsl: AssistantDSLv1, deps: RuntimeDeps):
+def compile_assistant(dsl: AssistantDSLv1, deps: RuntimeDeps, *, checkpointer: Any = None):
     """Return the compiled graph for ``dsl``: every stage in ``STAGE_ORDER``, in that order."""
     builder = StateGraph(RuntimeState)
     previous = START
     for name in STAGE_ORDER:
         factory = STAGE_FACTORIES.get(name, _passthrough)
         builder.add_node(name, _instrumented(name, factory(dsl, deps), deps))
-        builder.add_edge(previous, name)
+        if previous == "execute":
+            builder.add_conditional_edges(
+                previous,
+                lambda state: "await_confirmation" if state.get("confirmation") else "continue",
+                {"await_confirmation": "await_confirmation", "continue": name},
+            )
+        else:
+            builder.add_edge(previous, name)
         previous = name
+    builder.add_node("await_confirmation", _await_confirmation)
+    builder.add_edge("await_confirmation", "execute")
     builder.add_edge(previous, END)
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)

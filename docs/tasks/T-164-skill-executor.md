@@ -168,3 +168,37 @@ output: "{{steps.policy.output}}"
 - 遗留问题：
   - 聊天内写操作确认恢复仍未实现：当前返回明确提示，用户在能力中心确认后重试；完整 HITL 恢复需另行设计。
   - 试运行会真实调用被引用能力；未连真实第三方 MCP / API 引擎验证步骤型 Skill。
+
+  ## 问题（2026-12-02）
+
+  - 开发者选择按架构要求使用 PostgreSQL checkpointer。当前锁定的 `langgraph==1.2.22` 要求 `langgraph-checkpoint>=4.3.0,<5.0.0`；PyPI 可用的 `langgraph-checkpoint-postgres==2.0.25` 要求 `langgraph-checkpoint>=2.1.2,<3.0.0`，依赖约束不兼容。
+  - 不绕过依赖约束或自行实现未经验证的 checkpoint saver。请开发负责人决定：是否调整 LangGraph / LangChain 依赖版本以匹配 PostgreSQL saver，或批准实现并专项验证兼容当前 checkpoint 4.x 的 PostgreSQL saver。决定前 T-164 保持阻塞；现有工作区实现尚未验收。
+
+### 第 3 轮：PostgreSQL checkpointer 与聊天确认恢复（2026-12-02）
+
+- 依赖决策：按用户确认保留 `langgraph==1.2.22` / `langgraph-checkpoint==4.3.2`，新增兼容的 `langgraph-checkpoint-postgres==3.2.1` 与 `psycopg-pool==3.3.3`。没有升级或降级 LangGraph。
+- 实现：PostgreSQL saver 使用独立 `langgraph` schema；图在写操作处 `interrupt()`，用户批准后由 `Command(resume=True)` 从同一 checkpoint 继续，不重放已完成的图前缀。拒绝及终态清理 checkpoint。`runs.pending_confirmation` 只保存脱敏后的展示内容、状态、事件序号与调用序号；敏感 continuation 只保存在 checkpointer。
+- 迁移：新增可降级 `0097_run_confirmation`，为 `runs` 增加 `pending_confirmation` JSON 列；checkpointer 自身表在独立 schema 初始化，无新增 Alembic 表迁移。
+- 接口：`POST /api/v1/runs/{run_id}/confirm` 与 `POST /api/v1/portal/me/chat/{run_id}/confirm` 接受 `{approved: boolean}`；门户消息接口返回当前待确认状态，确认后按事件序号续接原运行流。拒绝记录审计并取消运行，批准记录审计并重新入队。
+- 改动文件：依赖与迁移 `backend/requirements.txt`、`backend/requirements.lock`、`backend/migrations/versions/0097_run_confirmation.py`；后端确认 / 图恢复 `backend/src/beework/{api/jobs.py,api/portal_chat.py,api/runs.py,channel_chat.py,conversations.py,models/__init__.py,models/runtime.py,run_confirmation.py,runtime/checkpointer.py,runtime/compiler.py,runtime/errors.py,runtime/executor.py,runtime/route_stage.py,runtime/tool_runtime.py,schemas/portal_chat.py,schemas/runs.py,skill_service.py,tools/executor.py}`；测试 `backend/tests/{test_agent_runtime.py,test_portal_chat.py,test_runtime.py,test_skill_workflow.py}`；前端 `frontend/src/{App.css,i18n/en/portalApp.json,i18n/en/testing.json,i18n/zh-CN/portalApp.json,i18n/zh-CN/testing.json,pages/assistants/TestConsole.tsx,pages/assistants/runStream.ts,portal/PortalChat.tsx,portal/portal.css,portal/portalContext.tsx}`。
+- 验证命令与结果：
+  - Ruff 0.14.0 全后端检查：通过。
+  - PostgreSQL `alembic upgrade head`、`alembic check`、`alembic downgrade base`、`alembic upgrade head`：通过；全量 unittest **2091 项通过**。
+  - 确认恢复、门户聊天与步骤型 Skill 定向回归：108 项通过；嵌套 Skill 序号用例将并行无关步骤改为依赖顺序，避免 SQLite 测试夹具并发写锁，独立 DAG 并行测试仍通过。
+  - 全量测试使用一次性 API 容器，挂载仓库 `requirements.lock` 并以 `pip install --require-hashes -r requirements.lock` 安装；saver 在 worker 容器上下文也通过导入验证。
+  - 前端 `npx tsc -b && npm run lint && npm run i18n:check && npm run build`：通过；lint 0 errors、12 条警告。`npm run test:renderer`：通过；`npm run style:check` 仍报告 `App.css` 5 处原有 px 字号；`git diff --check`：通过。
+- 设计系统 / 浏览器：复用既有对话组件、确认控件与中英文翻译；未做浏览器目视检查，确认 / 拒绝 / 恢复状态及 1440px、768px、390px、200% 缩放、键盘焦点待验收。
+- 真实第三方引擎：未新连 MCP / API 供应商。PostgreSQL checkpointer 经自动化测试验证。
+- 环境限制与遗留：`docker compose build api worker` 因 Docker Desktop 无法在非交互会话访问 macOS 钥匙串而失败；常驻 worker 镜像尚未重建，需在钥匙串可访问后构建并复验 worker 服务。`on_error: retry` 仍使用注册项 T-165 策略；试运行会真实调用被引用能力。状态转为**待验收**。
+
+### 第 4 轮
+
+- 阶段：返修
+- 执行者：Codex（GPT-6.2-sol）
+- 日期：2026-12-02
+- 结论：两项本地预验 finding 已修复，转「待复验」。
+- R4-1（高，旧确认请求可能批准下一次写操作）：控制台和门户确认接口要求 `confirmation_seq`。Worker 在确认事件中提供序号，门户会话恢复接口也返回序号。服务端锁定运行后核对本次序号，陈旧请求返回 409 `conflict.stale`。修改 `api/runs.py`、`api/portal_chat.py`、`schemas/runs.py`、`schemas/portal_chat.py`、`runtime/executor.py`、`run_confirmation.py`、`TestConsole.tsx` 和 `PortalChat.tsx`。
+- R4-2（中，拒绝时过早删除恢复点）：先提交取消状态、事件和审计，再清理独立连接上的 checkpoint。清理失败记录错误，已提交的取消仍有效。待确认状态与对应事件在同一事务提交。修改 `run_confirmation.py` 和 `runtime/executor.py`。
+- 回归覆盖：`test_agent_runtime.py` 验证同一次运行的两次写操作独立确认，以及取消提交失败后原操作仍可批准并续跑。`test_portal_chat.py` 验证门户拒绝陈旧序号并接受当前序号。
+- 验证记录：Ruff 0.14.0 全后端通过。在一次性 API 容器按锁文件安装依赖，独立 PostgreSQL 库完成 `alembic upgrade head`、`alembic check`、`alembic downgrade base`、再次升级和 `python -m unittest discover -s tests -v`，2093 项通过。确认恢复、门户和 Skill 定向回归 110 项通过。前端类型检查、lint、构建、i18n、renderer 均通过，lint 为 0 错误及 12 条警告。`style:check` 仍报告 `App.css` 5 处既有问题。`git diff --check` 通过。
+- 环境与遗留：API 和 Worker 镜像重建仍受 macOS 钥匙串限制。运行复验使用锁文件安装依赖的一次性容器。浏览器确认、拒绝和续跑的目视检查，以及路径 A 的端到端验收仍待复验。本轮复用 PostgreSQL 和测试工具，未新连外部模型或工具供应商。本轮无新增迁移。

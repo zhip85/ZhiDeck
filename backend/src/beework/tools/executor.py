@@ -238,9 +238,11 @@ def invoke_tool(
     if spec.writes:
         key = f"approval:{ctx.approval_id}" if ctx.approval_id is not None else idempotency_key(ctx, index)
         if confirmed is None:
-            raise ToolConfirmationRequired(
-                {"tool": name, "description": spec.description, "call_index": index, "idempotency_key": key}
-            )
+            payload = {"tool": name, "description": spec.description, "call_index": index, "idempotency_key": key}
+            confirmation_payload = getattr(provider, "confirmation_payload", None)
+            if confirmation_payload is not None:
+                payload.update(confirmation_payload(db, ctx, spec, name, args))
+            raise ToolConfirmationRequired(payload)
         if not confirmed:
             _record(db, ctx, name, source, spec, "cancelled", call_index=index, started=started)
             return ToolResult(status="cancelled", content="用户取消", code="tool.cancelled", call_index=index)
@@ -252,7 +254,14 @@ def invoke_tool(
         ):
             return ToolResult(status="ok", content="该操作已执行，未重复执行", call_index=index, deduplicated=True)
 
-    return _execute(db, ctx, provider, spec, name, source, args, index, started, key)
+    try:
+        return _execute(db, ctx, provider, spec, name, source, args, index, started, key)
+    except ToolConfirmationRequired as exc:
+        # A Skill asks before running any step; the caller needs the index and arguments to resume the exact call.
+        exc.payload.setdefault("call_index", index)
+        exc.payload.setdefault("tool", name)
+        exc.payload.setdefault("arguments", args)
+        raise
 
 
 def _execute(

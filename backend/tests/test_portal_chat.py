@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from unittest import mock
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 import test_open_api
 from beework import conversations as conversation_service
@@ -19,6 +19,7 @@ from beework.errors import ApiError
 from beework.models import AuditEvent, Membership, Organization, Tenant, User
 from beework.models.assistants import Assistant
 from beework.models.conversations import Conversation, EndUser
+from beework.models.jobs import RunEvent
 from beework.models.portal_attachments import PortalAttachment
 from beework.models.portal_seats import PortalSeatAssignment
 from beework.models.runtime import Run
@@ -218,6 +219,81 @@ class PortalChatTests(test_open_api.OpenApiTests):
         self.assertIn("delta", names)
         done = json.loads(frames[-1].split("data: ", 1)[1])
         self.assertEqual(done["message"]["content"], "[You are helpful.] echo: hi")
+
+    def test_an_employee_can_confirm_or_reject_the_write_their_chat_paused_on(self) -> None:
+        headers = self.emp()
+        body = self.send(headers, "改一下").json()
+        with self.session_factory.begin() as db:
+            run = db.get(Run, UUID(body["run_id"]))
+            last_seq = db.scalar(select(func.max(RunEvent.seq)).where(RunEvent.run_id == run.id)) or 0
+            run.status = "awaiting"
+            run.pending_confirmation = {
+                "status": "pending", "seq": 0, "display_payload": {}, "alias": "mcp_1_update",
+                "call_index": 1, "messages": [],
+                "remaining_calls": [], "usage": {}, "text": "", "round": 0,
+            }
+            run_id = str(run.id)
+            db.add(RunEvent(
+                tenant_id=run.tenant_id, run_id=run.id, seq=last_seq + 1, type="confirmation_required",
+                data={
+                    "run_id": run_id, "tool": "mcp:update", "description": "update record",
+                    "arguments": {"q": "***"}, "steps": [], "write_steps": [],
+                },
+            ))
+            conversation_id = str(run.conversation_id)
+        recovered = self.client.get(
+            f"/api/v1/portal/me/conversations/{conversation_id}/messages", headers=headers,
+        )
+        self.assertEqual(
+            (recovered.status_code, recovered.json()["pending_confirmation"]["run_id"],
+             recovered.json()["pending_confirmation"]["arguments"]),
+            (200, run_id, {"q": "***"}),
+        )
+        events = self.client.get(
+            f"/api/v1/portal/me/chat/{run_id}/events?after_seq={last_seq}", headers=headers,
+        )
+        self.assertIn("event: confirmation_required", events.text)
+        missing_decision = self.client.post(f"/api/v1/portal/me/chat/{run_id}/confirm", json={}, headers=headers)
+        self.assertEqual(missing_decision.status_code, 422)
+        approved = self.client.post(f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=headers)
+        self.assertEqual((approved.status_code, approved.json()["status"]), (200, "queued"), approved.text)
+        with self.session_factory() as db:
+            self.assertEqual(db.get(Run, UUID(run_id)).pending_confirmation["status"], "confirmed")
+        repeated = self.client.post(f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=headers)
+        self.assertEqual(repeated.status_code, 409)
+        recovered_after_approval = self.client.get(
+            f"/api/v1/portal/me/conversations/{conversation_id}/messages", headers=headers,
+        ).json()["pending_confirmation"]
+        self.assertEqual(recovered_after_approval["status"], "confirmed")
+        self.assertGreater(recovered_after_approval["seq"], 1)
+        # The same employee can reject another paused write; nothing is queued for it.
+        with self.session_factory.begin() as db:
+            run = db.get(Run, UUID(run_id))
+            run.status = "awaiting"
+            run.pending_confirmation = {**run.pending_confirmation, "status": "pending", "seq": 1}
+        stale = self.client.post(
+            f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=headers,
+        )
+        self.assertEqual((stale.status_code, stale.json()["code"]), (409, "conflict.stale"))
+        rejected = self.client.post(
+            f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": False, "confirmation_seq": 1}, headers=headers,
+        )
+        self.assertEqual((rejected.status_code, rejected.json()["status"]), (200, "cancelled"), rejected.text)
+        with self.session_factory() as db:
+            self.assertEqual(db.get(Run, UUID(run_id)).pending_confirmation, {"status": "rejected", "seq": 1})
+
+    def test_confirming_a_write_is_scoped_to_the_employee_who_owns_the_chat(self) -> None:
+        headers = self.emp()
+        body = self.send(headers, "改一下").json()
+        with self.session_factory.begin() as db:
+            run = db.get(Run, UUID(body["run_id"]))
+            run.status = "awaiting"
+            run.pending_confirmation = {"status": "pending", "seq": 0, "tool": "mcp:update", "payload": {}}
+            run_id = str(run.id)
+        other_employee = self.login("emp2")
+        self.assertEqual(self.client.post(f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=other_employee).status_code, 404)
+        foreign = self.login("empforeign", tenant=self.ids["other"])
+        self.assertEqual(self.client.post(f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=foreign).status_code, 404)
 
     def test_follow_up_messages_join_the_same_conversation(self) -> None:
         headers = self.emp()

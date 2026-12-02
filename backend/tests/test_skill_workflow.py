@@ -406,6 +406,7 @@ steps:
   - id: guide
     call: cap:{instruction_entry}
     args: {{resource: SKILL.md}}
+    depends_on: [child]
 """
         parent = self.upload_step_skill(parent_yaml, name="父步骤")
         run_id = uuid4()
@@ -416,8 +417,7 @@ steps:
             result = invoke_tool(db, ctx, f"skill:{parent['id']}", {})
             self.assertEqual(result.status, "ok", result.content)
             indices = list(db.scalars(select(ToolInvocation.call_index).where(ToolInvocation.run_id == run_id)))
-        self.assertEqual(len(indices), 4)
-        self.assertEqual(len(set(indices)), 4)
+        self.assertEqual(sorted(indices), [1, 2, 3, 4])
 
     def test_instruction_skills_keep_their_behaviour(self) -> None:
         cap_id, _ = self.ready_instruction_skill()

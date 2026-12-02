@@ -27,12 +27,17 @@ from beework.errors import ApiError
 from beework.models import AuditEvent, Membership, Tenant
 from beework.models.assistants import Assistant
 from beework.models.conversations import Conversation, EndUser, Message
+from beework.models.jobs import RunEvent
 from beework.models.portal import PortalApp
 from beework.models.portal_attachments import PortalAttachment
 from beework.models.portal_chat import PortalProject
+from beework.models.runtime import Run
+from beework.run_confirmation import confirm_run as resolve_confirmation
 from beework.schemas.portal_attachments import PortalAttachmentEntry
 from beework.schemas.portal_chat import (
     AppLibrary,
+    ChatConfirmation,
+    ChatConfirmationResponse,
     ChatReply,
     ChatRequest,
     CitationEntry,
@@ -42,6 +47,7 @@ from beework.schemas.portal_chat import (
     FeedbackBody,
     MessageEntry,
     MessageList,
+    PendingChatConfirmation,
     PortalAppEntry,
     PortalResourceEntry,
     PortalResourceList,
@@ -243,8 +249,36 @@ def conversation_messages(conversation_id: UUID, membership: Membership = seat, 
             attachments_by_message.setdefault(attachment.message_id, []).append(PortalAttachmentEntry(
                 id=attachment.id, filename=attachment.filename, format=attachment.format, size_bytes=attachment.size_bytes,
             ))
+    active_run = db.scalar(
+        select(Run).where(
+            Run.conversation_id == conversation.id, Run.tenant_id == membership.tenant_id,
+            Run.source == "portal", Run.status.in_(("awaiting", "queued", "running")),
+        ).order_by(Run.created_at.desc()).limit(1)
+    )
+    pending_confirmation = None
+    if active_run and (active_run.pending_confirmation or {}).get("status") in ("pending", "confirmed"):
+        confirmation_status = active_run.pending_confirmation["status"]
+        event_type = "confirmation_required" if confirmation_status == "pending" else "confirmation_accepted"
+        confirmation_event = db.scalar(
+            select(RunEvent).where(
+                RunEvent.run_id == active_run.id, RunEvent.tenant_id == membership.tenant_id,
+                RunEvent.type == event_type,
+            ).order_by(RunEvent.seq.desc()).limit(1)
+        )
+        if confirmation_event is not None:
+            data = (
+                confirmation_event.data if confirmation_status == "pending"
+                else (active_run.pending_confirmation.get("display_payload") or {})
+            )
+            pending_confirmation = PendingChatConfirmation(
+                run_id=active_run.id, seq=confirmation_event.seq, status=confirmation_status, tool=data.get("tool"),
+                confirmation_seq=int(active_run.pending_confirmation.get("seq") or 0),
+                description=data.get("description"), arguments=data.get("arguments"),
+                steps=data.get("steps") or [], write_steps=data.get("write_steps") or [],
+            )
     return MessageList(
         conversation=entry,
+        pending_confirmation=pending_confirmation,
         messages=[
             MessageEntry(
                 id=m.id, seq=m.seq, role=m.role, content=m.content, created_at=m.created_at, feedback=m.feedback,
@@ -436,6 +470,57 @@ def chat(
         )
     reply = wait_for_reply(db.get_bind(), run.id, timeout_seconds=timeout)
     return ChatReply(conversation_id=conversation.id, run_id=run.id, message={"role": "assistant", "content": reply["content"]}, usage=reply["usage"])
+
+
+@router.post("/portal/me/chat/{run_id}/confirm", response_model=ChatConfirmationResponse)
+def confirm_chat(
+    run_id: UUID,
+    payload: ChatConfirmation,
+    membership: Membership = seat,
+    _: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> ChatConfirmationResponse:
+    """Approve or reject the write an employee's chat paused on. The stream that carried ``confirmation_required``
+    stays open and continues with the answer after approval."""
+    run = db.scalar(
+        select(Run)
+        .where(Run.id == run_id, Run.tenant_id == membership.tenant_id, Run.source == "portal")
+        .with_for_update()
+    )
+    if run is None or run.conversation_id is None:
+        raise ApiError(404, *NOT_FOUND)
+    _conversation(db, membership, run.conversation_id)
+    resolve_confirmation(
+        db, run, approved=payload.approved, confirmation_seq=payload.confirmation_seq, actor_user_id=membership.user_id,
+    )
+    db.refresh(run)
+    return ChatConfirmationResponse(status=run.status)
+
+
+@router.get("/portal/me/chat/{run_id}/events")
+def chat_run_events(
+    run_id: UUID,
+    after_seq: int = Query(default=0, ge=0),
+    membership: Membership = seat,
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    run = db.scalar(
+        select(Run).where(
+            Run.id == run_id, Run.tenant_id == membership.tenant_id, Run.source == "portal",
+        )
+    )
+    if run is None or run.conversation_id is None:
+        raise ApiError(404, *NOT_FOUND)
+    conversation = _conversation(db, membership, run.conversation_id)
+    bind = db.get_bind()
+    return StreamingResponse(
+        relay_events(
+            bind, run.id, conversation.id,
+            timeout_seconds=int((run.config.get("limits") or {}).get("timeout_seconds") or 120),
+            after_seq=after_seq,
+        ),
+        media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # ---------------------------------------------------------------------------

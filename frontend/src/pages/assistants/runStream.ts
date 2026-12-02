@@ -6,8 +6,9 @@ export async function streamRunEvents(
   tenantId: string,
   onEvent: (event: RunEvent) => void,
   signal: AbortSignal,
+  afterSeq = 0,
 ): Promise<void> {
-  const response = await fetch(`/api/v1/runs/${runId}/events`, {
+  const response = await fetch(`/api/v1/runs/${runId}/events?after_seq=${afterSeq}`, {
     headers: { 'X-Tenant-ID': tenantId, Accept: 'text/event-stream' },
     credentials: 'same-origin',
     signal,

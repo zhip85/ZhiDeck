@@ -10,7 +10,18 @@ import type { Assistant } from './types'
 
 type Citation = { document_name: string; kb_name?: string; kind?: string; snippet?: string }
 type Meta = { latencyMs?: number; tokensIn?: number | null; tokensOut?: number | null; traceUrl?: string | null; retrieval?: string; citations?: Citation[] }
-type Message = { id: number; role: 'user' | 'assistant'; text: string; state?: 'streaming' | 'error' | 'cancelled'; meta?: Meta }
+type WriteStep = { id?: string; call?: string; args?: unknown }
+type Confirmation = {
+  runId: string
+  afterSeq: number
+  confirmationSeq?: number
+  description?: string
+  tool?: string
+  arguments?: Record<string, unknown>
+  writeSteps: WriteStep[]
+  state: 'pending' | 'sending'
+}
+type Message = { id: number; role: 'user' | 'assistant'; text: string; state?: 'streaming' | 'error' | 'cancelled'; meta?: Meta; confirmation?: Confirmation }
 type VersionOption = { id: string; version: string; is_live: boolean }
 
 let nextId = 1
@@ -31,6 +42,7 @@ export function TestConsole({ assistant, tenant }: { assistant: Assistant; tenan
   const [notice, setNotice] = useState('')
   const [addingCase, setAddingCase] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
+  const streamEpoch = useRef(0)
   const scroller = useRef<HTMLDivElement>(null)
   const sending = runId !== null
 
@@ -52,11 +64,27 @@ export function TestConsole({ assistant, tenant }: { assistant: Assistant; tenan
     else if (event.type === 'done') {
       const data = event.data
       patchLast((m) => ({
-        ...m, text: m.text || data.text, state: undefined,
+        ...m, text: m.text || data.text, state: undefined, confirmation: undefined,
         meta: { latencyMs: data.latency_ms, tokensIn: data.usage?.input, tokensOut: data.usage?.output, traceUrl: data.trace_url, retrieval: data.retrieval?.mode, citations: data.retrieval?.citations },
       }))
-    } else if (event.type === 'error') patchLast((m) => ({ ...m, state: 'error', text: event.data.message ?? t('console.failed') }))
-    else if (event.type === 'cancelled') patchLast((m) => ({ ...m, state: 'cancelled' }))
+    } else if (event.type === 'confirmation_required') {
+      patchLast((m) => ({
+        ...m, state: undefined,
+        confirmation: {
+          runId: String(event.data.run_id ?? ''),
+          afterSeq: event.seq,
+          confirmationSeq: typeof event.data.confirmation_seq === 'number' ? event.data.confirmation_seq : undefined,
+          description: typeof event.data.description === 'string' ? event.data.description : undefined,
+          tool: typeof event.data.tool === 'string' ? event.data.tool : undefined,
+          arguments: event.data.arguments as Record<string, unknown> | undefined,
+          writeSteps: Array.isArray(event.data.write_steps) ? event.data.write_steps as WriteStep[] : [],
+          state: 'pending',
+        },
+      }))
+    } else if (event.type === 'confirmation_accepted') {
+      patchLast((m) => m.confirmation ? { ...m, confirmation: { ...m.confirmation, state: 'sending' } } : m)
+    } else if (event.type === 'error') patchLast((m) => ({ ...m, state: 'error', text: event.data.message ?? t('console.failed'), confirmation: undefined }))
+    else if (event.type === 'cancelled') patchLast((m) => ({ ...m, state: 'cancelled', confirmation: undefined }))
   }
 
   async function send() {
@@ -64,6 +92,7 @@ export function TestConsole({ assistant, tenant }: { assistant: Assistant; tenan
     if (!message || sending || !canRun) return
     setNotice('')
     setInput('')
+    const streamId = ++streamEpoch.current
     setMessages((current) => [...current, { id: nextId++, role: 'user', text: message }, { id: nextId++, role: 'assistant', text: '', state: 'streaming' }])
     try {
       const started = await apiRequest<{ run_id: string; conversation_id: string }>(`/api/v1/assistants/${assistant.id}/runs`, {
@@ -79,13 +108,53 @@ export function TestConsole({ assistant, tenant }: { assistant: Assistant; tenan
         patchLast((m) => ({ ...m, state: 'error', text: requestError instanceof Error ? requestError.message : t('console.failed') }))
       }
     } finally {
-      setRunId(null)
+      if (streamEpoch.current === streamId) setRunId(null)
       // The stream ended without a terminal event (connection dropped): do not leave “thinking…” forever.
       setMessages((current) => current.map((message, index) => (
         index === current.length - 1 && message.state === 'streaming'
           ? { ...message, state: 'error', text: message.text || t('console.failed') }
           : message
       )))
+    }
+  }
+
+  async function resolveConfirmation(message: Message, approved: boolean) {
+    const confirmation = message.confirmation
+    if (!confirmation || confirmation.state === 'sending' || !confirmation.runId || confirmation.confirmationSeq === undefined) return
+    const streamId = ++streamEpoch.current
+    setMessages((current) => current.map((item) => (
+      item.id === message.id && item.confirmation
+        ? { ...item, confirmation: { ...item.confirmation, state: 'sending' } }
+        : item
+    )))
+    try {
+      await apiRequest(`/api/v1/runs/${confirmation.runId}/confirm`, {
+        method: 'POST', body: JSON.stringify({ approved, confirmation_seq: confirmation.confirmationSeq }),
+      }, tenantId)
+      if (!approved) {
+        setMessages((current) => current.map((item) => (
+          item.id === message.id ? { ...item, state: 'cancelled', confirmation: undefined } : item
+        )))
+        return
+      }
+      const controller = new AbortController()
+      abort.current = controller
+      setRunId(confirmation.runId)
+      setMessages((current) => current.map((item) => (
+        item.id === message.id && item.confirmation
+          ? { ...item, confirmation: { ...item.confirmation, state: 'sending' } }
+          : item
+      )))
+      await streamRunEvents(confirmation.runId, tenantId, handleEvent, controller.signal, confirmation.afterSeq)
+    } catch (requestError) {
+      setNotice(requestError instanceof Error ? requestError.message : t('console.failed'))
+      setMessages((current) => current.map((item) => (
+        item.id === message.id && item.confirmation
+          ? { ...item, confirmation: { ...item.confirmation, state: 'pending' } }
+          : item
+      )))
+    } finally {
+      if (streamEpoch.current === streamId) setRunId(null)
     }
   }
 
@@ -138,6 +207,35 @@ export function TestConsole({ assistant, tenant }: { assistant: Assistant; tenan
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {message.confirmation && (
+              <div aria-label={t('console.confirmation.title')} className="console-confirmation" role="group">
+                <strong>{t('console.confirmation.title')}</strong>
+                <p>{message.confirmation.description || t('console.confirmation.hint')}</p>
+                {message.confirmation.arguments && (
+                  <pre>{t('console.confirmation.inputs')}: {JSON.stringify(message.confirmation.arguments, null, 2)}</pre>
+                )}
+                {message.confirmation.writeSteps.length > 0 ? (
+                  <ul>
+                    {message.confirmation.writeSteps.map((step, index) => (
+                      <li key={`${step.id ?? step.call ?? 'step'}-${index}`}>
+                        {step.id && <code>{step.id}</code>} {step.call && <span>{step.call}</span>}
+                        {step.args !== undefined && <pre>{JSON.stringify(step.args, null, 2)}</pre>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="wizard-muted">{message.confirmation.tool}</p>
+                )}
+                <div className="console-confirmation-actions">
+                  <button className="primary-button" disabled={message.confirmation.state === 'sending' || message.confirmation.confirmationSeq === undefined} onClick={() => void resolveConfirmation(message, true)} type="button">
+                    {t('console.confirmation.approve')}
+                  </button>
+                  <button className="secondary-button" disabled={message.confirmation.state === 'sending' || message.confirmation.confirmationSeq === undefined} onClick={() => void resolveConfirmation(message, false)} type="button">
+                    {t('console.confirmation.reject')}
+                  </button>
+                </div>
               </div>
             )}
             {message.meta && (

@@ -227,3 +227,18 @@ output: "{{steps.policy.output}}"
 - 回归覆盖：`backend/tests/test_agent_runtime.py` 验证具备测试权限的同租户非发起人无法批准、拒绝或取消，发起人可取消草稿调试、批准已发布版本试跑并续跑，控制台拒绝门户运行。`backend/tests/test_portal_chat.py` 将不具备 checkpoint 的确认夹具与后台续跑隔离，断言确认仍调用入队逻辑。
 - 验证：按锁文件安装依赖的一次性 API 容器完成 PostgreSQL 迁移升级、`alembic check`、降级至 base、再次升级和后端全量回归，2095 项通过。定向回归 112 项通过。Ruff 0.14.0、前端类型检查、lint（0 错误，12 条警告）和构建通过。本轮仅改动后端权限与测试，未新增第三方引擎调用。
 - 待复验：浏览器确认流程、路径 A 端到端及常驻镜像。
+
+### 第 7 轮
+
+- 阶段：本地复验
+- 执行者：Codex（GPT-6.2-sol）
+- 日期：2026-12-02
+- 结论：本轮 R5-1 复验通过，T-164 整体验收不通过，保留「待复验」。验收对象为本地提交 `923d034`。
+- R5-1 已修复。具有测试权限的同租户非发起人以及门户来源不能通过控制台决策或取消待确认运行。本人发起的草稿调试和版本试跑仍可确认。未发现新的已证实缺陷。
+- 验证：独立 PostgreSQL 库复跑 `test_agent_runtime`、`test_portal_chat`、`test_skill_workflow`、`test_intent_runtime`，146 项通过。另以临时测试调用实际路径 A、能力注册、受控执行器及步骤型 Skill，确认路径为 A 且输出包含被引用 Skill 的内容。分类结果由测试注入。全量 2095 项沿用第 6 轮同一代码提交的记录。
+- 镜像：使用临时匿名 Docker 配置构建 `api` 和 `worker` 成功。新镜像启动导入通过，独立 Worker 容器可读取测试库的 `langgraph` schema。未重启现有常驻容器。
+
+#### Findings
+
+- R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx` 与 `frontend/src/pages/assistants/TestConsole.tsx` 的实际浏览器确认、拒绝及续跑未验证。接口和运行时测试无法观察按钮反馈、焦点、刷新恢复以及页面与事件流的一致性。
+- R7-2（中，验收证据缺口）`backend/src/beework/runtime/executor.py` 的路径 A 新增集成验证仍使用注入的分类结果。尚无真实模型经 LiteLLM 触发该步骤型 Skill 的端到端记录。现有常驻 Worker 仍使用旧镜像，尚未用新镜像完成常驻服务验收。

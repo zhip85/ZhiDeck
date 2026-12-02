@@ -288,3 +288,15 @@ output: "{{steps.policy.output}}"
 #### Findings
 
 - R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx`、`frontend/src/pages/assistants/TestConsole.tsx`。浏览器控制宿主不可用且 Chrome 启动超时，导致无法观察待确认卡片交互、键盘焦点顺序、刷新恢复及确认后的前端事件流状态。
+
+### 第 12 轮
+
+- 阶段：本地开发页面浏览器复验
+- 执行者：Codex（GPT-6.2-sol）
+- 日期：2026-12-02
+- 结论：不通过，保留「待复验」。浏览器控制宿主仍不可用；尝试打开 `http://localhost:5173/` 未成功。在当前执行环境对该地址发起 HTTP 请求返回连接拒绝（HTTP 000），页面服务未运行。
+- 本轮未进入浏览器页面，故无法验证门户与控制台确认交互。本轮无新增已证实功能缺陷；R7-1 的鼠标/键盘操作、批准、拒绝、续跑与刷新恢复仍缺浏览器证据。
+
+#### Findings
+
+- R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx`、`frontend/src/pages/assistants/TestConsole.tsx`。当前浏览器宿主不可用，且 `localhost:5173` 无服务响应，无法观察页面交互及状态恢复。

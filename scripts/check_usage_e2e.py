@@ -14,7 +14,6 @@ import csv
 import io
 import os
 import sys
-import time
 import uuid
 from decimal import Decimal
 
@@ -61,7 +60,7 @@ def main() -> None:
     )
     check("create catalog model", created.status_code == 201, created.text[:200])
     model = created.json()
-    assistant_id = publish_policy_restore = None
+    assistant_id = None
     before_summary = tenant_admin.get("/api/v1/tenant/usage", headers=headers).json()
     try:
         saved = tenant_admin.put(

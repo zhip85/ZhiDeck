@@ -347,6 +347,111 @@ class PostgresIntegrationTests(unittest.TestCase):
             )
         self.assertEqual(count, 5)
 
+    def test_concurrent_portal_attachment_uploads_cannot_exceed_storage_quota(self) -> None:
+        import shutil
+        import tempfile
+        from unittest.mock import patch
+
+        from beework import malware, portal_attachments
+        from beework.config import settings
+        from beework.models.portal_attachments import PortalAttachment
+
+        with self.session_factory.begin() as db:
+            membership = db.scalar(select(Membership).where(
+                Membership.tenant_id == self.tenant_id, Membership.role == "tenant_admin",
+            ))
+            sizes = (2 * 1024**3 - 1, 2 * 1024**3 - 1, 1024**3 - 8)
+            for index, size in enumerate(sizes):
+                db.add(PortalAttachment(
+                    tenant_id=self.tenant_id, owner_user_id=membership.user_id,
+                    file_key=f"tenants/{self.tenant_id}/portal_attachments/quota/{index}",
+                    filename=f"existing-{index}.txt", format="txt", size_bytes=size, scan_status="clean",
+                ))
+            membership_id = membership.id
+
+        storage = tempfile.mkdtemp(prefix="beework-quota-race-")
+        previous_storage = settings.file_storage_dir
+        previous_store = settings.object_store
+        settings.file_storage_dir, settings.object_store = storage, "local"
+
+        def upload():
+            with self.session_factory() as db:
+                membership = db.get(Membership, membership_id)
+                try:
+                    portal_attachments.store_upload(db, membership, "new.txt", b"new data")
+                    return "stored"
+                except ApiError as exc:
+                    return exc.status_code
+
+        try:
+            with patch("beework.portal_attachments.malware.scan", return_value=malware.ScanResult("clean")):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    results = list(pool.map(lambda _: upload(), range(2)))
+            self.assertCountEqual(results, ["stored", 409])
+            with self.session_factory() as db:
+                rows = list(db.scalars(select(PortalAttachment).where(PortalAttachment.tenant_id == self.tenant_id)))
+                self.assertEqual(sum(row.size_bytes for row in rows), 5 * 1024**3 - 2)
+        finally:
+            settings.file_storage_dir, settings.object_store = previous_storage, previous_store
+            shutil.rmtree(storage, ignore_errors=True)
+
+    def test_concurrent_attachment_use_prevents_pending_delete(self) -> None:
+        from beework.api.portal_attachments import delete_attachment
+        from beework.models.portal_attachments import PortalAttachment
+
+        with self.session_factory.begin() as db:
+            membership = db.scalar(select(Membership).where(
+                Membership.tenant_id == self.tenant_id, Membership.role == "tenant_admin",
+            ))
+            assistant = Assistant(tenant_id=self.tenant_id, organization_id=self.organization_id, name="Attachment")
+            db.add(assistant)
+            db.flush()
+            conversation = Conversation(
+                tenant_id=self.tenant_id, assistant_id=assistant.id, source="portal", environment="production",
+            )
+            db.add(conversation)
+            db.flush()
+            message = Message(
+                tenant_id=self.tenant_id, conversation_id=conversation.id, seq=1, role="user", content="use file",
+            )
+            attachment = PortalAttachment(
+                tenant_id=self.tenant_id, owner_user_id=membership.user_id,
+                file_key=f"tenants/{self.tenant_id}/portal_attachments/race/{uuid4()}",
+                filename="pending.txt", format="txt", size_bytes=1, scan_status="clean",
+            )
+            db.add_all([message, attachment])
+            db.flush()
+            attachment_id, message_id, membership_id = attachment.id, message.id, membership.id
+
+        holder = self.session_factory()
+        locked = holder.scalar(select(PortalAttachment).where(
+            PortalAttachment.id == attachment_id,
+        ).with_for_update())
+        started = threading.Event()
+
+        def remove():
+            with self.session_factory() as db:
+                membership = db.get(Membership, membership_id)
+                started.set()
+                try:
+                    delete_attachment(attachment_id, membership, None, db)
+                    return 204
+                except ApiError as exc:
+                    return exc.status_code
+
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                removal = pool.submit(remove)
+                self.assertTrue(started.wait(5))
+                time.sleep(0.1)
+                self.assertFalse(removal.done(), "delete should wait for the in-flight attachment use")
+                locked.message_id = message_id
+                holder.commit()
+                self.assertEqual(removal.result(timeout=5), 409)
+        finally:
+            holder.rollback()
+            holder.close()
+
     def test_database_trigger_rejects_assistant_version_updates(self) -> None:
         from sqlalchemy.exc import DBAPIError
 

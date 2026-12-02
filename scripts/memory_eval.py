@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from langchain_openai import ChatOpenAI  # noqa: E402
 from sqlalchemy import create_engine, select  # noqa: E402
-from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
+from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import beework.main  # noqa: E402,F401  (imports the application in the order it expects)

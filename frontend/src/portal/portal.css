@@ -88,6 +88,14 @@
 .portal-app-popover-foot button { border: 0; background: none; color: var(--brand); font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 2px 0; }
 .portal-composer-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .portal-composer-actions > button:not(.portal-send) { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); opacity: 0.8; cursor: not-allowed; }
+.portal-composer-actions > button:not(.portal-send):not(:disabled) { color: var(--forest); cursor: pointer; opacity: 1; }
+.portal-attachment-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.portal-attachment-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 7px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--canvas); color: var(--ink-soft); font-size: var(--fs-xs); }
+.portal-attachment-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portal-attachment-chip button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font: inherit; line-height: 1; cursor: pointer; }
+.portal-attachment-chip button:hover:not(:disabled) { background: var(--line); color: var(--ink); }
+.portal-attachment-chip button:disabled { cursor: not-allowed; }
+.portal-attachment-error { margin: 0; }
 .portal-send { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--brand); color: #fff; cursor: pointer; }
 .portal-send:disabled { background: var(--line); color: var(--muted); cursor: not-allowed; }
 .portal-hint { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
@@ -130,6 +138,8 @@
 .portal-messages { overflow: auto; display: grid; align-content: start; gap: 14px; padding: 4px 2px 12px; }
 .portal-msg { max-width: 88%; padding: 10px 14px; border-radius: var(--radius-lg); line-height: var(--lh-base); white-space: pre-wrap; overflow-wrap: anywhere; }
 .portal-msg p { margin: 0; }
+.portal-message-attachments { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--fs-xs); }
+.portal-message-attachments li { display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
 .portal-msg.user { justify-self: end; background: var(--mint); }
 .portal-msg.assistant { justify-self: start; background: var(--surface); border: 1px solid var(--line); }
 .portal-citations { margin: 8px 0 0; padding: 0 0 0 16px; color: var(--muted); font-size: var(--fs-xs); }

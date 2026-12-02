@@ -6,9 +6,12 @@ import { useTranslation } from 'react-i18next'
 import { ApiRequestError } from '../api'
 import { usePortal } from './portalContext'
 import PortalAppPicker from './PortalAppPicker'
-import type { PortalConversation, PortalMessage } from './portalTypes'
+import type { PortalAttachmentEntry, PortalConversation, PortalMessage } from './portalTypes'
 
-type Shown = { key: string; id?: string; role: 'user' | 'assistant'; content: string; citations?: PortalMessage['citations']; feedback?: 'up' | 'down' | null }
+type Shown = { key: string; id?: string; role: 'user' | 'assistant'; content: string; citations?: PortalMessage['citations']; attachments?: PortalAttachmentEntry[]; feedback?: 'up' | 'down' | null }
+const MAX_ATTACHMENTS = 5
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+const ACCEPTED_ATTACHMENT_EXTENSIONS = /\.(pdf|docx|txt|md)$/i
 
 /** One conversation: the history, a streaming answer and the composer. With no `conversationId` it is the “new chat”
  * screen (greeting + centred input). Answers come from the real runtime over SSE — nothing here invents a reply. */
@@ -20,6 +23,9 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   const [shown, setShown] = useState<Shown[]>([])
   const [conversation, setConversation] = useState<PortalConversation | null>(null)
   const [text, setText] = useState('')
+  const [attachments, setAttachments] = useState<PortalAttachmentEntry[]>([])
+  const [attachmentError, setAttachmentError] = useState('')
+  const [uploading, setUploading] = useState(false)
   const [appId, setAppId] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<{ message: string; retry: string } | null>(null)
@@ -29,6 +35,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   const [noticeError, setNoticeError] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const request = portal.request
 
   const load = useCallback(() => {
@@ -36,7 +43,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     request<{ conversation: PortalConversation; messages: PortalMessage[] }>(`/api/v1/portal/me/conversations/${conversationId}/messages`)
       .then((result) => {
         setConversation(result.conversation)
-        setShown(result.messages.map((m) => ({ key: m.id, id: m.id, role: m.role, content: m.content, citations: m.citations, feedback: m.feedback })))
+        setShown(result.messages.map((m) => ({ key: m.id, id: m.id, role: m.role, content: m.content, citations: m.citations, attachments: m.attachments, feedback: m.feedback })))
         setLoadError('')
       })
       .catch((failure: Error) => setLoadError(failure.message))
@@ -58,21 +65,95 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   // What an empty conversation offers: the chosen app's questions, or the default agent's when just asking.
   const suggestions = ((activeAppId ? portal.apps.find((app) => app.id === activeAppId)?.suggested_questions : portal.config.default_agent_questions) ?? []).slice(0, 6)
 
+  function attachmentFailure(failure: unknown) {
+    if (failure instanceof ApiRequestError) {
+      const key = {
+        'portal.attachment_too_large': 'tooLarge',
+        'portal.attachment_type_unsupported': 'unsupported',
+        'portal.attachment_content_invalid': 'invalid',
+        'portal.attachment_scan_rejected': 'scanRejected',
+        'portal.attachment_count_invalid': 'limit',
+      }[failure.code]
+      if (key) return t(`attachment.${key}`)
+    }
+    return t('attachment.failed')
+  }
+
+  async function uploadFiles(files: FileList | null) {
+    if (!files || uploading || sending) return
+    const selected = Array.from(files)
+    if (selected.length === 0) return
+    setAttachmentError('')
+    const remaining = MAX_ATTACHMENTS - attachments.length
+    if (remaining <= 0) {
+      setAttachmentError(t('attachment.limit'))
+      return
+    }
+    setUploading(true)
+    try {
+      for (const file of selected.slice(0, remaining)) {
+        if (!ACCEPTED_ATTACHMENT_EXTENSIONS.test(file.name)) {
+          setAttachmentError(t('attachment.unsupported'))
+          continue
+        }
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          setAttachmentError(t('attachment.tooLarge'))
+          continue
+        }
+        try {
+          const uploaded = await request<PortalAttachmentEntry>(
+            `/api/v1/portal/me/attachments?filename=${encodeURIComponent(file.name)}`,
+            { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file },
+          )
+          setAttachments((current) => [...current, uploaded])
+        } catch (failure) {
+          setAttachmentError(attachmentFailure(failure))
+          break
+        }
+      }
+      if (selected.length > remaining) setAttachmentError(t('attachment.limit'))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  async function removeAttachment(attachment: PortalAttachmentEntry) {
+    try {
+      await request(`/api/v1/portal/me/attachments/${attachment.id}`, { method: 'DELETE' })
+      setAttachments((current) => current.filter((item) => item.id !== attachment.id))
+      setAttachmentError('')
+    } catch (failure) {
+      setAttachmentError(attachmentFailure(failure))
+    }
+  }
+
   async function send(message: string) {
     const content = message.trim()
-    if (!content || sending || !canAsk) return
+    if (!content || sending || uploading || !canAsk) return
     setSending(true)
     setError(null)
+    setAttachmentError('')
     setText('')
     const pending = `pending-${Date.now()}`
-    setShown((current) => [...current, { key: `${pending}-u`, role: 'user', content }, { key: `${pending}-a`, role: 'assistant', content: '' }])
+    const attachmentsToSend = attachments
+    setShown((current) => [...current, { key: `${pending}-u`, role: 'user', content, attachments: attachmentsToSend }, { key: `${pending}-a`, role: 'assistant', content: '' }])
     let newConversation = conversationId ?? ''
+    let accepted = false
     let failed = false
     try {
       await portal.streamChat(
-        { app_id: activeAppId || undefined, message: content, conversation_id: conversationId, project_id: conversationId ? undefined : projectId },
+        {
+          app_id: activeAppId || undefined,
+          message: content,
+          conversation_id: conversationId,
+          project_id: conversationId ? undefined : projectId,
+          attachment_ids: attachmentsToSend.map((attachment) => attachment.id),
+        },
         (name, data) => {
-          if (name === 'start') newConversation = String(data.conversation_id)
+          if (name === 'start') {
+            accepted = true
+            newConversation = String(data.conversation_id)
+          }
           else if (name === 'delta') setShown((current) => current.map((m) => (m.key === `${pending}-a` ? { ...m, content: m.content + String(data.text ?? '') } : m)))
           else if (name === 'done') {
             const message = data.message as { content?: string } | undefined
@@ -88,10 +169,17 @@ export default function PortalChat({ conversationId, projectId }: { conversation
       failed = true
       const unavailable = failure instanceof ApiRequestError && failure.code === 'portal.app_unavailable'
       setError({ message: unavailable ? t('chat.unavailable') : failure instanceof Error && failure.message ? failure.message : t('chat.failed'), retry: unavailable ? '' : content })
-      setShown((current) => current.filter((m) => !m.key.startsWith(pending)))
+      if (!accepted) setShown((current) => current.filter((m) => !m.key.startsWith(pending)))
     } finally {
       setSending(false)
       portal.reload()
+    }
+    if (accepted) {
+      setAttachments([])
+      if (failed) setShown((current) => current.filter((m) => !(m.key === `${pending}-a` && m.content === '')))
+      if (!conversationId && newConversation) navigate(`/portal/c/${newConversation}`, { replace: true })
+      else if (conversationId) load()
+      return
     }
     if (failed) {
       setShown((current) => current.filter((m) => !(m.key === `${pending}-a` && m.content === '')))
@@ -170,11 +258,45 @@ export default function PortalChat({ conversationId, projectId }: { conversation
         )}
         {conversationId && conversation?.app_name && <small className="portal-hint">{conversation.app_name}</small>}
         <div className="portal-composer-actions">
-          {portal.config.file_upload && <button aria-label={t('home.attachment')} disabled title={t('home.comingSoon')} type="button"><Paperclip size={16} /></button>}
+          {portal.config.file_upload && (
+            <>
+              <input
+                accept=".pdf,.docx,.txt,.md"
+                hidden
+                multiple
+                onChange={(event) => {
+                  void uploadFiles(event.currentTarget.files)
+                  event.currentTarget.value = ''
+                }}
+                ref={fileInputRef}
+                type="file"
+              />
+              <button
+                aria-label={t('home.attachment')}
+                disabled={readonly || sending || uploading || attachments.length >= MAX_ATTACHMENTS}
+                onClick={() => fileInputRef.current?.click()}
+                title={attachments.length >= MAX_ATTACHMENTS ? t('attachment.limit') : t('attachment.add')}
+                type="button"
+              ><Paperclip size={16} /></button>
+            </>
+          )}
           {portal.config.voice_input && <button aria-label={t('home.voiceInput')} disabled title={t('home.comingSoon')} type="button"><Mic size={16} /></button>}
-          <button aria-label={t('send')} className="portal-send" disabled={sending || readonly || !text.trim() || !canAsk} type="submit"><ArrowUp size={16} /></button>
+          <button aria-label={t('send')} className="portal-send" disabled={sending || uploading || readonly || !text.trim() || !canAsk} type="submit"><ArrowUp size={16} /></button>
         </div>
       </div>
+      {(attachments.length > 0 || uploading) && (
+        <div aria-label={t('attachment.list')} className="portal-attachment-list" role="group">
+          {attachments.map((attachment) => (
+            <span className="portal-attachment-chip" key={attachment.id}>
+              <Paperclip size={13} aria-hidden="true" />
+              <span>{attachment.filename}</span>
+              <button aria-label={t('attachment.remove', { name: attachment.filename })} disabled={sending || uploading} onClick={() => void removeAttachment(attachment)} type="button">×</button>
+            </span>
+          ))}
+          {uploading && <span className="portal-hint" role="status">{t('attachment.uploading')}</span>}
+        </div>
+      )}
+      {attachmentError && <p className="portal-error portal-attachment-error" role="alert">{attachmentError}</p>}
     </form>
   )
 
@@ -228,6 +350,13 @@ export default function PortalChat({ conversationId, projectId }: { conversation
         {shown.map((message) => (
           <div className={`portal-msg ${message.role}`} key={message.key}>
             <p>{message.content || (sending ? t('chat.thinking') : '')}</p>
+            {message.attachments && message.attachments.length > 0 && (
+              <ul aria-label={t('attachment.list')} className="portal-message-attachments">
+                {message.attachments.map((attachment) => (
+                  <li key={attachment.id}><Paperclip size={13} aria-hidden="true" /> {attachment.filename}</li>
+                ))}
+              </ul>
+            )}
             {message.role === 'assistant' && message.id && (
               <div className="portal-rate">
                 <button aria-label={t('chat.up')} aria-pressed={message.feedback === 'up'} className={message.feedback === 'up' ? 'selected' : ''} onClick={() => void rate(message, 'up')} type="button"><ThumbsUp size={13} /></button>

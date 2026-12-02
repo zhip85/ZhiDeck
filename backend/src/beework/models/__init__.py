@@ -132,6 +132,9 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "portal_project.updated": "修改门户项目",
     "portal_project.deleted": "删除门户项目",
     "portal_conversation.deleted": "删除门户对话",
+    "portal_attachment.uploaded": "上传门户对话附件",
+    "portal_attachment.deleted": "删除未提交的门户对话附件",
+    "portal_attachment.attached": "将附件添加到门户对话",
     "portal_seat.assigned": "分配门户席位",
     "portal_seat.revoked": "回收门户席位",
     "portal_seat.approved": "通过门户席位申请",
@@ -856,6 +859,7 @@ from beework.models import (  # noqa: E402,F401
     plans,
     portal,
     portal_agent,  # noqa: E402, F401
+    portal_attachments,  # noqa: E402, F401
     portal_chat,
     portal_profile,
     portal_resources,  # noqa: E402, F401

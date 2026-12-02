@@ -14,7 +14,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from beework import portal_service
+from beework import portal_attachments, portal_service
 from beework.auth import require_csrf
 from beework.channel_chat import (
     relay_events,
@@ -28,7 +28,9 @@ from beework.models import AuditEvent, Membership, Tenant
 from beework.models.assistants import Assistant
 from beework.models.conversations import Conversation, EndUser, Message
 from beework.models.portal import PortalApp
+from beework.models.portal_attachments import PortalAttachment
 from beework.models.portal_chat import PortalProject
+from beework.schemas.portal_attachments import PortalAttachmentEntry
 from beework.schemas.portal_chat import (
     AppLibrary,
     ChatReply,
@@ -228,15 +230,26 @@ def conversation_messages(conversation_id: UUID, membership: Membership = seat, 
     entry = _entry(db, membership, conversation, _apps_by_id(db, [conversation]))
     if _hidden(db, membership, entry):
         raise ApiError(404, *NOT_FOUND)
-    rows = db.scalars(
+    rows = list(db.scalars(
         select(Message).where(Message.conversation_id == conversation.id, Message.role.in_(("user", "assistant"))).order_by(Message.seq)
-    )
+    ))
+    attachments_by_message: dict[UUID, list[PortalAttachmentEntry]] = {}
+    if rows:
+        attachments = db.scalars(select(PortalAttachment).where(
+            PortalAttachment.tenant_id == membership.tenant_id,
+            PortalAttachment.message_id.in_([message.id for message in rows]),
+        ).order_by(PortalAttachment.created_at, PortalAttachment.id))
+        for attachment in attachments:
+            attachments_by_message.setdefault(attachment.message_id, []).append(PortalAttachmentEntry(
+                id=attachment.id, filename=attachment.filename, format=attachment.format, size_bytes=attachment.size_bytes,
+            ))
     return MessageList(
         conversation=entry,
         messages=[
             MessageEntry(
                 id=m.id, seq=m.seq, role=m.role, content=m.content, created_at=m.created_at, feedback=m.feedback,
                 citations=[CitationEntry(document=c.get("document_name"), snippet=c.get("snippet"), kind=c.get("kind", "document")) for c in (m.citations or [])],
+                attachments=attachments_by_message.get(m.id, []),
             )
             for m in rows
         ],
@@ -381,6 +394,15 @@ def chat(
         target = resolve_target(db, tenant, source_id, "production", payload.message, frozen_version_id=frozen_version_id)
         if app is None:
             agent_snapshot = {"kind": "legacy_assistant", "assistant_version_id": str(target.version_id)}
+    attachment_context = ""
+    attachments: list[PortalAttachment] = []
+    if payload.attachment_ids:
+        _feature(db, membership, "file_upload")
+        attachment_context, attachments = portal_attachments.load_for_chat(
+            db, membership, payload.attachment_ids, target.dsl.limits.max_input_chars - len(payload.message),
+        )
+        if len(payload.message) + len(attachment_context) > target.dsl.limits.max_input_chars:
+            raise ApiError(422, "portal.attachment_context_too_large", "附件内容超过智能体本轮输入上限，请减少附件或内容")
     title = " ".join(payload.message.split())[:TITLE_MAX]
 
     def prepare(conversation: Conversation) -> None:
@@ -391,10 +413,17 @@ def chat(
     from beework.models import User
 
     user = db.get(User, membership.user_id)
+    def link_attachments(user_message: Message) -> None:
+        portal_attachments.link_to_message(attachments, user_message)
+        if attachments:
+            _audit(db, membership, "portal_attachment.attached", {
+                "message_id": str(user_message.id), "attachment_count": str(len(attachments)),
+            })
+
     run, conversation = start_chat(
         db, target, source="portal", channel_type="portal", channel_instance_id=None, external_id=str(membership.user_id),
-        end_user_name=user.display_name if user else None, message=payload.message, conversation_id=payload.conversation_id,
-        on_create=prepare,
+        end_user_name=user.display_name if user else None, message=payload.message, message_context=attachment_context or None,
+        on_user_message=link_attachments if attachments else None, conversation_id=payload.conversation_id, on_create=prepare,
     )
     if project is not None:
         project.last_used_at = datetime.now(UTC)

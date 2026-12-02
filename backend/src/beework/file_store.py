@@ -4,12 +4,15 @@ User-supplied names never reach the storage: the key is built from UUIDs, and th
 inside the storage root.
 """
 
+import logging
 from uuid import UUID
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from beework.object_store import get_store, tenant_key
+
+logger = logging.getLogger(__name__)
 
 
 def make_key(tenant_id: UUID, kb_id: UUID, document_id: UUID) -> str:
@@ -46,8 +49,8 @@ def _delete_committed(session: Session) -> None:
     for key in session.info.pop(_PENDING, []):
         try:
             delete(key)
-        except Exception:  # an undeletable leftover is not worth failing a committed request
-            pass
+        except Exception:
+            logger.exception("Could not delete object-store file after commit: %s", key)
 
 
 @event.listens_for(Session, "after_rollback")

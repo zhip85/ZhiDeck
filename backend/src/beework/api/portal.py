@@ -327,7 +327,7 @@ def my_config(
 
 @router.post("/portal/me/model-config/notice", status_code=status.HTTP_204_NO_CONTENT)
 def notice_model_config(
-    membership: Membership = Depends(get_tenant_membership),
+    membership: Membership = Depends(portal_service.require_portal_seat),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> Response:

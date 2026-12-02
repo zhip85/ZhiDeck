@@ -20,7 +20,7 @@ from beework.errors import ApiError
 from beework.gateway_sync import environment_ready
 from beework.models import Tenant, TenantModelEnvironment
 from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, EndUser
+from beework.models.conversations import Conversation, EndUser, Message
 from beework.models.runtime import Run
 from beework.ratelimit import limiter
 from beework.runtime.dsl import AssistantDSLv1, dsl_from_draft
@@ -164,6 +164,8 @@ def start_chat(
     end_user_name: str | None,
     message: str,
     conversation_id: UUID | None,
+    message_context: str | None = None,
+    on_user_message: Callable[[Message], None] | None = None,
     on_create: Callable[[Conversation], None] | None = None,
 ) -> tuple[Run, Conversation]:
     assistant = target.assistant
@@ -218,12 +220,14 @@ def start_chat(
         source=source,
         status="queued",
         config=target.dsl.model_dump(mode="json"),
-        input={"message": message},
+        input={"message": f"{message}\n\n{message_context}" if message_context else message},
         created_by=None,
     )
     db.add(run)
     db.flush()
-    append_message(db, conversation, "user", message, run_id=run.id)
+    user_message = append_message(db, conversation, "user", message, run_id=run.id)
+    if on_user_message is not None:
+        on_user_message(user_message)
     enqueue(
         db, "runtime.execute", {"run_id": str(run.id)}, tenant_id=assistant.tenant_id,
         idempotency_key=f"runtime.execute:{run.id}",

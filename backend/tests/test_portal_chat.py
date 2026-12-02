@@ -1,16 +1,26 @@
 """T-143: employee portal conversations and projects — real runtime, privacy, features, availability."""
 
+import io
 import json
+import shutil
+import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
+from unittest import mock
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
 import test_open_api
-from beework import entitlements
+from beework import conversations as conversation_service
+from beework import entitlements, file_store, malware, object_store
+from beework.config import settings
+from beework.errors import ApiError
 from beework.models import AuditEvent, Membership, Organization, Tenant, User
 from beework.models.assistants import Assistant
 from beework.models.conversations import Conversation, EndUser
+from beework.models.portal_attachments import PortalAttachment
+from beework.models.portal_seats import PortalSeatAssignment
 from beework.models.runtime import Run
 from beework.security import hash_password
 
@@ -24,12 +34,24 @@ class PortalChatTests(test_open_api.OpenApiTests):
         super().setUp()
         with self.session_factory.begin() as db:
             root = db.scalar(select(Organization).where(Organization.tenant_id == self.ids["tenant"]))
+            other_root = db.scalar(select(Organization).where(Organization.tenant_id == self.ids["other"]))
             for name in ("emp1", "emp2"):
                 account = User(email=f"{name}@example.com", display_name=name, password_hash=hash_password(PASSWORD))
                 db.add(account)
                 db.flush()
                 db.add(Membership(tenant_id=self.ids["tenant"], user_id=account.id, organization_id=root.id, role="employee"))
                 self.ids[name] = account.id
+            other_employee = User(email="empforeign@example.com", display_name="empforeign", password_hash=hash_password(PASSWORD))
+            db.add(other_employee)
+            db.flush()
+            db.add(Membership(tenant_id=self.ids["other"], user_id=other_employee.id, organization_id=other_root.id, role="employee"))
+            db.add(PortalSeatAssignment(tenant_id=self.ids["other"], user_id=other_employee.id, status="assigned", source="manual"))
+            self.ids["empforeign"] = other_employee.id
+        storage = tempfile.mkdtemp(prefix="beework-portal-attachments-")
+        previous_storage = settings.file_storage_dir
+        settings.file_storage_dir = storage
+        self.addCleanup(shutil.rmtree, storage, ignore_errors=True)
+        self.addCleanup(setattr, settings, "file_storage_dir", previous_storage)
         self.admin = self.login("admin")
         created = self.client.post(
             "/api/v1/portal/apps",
@@ -71,6 +93,14 @@ class PortalChatTests(test_open_api.OpenApiTests):
             app = db.get(PortalApp, UUID(self.app_id))
             for key, value in values.items():
                 setattr(app, key, value)
+
+    def upload_attachment(self, headers, filename="policy.md", data=b"# Policy\nKeep the original content private."):
+        return self.client.post(
+            "/api/v1/portal/me/attachments", params={"filename": filename}, content=data, headers=headers,
+        )
+
+    def clean_scanner(self):
+        return mock.patch("beework.portal_attachments.malware.scan", return_value=malware.ScanResult("clean"))
 
     # -- the real runtime ---------------------------------------------------------------------------
 
@@ -225,6 +255,192 @@ class PortalChatTests(test_open_api.OpenApiTests):
         self.assertEqual(self.client.get(f"/api/v1/conversations/{conversation}", headers=admin).status_code, 404)
         # as a portal user the admin has their own, separate history
         self.assertEqual(self.conversations(admin)["items"], [])
+
+    # -- private, scanned attachments -----------------------------------------------------------------
+
+    def test_attachment_is_scanned_stored_and_used_only_as_this_turns_context(self) -> None:
+        headers = self.emp()
+        with self.clean_scanner():
+            uploaded = self.upload_attachment(headers, "../../policy.md")
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        attachment = uploaded.json()
+        self.assertEqual(attachment["filename"], "policy.md")
+        with self.session_factory() as db:
+            row = db.get(PortalAttachment, UUID(attachment["id"]))
+            self.assertTrue(file_store.exists(row.file_key))
+            self.assertEqual(row.scan_status, "clean")
+
+        reply = self.send(headers, "Summarize this", attachment_ids=[attachment["id"]])
+        self.assertEqual(reply.status_code, 200, reply.text)
+        with self.session_factory() as db:
+            run = db.get(Run, UUID(reply.json()["run_id"]))
+            user_message = db.scalar(select(PortalAttachment).where(PortalAttachment.id == UUID(attachment["id"])))
+            message_content = db.scalar(select(Conversation).where(Conversation.id == UUID(reply.json()["conversation_id"])))
+            self.assertIn("Keep the original content private.", run.input["message"])
+            self.assertIsNotNone(user_message.message_id)
+            self.assertEqual(message_content.title, "Summarize this")
+            actions = set(db.scalars(select(AuditEvent.action).where(
+                AuditEvent.action.in_(("portal_attachment.uploaded", "portal_attachment.attached"))
+            )))
+            self.assertEqual(actions, {"portal_attachment.uploaded", "portal_attachment.attached"})
+        history = self.client.get(
+            f"/api/v1/portal/me/conversations/{reply.json()['conversation_id']}/messages", headers=headers,
+        ).json()
+        self.assertEqual(history["messages"][0]["content"], "Summarize this")
+        self.assertEqual(history["messages"][0]["attachments"][0]["filename"], "policy.md")
+
+    def test_upload_rejects_bad_type_size_and_a_disabled_feature(self) -> None:
+        headers = self.emp()
+        for filename, data, expected in (
+            ("virus.exe", b"not allowed", "portal.attachment_type_unsupported"),
+            ("fake.pdf", b"not a pdf", "portal.attachment_content_invalid"),
+            ("empty.txt", b"", "portal.attachment_empty"),
+        ):
+            response = self.upload_attachment(headers, filename, data)
+            self.assertEqual((response.status_code, response.json()["code"]), (422, expected))
+        too_large = self.upload_attachment(headers, "large.txt", b"a" * (10 * 1024 * 1024 + 1))
+        self.assertEqual((too_large.status_code, too_large.json()["code"]), (413, "portal.attachment_too_large"))
+        with self.clean_scanner():
+            uploaded = self.upload_attachment(headers)
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        with mock.patch(
+            "beework.portal_attachments.malware.scan", return_value=malware.ScanResult("infected"),
+        ):
+            infected = self.upload_attachment(headers, "infected.txt", b"malware")
+        self.assertEqual((infected.status_code, infected.json()["code"]), (422, "portal.attachment_scan_rejected"))
+        with mock.patch(
+            "beework.portal_attachments.malware.scan", return_value=malware.ScanResult("skipped"),
+        ):
+            unscanned = self.upload_attachment(headers, "unscanned.txt", b"not scanned")
+        self.assertEqual((unscanned.status_code, unscanned.json()["code"]), (503, "portal.attachment_scan_unavailable"))
+        with self.clean_scanner(), mock.patch(
+            "beework.portal_attachments.file_store.save", side_effect=object_store.ObjectStoreError("unavailable"),
+        ):
+            unavailable = self.upload_attachment(headers, "storage.txt", b"storage failure")
+        self.assertEqual((unavailable.status_code, unavailable.json()["code"]), (503, "portal.attachment_storage_unavailable"))
+        self.settings(file_upload=False)
+        disabled = self.upload_attachment(self.emp())
+        self.assertEqual((disabled.status_code, disabled.json()["code"]), (403, "portal.feature_disabled"))
+        disabled_chat = self.send(self.emp(), "Try the attachment", attachment_ids=[uploaded.json()["id"]])
+        self.assertEqual((disabled_chat.status_code, disabled_chat.json()["code"]), (403, "portal.feature_disabled"))
+        too_many = self.send(self.emp(), "Too many", attachment_ids=[str(uuid4()) for _ in range(6)])
+        self.assertEqual(too_many.status_code, 422)
+
+    def test_attachment_requires_csrf_and_is_private_across_employees_and_tenants(self) -> None:
+        with self.clean_scanner():
+            uploaded = self.upload_attachment(self.emp())
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        attachment_id = uploaded.json()["id"]
+        employee_headers = self.emp()
+        no_csrf = {key: value for key, value in employee_headers.items() if key != "X-CSRF-Token"}
+        self.assertEqual(self.upload_attachment(no_csrf).status_code, 403)
+        self.assertEqual(
+            self.client.delete(f"/api/v1/portal/me/attachments/{attachment_id}", headers=no_csrf).status_code, 403,
+        )
+        for name, tenant_id in (("emp2", self.ids["tenant"]), ("empforeign", self.ids["other"])):
+            headers = self.login(name, tenant_id)
+            deleted = self.client.delete(f"/api/v1/portal/me/attachments/{attachment_id}", headers=headers)
+            self.assertEqual(deleted.status_code, 404)
+            chat = self.send(headers, "Try to read the attachment", attachment_ids=[attachment_id])
+            self.assertEqual(chat.status_code, 404)
+
+    def test_attachment_upload_obeys_the_tenant_storage_quota(self) -> None:
+        headers = self.emp()
+        with self.clean_scanner():
+            uploaded = self.upload_attachment(headers)
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        with self.session_factory() as db:
+            self.assertEqual(entitlements.quota_usage(db, self.ids["tenant"], "storage_gb"), 1)
+        with self.session_factory.begin() as db:
+            subscription = entitlements.get_subscription(db, self.ids["tenant"])
+            subscription.quotas = {**subscription.quotas, "storage_gb": 0}
+        with self.clean_scanner():
+            blocked = self.upload_attachment(headers, "over-quota.md")
+        self.assertEqual((blocked.status_code, blocked.json()["code"]), (409, "plan.quota_exceeded"))
+
+    def test_unsubmitted_attachment_can_be_deleted_but_used_attachment_cannot_be_reused(self) -> None:
+        headers = self.emp()
+        with self.clean_scanner():
+            uploaded = self.upload_attachment(headers)
+        attachment_id = uploaded.json()["id"]
+        with self.session_factory() as db:
+            row = db.get(PortalAttachment, UUID(attachment_id))
+            key = row.file_key
+        removed = self.client.delete(f"/api/v1/portal/me/attachments/{attachment_id}", headers=headers)
+        self.assertEqual(removed.status_code, 204)
+        self.assertFalse(file_store.exists(key))
+        with self.session_factory() as db:
+            deleted = db.scalar(select(AuditEvent).where(AuditEvent.action == "portal_attachment.deleted"))
+            self.assertIsNotNone(deleted)
+
+        with self.clean_scanner():
+            uploaded = self.upload_attachment(headers)
+        attachment_id = uploaded.json()["id"]
+        first = self.send(headers, "Use it", attachment_ids=[attachment_id])
+        self.assertEqual(first.status_code, 200, first.text)
+        deleted_used = self.client.delete(f"/api/v1/portal/me/attachments/{attachment_id}", headers=headers)
+        self.assertEqual((deleted_used.status_code, deleted_used.json()["code"]), (409, "portal.attachment_already_used"))
+        reused = self.send(headers, "Use it again", conversation_id=first.json()["conversation_id"], attachment_ids=[attachment_id])
+        self.assertEqual((reused.status_code, reused.json()["code"]), (409, "portal.attachment_already_used"))
+
+    def test_retention_removes_pending_and_conversation_attachments_from_storage(self) -> None:
+        headers = self.emp()
+        with self.clean_scanner():
+            pending = self.upload_attachment(headers, "pending.txt", b"temporary")
+        with self.clean_scanner():
+            attached = self.upload_attachment(headers, "attached.txt", b"conversation content")
+        self.assertEqual((pending.status_code, attached.status_code), (201, 201))
+        with self.session_factory() as db:
+            pending_row = db.get(PortalAttachment, UUID(pending.json()["id"]))
+            attached_row = db.get(PortalAttachment, UUID(attached.json()["id"]))
+            pending_key, attached_key = pending_row.file_key, attached_row.file_key
+        reply = self.send(headers, "Ask about this", attachment_ids=[attached.json()["id"]])
+        self.assertEqual(reply.status_code, 200, reply.text)
+
+        with self.session_factory() as db:
+            now = datetime.now(UTC) + timedelta(days=365)
+            self.assertEqual(conversation_service.purge_expired_conversations(db, now), {self.ids["tenant"]: 1})
+        self.assertFalse(file_store.exists(pending_key))
+        self.assertFalse(file_store.exists(attached_key))
+
+    def test_retention_audits_pending_attachment_cleanup_without_expired_conversations(self) -> None:
+        headers = self.emp()
+        with self.clean_scanner():
+            uploaded = self.upload_attachment(headers, "pending.txt", b"temporary")
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        attachment_id = UUID(uploaded.json()["id"])
+        with self.session_factory.begin() as db:
+            attachment = db.get(PortalAttachment, attachment_id)
+            attachment.created_at = datetime.now(UTC) - timedelta(days=365)
+            key = attachment.file_key
+
+        with self.session_factory() as db:
+            self.assertEqual(conversation_service.purge_expired_conversations(db), {})
+
+        self.assertFalse(file_store.exists(key))
+        with self.session_factory() as db:
+            self.assertIsNone(db.get(PortalAttachment, attachment_id))
+            audit = db.scalar(select(AuditEvent).where(
+                AuditEvent.tenant_id == self.ids["tenant"],
+                AuditEvent.action == "portal_attachment.retention_purged",
+            ))
+            self.assertIsNotNone(audit)
+            self.assertEqual(audit.details["attachments"], "1")
+
+    def test_docx_extraction_caps_actual_xml_size_not_only_zip_metadata(self) -> None:
+        from beework.portal_attachments import extract_text
+
+        xml = b"<document>" + b"<empty/>" * 10 + b"</document>"
+        with (
+            mock.patch("beework.portal_attachments.MAX_FILE_BYTES", 32),
+            mock.patch("beework.portal_attachments.zipfile.ZipFile") as zip_file,
+        ):
+            archive = zip_file.return_value.__enter__.return_value
+            archive.getinfo.return_value.file_size = 1
+            archive.read.return_value = xml
+            archive.open.return_value = io.BytesIO(xml)
+            with self.assertRaises(ApiError):
+                extract_text(b"docx", "docx", 100)
 
     def test_another_tenant_cannot_reach_the_portal_here(self) -> None:
         foreign = {**self.login("foreign", self.ids["other"]), "X-Tenant-ID": str(self.ids["tenant"])}

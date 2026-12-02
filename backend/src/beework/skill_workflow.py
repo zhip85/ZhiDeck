@@ -13,6 +13,7 @@ Expressions are intentionally tiny: ``{{inputs.x}}``, ``{{steps.<id>.output.<pat
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 from collections.abc import Callable
@@ -32,8 +33,8 @@ MAX_USES = 50
 MAX_EXPRESSION_CHARS = 500
 MAX_WORKFLOW_BYTES = 256 * 1024
 MAX_STEP_OUTPUT_CHARS = 20_000
+MAX_YAML_DEPTH = 40
 DEFAULT_CONCURRENCY = 4
-RETRY_ATTEMPTS = 3
 ON_ERROR = ("fail", "skip", "retry")
 REF_PREFIX = "cap:"
 
@@ -113,9 +114,40 @@ class StepFailed(Exception):
 # ---------------------------------------------------------------------------
 
 
+def _json_value(value: Any, seen: set[int], depth: int = 0) -> None:
+    """Reject values that cannot be stored as JSON (dates, bytes, aliases that point back into themselves)."""
+    if depth > MAX_YAML_DEPTH:
+        raise WorkflowError("skill.yaml 嵌套层级过深")
+    if value is None or isinstance(value, (str, bool, int)):
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise WorkflowError("skill.yaml 不能包含 NaN 或 Infinity")
+        return
+    if isinstance(value, (dict, list)):
+        marker = id(value)
+        if marker in seen:
+            raise WorkflowError("skill.yaml 不能包含循环引用")
+        seen.add(marker)
+        try:
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if not isinstance(key, str):
+                        raise WorkflowError("skill.yaml 的对象键必须是字符串")
+                    _json_value(item, seen, depth + 1)
+            else:
+                for item in value:
+                    _json_value(item, seen, depth + 1)
+        finally:
+            seen.remove(marker)
+        return
+    raise WorkflowError(f"skill.yaml 包含无法保存为 JSON 的值：{type(value).__name__}")
+
+
 def parse_workflow(raw: dict[str, Any]) -> Workflow:
     if not isinstance(raw, dict):
         raise WorkflowError("skill.yaml 必须是一个映射")
+    _json_value(raw, set())
     inputs = raw.get("inputs") or {}
     if not isinstance(inputs, dict):
         raise WorkflowError("inputs 必须是 JSON Schema 对象")
@@ -410,13 +442,10 @@ def resolve_refs(db: Session, tenant_id: UUID, refs: tuple[str, ...] | list[str]
 def referenced_writes(db: Session, tenant_id: UUID, uses: tuple[str, ...] | list[str], *, strict: bool = False) -> bool:
     """Whether any referenced capability writes. Unknown/unresolved references are conservative: treated as a write."""
     rows = _entries(db, tenant_id)
-    writes = False
-    visited: set[str] = set()
 
-    def inspect(ref: str) -> bool:
-        if ref in visited:
+    def inspect(ref: str, stack: frozenset[str] = frozenset()) -> bool:
+        if ref in stack:  # a reference cycle is conservative: treat it as a write
             return True
-        visited.add(ref)
         try:
             entry = _match(rows, ref)
         except WorkflowError:
@@ -436,14 +465,10 @@ def referenced_writes(db: Session, tenant_id: UUID, uses: tuple[str, ...] | list
                     if strict:
                         raise
                     return True
-                return any(inspect(nested_ref) for nested_ref in nested.uses)
+                return any(inspect(nested_ref, stack | {ref}) for nested_ref in nested.uses)
         return False
 
-    for ref in uses:
-        writes = writes or inspect(ref)
-        if writes:
-            break
-    return writes
+    return any(inspect(ref) for ref in uses)
 
 
 def check(db: Session, tenant_id: UUID, raw: dict[str, Any] | None) -> tuple[str, list[dict], Workflow | None, bool]:
@@ -454,6 +479,13 @@ def check(db: Session, tenant_id: UUID, raw: dict[str, Any] | None) -> tuple[str
         workflow = parse_workflow(raw)
     except WorkflowError as exc:
         return "failed", [{"path": "skill.yaml", "reason": exc.reason}], None, False
+    try:
+        entries = resolve_refs(db, tenant_id, workflow.uses)
+    except WorkflowError as exc:
+        return "failed", [{"path": "skill.yaml", "reason": exc.reason}], workflow, False
+    not_executable = [f"{ref}（{entry.kind}）" for ref, entry in entries.items() if not tool_name_for(entry)]
+    if not_executable:
+        return "failed", [{"path": "skill.yaml", "reason": "uses 只能引用可执行能力：" + "、".join(not_executable)}], workflow, False
     try:
         writes = referenced_writes(db, tenant_id, workflow.uses, strict=True)
     except WorkflowError as exc:
@@ -487,20 +519,13 @@ def execute(
         context = span_for(step) if span_for is not None else nullcontext()
         started = time.monotonic()
         with context:
-            outcome = None
-            attempts = RETRY_ATTEMPTS if step.on_error == "retry" else 1
-            for attempt in range(attempts):
-                check_stop()
-                if deadline is not None and deadline <= time.monotonic():
-                    raise TimeoutError("步骤执行超时")
-                try:
-                    outcome = call(tool_names[step.id], args, step)
-                except Exception as exc:  # noqa: BLE001 — a provider bug becomes a step failure, never a crash of the run
-                    outcome = StepRun(step.id, "error", str(getattr(exc, "message", "") or exc)[:300], getattr(exc, "code", "tool.failed"))
-                if outcome.status == "ok":
-                    break
-                if attempt + 1 < attempts:
-                    time.sleep(0.1)
+            check_stop()
+            if deadline is not None and deadline <= time.monotonic():
+                raise TimeoutError("步骤执行超时")
+            try:
+                outcome = call(tool_names[step.id], args, step)
+            except Exception as exc:  # noqa: BLE001 — a provider bug becomes a step failure, never a crash of the run
+                outcome = StepRun(step.id, "error", str(getattr(exc, "message", "") or exc)[:300], getattr(exc, "code", "tool.failed"))
         outcome.id = step.id
         outcome.ms = outcome.ms or int((time.monotonic() - started) * 1000)
         return outcome
@@ -568,32 +593,3 @@ def execute(
     else:
         content = ""
     return WorkflowRun(content, [runs[step.id] for step in workflow.steps])
-
-
-def _run_layer(
-    layer: list[Step],
-    invoke: Callable[[Step, dict[str, Any]], StepRun],
-    snapshot: dict[str, Any],
-    concurrency: int,
-    check_stop: Callable[[], None],
-    deadline: float | None,
-) -> dict[str, StepRun]:
-    if len(layer) == 1:
-        return {layer[0].id: invoke(layer[0], snapshot)}
-    results: dict[str, StepRun] = {}
-    with ThreadPoolExecutor(max_workers=max(1, min(concurrency, len(layer)))) as pool:
-        futures = {pool.submit(invoke, step, snapshot): step for step in layer}
-        remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
-        done, pending = wait(futures, timeout=remaining)
-        if pending:
-            check_stop()  # the run's own budget decides the error (RunTimedOut / RunCancelled)
-            for future in pending:
-                future.cancel()
-            raise TimeoutError("步骤执行超时")
-        for future in done:
-            step = futures[future]
-            try:
-                results[step.id] = future.result()
-            except Exception as exc:  # noqa: BLE001 — see invoke
-                results[step.id] = StepRun(step.id, "error", str(exc)[:300], getattr(exc, "code", "tool.failed"))
-    return {step.id: results.get(step.id, StepRun(step.id, "error", "步骤没有返回", "tool.failed")) for step in layer}

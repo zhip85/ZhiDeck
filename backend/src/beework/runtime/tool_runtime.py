@@ -207,10 +207,11 @@ class ToolRuntime:
         try:
             with Session(bind=self.bind) as side, (self._clock.external() if self._clock is not None else nullcontext()):
                 result = invoke_tool(side, self.ctx, tool.spec.name, args)
-        except ToolConfirmationRequired as exc:
-            # Preserve the normal HITL payload so the runtime can surface and resume it.
+        except ToolConfirmationRequired:
+            # The chat runtime has no resume path for a write confirmation yet. Give the model a clear refusal instead
+            # of raw JSON, so it asks the user to confirm in the capability centre rather than retrying blindly.
             result = ToolResult(
                 status="error", code="tool.confirmation_required",
-                content=json.dumps({"confirmation_required": exc.payload}, ensure_ascii=False),
+                content="该操作需要用户确认后才能执行。请在能力中心确认后重试。",
             )
         return result, int((time.monotonic() - started) * 1000)

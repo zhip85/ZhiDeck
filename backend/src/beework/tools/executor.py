@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
+from threading import Lock
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -121,8 +122,10 @@ class ToolContext:
     skill_id: UUID | None = None
     step_id: str | None = None
     secrets: set[str] = field(default_factory=set)
+    # A nested Skill shares its parent's allocator, so every call of the whole run gets a unique index (T-164).
+    call_index_source: Callable[[], int] | None = None
     _calls: int = 0
-    call_index_base: int = 0
+    _lock: Lock = field(default_factory=Lock, repr=False)
 
     def remaining(self) -> float | None:
         return None if self.deadline is None else self.deadline - time.monotonic()
@@ -132,8 +135,11 @@ class ToolContext:
             self.secrets.add(value)
 
     def next_index(self) -> int:
-        self._calls += 1
-        return self.call_index_base + self._calls
+        if self.call_index_source is not None:
+            return self.call_index_source()
+        with self._lock:
+            self._calls += 1
+            return self._calls
 
     def scrub(self, text: str) -> str:
         for secret in sorted(self.secrets, key=len, reverse=True):

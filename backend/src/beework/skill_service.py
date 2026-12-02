@@ -6,7 +6,6 @@ skill's own load tool when it needs them (CAP-027). Scripts in a package are sto
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from threading import Lock
 from typing import Any
 from uuid import UUID
 
@@ -304,33 +303,33 @@ def run_workflow(
         raise ToolError("tool.skill_workflow", exc.reason) from exc
     names = {ref: skill_workflow.tool_name_for(entry) for ref, entry in entries.items()}
     writes = skill_workflow.referenced_writes(db, ctx.tenant_id, workflow.uses, strict=True)
+    write_steps = [
+        {"id": step.id, "call": step.call, "args": step.args}
+        for step in workflow.steps
+        if skill_workflow.referenced_writes(db, ctx.tenant_id, (step.call,), strict=True)
+    ]
     if writes and confirmed is not True:
         if confirmed is None:
             raise ToolConfirmationRequired({
                 "tool": tool,
                 "description": "该 Skill 的步骤会修改数据，确认后才会真正调用",
                 "steps": [step.id for step in workflow.steps],
+                "write_steps": write_steps,
             })
         raise ToolError("tool.cancelled", "用户取消")
     step_names = {step.id: names[step.call] for step in workflow.steps}
     allowed = frozenset(names.values())
     bind = db.get_bind()
-    counter = Lock()
-    # Preserve nested invocation indices within a single run. The outer call allocator and
-    # nested Skill contexts share this offset, preventing idempotency-key collisions.
-    call_index_base = ctx._calls
 
     def call(name: str, args: dict[str, Any], step: skill_workflow.Step) -> skill_workflow.StepRun:
-        with counter:
-            index = ctx.next_index()
+        index = ctx.next_index()
         with Session(bind=bind) as step_db:
             step_ctx = ToolContext(
                 tenant_id=ctx.tenant_id, allowed=allowed, run_id=ctx.run_id, conversation_id=ctx.conversation_id,
                 assistant_id=ctx.assistant_id, end_user=ctx.end_user, depth=ctx.depth + 1,
                 environment=ctx.environment, check_stop=ctx.check_stop, guard_output=ctx.guard_output,
-                span=ctx.span, deadline=ctx.deadline, sleep=ctx.sleep,
-                skill_id=skill_capability_id, step_id=step.id,
-                call_index_base=index,
+                allow_unavailable=ctx.allow_unavailable, span=ctx.span, deadline=ctx.deadline, sleep=ctx.sleep,
+                skill_id=skill_capability_id, step_id=step.id, call_index_source=ctx.next_index,
             )
             result = invoke_tool(step_db, step_ctx, name, args, confirmed=True, call_index=index)
         return skill_workflow.StepRun(

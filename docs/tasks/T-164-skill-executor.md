@@ -83,3 +83,88 @@ output: "{{steps.policy.output}}"
 > **2026-11-13 产品已确认**：采用上面的 `skill.yaml` 格式；步骤只做 DAG，不做条件分支和循环。下面两条保留作记录。
 
 - `skill.yaml` 的格式是否采用（见上）；步骤是否需要条件分支 / 循环（本任务不做，只做 DAG）。
+
+### 第 1 轮 Code Review（2026-12-02）
+
+- 阶段：Code Review
+- 执行者：opencode（deepseek-v4.1-flash-free）
+- 日期：2026-12-02
+- 审查对象：`09ccdab`（T-164 修复提交）与 `7253d15`（合入 main），当前 main `e8f552e`（已合入 T-148）。
+- 结论：**不通过**，转返修。
+- 验证结果：
+  - `ruff check .`：**不通过**，`src/beework/skill_service.py:321` F841 `call_index_base` 赋值未使用。
+  - `alembic heads`：**两个 head**（`0095_skill_workflow`、`0095_portal_attachments`）。
+  - `./scripts/test-postgres.sh`：在 `alembic upgrade head` 阶段失败（Multiple head revisions），全量测试无法启动。
+  - 定向 `test_skill_workflow` / `test_skills` / `test_capability_registry` 共 93 项通过；前端 `tsc -b` / lint 通过（0 error，12 条既有 warning）。
+
+**Findings**
+
+- **CR-1（高）迁移双 head，阻断升级**
+  - 文件：`backend/migrations/versions/0095_skill_workflow.py:6-7`、`backend/migrations/versions/0095_portal_attachments.py:4-5`。
+  - 问题：T-164 与 T-148 都从 `0094_portal_call_budget` 分出 `0095_*`，合入 main 后没有 merge revision。
+  - 失效机制：`alembic upgrade head` 直接报 Multiple head revisions；新环境部署、升级和 `test-postgres.sh` 全部无法开始。T-164 完成记录已预警，但合入时未解决。
+
+- **CR-2（高）嵌套 Skill 的调用序号与幂等键可能冲突**
+  - 文件：`backend/src/beework/skill_service.py:321`、`backend/src/beework/skill_service.py:325`、`backend/src/beework/skill_service.py:333`、`backend/src/beework/skill_workflow.py:484-503`。
+  - 问题：`call_index_base = ctx._calls` 赋值后从未使用（同时触发 Ruff F841）；步骤调用每次 `ctx.next_index()` 重新取号，嵌套 Skill 的第一步只按父步骤 index 偏移。
+  - 失效机制：父步骤 index 为 2 时，嵌套 Skill 第一步可能取到 3，与并行兄弟步骤 3 相同；写步骤的 `idempotency_key = run_id:call_index` 冲突，`invoke_tool` 可能把未执行的写步骤判为“已执行，未重复执行”而跳过，或造成记录/去重错乱。
+
+- **CR-3（高）`on_error: retry` 绕过 T-165，可能重复写**
+  - 文件：`backend/src/beework/skill_workflow.py:36`、`backend/src/beework/skill_workflow.py:491-503`、`backend/src/beework/skill_service.py:325-335`。
+  - 问题：步骤级 `retry` 硬编码 3 次、固定 0.1s，直接重试整个 `call`；没有使用注册项 T-165 的 `max_attempts` / `retry_on` / 幂等判定，且每次重试重新取 `call_index`，写操作获得新的 idempotency key。
+  - 失效机制：写步骤在“上游已执行但返回失败/超时”时会再次执行，产生重复写；与规格“`retry` 按注册项的重试策略（T-165）”不符。现有测试只覆盖成功一次和最终失败，未断言重试次数或写幂等。
+
+- **CR-4（中）`skill.yaml` 未限制 JSON 值且未防递归，检查会崩溃**
+  - 文件：`backend/src/beework/skill_package.py:127-139`、`backend/src/beework/skill_package.py:280`、`backend/src/beework/skill_workflow.py:116`、`backend/src/beework/skill_workflow.py:239`、`backend/src/beework/skill_workflow.py:260`。
+  - 问题：`yaml.safe_load` 结果未限制为 JSON 值，也未检测递归引用；`_validate_template` / `_step_references` 直接递归。`&a [*a]` 会触发 `RecursionError`；未加引号的日期或 `!!binary` 会得到 `date` / `bytes`，`workflow.to_dict()` 写入 JSON 列时抛 `TypeError`。
+  - 失效机制：上传、检查或试运行可能返回 500 / worker 任务异常，而不是“skill.yaml 非法”的检查失败；恶意或误写的 YAML 可造成请求级 DoS。
+
+- **CR-5（中）`uses` 可引用不可执行能力，检查通过但运行必败**
+  - 文件：`backend/src/beework/skill_workflow.py:353-366`、`backend/src/beework/skill_workflow.py:449-465`、`backend/src/beework/skill_service.py:302-315`。
+  - 问题：`check` 只验证 `uses` 能解析到本租户注册项，没有验证该 kind 可执行；`tool_name_for` 对 `kb` 返回空字符串。
+  - 失效机制：`uses: [cap:<知识库>]` 能通过“步骤编排”检查并成为可用 Skill，但运行时 `invoke_tool` 收到空工具名，必然 `tool.not_found`；应在检查阶段拒绝无工具名的能力 kind。
+
+- **CR-6（中）写确认未展示实际写操作，聊天路径无法恢复确认**
+  - 文件：`backend/src/beework/skill_service.py:306-314`、`backend/src/beework/api/capabilities.py:823-829`、`backend/src/beework/runtime/tool_runtime.py:210-214`。
+  - 问题：确认 payload 只返回 `steps: [所有 step.id]` 和通用文案，没有列出哪些步骤是写、调用什么能力、参数是什么；agent 路径把 `ToolConfirmationRequired` 转成模型可见的原始 JSON，没有消费/恢复确认的路径。
+  - 失效机制：用户/审批人无法在确认前看到实际将发生的写操作，违反“一次性展示全部将发生的写操作”；聊天中调用写 Skill 时模型收到 JSON 字符串，既不能继续确认，也可能误报已执行。
+
+- **CR-7（低）试运行缺少步骤 span 与草稿能力放行**
+  - 文件：`backend/src/beework/api/capabilities.py:817`、`backend/src/beework/skill_service.py:328-334`。
+  - 问题：试运行的 `ToolContext` 没有 `span`，步骤 span 全部落到 `nullcontext`；`allow_unavailable=True` 也没有传给 `step_ctx`。
+  - 失效机制：试运行没有每步追踪，与“每步一个 span”不符；引用草稿能力时试运行会失败，无法验证步骤。
+
+- **CR-8（低）状态样式、死代码与过期文案**
+  - 文件：`frontend/src/pages/capabilities/SkillFormPage.tsx:214`、`backend/src/beework/skill_workflow.py:573`、`backend/src/beework/api/capabilities.py:688`。
+  - 问题：前端把 `skipped` 步骤归为 `failed` 样式；`_run_layer` 为死代码；上传接口 docstring 仍写“all four checks”。
+  - 失效机制：跳过状态在 UI 显示为失败，误导排障；死代码和过期文案增加维护成本，不影响运行。
+
+**返修建议顺序**：CR-1（补 merge revision，恢复可升级）→ CR-2 / CR-3（统一调用序号与 T-165 重试/幂等）→ CR-4（YAML 值 JSON 化与递归检测）→ CR-5（检查阶段拒绝不可执行 kind）→ CR-6（确认 payload 与聊天恢复）→ CR-7 / CR-8。
+
+### 第 2 轮 返修（2026-12-02）
+
+- 阶段：返修
+- 执行者：opencode（deepseek-v4.1-flash-free）
+- 日期：2026-12-02
+- 结论：CR-1～CR-8 已逐条处理，转「待复验」。
+- 处理结果：
+  - **CR-1 已修复**：新增 `backend/migrations/versions/0096_merge_skill_attachments.py`，`down_revision = ("0095_skill_workflow", "0095_portal_attachments")`；`alembic heads` 恢复单一 head。
+  - **CR-2 已修复**：`ToolContext` 增加共享 `call_index_source` 与线程锁；`run_workflow` 的步骤上下文把父分配器传给嵌套 Skill，移除未使用的 `call_index_base`；新增嵌套 Skill 调用序号唯一性测试。
+  - **CR-3 已修复**：删除 `RETRY_ATTEMPTS` 与步骤级硬编码重试循环；`on_error: retry` 只由 `invoke_tool` 的 T-165 策略处理；测试断言失败步骤只调用一次。
+  - **CR-4 已修复**：`parse_workflow` 入口校验 JSON 值、字符串键、日期 / bytes / NaN / Infinity、循环引用与嵌套深度；新增对应解析测试。
+  - **CR-5 已修复**：`check` 先解析 `uses`，拒绝 `tool_name_for` 为空的不可执行能力（如 `kb`）；`run_workflow` 仍保留运行期防御；新增知识库引用测试。
+  - **CR-6 已修复（聊天恢复仍受限）**：确认 payload 增加 `write_steps`（id / call / args），试运行内容列出实际写步骤与参数；前端在确认态展示该内容；聊天路径不再把原始 JSON 交给模型，改为明确提示。完整聊天内确认恢复尚未实现，列为遗留。
+  - **CR-7 已修复**：试运行使用 `trace_run` 提供真实 `span`；`step_ctx` 继承 `allow_unavailable`，草稿能力可在试运行中解析。
+  - **CR-8 已修复**：`skipped` 使用独立样式；删除 `_run_layer` 死代码；上传接口 docstring 改为“every check passes”。
+- 改动文件：
+  - 后端：`backend/migrations/versions/0096_merge_skill_attachments.py`（新增）、`backend/src/beework/skill_workflow.py`、`backend/src/beework/skill_service.py`、`backend/src/beework/tools/executor.py`、`backend/src/beework/api/capabilities.py`、`backend/src/beework/runtime/tool_runtime.py`、`backend/tests/test_skill_workflow.py`。
+  - 前端：`frontend/src/pages/capabilities/SkillFormPage.tsx`、`frontend/src/App.css`。
+- 验证命令与结果：
+  - `ruff check .`：通过。
+  - `alembic heads`：`0096_merge_skill_attachments (head)`，单一 head。
+  - `./scripts/test-postgres.sh`：升级 → `alembic check` → 降级 base → 升级通过；全量后端 2085 项通过（OK）。
+  - 定向 `test_skill_workflow` 42 项、`test_skills` 31 项、`test_capability_registry` 23 项，共 96 项通过。
+  - 前端 `npx tsc -b && npm run lint && npm run build`：通过（0 error，12 条既有 warning）；`npm run i18n:check`：通过；`npm run style:check` 仍仅报 `src/App.css` 5 处 main 上已有 px 字号。
+- 遗留问题：
+  - 聊天内写操作确认恢复仍未实现：当前返回明确提示，用户在能力中心确认后重试；完整 HITL 恢复需另行设计。
+  - 试运行会真实调用被引用能力；未连真实第三方 MCP / API 引擎验证步骤型 Skill。

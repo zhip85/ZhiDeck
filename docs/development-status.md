@@ -214,7 +214,7 @@
 | 工作台（3.1） | 部分实现 | T-085 真实指标与智能体表现报告已实现，仍在验证，详见任务记录。 |
 | 智能体（3.2 / 3.3） | 已实现（有条件） | 评测与发布门禁（T-083）、转人工（T-081）；真实供应商调用依赖密钥。 |
 | 知识（3.4） | 已实现（有条件） | 检索设置与召回测试（T-180）；FAQ 按片段存放（T-178）因云订阅限制降级为批量导入优化；RAGFlow 未对接真实实例。 |
-| 能力（3.5） | 已实现（有条件） | 步骤型 Skill 执行器已实现、待验收（T-164）：只做 DAG，不做条件分支与循环。 |
+| 能力（3.5） | 已实现（有条件） | 步骤型 Skill 执行器已实现、待复验（T-164）：只做 DAG，不做条件分支与循环；2026-12-02 第 2 轮返修已处理 CR-1～CR-8，聊天内写确认恢复仍受限。 |
 | 编排 OC（3.6） | 已实现（有条件） | 路由评测（T-168 部分待验收）。 |
 | 渠道（3.7） | 部分实现 | 网站、H5、开放 API 已有；WhatsApp、微信、企业微信暂缓；渠道级显示引用来源（T-179）。 |
 | 运营（3.8） | 部分实现 | 实时会话、反馈、质量分已有；会话标注已实现并待验收；调用追踪待验收；评测、转人工、指标待开发。 |
@@ -638,7 +638,7 @@
 - 验证：ruff；PostgreSQL 迁移升级 → `alembic check` → 降级 → 升级；迁移测试 4 项（有 / 无活画布、确认后删除与引用清理、降级重建）；前端 tsc / lint / i18n / style / build；全量后端。
 - **开发库里如有画布数据，执行迁移前要先确认丢弃**（见上）。
 
-### T-164 Skill 执行器：步骤编排与依赖解析（待验收）
+### T-164 Skill 执行器：步骤编排与依赖解析（待复验）
 
 - 迁移 `0095_skill_workflow`：`skills.workflow`（规范化后的 `skill.yaml`，解释型为 NULL）与 `skills.workflow_writes`（任一步骤为写操作，检查时按注册中心重算）；`tool_invocations.skill_id` / `step_id`（每步调用记录带上 Skill 与步骤）。可降级。
 - 包内 `skill.yaml`（与 `SKILL.md` 同级）声明 `inputs` / `uses` / `steps` / `output`；安全检查新增第 5 项“步骤编排”（结构、DAG、表达式，以及 `cap:` 引用必须是本租户注册项），失败则不可用。`call` 必须出现在 `uses`；步骤只做 DAG，不做条件分支和循环。
@@ -646,6 +646,7 @@
 - 前端：Skill 详情新增只读步骤列表与“试运行”（输入 JSON、逐步状态/耗时/输出摘要、写操作二次确认）；检查进度按实际项数显示。
 - 验证：ruff；PostgreSQL 升级 → `alembic check` → 降级到 0094 → 升级；全量后端 2065 项（1 项 `test_portal_seat_check` 为 main 上已有的失败，与 T-164 无关；3 项跳过），其中 `test_skill_workflow` 36 项（含 DAG / 并行 / 越权 / 表达式 / 输出上限 / 写确认 / 试运行 / 受控执行器调用）与 `test_skills` 31 项、`test_capability_registry` 23 项均通过；前端 `tsc -b` / lint（0 error，12 条既有 warning）/ build、`i18n:check`；`style:check` 仅报 `src/App.css` 5 处 main 上已有的 px 字号。
 - 遗留：`on_error: retry` 目前复用注册项的重试策略，没有额外的步骤级重试；试运行会真实调用被引用的能力（写操作需确认）；未连真实第三方 MCP / API 引擎验证步骤型 Skill。
+- 2026-12-02 第 2 轮返修：新增 `0096_merge_skill_attachments` 合并 T-164 / T-148 的 `0095_*` 双 head；`ToolContext` 共享调用序号分配器，移除步骤级硬编码 retry，`on_error: retry` 交给 T-165；`parse_workflow` 增加 JSON 值 / 循环引用 / 深度校验；`check` 拒绝不可执行 `uses`；写确认 payload 增加实际写步骤与参数，试运行使用 `trace_run` 并继承 `allow_unavailable`；前端修正 `skipped` 样式、删除死代码。验证：ruff；`alembic heads` 单一；`./scripts/test-postgres.sh` 迁移升降级 + 全量 2085 项 OK；定向 96 项；前端 tsc / lint / build / i18n 通过，`style:check` 仍仅 5 处既有 px。状态改为待复验。遗留：聊天内写确认恢复未实现。
 
 ### T-160 统一能力注册中心（已完成）
 

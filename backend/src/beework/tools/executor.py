@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
+from threading import Lock
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -121,8 +122,10 @@ class ToolContext:
     skill_id: UUID | None = None
     step_id: str | None = None
     secrets: set[str] = field(default_factory=set)
+    # A nested Skill shares its parent's allocator, so every call of the whole run gets a unique index (T-164).
+    call_index_source: Callable[[], int] | None = None
     _calls: int = 0
-    call_index_base: int = 0
+    _lock: Lock = field(default_factory=Lock, repr=False)
 
     def remaining(self) -> float | None:
         return None if self.deadline is None else self.deadline - time.monotonic()
@@ -132,8 +135,11 @@ class ToolContext:
             self.secrets.add(value)
 
     def next_index(self) -> int:
-        self._calls += 1
-        return self.call_index_base + self._calls
+        if self.call_index_source is not None:
+            return self.call_index_source()
+        with self._lock:
+            self._calls += 1
+            return self._calls
 
     def scrub(self, text: str) -> str:
         for secret in sorted(self.secrets, key=len, reverse=True):
@@ -232,9 +238,11 @@ def invoke_tool(
     if spec.writes:
         key = f"approval:{ctx.approval_id}" if ctx.approval_id is not None else idempotency_key(ctx, index)
         if confirmed is None:
-            raise ToolConfirmationRequired(
-                {"tool": name, "description": spec.description, "call_index": index, "idempotency_key": key}
-            )
+            payload = {"tool": name, "description": spec.description, "call_index": index, "idempotency_key": key}
+            confirmation_payload = getattr(provider, "confirmation_payload", None)
+            if confirmation_payload is not None:
+                payload.update(confirmation_payload(db, ctx, spec, name, args))
+            raise ToolConfirmationRequired(payload)
         if not confirmed:
             _record(db, ctx, name, source, spec, "cancelled", call_index=index, started=started)
             return ToolResult(status="cancelled", content="用户取消", code="tool.cancelled", call_index=index)
@@ -246,7 +254,14 @@ def invoke_tool(
         ):
             return ToolResult(status="ok", content="该操作已执行，未重复执行", call_index=index, deduplicated=True)
 
-    return _execute(db, ctx, provider, spec, name, source, args, index, started, key)
+    try:
+        return _execute(db, ctx, provider, spec, name, source, args, index, started, key)
+    except ToolConfirmationRequired as exc:
+        # A Skill asks before running any step; the caller needs the index and arguments to resume the exact call.
+        exc.payload.setdefault("call_index", index)
+        exc.payload.setdefault("tool", name)
+        exc.payload.setdefault("arguments", args)
+        raise
 
 
 def _execute(

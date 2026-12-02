@@ -46,6 +46,8 @@ class Run(Base, TenantOwnedMixin):
     config: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     input: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     output: Mapped[dict | None] = mapped_column(JSON)
+    # A write the end user must confirm before it runs; the run is ``awaiting`` until the confirmation endpoint resumes it.
+    pending_confirmation: Mapped[dict | None] = mapped_column(JSON)
     error_code: Mapped[str | None] = mapped_column(String(64))
     error: Mapped[str | None] = mapped_column(String(500))
     retrieval_mode: Mapped[str | None] = mapped_column(String(16))

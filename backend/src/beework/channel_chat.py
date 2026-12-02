@@ -197,7 +197,7 @@ def start_chat(
             # settings from changing mid-conversation, treating a mismatched channel as missing avoids exposing its identity.
             raise ApiError(404, "conversation_not_found", "未找到指定会话")
         in_flight = db.scalar(
-            select(Run.id).where(Run.conversation_id == conversation.id, Run.status.in_(("queued", "running"))).limit(1)
+            select(Run.id).where(Run.conversation_id == conversation.id, Run.status.in_(("queued", "running", "awaiting"))).limit(1)
         )
         if in_flight is not None:
             raise ApiError(409, "conversation_busy", "上一条消息仍在处理中，请稍后再发送")
@@ -278,6 +278,8 @@ def wait_for_reply(bind, run_id: UUID, *, timeout_seconds: int, show_sources: bo
                     raise ApiError(502, "run_failed", event["data"].get("message", "智能体运行失败"))
                 elif event["type"] == "cancelled":
                     raise ApiError(409, "run_cancelled", "运行已取消")
+                elif event["type"] == "confirmation_required":
+                    raise ApiError(409, "confirmation_required", "该操作需要用户确认后才能执行")
             if time.monotonic() > deadline:
                 raise ApiError(504, "timeout", "智能体响应超时")
     raise ApiError(504, "timeout", "智能体响应超时")
@@ -311,7 +313,10 @@ def _portal_citations(done: dict) -> list[dict]:
     ]
 
 
-def relay_events(bind, run_id: UUID, conversation_id: UUID, *, timeout_seconds: int, show_sources: bool | None = None) -> Iterator[str]:
+def relay_events(
+    bind, run_id: UUID, conversation_id: UUID, *, timeout_seconds: int, show_sources: bool | None = None,
+    after_seq: int = 0,
+) -> Iterator[str]:
     """Server-sent events for ``stream=true``: ``start``, ``delta``…, then ``done`` or ``error``.
 
     Internal pipeline ``step`` events are not exposed to external callers.
@@ -323,11 +328,16 @@ def relay_events(bind, run_id: UUID, conversation_id: UUID, *, timeout_seconds: 
     yield frame("start", {"conversation_id": str(conversation_id), "run_id": str(run_id)})
     deadline = time.monotonic() + timeout_seconds + WAIT_MARGIN_SECONDS
     with Session(bind=bind) as db:
-        for event in stream_run_events(db, run_id, 0, heartbeat=True):
+        for event in stream_run_events(db, run_id, after_seq, heartbeat=True):
             if event is None:
                 yield ": keepalive\n\n"
             elif event["type"] == "token":
                 yield frame("delta", {"text": event["data"].get("text", "")})
+            elif event["type"] == "confirmation_required":
+                yield frame("confirmation_required", {**event["data"], "seq": event["seq"]})
+                return
+            elif event["type"] == "confirmation_accepted":
+                yield frame("confirmation_accepted", {**event["data"], "seq": event["seq"]})
             elif event["type"] == "done":
                 payload = {"message": {"role": "assistant", "content": event["data"].get("text", "")}, "usage": _usage(event["data"]), "widgets": event["data"].get("widgets") or [], "message_id": event["data"].get("message_id"), "ai_generated": True, "ai_label": _label_of(db, run_id)}
                 if show_sources is True:

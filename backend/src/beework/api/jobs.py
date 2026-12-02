@@ -124,6 +124,8 @@ def get_run_events(
                     yield ": keepalive\n\n"
                     continue
                 yield f"id: {event['seq']}\nevent: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+                if event["type"] == "confirmation_required":
+                    return
 
     return StreamingResponse(
         sse(),

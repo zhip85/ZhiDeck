@@ -1,5 +1,6 @@
 """T-164: step-type Skills — the skill.yaml graph, expressions, parallel execution and the run endpoint."""
 
+import datetime
 import io
 import json
 import shutil
@@ -82,6 +83,19 @@ class ParseTests(unittest.TestCase):
         for value in bad:
             with self.subTest(value), self.assertRaises(skill_workflow.WorkflowError):
                 workflow(steps=[{"id": "a", "call": "cap:one"}], output=value)
+
+    def test_values_must_be_json_and_acyclic(self) -> None:
+        recursive: list[Any] = []
+        recursive.append(recursive)
+        cases = {
+            "日期": {"x": datetime.date(2026, 1, 1)},
+            "字节": {"x": b"bytes"},
+            "循环引用": {"x": recursive},
+            "非字符串键": {1: "value"},
+        }
+        for label, args in cases.items():
+            with self.subTest(label), self.assertRaises(skill_workflow.WorkflowError):
+                workflow(steps=[{"id": "a", "call": "cap:one", "args": args}])
 
     def test_size_limits_are_enforced(self) -> None:
         with self.assertRaises(skill_workflow.WorkflowError):
@@ -185,7 +199,11 @@ class ExecuteTests(unittest.TestCase):
         self.assertEqual((calls, run.steps[0].status), (1, "ok"))
 
     def test_retry_failure_stops_and_reports_the_failed_step(self) -> None:
+        calls = 0
+
         def call(name: str, args: dict[str, Any], step: skill_workflow.Step) -> skill_workflow.StepRun:
+            nonlocal calls
+            calls += 1
             return skill_workflow.StepRun(step.id, "error", "still failing", "tool.failed")
 
         parsed = workflow(steps=[{"id": "a", "call": "cap:one", "on_error": "retry"}])
@@ -193,6 +211,7 @@ class ExecuteTests(unittest.TestCase):
             skill_workflow.execute(parsed, {}, {"a": "cap:one"}, call)
         self.assertEqual(caught.exception.step.id, "a")
         self.assertEqual(len(caught.exception.runs), 1)
+        self.assertEqual(calls, 1)  # the executor's T-165 policy owns retries, not the DAG
 
     def test_step_id_length_is_rejected(self) -> None:
         with self.assertRaises(skill_workflow.WorkflowError):
@@ -320,6 +339,8 @@ steps:
         self.assertTrue(detail["skill"]["workflow_writes"])
         first = self.client.post(f"/api/v1/capabilities/skills/{detail['id']}/run", json={"inputs": {}}, headers=self.admin)
         self.assertEqual((first.status_code, first.json()["status"]), (200, "confirmation_required"))
+        self.assertIn("write", first.json()["content"])
+        self.assertIn("确认", first.json()["content"])
         second = self.client.post(f"/api/v1/capabilities/skills/{detail['id']}/run", json={"inputs": {}, "confirmed": True}, headers=self.admin)
         self.assertEqual((second.status_code, second.json()["status"]), (200, "error"))  # the fake entry cannot be looked up: it really tried
 
@@ -342,6 +363,61 @@ output: "{{{{steps.guide.output}}}}"
             record = db.scalar(select(ToolInvocation).where(ToolInvocation.step_id == "guide"))
             assert record is not None
             self.assertEqual((record.skill_id, record.source), (UUID(detail["id"]), "skill"))
+
+    def test_non_executable_uses_fail_the_steps_check(self) -> None:
+        with self.session_factory.begin() as db:
+            entry = CapabilityEntry(tenant_id=UUID(self.ids["tenant"]), kind="kb", source_id=uuid4(), identifier="kb", name="知识库")
+            db.add(entry)
+            db.flush()
+            entry_id = str(entry.id)
+        yaml = f"""
+uses: [cap:{entry_id}]
+steps:
+  - id: lookup
+    call: cap:{entry_id}
+"""
+        detail = self.upload_step_skill(yaml, name="知识库步骤")
+        self.assertEqual((detail["status"], detail["skill"]["security_status"]), ("draft", "failed"))
+        steps = next(item for item in detail["skill"]["checks"] if item["key"] == "steps")
+        self.assertEqual(steps["status"], "failed")
+        self.assertIn("可执行", steps["issues"][0]["reason"])
+
+    def test_nested_skill_calls_share_one_call_index_sequence(self) -> None:
+        _, instruction_entry = self.ready_instruction_skill()
+        child_yaml = f"""
+uses: [cap:{instruction_entry}]
+steps:
+  - id: guide
+    call: cap:{instruction_entry}
+    args: {{resource: SKILL.md}}
+"""
+        child = self.upload_step_skill(child_yaml, name="子步骤")
+        with self.session_factory() as db:
+            child_entry = db.scalar(select(CapabilityEntry).where(
+                CapabilityEntry.source_id == UUID(child["id"]), CapabilityEntry.kind == "skill",
+            ))
+            assert child_entry is not None
+            child_entry_id = str(child_entry.id)
+        parent_yaml = f"""
+uses: [cap:{child_entry_id}, cap:{instruction_entry}]
+steps:
+  - id: child
+    call: cap:{child_entry_id}
+  - id: guide
+    call: cap:{instruction_entry}
+    args: {{resource: SKILL.md}}
+    depends_on: [child]
+"""
+        parent = self.upload_step_skill(parent_yaml, name="父步骤")
+        run_id = uuid4()
+        with self.session_factory() as db:
+            ctx = ToolContext(
+                tenant_id=UUID(self.ids["tenant"]), allowed=frozenset({f"skill:{parent['id']}"}), run_id=run_id,
+            )
+            result = invoke_tool(db, ctx, f"skill:{parent['id']}", {})
+            self.assertEqual(result.status, "ok", result.content)
+            indices = list(db.scalars(select(ToolInvocation.call_index).where(ToolInvocation.run_id == run_id)))
+        self.assertEqual(sorted(indices), [1, 2, 3, 4])
 
     def test_instruction_skills_keep_their_behaviour(self) -> None:
         cap_id, _ = self.ready_instruction_skill()

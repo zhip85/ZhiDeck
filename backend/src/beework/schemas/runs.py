@@ -21,6 +21,11 @@ class CreateRunResponse(BaseModel):
     status: Literal["queued"] = "queued"
 
 
+class ConfirmRunRequest(BaseModel):
+    approved: bool
+    confirmation_seq: int = Field(ge=0, strict=True)
+
+
 class RunResponse(BaseModel):
     id: UUID
     assistant_id: UUID

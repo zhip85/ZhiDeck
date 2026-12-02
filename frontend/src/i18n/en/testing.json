@@ -92,6 +92,13 @@
     "noPermission": "Your role cannot use the test console",
     "meta": "{{seconds}} s · in {{tokensIn}} / out {{tokensOut}} tokens",
     "citations": "Sources",
-    "faq": "Standard answer"
+    "faq": "Standard answer",
+    "confirmation": {
+      "title": "Confirmation needed",
+      "hint": "This operation changes data and runs only after you confirm.",
+      "inputs": "Skill inputs",
+      "approve": "Run it",
+      "reject": "Cancel"
+    }
   }
 }

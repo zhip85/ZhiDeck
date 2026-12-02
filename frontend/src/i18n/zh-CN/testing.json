@@ -92,6 +92,13 @@
     "noPermission": "当前角色不能使用测试控制台",
     "meta": "{{seconds}} 秒 · 输入 {{tokensIn}} / 输出 {{tokensOut}} tokens",
     "citations": "引用来源",
-    "faq": "标准答案"
+    "faq": "标准答案",
+    "confirmation": {
+      "title": "需要确认",
+      "hint": "该操作会修改数据，确认后才会执行。",
+      "inputs": "Skill 输入参数",
+      "approve": "确认执行",
+      "reject": "取消"
+    }
   }
 }

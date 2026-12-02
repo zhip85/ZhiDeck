@@ -211,7 +211,7 @@ export function SkillFormPage({ tenant }: { tenant: TenantMembership }) {
                 {skill.workflow.steps.map((step) => {
                   const outcome = runResult?.steps.find((item) => item.id === step.id)
                   return (
-                    <li className={`skill-check ${outcome ? (outcome.status === 'ok' ? 'passed' : 'failed') : ''}`} key={step.id}>
+                    <li className={`skill-check ${outcome ? (outcome.status === 'ok' ? 'passed' : outcome.status === 'skipped' ? 'skipped' : 'failed') : ''}`} key={step.id}>
                       <strong>{step.id}</strong>
                       <code>{step.call}</code>
                       {step.depends_on.length > 0 && <em>{t('skill.workflow.dependsOn')}: {step.depends_on.join(', ')}</em>}
@@ -236,6 +236,7 @@ export function SkillFormPage({ tenant }: { tenant: TenantMembership }) {
                       <button className="primary-button" disabled={runBusy} onClick={() => void dryRun(true)} type="button">{t('skill.workflow.confirmButton')}</button>
                     )}
                   </div>
+                  {runResult?.status === 'confirmation_required' && <p className="wizard-muted">{runResult.content}</p>}
                   {runResult && runResult.status !== 'confirmation_required' && (
                     <details open={runResult.ok}><summary>{t('skill.workflow.output')}</summary><pre className="skill-files">{runResult.content}</pre></details>
                   )}

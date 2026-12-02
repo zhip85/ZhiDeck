@@ -197,7 +197,7 @@
 | 2 | 平台定义、套餐权益与模型配置 | 大部分完成 | 模型目录、环境配置、LiteLLM 同步与连通测试、套餐版本与权益拦截、订阅快照与用量。缺：BYOK（T-012）、跨环境发布（T-013 阻塞）、多供应商真实调用验收、配额告警（T-172）。 |
 | 3 | 智能体构建、审批、版本与运行闭环 | 已完成（有条件） | 创建、详情与配置检查、测试台与用例、审批驱动的发布、不可变版本与回滚、多智能体协作、LangGraph 运行时经 LiteLLM 运行。真实供应商调用依赖供应商密钥。 |
 | 4 | 知识库（Dify） | 已完成（有条件） | 知识库、文档、FAQ、挂载与运行时检索、引用；Dify 已用真实环境验证，RAGFlow 未对接真实实例。FAQ 按片段存放（T-178）因 Dify 云片段接口需付费，按降级方案完成（批量导入分块 / 并发 / 限流）。待做：检索设置与召回测试（T-180）。 |
-| 5 | OC、能力目录与智能体运行 | 已完成（有条件） | PII 与安全基线、术语与改写、记忆、组件编排、统一能力注册与 L2 / L3 意图路由、受控工具执行器与超时重试熔断；解释型与步骤型 Skill（T-164）、MCP、API 插件、流程连接。T-168（路由评测）部分待验收。 |
+| 5 | OC、能力目录与智能体运行 | 已完成（有条件） | PII 与安全基线、术语与改写、记忆、组件编排、统一能力注册与 L2 / L3 意图路由、受控工具执行器与超时重试熔断；解释型与步骤型 Skill（T-164，待复验）、MCP、API 插件、流程连接。T-168（路由评测）部分待验收。 |
 | 6 | 渠道、Widget 与端到端发布 | 大部分完成 | 网站、H5、开放 API、四级体验继承、组件库。WhatsApp、微信、企业微信、Office 插件暂缓。 |
 | 7 | 运营、审批中心、评测与可观测 | 部分 | 已有：审批中心、实时会话与反馈、质量分、会话标注（T-082 待验收）、平台可观测。调用追踪（T-084）待验收；评测门禁、转人工、真实指标待开发。 |
 | 8 | 完整租户设置与平台运营后台 | 部分 | 已有：成员、角色、组织、审计、模型与环境、规则与术语、通知、API 与 Webhook、登录安全、租户生命周期与双人复核、平台审计，以及创建租户、编辑与详情（T-100 验收通过）。缺：企业资料（暂缓）、运维工单（T-101）、平台角色分权（T-106 阻塞）。 |
@@ -214,7 +214,7 @@
 | 工作台（3.1） | 部分实现 | T-085 真实指标与智能体表现报告已实现，仍在验证，详见任务记录。 |
 | 智能体（3.2 / 3.3） | 已实现（有条件） | 评测与发布门禁（T-083）、转人工（T-081）；真实供应商调用依赖密钥。 |
 | 知识（3.4） | 已实现（有条件） | 检索设置与召回测试（T-180）；FAQ 按片段存放（T-178）因云订阅限制降级为批量导入优化；RAGFlow 未对接真实实例。 |
-| 能力（3.5） | 已实现（有条件） | 步骤型 Skill 执行器已实现、待验收（T-164）：只做 DAG，不做条件分支与循环。 |
+| 能力（3.5） | 已实现（有条件） | 步骤型 Skill 执行器与聊天内写确认恢复已实现、待复验（T-164）：只做 DAG，不做条件分支与循环；使用 PostgreSQL checkpointer 保存图 continuation。 |
 | 编排 OC（3.6） | 已实现（有条件） | 路由评测（T-168 部分待验收）。 |
 | 渠道（3.7） | 部分实现 | 网站、H5、开放 API 已有；WhatsApp、微信、企业微信暂缓；渠道级显示引用来源（T-179）。 |
 | 运营（3.8） | 部分实现 | 实时会话、反馈、质量分已有；会话标注已实现并待验收；调用追踪待验收；评测、转人工、指标待开发。 |
@@ -638,7 +638,7 @@
 - 验证：ruff；PostgreSQL 迁移升级 → `alembic check` → 降级 → 升级；迁移测试 4 项（有 / 无活画布、确认后删除与引用清理、降级重建）；前端 tsc / lint / i18n / style / build；全量后端。
 - **开发库里如有画布数据，执行迁移前要先确认丢弃**（见上）。
 
-### T-164 Skill 执行器：步骤编排与依赖解析（待验收）
+### T-164 Skill 执行器：步骤编排与依赖解析（待复验）
 
 - 迁移 `0095_skill_workflow`：`skills.workflow`（规范化后的 `skill.yaml`，解释型为 NULL）与 `skills.workflow_writes`（任一步骤为写操作，检查时按注册中心重算）；`tool_invocations.skill_id` / `step_id`（每步调用记录带上 Skill 与步骤）。可降级。
 - 包内 `skill.yaml`（与 `SKILL.md` 同级）声明 `inputs` / `uses` / `steps` / `output`；安全检查新增第 5 项“步骤编排”（结构、DAG、表达式，以及 `cap:` 引用必须是本租户注册项），失败则不可用。`call` 必须出现在 `uses`；步骤只做 DAG，不做条件分支和循环。
@@ -646,6 +646,23 @@
 - 前端：Skill 详情新增只读步骤列表与“试运行”（输入 JSON、逐步状态/耗时/输出摘要、写操作二次确认）；检查进度按实际项数显示。
 - 验证：ruff；PostgreSQL 升级 → `alembic check` → 降级到 0094 → 升级；全量后端 2065 项（1 项 `test_portal_seat_check` 为 main 上已有的失败，与 T-164 无关；3 项跳过），其中 `test_skill_workflow` 36 项（含 DAG / 并行 / 越权 / 表达式 / 输出上限 / 写确认 / 试运行 / 受控执行器调用）与 `test_skills` 31 项、`test_capability_registry` 23 项均通过；前端 `tsc -b` / lint（0 error，12 条既有 warning）/ build、`i18n:check`；`style:check` 仅报 `src/App.css` 5 处 main 上已有的 px 字号。
 - 遗留：`on_error: retry` 目前复用注册项的重试策略，没有额外的步骤级重试；试运行会真实调用被引用的能力（写操作需确认）；未连真实第三方 MCP / API 引擎验证步骤型 Skill。
+- 2026-12-02 第 2 轮返修：新增 `0096_merge_skill_attachments` 合并 T-164 / T-148 的 `0095_*` 双 head；`ToolContext` 共享调用序号分配器，移除步骤级硬编码 retry，`on_error: retry` 交给 T-165；`parse_workflow` 增加 JSON 值 / 循环引用 / 深度校验；`check` 拒绝不可执行 `uses`；写确认 payload 增加实际写步骤与参数，试运行使用 `trace_run` 并继承 `allow_unavailable`；前端修正 `skipped` 样式、删除死代码。验证：ruff；`alembic heads` 单一；`./scripts/test-postgres.sh` 迁移升降级 + 全量 2085 项 OK；定向 96 项；前端 tsc / lint / build / i18n 通过，`style:check` 仍仅 5 处既有 px。状态改为待复验。遗留：聊天内写确认恢复未实现。
+- 2026-12-02 第 3 轮：按确认方案保留 `langgraph==1.2.22` / `langgraph-checkpoint==4.3.2`，加入兼容的 `langgraph-checkpoint-postgres==3.2.1` 与锁定传递依赖 `psycopg-pool==3.3.3`，无需升级或降级 LangGraph。新增独立 `langgraph` schema 的 PostgreSQL saver；图通过 `interrupt()` 暂停，确认后用 `Command(resume=True)` 续跑 checkpoint continuation；拒绝、完成、失败和取消时清理 checkpoint。业务 `runs.pending_confirmation` 仅保存脱敏展示数据、状态、序号及调用序号，continuation 留在 checkpoint。新增可降级迁移 `0097_run_confirmation`；增加租户 API 与门户 API 确认 / 拒绝、门户恢复待确认状态和事件流续接；测试覆盖 PostgreSQL checkpoint 保存、同一工具调用恢复、后续调用序号、拒绝清理及门户确认隔离。修正阶段图拓扑断言，将 `await_confirmation` 作为非 OC 控制节点断言。
+- 第 3 轮改动文件：`backend/requirements.txt`、`backend/requirements.lock`、`backend/migrations/versions/0097_run_confirmation.py`、`backend/src/beework/{api/jobs.py,api/portal_chat.py,api/runs.py,channel_chat.py,conversations.py,models/__init__.py,models/runtime.py,run_confirmation.py,runtime/checkpointer.py,runtime/compiler.py,runtime/errors.py,runtime/executor.py,runtime/route_stage.py,runtime/tool_runtime.py,schemas/portal_chat.py,schemas/runs.py,skill_service.py,tools/executor.py}`、`backend/tests/{test_agent_runtime.py,test_portal_chat.py,test_runtime.py}`；前端 `frontend/src/{App.css,i18n/en/portalApp.json,i18n/en/testing.json,i18n/zh-CN/portalApp.json,i18n/zh-CN/testing.json,pages/assistants/TestConsole.tsx,pages/assistants/runStream.ts,portal/PortalChat.tsx,portal/portal.css,portal/portalContext.tsx}`。本记录与看板更新在 `docs/tasks/README.md`、本任务文件和 `docs/development-status.md`。
+- 第 3 轮验证：Ruff 0.14.0 全后端通过；PostgreSQL `upgrade head` → `alembic check` → `downgrade base` → `upgrade head` 通过，全量后端 2091 项通过（0 failures / errors）；锁文件使用 `--require-hashes` 安装成功，worker 上下文可导入 saver。前端 `npx tsc -b`、lint（0 errors，12 条既有 warning）、`i18n:check`、production build 与 `test:renderer` 通过；`style:check` 仍仅报告 `App.css` 5 处原有 px 字号；`git diff --check` 通过。
+- 前端设计验收沿用现有聊天确认样式和中英文 i18n；尚未在浏览器实测确认态、拒绝态、恢复态、多视口 / 缩放与键盘焦点，需验收阶段检查。未连真实第三方 MCP / API 引擎。
+- 环境限制：`docker compose build api worker` 因 Docker Desktop 无法在非交互会话访问 macOS 钥匙串而失败；全量测试和 worker 依赖检查改在一次性容器中挂载仓库锁文件并按哈希安装，验证通过。当前常驻 worker 镜像尚未重建，需在钥匙串可访问的环境重建后再验 worker 服务。
+- 当前状态：待验收。遗留：真实第三方 MCP / API 引擎未验证；浏览器 UI 验收未做；容器镜像重建受本机钥匙串限制。
+
+- 2026-12-02 第 4 轮返修：确认绑定当前操作序号，陈旧请求返回 409。取消状态与审计提交后清理 checkpoint。Ruff、独立 PostgreSQL 迁移升降级及 2093 项全量回归、110 项定向回归、前端类型检查 / lint / 构建 / i18n / renderer 通过。常驻镜像重建仍受钥匙串限制，浏览器与路径 A 端到端验收待复验。
+
+- 2026-12-02 第 5 轮本地复验：110 项定向回归通过。R4-1、R4-2 均通过复验。R5-1 控制台确认未校验运行来源和发起人，转返修。GitHub 认证失败，未核对远端分支。
+
+- 2026-12-02 第 6 轮返修：控制台确认和待确认取消限制到发起人自己的调试与版本试跑。PostgreSQL 迁移升降级、2095 项全量、112 项定向、Ruff 和前端类型检查 / lint / 构建通过，转待复验。
+
+- 2026-12-02 第 7 轮：R5-1 及 146 项定向复验通过。路径 A 以注入分类结果调用实际步骤型 Skill 成功。API / Worker 新镜像构建与导入、独立 Worker 连接 PostgreSQL 恢复点存储通过。浏览器、真实模型路径 A 和常驻服务仍待验收。
+
+- 2026-12-02 第 8 轮：新镜像常驻 API / Worker 健康检查通过，真实 Gemini 经 LiteLLM 跑通路径 A 和实际步骤型 Skill。门户、控制台确认、拒绝、续跑通过 HTTP 走查。浏览器控制服务不可用，页面交互仍待验收。
 
 ### T-160 统一能力注册中心（已完成）
 

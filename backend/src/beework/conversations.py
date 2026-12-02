@@ -233,7 +233,7 @@ def end_inactive_conversations(db: Session, now: datetime | None = None, *, batc
     busy = set(
         db.scalars(
             select(Run.conversation_id).where(
-                Run.conversation_id.in_([c.id for c in stale]), Run.status.in_(("queued", "running"))
+                Run.conversation_id.in_([c.id for c in stale]), Run.status.in_(("queued", "running", "awaiting"))
             )
         )
     ) if stale else set()

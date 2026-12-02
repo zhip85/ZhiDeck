@@ -192,6 +192,14 @@
 .portal-rate button { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; }
 .portal-rate button:hover { background: var(--canvas); }
 .portal-rate button.selected { background: var(--mint); color: var(--forest); }
+.portal-confirmation { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid #f0d6a8; border-radius: var(--radius-md); background: #fffaf0; white-space: normal; }
+.portal-confirmation p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.portal-confirmation ul { display: grid; gap: 4px; margin: 0; padding-left: 16px; font-size: var(--fs-xs); }
+.portal-confirmation pre { margin: 4px 0 0; padding: 6px; overflow-x: auto; border-radius: var(--radius-sm); background: #f7f1e5; font-size: var(--fs-2xs); }
+.portal-confirmation-actions { display: flex; gap: 8px; }
+.portal-confirmation-actions button { padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--forest); cursor: pointer; }
+.portal-confirmation-actions button:first-child { border-color: var(--forest); background: var(--forest); color: #fff; }
+.portal-confirmation-actions button:disabled { opacity: .6; cursor: default; }
 .portal-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .portal-suggestions button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .portal-suggestions button:hover:not(:disabled) { background: var(--brand-soft, #eef3ee); }

@@ -1,10 +1,11 @@
 """Capability centre — the list shared by Skill / MCP / API plugin and the MCP connection endpoints (T-072, PRD 3.5)."""
 
+import json
 import secrets
 from base64 import urlsafe_b64encode
 from hashlib import sha256
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
@@ -32,6 +33,7 @@ from beework.entitlements import ensure_entitlement
 from beework.models import AuditEvent, Membership, TenantRole, User, utc_now
 from beework.models.capabilities import ApiPlugin, Capability, McpConnection, PlatformSkill, Skill
 from beework.rbac import flatten_permissions, permissions_for_role, require_tenant_permission
+from beework.runtime.tracing import trace_run
 from beework.schemas.capabilities import (
     ApiDetail,
     ApiParseRequest,
@@ -685,7 +687,7 @@ async def upload_skill(
     db: Session = Depends(get_db),
 ) -> CapabilityResponse:
     """“上传并检查” (CAP-020–023): the package is validated now (structure, SKILL.md frontmatter) and checked by the
-    worker; the skill stays a draft until all four checks pass. Empty name / description come from SKILL.md."""
+    worker; the skill stays a draft until every check passes. Empty name / description come from SKILL.md."""
     data = await _read_upload(request)
     return await run_in_threadpool(_create_skill, db, membership, filename, data, name, description)
 
@@ -814,37 +816,46 @@ def run_skill(
     problems = validate(payload.inputs, workflow.inputs or {"type": "object", "properties": {}})
     if problems:
         raise ApiError(422, "validation.invalid", "参数不正确：" + "；".join(problems[:5]))
-    ctx = ToolContext(tenant_id=cap.tenant_id, allowed=frozenset(), allow_unavailable=True)
-    try:
-        run = skill_service.run_workflow(
-            db, ctx, workflow, payload.inputs, tool=skill_service.tool_name(cap.id),
-            skill_capability_id=cap.id, confirmed=payload.confirmed,
-        )
-    except ToolConfirmationRequired:
-        return SkillRunResult(
-            ok=False, status="confirmation_required", code="tool.confirmation_required",
-            content="该 Skill 的步骤会修改数据，确认后才会真正调用",
-        )
-    except skill_workflow.StepFailed as exc:
-        _audit(db, membership, "capability.tested", cap, kind="workflow", result="error")
-        db.commit()
-        return SkillRunResult(
-            ok=False, status="error", content=f"步骤 {exc.step.id} 失败：{exc.step.content}"[:500], code=exc.step.code,
-            steps=[
-                SkillRunStep(id=step.id, status=step.status, content=step.content[:500], code=step.code, ms=step.ms)
-                for step in exc.runs
-            ],
-        )
-    except ToolError as exc:
-        _audit(db, membership, "capability.tested", cap, kind="workflow", result="error")
-        db.commit()
-        return SkillRunResult(ok=False, status="cancelled" if exc.code == "tool.cancelled" else "error", content=exc.message, code=exc.code)
-    _audit(db, membership, "capability.tested", cap, kind="workflow", result="ok")
-    db.commit()
-    return SkillRunResult(
-        ok=True, status="ok", content=run.content,
-        steps=[SkillRunStep(id=step.id, status=step.status, content=step.content[:500], code=step.code, ms=step.ms) for step in run.steps],
-    )
+    with trace_run(uuid4(), metadata={"source": "capability_test", "skill": str(cap.id)}) as trace:
+        ctx = ToolContext(tenant_id=cap.tenant_id, allowed=frozenset(), allow_unavailable=True, span=trace.span)
+        try:
+            try:
+                run = skill_service.run_workflow(
+                    db, ctx, workflow, payload.inputs, tool=skill_service.tool_name(cap.id),
+                    skill_capability_id=cap.id, confirmed=payload.confirmed,
+                )
+            except ToolConfirmationRequired as exc:
+                detail = "；".join(
+                    f"{item.get('id')} → {item.get('call')}"
+                    + (f"（参数：{json.dumps(item.get('args') or {}, ensure_ascii=False)}）" if item.get("args") else "")
+                    for item in (exc.payload.get("write_steps") or []) if isinstance(item, dict)
+                )
+                content = "该 Skill 的以下步骤会修改数据，确认后才会真正调用：" + (detail or "、".join(exc.payload.get("steps") or []))
+                return SkillRunResult(
+                    ok=False, status="confirmation_required", code="tool.confirmation_required", content=content[:500],
+                )
+            except skill_workflow.StepFailed as exc:
+                _audit(db, membership, "capability.tested", cap, kind="workflow", result="error")
+                db.commit()
+                return SkillRunResult(
+                    ok=False, status="error", content=f"步骤 {exc.step.id} 失败：{exc.step.content}"[:500], code=exc.step.code,
+                    steps=[
+                        SkillRunStep(id=step.id, status=step.status, content=step.content[:500], code=step.code, ms=step.ms)
+                        for step in exc.runs
+                    ],
+                )
+            except ToolError as exc:
+                _audit(db, membership, "capability.tested", cap, kind="workflow", result="error")
+                db.commit()
+                return SkillRunResult(ok=False, status="cancelled" if exc.code == "tool.cancelled" else "error", content=exc.message, code=exc.code)
+            _audit(db, membership, "capability.tested", cap, kind="workflow", result="ok")
+            db.commit()
+            return SkillRunResult(
+                ok=True, status="ok", content=run.content,
+                steps=[SkillRunStep(id=step.id, status=step.status, content=step.content[:500], code=step.code, ms=step.ms) for step in run.steps],
+            )
+        finally:
+            trace.flush()
 
 
 def _after_check_passed(db: Session, cap: Capability, skill: Skill) -> None:

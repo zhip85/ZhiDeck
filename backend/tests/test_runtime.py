@@ -251,7 +251,7 @@ class RuntimeTests(unittest.TestCase):
         )
         self.assertTrue(set(compiler.STAGE_FACTORIES) <= set(STAGE_ORDER))  # unregistered stages pass through
         nodes = [name for name in graph.get_graph().nodes if not name.startswith("__")]
-        self.assertEqual(nodes, list(STAGE_ORDER))
+        self.assertEqual(nodes, [*STAGE_ORDER, "await_confirmation"])
         state = graph.invoke({"input": " hi ", "history": []})
         self.assertEqual((state["text"], state["retrieval_mode"], state["usage"]), ("ok", "stub", {"input": 11, "output": 5}))
 

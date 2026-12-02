@@ -3,13 +3,15 @@
 import logging
 import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 import openai
 from langchain_core.language_models import BaseChatModel
-from sqlalchemy import delete, select
+from langgraph.types import Command
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 import beework.agent_teams  # noqa: F401  (registers the leaf-agent tool provider and the agent mount resolver)
@@ -43,7 +45,8 @@ from beework.models.channels import ChannelInstance
 from beework.models.conversations import Conversation
 from beework.models.jobs import RunEvent
 from beework.models.runtime import Run
-from beework.pii import make_redactor, redact_for_tenant
+from beework.models.tools import ToolInvocation
+from beework.pii import make_redactor, redact_data, redact_for_tenant
 from beework.runtime import components_stage  # noqa: F401  (registers the components stage)
 from beework.runtime import (
     glossary_stage as _glossary_stage,  # noqa: F401  (registers the glossary_rewrite stage)
@@ -54,6 +57,7 @@ from beework.runtime import (
 from beework.runtime import (
     pii_stage as _pii_stage,  # noqa: F401  (registers the pii_input / pii_output stages)
 )
+from beework.runtime.checkpointer import delete_run_checkpoint, postgres_checkpointer
 from beework.runtime.compiler import RuntimeDeps, StageClock, _system_prompt, compile_assistant
 from beework.runtime.components_stage import ComponentRuntime, active
 from beework.runtime.dsl import AssistantDSLv1, KnowledgeBaseRef
@@ -343,6 +347,33 @@ class _TokenBuffer:
         self.last_flush = time.monotonic()
 
 
+def _pause_for_confirmation(db: Session, run: Run, confirmation: dict[str, Any], *, previous: dict[str, Any]) -> None:
+    """Persist only safe display data; the continuation remains in the LangGraph checkpoint."""
+    redactor = lambda text: redact_for_tenant(db, run.tenant_id, text)  # noqa: E731
+    payload = redact_data(confirmation["display"], redactor)
+    confirmation_seq = int(previous.get("seq") or 0)
+    run.status = "awaiting"
+    run.pending_confirmation = {
+        "status": "pending",
+        "seq": confirmation_seq,
+        "display_payload": payload,
+        "call_index": confirmation["continuation"].get("call_index"),
+    }
+    publish_run_event(
+        db, run.id, "confirmation_required",
+        {
+            "run_id": str(run.id),
+            "conversation_id": str(run.conversation_id) if run.conversation_id else None,
+            "tool": payload.get("tool"), "description": payload.get("description"),
+            "steps": payload.get("steps") or [], "write_steps": payload.get("write_steps") or [],
+            "arguments": payload.get("arguments") or {},
+            "confirmation_seq": confirmation_seq,
+            "call_index": confirmation["continuation"].get("call_index"),
+        },
+        tenant_id=run.tenant_id,
+    )
+
+
 def _finish(
     db: Session,
     run: Run,
@@ -358,6 +389,7 @@ def _finish(
 ) -> None:
     run.status = status
     run.finished_at = datetime.now(UTC)
+    run.pending_confirmation = None
     run.latency_ms = int((time.monotonic() - started) * 1000) if started is not None else None
     run.output = output
     run.trace_url = trace_url
@@ -420,10 +452,14 @@ def _execute_run(
     if run is None or run.status != "queued":
         return
     if run.cancel_requested:
+        if (run.pending_confirmation or {}).get("status") == "confirmed":
+            delete_run_checkpoint(str(run.id))
         _finish(db, run, "cancelled", "cancelled", {"reason": "user"}, started=None)
         return
     tenant = db.get(Tenant, run.tenant_id)
     if tenant is None or tenant.status not in SERVING_TENANT_STATUSES:
+        if (run.pending_confirmation or {}).get("status") == "confirmed":
+            delete_run_checkpoint(str(run.id))
         error = RuntimeFailure("runtime.tenant_unavailable", "企业工作区当前不可用")
         _finish(db, run, "failed", "error", {"code": error.code, "message": error.message}, started=None, error=error)
         return
@@ -434,6 +470,8 @@ def _execute_run(
             Assistant.id == run.assistant_id, Assistant.tenant_id == run.tenant_id,
         ).with_for_update(read=True)
     )
+    confirmed_state = run.pending_confirmation if run.pending_confirmation and run.pending_confirmation.get("status") == "confirmed" else {}
+    resume = bool(confirmed_state)
     run.status = "running"
     run.started_at = datetime.now(UTC)
     db.commit()
@@ -520,18 +558,26 @@ def _execute_run(
                     return gateway_llm_for(side, run.tenant_id, run.environment, fallback_dsl, run_metadata(run))
         short_term = dsl.oc.memory.short_term  # OC-020: the window in rounds (a round is a question and its answer) and its token budget
         history = history_for_run(db, run, short_term.window_rounds * 2, max_tokens=short_term.max_tokens) if short_term.enabled and dsl.limits.history_messages > 0 else []  # history_messages=0 still switches history off
-        with trace_run(run.id, metadata=run_metadata(run), redact=redact, redactor=make_redactor(pii_rules)) as trace:
+        redactor = make_redactor(pii_rules)
+        with trace_run(run.id, metadata=run_metadata(run), redact=redact, redactor=redactor) as trace:
             logging_setup.bind(trace_id=trace.trace_id)
             trace_url = trace.trace_url
             traces.append(trace)
             tool_runtime = None
             if dsl.tools.mounts:  # what the agent mounted and ticked, through the controlled executor; one span per call
+                last_call_index = db.scalar(
+                    select(func.max(ToolInvocation.call_index)).where(
+                        ToolInvocation.tenant_id == run.tenant_id, ToolInvocation.run_id == run.id,
+                    )
+                ) or 0
+                call_index_start = max(last_call_index, int(confirmed_state.get("call_index") or 0))
                 tool_runtime = ToolRuntime(
                     bind, dsl, tenant_id=run.tenant_id, run_id=run.id, assistant_id=run.assistant_id,
                     conversation_id=run.conversation_id,
                     end_user=str(end_user_id) if end_user_id else None, guard_output=guard_tool_output, span=trace.span,
                     environment=run.environment, check_stop=check_stop, clock=clock, max_calls=dsl.limits.max_tool_calls,
-                    deadline=started + dsl.limits.timeout_seconds,
+                    deadline=started + dsl.limits.timeout_seconds, resumable=run.source in ("portal", "debug", "test"),
+                    call_index_start=call_index_start,
                 )
             intent_runtime = None
             if dsl.oc.intent.enabled or dsl.knowledge.bases:  # L2 (T-161), or just the FAQ-first answer of the mounted knowledge bases
@@ -561,48 +607,79 @@ def _execute_run(
                     meta = getattr(reply, "usage_metadata", None) or {}
                     return str(reply.content or ""), {"input": meta.get("input_tokens"), "output": meta.get("output_tokens")}
 
-            graph = compile_assistant(
-                dsl,
-                RuntimeDeps(
-                    llm=llm,
-                    retriever=retriever or EngineRetriever(),
-                    tenant_id=run.tenant_id,
-                    resolve_bases=resolve_bases,
-                    check_stop=check_stop,
-                    callbacks=trace.callbacks,
-                    span=trace.span,
-                    clock=clock,
-                    memory=memory_context,
-                    pii_rules=pii_rules,
-                    hold_output=holds_output(pii_rules) or components_on,  # a reply with component blocks is sent once they are resolved
-                    components=component_runtime,
-                    retry_components=retry_components,
-                    dictionary=entries,
-                    rewrite=rewrite_fn,
-                    tools=tool_runtime,
-                    fallback_llm=fallback_llm,
-                    routing=intent_runtime,
-                ),
-            )
-            for mode, payload in graph.stream(
-                {"input": (run.input or {}).get("message", ""), "history": history},
-                stream_mode=["custom", "values"],
-            ):
-                if mode == "custom":
-                    if payload.get("type") == "token":
-                        buffer.add(payload["text"])
-                    else:
-                        buffer.flush()
-                        publish_run_event(db, run.id, "step", payload, tenant_id=run.tenant_id)
-                    check_stop()
-                else:
-                    final = payload
+            can_pause = run.source in ("portal", "debug", "test") and bool(dsl.tools.mounts)
+            checkpoint_context = postgres_checkpointer() if can_pause else nullcontext(None)
+            pending_confirmation = None
+            with checkpoint_context as checkpointer:
+                graph = compile_assistant(
+                    dsl,
+                    RuntimeDeps(
+                        llm=llm,
+                        retriever=retriever or EngineRetriever(),
+                        tenant_id=run.tenant_id,
+                        resolve_bases=resolve_bases,
+                        check_stop=check_stop,
+                        callbacks=trace.callbacks,
+                        span=trace.span,
+                        clock=clock,
+                        memory=memory_context,
+                        pii_rules=pii_rules,
+                        hold_output=holds_output(pii_rules) or components_on,
+                        components=component_runtime,
+                        retry_components=retry_components,
+                        dictionary=entries,
+                        rewrite=rewrite_fn,
+                        tools=tool_runtime,
+                        fallback_llm=fallback_llm,
+                        routing=intent_runtime,
+                        redact_confirmation=lambda payload: redact_data(payload, redactor),
+                    ),
+                    checkpointer=checkpointer,
+                )
+                graph_config = {"configurable": {"thread_id": str(run.id)}} if checkpointer is not None else {}
+                graph_input = Command(resume=True) if resume else {
+                    "input": (run.input or {}).get("message", ""), "history": history,
+                }
+                try:
+                    for mode, payload in graph.stream(
+                        graph_input, config=graph_config, stream_mode=["custom", "values"],
+                    ):
+                        if mode == "custom":
+                            if payload.get("type") == "token":
+                                buffer.add(payload["text"])
+                            else:
+                                buffer.flush()
+                                publish_run_event(db, run.id, "step", payload, tenant_id=run.tenant_id)
+                            check_stop()
+                        else:
+                            final = payload
+                    if checkpointer is not None:
+                        snapshot = graph.get_state(graph_config)
+                        interrupted = any(task.interrupts for task in snapshot.tasks)
+                        if interrupted:
+                            pending_confirmation = snapshot.values.get("confirmation")
+                            if pending_confirmation is None:
+                                raise RuntimeFailure("runtime.checkpoint_invalid", "确认中断缺少可恢复状态")
+                        else:
+                            checkpointer.delete_thread(str(run.id))
+                except BaseException:
+                    if checkpointer is not None:
+                        checkpointer.delete_thread(str(run.id))
+                    raise
+            if pending_confirmation is not None:
+                buffer.flush()
+                _pause_for_confirmation(
+                    db, run, pending_confirmation, previous=run.pending_confirmation or {},
+                )
+                return
         buffer.flush()
     except RunCancelled:
         buffer.flush()
         _finish(db, run, "cancelled", "cancelled", {"reason": "user"}, started=started, trace_url=trace_url, timings=clock)
         return
     except Exception as exc:
+        if resume:
+            delete_run_checkpoint(str(run.id))
         db.rollback()
         run = db.get(Run, run_id)
         failure = classify_error(exc)

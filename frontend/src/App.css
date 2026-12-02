@@ -4132,6 +4132,11 @@ tr.policy-off td { opacity: 0.55; }
 .console-citations { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: #f3f6f3; font-size: var(--fs-xs); }
 .console-citations ul { margin: 4px 0 0; padding-left: 16px; }
 .console-citations em { margin-right: 6px; padding: 0 6px; border-radius: 999px; background: #fdf0dc; color: #9a5b00; font-size: var(--fs-2xs); font-style: normal; }
+.console-confirmation { display: grid; gap: 6px; margin-top: 8px; padding: 8px; border: 1px solid #f0d6a8; border-radius: 8px; background: #fffaf0; }
+.console-confirmation p { margin: 0; font-size: var(--fs-xs); color: #7d5a17; }
+.console-confirmation ul { display: grid; gap: 4px; margin: 0; padding-left: 16px; font-size: var(--fs-xs); }
+.console-confirmation pre { margin: 4px 0 0; padding: 6px; overflow-x: auto; border-radius: 6px; background: #f7f1e5; font-size: var(--fs-2xs); }
+.console-confirmation-actions { display: flex; gap: 6px; }
 
 /* Orchestration control (T-054) */
 .orchestration-layout { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
@@ -4319,6 +4324,7 @@ tr.policy-off td { opacity: 0.55; }
 .skill-check.warning .skill-check-icon { color: #b9791a; }
 .skill-check.failed { background: #fdf0ee; }
 .skill-check.failed .skill-check-icon { color: #b3261e; }
+.skill-check.skipped .skill-check-icon { color: #5d6c65; }
 .skill-check ul { grid-column: 2 / -1; margin: 4px 0 0; padding-left: 16px; color: #5d6c65; font-size: var(--fs-xs); }
 .skill-check code, .skill-files code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs); }
 .skill-files { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }

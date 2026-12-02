@@ -22,10 +22,11 @@ from beework.models.assistants import Assistant, AssistantVersion
 from beework.models.conversations import Conversation
 from beework.models.runtime import Run
 from beework.rbac import require_tenant_permission
+from beework.run_confirmation import confirm_run as resolve_confirmation
 from beework.runtime.dsl import AssistantDSLv1, dsl_from_draft
 from beework.runtime.errors import RuntimeFailure
 from beework.runtime.executor import SERVING_TENANT_STATUSES
-from beework.schemas.runs import CreateRunRequest, CreateRunResponse, RunResponse
+from beework.schemas.runs import ConfirmRunRequest, CreateRunRequest, CreateRunResponse, RunResponse
 from beework.tenant_access import tenant_access_mode
 from beework.usage import ensure_environment_active
 from beework.worker.events import publish_run_event
@@ -73,6 +74,11 @@ def _load_run(db: Session, membership: Membership, run_id: UUID, *, lock: bool =
     if run is None:
         raise ApiError(404, "not_found", "未找到指定运行")
     return run
+
+
+def _require_console_run_owner(run: Run, membership: Membership) -> None:
+    if run.source not in ("debug", "test") or run.created_by != membership.user_id:
+        raise ApiError(404, "not_found", "未找到指定运行")
 
 
 @router.post(
@@ -139,7 +145,7 @@ def create_debug_run(
             raise ApiError(404, "not_found", "未找到指定会话")
         in_flight = db.scalar(
             select(Run.id).where(
-                Run.conversation_id == conversation.id, Run.status.in_(("queued", "running"))
+                Run.conversation_id == conversation.id, Run.status.in_(("queued", "running", "awaiting"))
             ).limit(1)
         )
         if in_flight is not None:
@@ -189,6 +195,24 @@ def create_debug_run(
     return CreateRunResponse(run_id=run.id, conversation_id=conversation.id)
 
 
+@router.post("/runs/{run_id}/confirm", response_model=RunResponse)
+def confirm_run(
+    run_id: UUID,
+    payload: ConfirmRunRequest,
+    membership: Membership = Depends(require_tenant_permission("assistants:test")),
+    _: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> RunResponse:
+    """Approve or reject the write a resumable run paused on (T-164). The open event stream continues after approval."""
+    run = _load_run(db, membership, run_id, lock=True)
+    _require_console_run_owner(run, membership)
+    resolve_confirmation(
+        db, run, approved=payload.approved, confirmation_seq=payload.confirmation_seq, actor_user_id=membership.user_id,
+    )
+    db.refresh(run)
+    return RunResponse.model_validate(run, from_attributes=True)
+
+
 @router.get("/runs/{run_id}", response_model=RunResponse)
 def get_run(
     run_id: UUID,
@@ -208,6 +232,14 @@ def cancel_run(
     run = _load_run(db, membership, run_id, lock=True)
     if run.status in TERMINAL_STATUSES:
         raise ApiError(409, "run.not_cancellable", "运行已结束")
+    if run.status == "awaiting":
+        _require_console_run_owner(run, membership)
+        resolve_confirmation(
+            db, run, approved=False, confirmation_seq=int((run.pending_confirmation or {}).get("seq") or 0),
+            actor_user_id=membership.user_id,
+        )
+        db.refresh(run)
+        return RunResponse.model_validate(run, from_attributes=True)
     run.cancel_requested = True
     db.add(
         AuditEvent(

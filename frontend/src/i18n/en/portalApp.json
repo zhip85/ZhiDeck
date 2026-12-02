@@ -176,5 +176,17 @@
     "attachment": "Attachment",
     "voiceInput": "Voice input",
     "comingSoon": "Coming soon"
+  },
+  "attachment": {
+    "add": "Add an attachment (PDF, DOCX, TXT or Markdown; up to 10 MB each)",
+    "list": "Attachments",
+    "remove": "Remove {{name}}",
+    "uploading": "Uploading…",
+    "failed": "Could not process the attachment. Please try again.",
+    "tooLarge": "Each attachment must be 10 MB or smaller.",
+    "unsupported": "Only PDF, DOCX, TXT and Markdown files are supported.",
+    "invalid": "The file content is invalid or does not match its extension.",
+    "scanRejected": "The attachment did not pass the security scan.",
+    "limit": "You can attach up to 5 files per message."
   }
 }

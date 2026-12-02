@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
+from beework.schemas.portal_attachments import PortalAttachmentEntry
+
 
 class PortalAppEntry(BaseModel):
     """What an employee sees of an app: never the resource type or the source (演进 PRD 10.1)."""
@@ -43,6 +45,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20000)
     conversation_id: UUID | None = None  # omitted: start a new conversation
     project_id: UUID | None = None  # only for a new conversation
+    attachment_ids: list[UUID] = Field(default_factory=list, max_length=5)
     stream: bool = True
 
     @field_validator("message")
@@ -50,6 +53,13 @@ class ChatRequest(BaseModel):
     def not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("消息不能为空")
+        return value
+
+    @field_validator("attachment_ids")
+    @classmethod
+    def unique_attachments(cls, value: list[UUID]) -> list[UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("附件不能重复")
         return value
 
 
@@ -102,6 +112,7 @@ class MessageEntry(BaseModel):
     content: str
     feedback: Literal["up", "down"] | None = None
     citations: list[CitationEntry] = Field(default_factory=list)
+    attachments: list[PortalAttachmentEntry] = Field(default_factory=list)
     created_at: datetime
 
 

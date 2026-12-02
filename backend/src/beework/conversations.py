@@ -251,20 +251,46 @@ def end_inactive_conversations(db: Session, now: datetime | None = None, *, batc
 
 
 def purge_expired_conversations(db: Session, now: datetime | None = None, *, batch: int = 1000) -> dict[UUID, int]:
-    """Delete conversations (messages, runs, run events) older than each tenant's retention; one audit row per tenant."""
+    """Delete expired conversations and pending attachments; audit each tenant with purged data."""
     current = now or datetime.now(UTC)
     purged: dict[UUID, int] = {}
+    from beework import file_store
+    from beework.models.portal_attachments import PortalAttachment
+
     for tenant_id in db.scalars(select(Tenant.id)):
         retention = get_policy(db, tenant_id).retention_days
+        orphaned = list(db.scalars(select(PortalAttachment).where(
+            PortalAttachment.tenant_id == tenant_id,
+            PortalAttachment.message_id.is_(None),
+            PortalAttachment.created_at < current - timedelta(days=retention),
+        ).limit(batch).with_for_update(skip_locked=True)))
+        for attachment in orphaned:
+            file_store.delete_after_commit(db, attachment.file_key)
+            db.delete(attachment)
+
         expired = list(
             db.scalars(
                 select(Conversation.id)
                 .where(Conversation.tenant_id == tenant_id, Conversation.last_active_at < current - timedelta(days=retention))
                 .limit(batch)
+                .with_for_update(skip_locked=True)
             )
         )
         if not expired:
+            if orphaned:
+                db.add(
+                    AuditEvent(
+                        tenant_id=tenant_id,
+                        action="portal_attachment.retention_purged",
+                        details={"attachments": str(len(orphaned)), "retention_days": str(retention)},
+                    )
+                )
             continue
+        message_ids = select(Message.id).where(Message.conversation_id.in_(expired))
+        attachments = list(db.scalars(select(PortalAttachment).where(PortalAttachment.message_id.in_(message_ids))))
+        for attachment in attachments:
+            file_store.delete_after_commit(db, attachment.file_key)
+            db.delete(attachment)
         run_ids = list(db.scalars(select(Run.id).where(Run.conversation_id.in_(expired))))
         if run_ids:
             db.execute(delete(RunEvent).where(RunEvent.run_id.in_(run_ids)))
@@ -275,7 +301,11 @@ def purge_expired_conversations(db: Session, now: datetime | None = None, *, bat
             AuditEvent(
                 tenant_id=tenant_id,
                 action="conversation.retention_purged",
-                details={"conversations": str(len(expired)), "retention_days": str(retention)},
+                details={
+                    "conversations": str(len(expired)),
+                    "attachments": str(len(orphaned) + len(attachments)),
+                    "retention_days": str(retention),
+                },
             )
         )
         purged[tenant_id] = len(expired)

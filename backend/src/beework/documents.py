@@ -38,6 +38,7 @@ from beework.knowledge import (
     register_content_provider,
 )
 from beework.models.knowledge import KnowledgeBase, KnowledgeDocument
+from beework.models.portal_attachments import PortalAttachment
 from beework.worker.queue import enqueue, job_handler
 
 logger = logging.getLogger(__name__)
@@ -93,11 +94,15 @@ def sniff_format(filename: str, data: bytes) -> str:
 
 
 def storage_used_bytes(db: Session, tenant_id: UUID) -> int:
-    return db.scalar(
+    documents_bytes = db.scalar(
         select(func.coalesce(func.sum(KnowledgeDocument.size_bytes), 0)).where(
             KnowledgeDocument.tenant_id == tenant_id, KnowledgeDocument.deleted_at.is_(None)
         )
     ) or 0
+    attachment_bytes = db.scalar(
+        select(func.coalesce(func.sum(PortalAttachment.size_bytes), 0)).where(PortalAttachment.tenant_id == tenant_id)
+    ) or 0
+    return documents_bytes + attachment_bytes
 
 
 def _storage_gb_used(db: Session, tenant_id: UUID) -> int:
@@ -354,6 +359,9 @@ def fetch_url_job(db: Session, payload: dict[str, Any]) -> None:
     except (ApiError, httpx.HTTPError) as exc:
         _fail(db, document, f"网页抓取失败：{getattr(exc, 'detail', None) or exc.__class__.__name__}")
         return
+    from beework.api.common import lock_tenant
+
+    lock_tenant(db, kb.tenant_id)
     ensure_storage(db, kb.tenant_id, len(data))
     key = file_store.make_key(kb.tenant_id, kb.id, document.id)
     file_store.save(key, data)

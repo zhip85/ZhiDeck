@@ -134,6 +134,9 @@ async def upload_document(
 
 
 def _store_upload(db: Session, membership: Membership, kb_id: UUID, filename: str, data: bytes, on_conflict: str) -> DocumentResponse:
+    from beework.api.common import lock_tenant
+
+    lock_tenant(db, membership.tenant_id)
     kb = _standard_kb(db, membership, kb_id, lock=True)
     document = documents_service.create_file_document(
         db, kb, filename=filename, data=data, owner_id=membership.user_id, owner_name=_actor_name(db, membership),

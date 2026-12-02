@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 from uuid import uuid4
 
@@ -90,6 +91,14 @@ class LocalStoreTests(_StoreHarness):
         with self.assertRaises(ValueError):
             file_store.read("../../etc/passwd")
 
+    def test_local_write_errors_are_normalized_and_partial_files_are_removed(self) -> None:
+        store = object_store.LocalStore(self.dir)
+        key = object_store.tenant_key(uuid4(), "knowledge", uuid4(), uuid4())
+        with mock.patch("pathlib.Path.write_bytes", side_effect=OSError("disk full")):
+            with self.assertRaises(object_store.ObjectStoreError):
+                store.save(key, b"data")
+        self.assertFalse((Path(self.dir) / f"{key}.part").exists())
+
     def test_signed_urls_are_tenant_bound_and_expire(self) -> None:
         tenant, other = uuid4(), uuid4()
         key = object_store.tenant_key(tenant, "knowledge", uuid4(), uuid4())
@@ -126,6 +135,18 @@ class S3StoreTests(_StoreHarness):
         params = client.generate_presigned_url.call_args.kwargs
         self.assertEqual(params["ExpiresIn"], 60)
         self.assertIn("attachment", params["Params"]["ResponseContentDisposition"])
+
+    def test_s3_write_errors_are_normalized(self) -> None:
+        from botocore.exceptions import ClientError
+
+        client = mock.MagicMock()
+        client.put_object.side_effect = ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "denied"}}, "PutObject",
+        )
+        store = object_store.S3Store()
+        store._client = client
+        with self.assertRaises(object_store.ObjectStoreError):
+            store.save("tenants/x/portal_attachments/a/b", b"data")
 
     def test_a_real_boto3_client_signs_a_time_limited_link_and_builds_the_right_requests(self) -> None:
         from botocore.stub import Stubber

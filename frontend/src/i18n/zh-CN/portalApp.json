@@ -176,5 +176,17 @@
     "attachment": "附件",
     "voiceInput": "语音输入",
     "comingSoon": "即将开放"
+  },
+  "attachment": {
+    "add": "添加附件（PDF、DOCX、TXT 或 Markdown，每个不超过 10 MB）",
+    "list": "附件",
+    "remove": "移除 {{name}}",
+    "uploading": "正在上传…",
+    "failed": "无法处理附件，请重试。",
+    "tooLarge": "每个附件不能超过 10 MB。",
+    "unsupported": "仅支持 PDF、DOCX、TXT 和 Markdown 文件。",
+    "invalid": "文件内容无效或与扩展名不符。",
+    "scanRejected": "附件未通过安全扫描。",
+    "limit": "每条消息最多添加 5 个附件。"
   }
 }

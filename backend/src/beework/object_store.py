@@ -8,6 +8,7 @@ a key that belongs to the asking tenant.
 import base64
 import hashlib
 import hmac
+import logging
 import re
 import time
 from pathlib import Path
@@ -17,6 +18,7 @@ from uuid import UUID
 
 from beework.config import settings
 
+logger = logging.getLogger(__name__)
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _TENANT_PATTERNS = (
     re.compile(rf"^tenants/({_UUID})/"),
@@ -77,11 +79,20 @@ class LocalStore:
         return path
 
     def save(self, key: str, data: bytes) -> None:
-        path = self._path(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(path.name + ".part")
-        temporary.write_bytes(data)
-        temporary.replace(path)  # readers never see a half-written file
+        temporary: Path | None = None
+        try:
+            path = self._path(key)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = path.with_name(path.name + ".part")
+            temporary.write_bytes(data)
+            temporary.replace(path)  # readers never see a half-written file
+        except OSError as exc:
+            if temporary is not None:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    logger.exception("Could not remove partial local object write")
+            raise ObjectStoreError("local object write failed") from exc
 
     def read(self, key: str) -> bytes:
         return self._path(key).read_bytes()
@@ -121,7 +132,16 @@ class S3Store:
         return self._client
 
     def save(self, key: str, data: bytes) -> None:
-        self._s3().put_object(Bucket=settings.s3_bucket, Key=key, Body=data)
+        try:
+            from botocore.exceptions import BotoCoreError, ClientError
+        except ImportError as exc:  # pragma: no cover - boto3 is a declared dependency
+            raise ObjectStoreError("botocore is not installed") from exc
+
+        try:
+            client = self._s3()
+            client.put_object(Bucket=settings.s3_bucket, Key=key, Body=data)
+        except (BotoCoreError, ClientError) as exc:
+            raise ObjectStoreError("S3 object write failed") from exc
 
     def read(self, key: str) -> bytes:
         try:

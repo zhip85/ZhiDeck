@@ -242,3 +242,17 @@ output: "{{steps.policy.output}}"
 
 - R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx` 与 `frontend/src/pages/assistants/TestConsole.tsx` 的实际浏览器确认、拒绝及续跑未验证。接口和运行时测试无法观察按钮反馈、焦点、刷新恢复以及页面与事件流的一致性。
 - R7-2（中，验收证据缺口）`backend/src/beework/runtime/executor.py` 的路径 A 新增集成验证仍使用注入的分类结果。尚无真实模型经 LiteLLM 触发该步骤型 Skill 的端到端记录。现有常驻 Worker 仍使用旧镜像，尚未用新镜像完成常驻服务验收。
+
+### 第 8 轮
+
+- 阶段：本地复验
+- 执行者：Codex（GPT-6.2-sol）
+- 日期：2026-12-02
+- 结论：R7-2 通过，R7-1 未完成，整体验收不通过，保留「待复验」。本地基线 `c95b6e7`，业务代码与 `923d034` 相同。
+- R7-2 已验证。使用新镜像更新本地常驻 API 和 Worker，`docker compose up -d --no-deps --wait --wait-timeout 90 api worker` 成功，两项服务均通过健康检查。使用已同步的真实 Gemini（`gemini-3.5-flash-lite`）经 LiteLLM 分类，运行 `95f7f16f-9b07-4ec1-9cf9-0ec4bcae888d` 的路由为 A、来源为 classifier，并返回实际步骤型 Skill 引用的内容。Skill 和智能体使用隔离测试数据，分类为真实模型调用。
+- 确认流程通过 HTTP 走查。隔离服务使用真实 API、后台任务执行器、PostgreSQL checkpoint 和事件流，模型及写工具使用无外部副作用的测试实现。门户及控制台均验证批准后续跑、拒绝后取消。门户另验证会话接口可恢复待确认信息。门户通过的两个 run 为 `172e1dde-1172-451c-bd41-e502965aa9d5`、`6aae94c5-e927-4085-9e22-d1cfdc18187f`，控制台为 `81bd0a5c-08eb-40a5-8040-785facb688ac`、`8eaa166d-3b72-408c-b58c-77225f75c038`。
+- 本轮无业务代码改动，沿用第 6 轮全量和第 7 轮定向测试结果。未发现新的已证实功能缺陷。
+
+#### Findings
+
+- R7-1（中，验收证据缺口）`frontend/src/portal/PortalChat.tsx` 和 `frontend/src/pages/assistants/TestConsole.tsx` 的浏览器交互仍未验证。隔离页面服务已启动，浏览器控制服务返回不可用，未能检查点击、焦点及实际页面刷新后的恢复行为。HTTP 走查已覆盖后端状态和续跑结果。

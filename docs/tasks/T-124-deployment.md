@@ -282,3 +282,61 @@
 
 - 提交本记录所列后端、前端与文档文件。本轮第一次把 CR-03、CR-04、CR-06 的全部改动（含前几轮留在工作树里的部分）一并提交，因此提交内容就是已跑完全量测试的完整工作树。
 - 未提交 `.local/`，未 push。
+
+### 第 6 轮
+
+- 阶段：CR-01 运行时验证（第 3 轮遗留：镜像构建与非 root 运行从未实测）
+- 执行者：Agent（本地 CLI 会话）
+- 日期：2026-12-04
+- 结论：**部分通过**。非 root 运行、API 健康、新卷上传目录可写已实测通过；**默认 `Caddyfile.local` 仍指向 `web:80`，经代理访问前端返回 502（RV-01，未通过）**；root 属主的旧卷在升级后 uid 101 写入失败（RV-02，已复现）。按任务要求本轮不改代码，两条缺陷待另行派单。建议状态转「返修中」；看板与 `docs/development-status.md` 按指示本轮未改，由负责人同步。
+
+#### CR-01 运行时验证
+
+验证对象：分支 `task/T-124-deployment`，HEAD `9a862f6`；开工与收尾时 `git status --short` 均为空。
+
+**环境与方法**
+
+- 镜像：用 `compose.prod.yaml` 构建 api / worker / migrate（同一个 `backend/Dockerfile`，三个标签）与 web（`beework-web-prod`），全部成功，日志无 error。耗时约 20 分钟（pip 与 nginx-unprivileged 层下载慢，未换镜像源）。架构为 linux/arm64（pip 取的是 aarch64 wheel），amd64 未构建。
+- 环境文件：由 `.env.prod.example` 生成到 `/tmp/beework-prodsmoke/env.prod`（7 处 CHANGE_ME 换成随机值），没有读取或使用仓库的 `.env.prod`。
+- 隔离：项目名 `beework-prodsmoke`；通过 `/tmp/beework-prodsmoke/override.yaml` 把 proxy 端口换成 127.0.0.1:18080 / 18443，仓库文件未改。主栈占用 5173/8000/5432/6379/3310/4000/8025，与冒烟端口不冲突。
+- 启动：`up -d --no-build`；migrate 以 uid 101 跑完 `alembic upgrade head` 与 bootstrap，退出码 0（日志可见升级到 `0099_mcp_stdio`）；api 变为 healthy。
+
+**逐项结果**
+
+| 验证点 | 结果 | 证据 |
+|---|---|---|
+| 构建 api / worker / web 镜像 | 通过 | 四个镜像均 Built，无报错 |
+| ① 容器进程用户为 101 | 通过 | api、worker：`uid=101(beework) gid=101(beework)`；web：`uid=101(nginx)`；三者 `/proc/1/status` 的 Uid / Gid 均为 101 |
+| ② API 健康检查 | 通过 | 容器内 `/health/ready` 返回 200 `{"status":"ok","dependencies":{"postgres":"ok","valkey":"ok"}}`；compose healthcheck 为 healthy；经代理 `https://localhost:18443/health/ready` 返回 200 |
+| ③ web 能打开 | **未通过（默认配置）** | web 容器自身 healthy，容器内 `/healthz` 返回 ok，api 容器访问 `web:8080/` 返回 200、`web:80` 被拒；但经代理 `https://localhost:18443/` 返回 **502**，Caddy 日志 `dial tcp 172.20.0.4:80: connect: connection refused`。见 RV-01 |
+| ④ 上传目录可写（新卷） | 通过 | 全新 `uploads` 卷：`/data/uploads` 属主 101:101；api、worker 内 `touch` 与 `rm` 均成功，文件属主 101 |
+| ④' 升级场景：root 属主的旧卷 | **未通过** | 非空、root 属主的卷挂到 `/data/uploads`，uid 101 `touch` 返回 `Permission denied`。见 RV-02 |
+
+**Findings**
+
+| 编号 | 严重度 | 涉及文件 | 问题与失效机制 |
+|---|---|---|---|
+| RV-01 | 高 | `config/caddy/Caddyfile.local` | web 已改监听 8080，`Caddyfile.prod` 已同步成 `web:8080`，但 `Caddyfile.local` 第 13 行仍是 `reverse_proxy web:80`。而 `.env.prod.example` 与 `compose.prod.yaml` 默认使用的正是 `Caddyfile.local`，所以按默认配置起栈后前端页面返回 502（API 路径正常）。诊断：用 /tmp 下副本只把 `web:80` 改成 `web:8080`，`https://localhost:18443/` 返回 200 并给出 index.html；仓库文件未改。推断（未实际运行）：`scripts/check_prod_compose.sh` 的前端检查 `curl --fail https://${domain}/` 在默认配置下会失败。其余配置、Helm 与 docs/ops 中的端口引用已 grep 过，未再发现遗留的 80 端口引用。 |
+| RV-02 | 中 | `backend/Dockerfile`、`compose.prod.yaml`（缺少属主修复步骤） | 镜像只对镜像内 `/data/uploads` 做了 `chown`，Docker 仅在首次挂载**空**卷时才把该属主复制进去。已有数据且属 root 的 `uploads` 卷（例如此前以 root 运行的镜像用过的卷）在升级到 `USER 101` 后无法写入。已复现；一次性 `docker run --user 0 ... chown -R 101:101 /data/uploads` 后写入恢复。新装不受影响。compose.prod 与文档没有升级时的属主修复步骤；是否写入 `docs/ops/deploy.md` 或加 init 步骤待决定。第 3 轮提到的开发 compose `knowledge_uploads` 同理，本轮未碰主栈，没有检查它的实际属主。 |
+
+**测试过程中的无效项（如实记录）**
+
+- 第一次补测「root 属主卷」用的是**空**卷，写入成功。原因是 Docker 首次挂载空卷会把镜像里 `/data/uploads` 的属主（101）复制进去，所以那次没有测到警告场景，不计入结果。随后改用带 `existing.txt`、属主为 root 的非空卷，才复现出 RV-02。
+- 第一次启动脚本因 zsh 不拆分变量报 rc=127，没有任何容器启动，已改用 shell 函数重跑。
+
+**未验证**
+
+- kind / k3d 的 `helm install`：本机没有集群，Pod 的 `runAsNonRoot` 准入与实际拉起仍未验证；`/data/uploads` 在 chart 中没有卷声明，Helm 路径下 RV-02 是否适用未验证。
+- `Caddyfile.prod`（含 `web:8080`、on-demand TLS）：冒烟用的是 `Caddyfile.local` + `tls internal`，`Caddyfile.prod` 没有运行过。
+- 没有用浏览器打开页面，只用 curl 看了状态码与 HTML 开头；没有登录或做写操作。
+- worker 只确认容器 Up（无 healthcheck），没有检查其日志。
+- 没有原样运行 `scripts/check_prod_compose.sh`，其中管理员存在性与单租户检查本轮没跑；冒烟只用了默认的多租户模式。
+- 只验证了 linux/arm64；未做多副本、对象存储（S3）、Dify / Langfuse 等真实引擎连通。
+
+**清理与主栈核对**
+
+- 冒烟项目 `docker compose -p beework-prodsmoke down`（不带 `-v`）后，只删除了带 `com.docker.compose.project=beework-prodsmoke` 标签且名称以 `beework-prodsmoke_` 开头的卷，另删了两个测试用的临时卷；冒烟的容器与网络已清空。
+- 一个匿名卷 `ce2399a0…` 出现在卷列表里：创建于 2026-12-03T16:42:46Z（冒烟窗口内），无标签、没有任何容器引用、内容为空，`litellm-db-init` 所用的 `postgres:17-alpine` 声明了 `VOLUME`。主栈容器 StartedAt 与快照一致，没有被重建，所以不是主栈在此时创建的。归属是推断，没有标签可证明；确认为空后已删除。
+- 主栈：8 个容器名称与 ID 与开工快照一致，StartedAt 与重启次数不变，卷与网络列表与快照一致，`curl http://127.0.0.1:5173` 返回 200。全程未对主栈任何容器、卷、网络执行操作。
+- 保留未删：镜像 `beework-prodsmoke-{api,worker,migrate}:latest`、`beework-web-prod:latest`，以及 `/tmp/beework-prodsmoke/`（含一次性随机密钥的 `env.prod`，权限 600）。`compose.prod.yaml` 里 web 的 `image: beework-web-prod` 不带项目名前缀，所以该镜像标签不属于 `beework-prodsmoke` 项目。
+- 不推送；本轮没有改任何代码，只追加本记录。

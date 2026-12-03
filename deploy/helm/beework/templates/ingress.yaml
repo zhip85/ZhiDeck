@@ -1,0 +1,78 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "beework.fullname" . }}
+  labels:
+    {{- include "beework.labels" . | nindent 4 }}
+  annotations:
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if .Values.ingress.certManager.enabled }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.certManager.clusterIssuer | quote }}
+    {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls }}
+  tls:
+    {{- range .Values.ingress.tls }}
+    - secretName: {{ .secretName }}
+      hosts:
+        {{- range .hosts }}
+        - {{ . | quote }}
+        {{- end }}
+    {{- end }}
+  {{- end }}
+  rules:
+    {{- $root := . }}
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "beework.fullname" $root }}-{{ .service }}
+                port:
+                  number: {{ if eq .service "web" }}{{ $root.Values.service.web.port }}{{ else }}{{ $root.Values.service.api.port }}{{ end }}
+          {{- end }}
+    {{- end }}
+    {{- range .Values.ingress.customDomains }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "beework.fullname" $root }}-web
+                port:
+                  number: {{ $root.Values.service.web.port }}
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "beework.fullname" $root }}-api
+                port:
+                  number: {{ $root.Values.service.api.port }}
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "beework.fullname" $root }}-api
+                port:
+                  number: {{ $root.Values.service.api.port }}
+          - path: /h5
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "beework.fullname" $root }}-api
+                port:
+                  number: {{ $root.Values.service.api.port }}
+    {{- end }}
+{{- end }}

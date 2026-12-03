@@ -9,7 +9,8 @@
     "glossary": "术语表",
     "webhooks": "Webhook",
     "notifications": "通知规则",
-    "security": "登录安全"
+    "security": "登录安全",
+    "domain": "自定义域名"
   },
   "privacy": {
     "title": "数据与隐私",
@@ -222,5 +223,32 @@
     "saving": "保存中…",
     "saved": "登录安全设置已保存",
     "failed": "保存失败"
+  },
+  "domain": {
+    "title": "白标与自定义域名",
+    "subtitle": "将企业自己的域名绑定到控制台与 AI 门户；需要套餐或加购包含“白标与自定义域名”。",
+    "loading": "正在加载自定义域名…",
+    "loadFailed": "无法加载自定义域名",
+    "actionFailed": "操作失败",
+    "domain": "自定义域名",
+    "domainHint": "只填写域名，例如 ai.example.com；先不要包含 https://。",
+    "status": "状态",
+    "status_pending": "待验证",
+    "status_active": "已启用",
+    "dnsTarget": "DNS 目标",
+    "notConfigured": "部署未配置",
+    "token": "验证令牌",
+    "verifiedAt": "验证时间",
+    "dnsHelp": "在 DNS 服务商处把该域名 CNAME 到 {{target}}，解析生效后点“验证”。证书由部署的入口网关按需签发。",
+    "save": "保存绑定",
+    "saving": "正在保存…",
+    "verify": "验证 DNS",
+    "verified": "域名验证通过，已启用",
+    "remove": "解除绑定",
+    "removed": "已解除自定义域名绑定",
+    "saved": "已保存，等待 DNS 验证",
+    "locked": "只有租户管理员可以修改自定义域名。",
+    "retry": "重试",
+    "removeBody": "解除后，该域名将不再获得证书，访客将无法通过它访问控制台或 AI 门户。确定要解除绑定吗？"
   }
 }

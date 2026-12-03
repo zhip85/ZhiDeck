@@ -9,13 +9,23 @@ safe client. The legacy HTTP+SSE transport is not offered (deprecated by the MCP
 
 import itertools
 import json
+import queue
+import subprocess
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
-from beework.tools.http import ToolHttpError, retry_after_of, safe_request
+from beework.tools.http import (
+    CALL_TIMEOUT,
+    DEFAULT_TIMEOUT,
+    ToolHttpError,
+    retry_after_of,
+    safe_request,
+)
 
 PROTOCOL_VERSION = "2025-03-26"
 CLIENT_INFO = {"name": "beework", "version": "1.0"}
@@ -167,3 +177,176 @@ class McpClient:
         if not parts and result.get("structuredContent") is not None:
             parts.append(json.dumps(result["structuredContent"], ensure_ascii=False))
         return "\n".join(parts), bool(result.get("isError"))
+
+
+def _tool_from_raw(raw: dict[str, Any]) -> McpTool | None:
+    if not isinstance(raw, dict) or not isinstance(raw.get("name"), str):
+        return None
+    annotations = raw.get("annotations") if isinstance(raw.get("annotations"), dict) else {}
+    return McpTool(
+        name=raw["name"][:128],
+        description=str(raw.get("description") or "")[:1000],
+        input_schema=raw.get("inputSchema") if isinstance(raw.get("inputSchema"), dict) else {"type": "object", "properties": {}},
+        read_only=bool(annotations.get("readOnlyHint")),
+    )
+
+
+def _call_result_text(result: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for item in result.get("content") or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") == "text":
+            parts.append(str(item.get("text", "")))
+        elif item.get("type") == "resource" and isinstance(item.get("resource"), dict):
+            parts.append(str(item["resource"].get("text") or f"[resource {item['resource'].get('uri', '')}]"))
+        else:
+            parts.append(f"[{item.get('type', 'content')}]")
+    if not parts and result.get("structuredContent") is not None:
+        parts.append(json.dumps(result["structuredContent"], ensure_ascii=False))
+    return "\n".join(parts)
+
+
+class StdioMcpClient:
+    """Launch a local MCP server and speak newline-delimited JSON-RPC over its stdin / stdout.
+
+    Only offered when ``MCP_STDIO_ENABLED`` is on (private deployments, PRD 8.3#15). The command is executed without a
+    shell; whoever can edit an MCP connection can already run code as the worker, which is why this transport is not
+    available in the SaaS deployment.
+    """
+
+    def __init__(self, command: str, args: list[str] | None = None, *, timeout: float | None = None) -> None:
+        self.command = command
+        self.args = [str(arg) for arg in (args or [])]
+        self.timeout = timeout
+        self.session_id: str | None = None
+        self._ids = itertools.count(1)
+        self._initialized = False
+        self._process: subprocess.Popen[str] | None = None
+        self._lines: queue.Queue[str | None] = queue.Queue()
+
+    def _start(self) -> None:
+        if self._process is not None:
+            return
+        try:
+            self._process = subprocess.Popen(
+                [self.command, *self.args],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            raise McpError("mcp.spawn_failed", f"无法启动命令：{self.command}") from exc
+        threading.Thread(target=self._pump, daemon=True, name="mcp-stdio-reader").start()
+
+    def _pump(self) -> None:
+        stdout = self._process.stdout if self._process is not None else None
+        if stdout is None:
+            self._lines.put(None)
+            return
+        for line in stdout:
+            self._lines.put(line)
+        self._lines.put(None)
+
+    def close(self) -> None:
+        process, self._process = self._process, None
+        if process is None:
+            return
+        try:
+            if process.stdin is not None:
+                process.stdin.close()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=2)
+        for stream in (process.stdout, process.stderr):
+            try:
+                if stream is not None:
+                    stream.close()
+            except OSError:
+                pass
+
+    def _seconds(self) -> float:
+        return self.timeout if self.timeout is not None else (CALL_TIMEOUT.get() or DEFAULT_TIMEOUT)
+
+    def _write(self, message: dict[str, Any]) -> None:
+        self._start()
+        assert self._process is not None and self._process.stdin is not None
+        try:
+            self._process.stdin.write(json.dumps(message) + "\n")
+            self._process.stdin.flush()
+        except (BrokenPipeError, OSError) as exc:
+            raise McpError("mcp.process_exited", "MCP 进程已退出") from exc
+
+    def _read(self, request_id: int) -> dict[str, Any]:
+        deadline = time.monotonic() + self._seconds()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise McpError("mcp.timeout", "MCP 进程响应超时")
+            try:
+                line = self._lines.get(timeout=remaining)
+            except queue.Empty as exc:
+                raise McpError("mcp.timeout", "MCP 进程响应超时") from exc
+            if line is None:
+                raise McpError("mcp.process_exited", "MCP 进程已退出")
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(message, dict) and message.get("id") == request_id:
+                return message
+
+    def _request(self, method: str, params: dict[str, Any] | None = None) -> Any:
+        request_id = next(self._ids)
+        self._write({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}})
+        message = self._read(request_id)
+        if "error" in message:
+            error = message["error"] or {}
+            raise McpError("mcp.rpc_error", str(error.get("message") or "服务返回错误")[:200])
+        return message.get("result") or {}
+
+    def _initialize(self) -> None:
+        self._request("initialize", {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": CLIENT_INFO})
+        self._write({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        self._initialized = True
+
+    def list_tools(self) -> list[McpTool]:
+        try:
+            if not self._initialized:
+                self._initialize()
+            tools: list[McpTool] = []
+            cursor: str | None = None
+            for _ in range(MAX_TOOL_PAGES):
+                result = self._request("tools/list", {"cursor": cursor} if cursor else {})
+                for raw in result.get("tools") or []:
+                    tool = _tool_from_raw(raw)
+                    if tool is not None:
+                        tools.append(tool)
+                cursor = result.get("nextCursor")
+                if not cursor:
+                    break
+            return tools
+        finally:
+            self.close()
+
+    def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[str, bool]:
+        try:
+            if not self._initialized:
+                self._initialize()
+            result = self._request("tools/call", {"name": name, "arguments": arguments})
+            return _call_result_text(result), bool(result.get("isError"))
+        finally:
+            self.close()
+
+    def __enter__(self) -> "StdioMcpClient":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()

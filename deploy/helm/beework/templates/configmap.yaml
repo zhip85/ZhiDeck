@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "beework.fullname" . }}-config
+  labels:
+    {{- include "beework.labels" . | nindent 4 }}
+data:
+  {{- include "beework.configData" . | nindent 2 }}

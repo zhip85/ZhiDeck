@@ -100,7 +100,7 @@ ENTITLEMENT_ENFORCEMENT: dict[str, str | None] = {
     "sso": "api/login_policy.py (forced SSO); the identity provider itself is T-091 / T-146",
     "approval_levels": "approvals.py",
     "environments": "environments_for()",
-    "custom_domain": None,  # custom domains and white-label do not exist yet
+    "custom_domain": "api/custom_domains.py",
     "byok": None,  # tenants cannot bring their own model keys; customer-owned KMS keys are platform-side (T-122)
     "log_retention_days": "compliance.py (retention limit)",
     "portal_mode": "portal_seat_service.py",

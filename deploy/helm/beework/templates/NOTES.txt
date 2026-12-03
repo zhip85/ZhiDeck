@@ -1,0 +1,25 @@
+BeeWork has been installed.
+
+1. Create the Secret required by this release (never put secrets in values). The last key is needed only by a
+   single-tenant install:
+
+   kubectl -n {{ .Release.Namespace }} create secret generic {{ .Values.secrets.existingSecret }} \
+     --from-literal=DATABASE_URL='postgresql+psycopg://...' \
+     --from-literal=AUTH_SECRET='...' \
+     --from-literal=MODEL_CREDENTIALS_SECRET='...' \
+     --from-literal=LITELLM_MASTER_KEY='...' \
+     --from-literal=LITELLM_SALT_KEY='...' \
+     --from-literal=METRICS_TOKEN='...' \
+     --from-literal=BOOTSTRAP_PLATFORM_ADMIN_EMAIL='...' \
+     --from-literal=BOOTSTRAP_PLATFORM_ADMIN_PASSWORD='...' \
+     --from-literal=BOOTSTRAP_ADMIN_PASSWORD='...'
+
+2. The migration Job runs as a pre-install / pre-upgrade Helm hook. It also creates the fixed tenant when
+   config.multiTenantEnabled is "false"; that tenant's administrator comes from config.bootstrapTenantAdminEmail
+   and the BOOTSTRAP_ADMIN_PASSWORD Secret key. Set a real password of at least 12 characters there.
+
+3. Reach the console through the Ingress hosts configured in values.yaml. Third-party engines (LiteLLM, Dify,
+   Langfuse, ClamAV, object storage) are deployed with their own charts; this chart only points at them.
+
+Private deployment: set config.multiTenantEnabled=false, config.billingEnabled=false, and (when required)
+config.mcpStdioEnabled=true plus an explicit config.internalNetworkAllowlist. See docs/ops/deploy.md.

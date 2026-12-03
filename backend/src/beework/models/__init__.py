@@ -57,6 +57,9 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "membership.invitation_resent": "重新发送成员邀请",
     "membership.invitation_revoked": "撤销成员邀请",
     "tenant.admin_invitation_resent": "重新发送租户开通邀请",
+    "tenant.custom_domain_updated": "设置自定义域名",
+    "tenant.custom_domain_verified": "验证自定义域名",
+    "tenant.custom_domain_removed": "删除自定义域名",
     "membership.removed": "移除成员",
     "membership.role_changed": "变更成员角色",
     "membership.organization_changed": "变更成员所属组织",
@@ -843,6 +846,7 @@ from beework.models import (  # noqa: E402,F401
     channels,
     components,
     conversations,
+    custom_domains,
     dashboard,
     evaluations,
     faq,
@@ -877,3 +881,4 @@ from beework.models import (  # noqa: E402,F401
     usage,
     webhooks,
 )
+from beework.models.custom_domains import TenantCustomDomain  # noqa: E402,F401

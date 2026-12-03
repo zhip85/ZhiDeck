@@ -1,3 +1,5 @@
+import ipaddress
+
 from pydantic import HttpUrl, TypeAdapter, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -23,6 +25,19 @@ class Settings(BaseSettings):
     # T-071: tool calls (MCP, API plugins, flow connections) only reach public https hosts. Local development may allow
     # http and loopback / private addresses with ALLOW_INSECURE_TOOL_URLS=true; never switch it on in production.
     allow_insecure_tool_urls: bool = False
+    # T-124 private deployment switches (NFR-018). With multi-tenancy off the platform tenant module answers 404 and one
+    # fixed tenant is bootstrapped; with billing off plans, subscriptions and billing answer 404. MCP stdio is only
+    # available in private deployments (PRD 8.3#15).
+    multi_tenant_enabled: bool = True
+    billing_enabled: bool = True
+    mcp_stdio_enabled: bool = False
+    single_tenant_name: str = "BeeWork"
+    single_tenant_slug: str = "default"
+    # Explicit internal networks (comma-separated CIDRs) private deployments may reach for tools and LDAP; empty = none.
+    internal_network_allowlist: str = ""
+    # White-label custom domains (T-124): the host name tenants point a CNAME at (e.g. "console.beework.ai"). Verification
+    # compares the custom domain's resolved addresses with this target's; empty = verification cannot run.
+    custom_domain_target: str = ""
     # T-165: the platform default policy of a tool call (an entry of the capability registry overrides it). Retrying is off by default.
     tool_timeout_ms: int = 30000
     tool_max_attempts: int = 1
@@ -137,6 +152,37 @@ class Settings(BaseSettings):
             if url.username or url.password:
                 raise ValueError("HELP_CENTER_URL cannot contain credentials")
         return value
+
+    @field_validator("internal_network_allowlist")
+    @classmethod
+    def validate_internal_networks(cls, value: str) -> str:
+        for raw in value.replace(";", ",").split(","):
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                ipaddress.ip_network(raw, strict=False)
+            except ValueError as exc:
+                raise ValueError(f"INTERNAL_NETWORK_ALLOWLIST contains an invalid network: {raw}") from exc
+        return value
+
+    @model_validator(mode="after")
+    def validate_deployment_mode(self) -> "Settings":
+        if not self.single_tenant_slug.strip():
+            raise ValueError("SINGLE_TENANT_SLUG cannot be blank")
+        if not self.multi_tenant_enabled:
+            # The fixed tenant needs a real administrator; reuse the tenant bootstrap credentials.
+            if not self.bootstrap_admin_email.strip():
+                raise ValueError("BOOTSTRAP_ADMIN_EMAIL is required when MULTI_TENANT_ENABLED is false")
+            if self.environment != "development" and (
+                len(self.bootstrap_admin_password) < 12
+                or self.bootstrap_admin_password == "Beework-Dev-2026!"
+            ):
+                raise ValueError(
+                    "BOOTSTRAP_ADMIN_PASSWORD must be a non-default password of at least 12 characters "
+                    "when MULTI_TENANT_ENABLED is false outside development"
+                )
+        return self
 
     @model_validator(mode="after")
     def validate_production_auth(self) -> "Settings":

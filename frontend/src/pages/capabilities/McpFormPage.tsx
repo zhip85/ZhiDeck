@@ -11,7 +11,10 @@ import type { Capability, McpDetail, TestResult } from './types'
 type Form = {
   name: string
   description: string
+  transport: 'streamable_http' | 'stdio'
   url: string
+  command: string
+  args: string
   auth_type: 'none' | 'bearer' | 'oauth'
   token: string
   oauth_authorize_url: string
@@ -20,16 +23,16 @@ type Form = {
   oauth_client_secret: string
   oauth_scopes: string
 }
-const EMPTY: Form = { name: '', description: '', url: '', auth_type: 'none', token: '', oauth_authorize_url: '', oauth_token_url: '', oauth_client_id: '', oauth_client_secret: '', oauth_scopes: '' }
+const EMPTY: Form = { name: '', description: '', transport: 'streamable_http', url: '', command: '', args: '', auth_type: 'none', token: '', oauth_authorize_url: '', oauth_token_url: '', oauth_client_id: '', oauth_client_secret: '', oauth_scopes: '' }
 
 function toForm(cap: Capability): Form {
   const mcp = cap.mcp as McpDetail
-  return { name: cap.name, description: cap.description, url: mcp.url, auth_type: mcp.auth_type, token: '', oauth_authorize_url: mcp.oauth_authorize_url, oauth_token_url: mcp.oauth_token_url, oauth_client_id: mcp.oauth_client_id, oauth_client_secret: '', oauth_scopes: mcp.oauth_scopes }
+  return { name: cap.name, description: cap.description, transport: mcp.transport, url: mcp.url, command: mcp.command, args: (mcp.args ?? []).join('\n'), auth_type: mcp.auth_type, token: '', oauth_authorize_url: mcp.oauth_authorize_url, oauth_token_url: mcp.oauth_token_url, oauth_client_id: mcp.oauth_client_id, oauth_client_secret: '', oauth_scopes: mcp.oauth_scopes }
 }
 
 /** Connect / edit an MCP server (3.5.2, 3.5.4). Secrets are password fields; a saved secret shows only its mask and a
  * blank field keeps it. */
-export function McpFormPage({ tenant }: { tenant: TenantMembership }) {
+export function McpFormPage({ tenant, deployment }: { tenant: TenantMembership; deployment?: { mcp_stdio: boolean } }) {
   const { t } = useTranslation('capabilities')
   const { capabilityId } = useParams()
   const navigate = useNavigate()
@@ -43,6 +46,7 @@ export function McpFormPage({ tenant }: { tenant: TenantMembership }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(query.get('oauth') === 'ok' ? t('oauth.done') : '')
+  const stdioAllowed = Boolean(deployment?.mcp_stdio)
 
   const apply = useCallback((next: Capability) => {
     setCap(next)
@@ -60,11 +64,15 @@ export function McpFormPage({ tenant }: { tenant: TenantMembership }) {
 
   const mcp = cap?.mcp ?? null
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }))
-  const canSubmit = Boolean(form.name.trim() && form.url.trim()) && !busy
+  const canSubmit = Boolean(form.name.trim() && (form.transport === 'stdio' ? form.command.trim() : form.url.trim())) && !busy
 
   function payload(extra: Record<string, unknown> = {}) {
     return {
-      name: form.name.trim(), description: form.description.trim(), transport: 'streamable_http', url: form.url.trim(), auth_type: form.auth_type,
+      name: form.name.trim(), description: form.description.trim(), transport: form.transport,
+      url: form.transport === 'stdio' ? '' : form.url.trim(),
+      command: form.transport === 'stdio' ? form.command.trim() : '',
+      args: form.transport === 'stdio' ? form.args.split('\n').map((arg) => arg.trim()).filter(Boolean) : [],
+      auth_type: form.transport === 'stdio' ? 'none' : form.auth_type,
       token: form.token || null, oauth_authorize_url: form.oauth_authorize_url.trim(), oauth_token_url: form.oauth_token_url.trim(),
       oauth_client_id: form.oauth_client_id.trim(), oauth_client_secret: form.oauth_client_secret || null, oauth_scopes: form.oauth_scopes.trim(), ...extra,
     }
@@ -137,14 +145,21 @@ export function McpFormPage({ tenant }: { tenant: TenantMembership }) {
           <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 14 }}>
             <label className="kb-field"><span>{t('form.name')} <em>*</em></span><input maxLength={50} onChange={(event) => set('name', event.target.value)} required value={form.name} /></label>
             <label className="kb-field"><span>{t('form.description')}</span><textarea maxLength={500} onChange={(event) => set('description', event.target.value)} placeholder={t('form.descriptionHint')} rows={3} value={form.description} /></label>
-            <label className="kb-field"><span>{t('form.transport')}</span><select disabled value="streamable_http"><option value="streamable_http">Streamable HTTP</option></select><small>{t('form.transportHint')}</small></label>
-            <label className="kb-field"><span>{t('form.url')} <em>*</em></span><input onChange={(event) => set('url', event.target.value)} placeholder="https://mcp.example.com/mcp" required value={form.url} /></label>
-            <label className="kb-field">
+            <label className="kb-field"><span>{t('form.transport')}</span><select onChange={(event) => set('transport', event.target.value as Form['transport'])} value={form.transport}><option value="streamable_http">Streamable HTTP</option>{stdioAllowed && <option value="stdio">{t('form.stdio')}</option>}</select><small>{t('form.transportHint')}</small></label>
+            {form.transport === 'stdio' ? (
+              <>
+                <label className="kb-field"><span>{t('form.command')} <em>*</em></span><input onChange={(event) => set('command', event.target.value)} placeholder="npx" required value={form.command} /><small>{t('form.commandHint')}</small></label>
+                <label className="kb-field"><span>{t('form.args')}</span><textarea onChange={(event) => set('args', event.target.value)} placeholder={'-y\n@modelcontextprotocol/server-filesystem\n/data'} rows={3} value={form.args} /><small>{t('form.argsHint')}</small></label>
+              </>
+            ) : (
+              <label className="kb-field"><span>{t('form.url')} <em>*</em></span><input onChange={(event) => set('url', event.target.value)} placeholder="https://mcp.example.com/mcp" required value={form.url} /></label>
+            )}
+            {form.transport !== 'stdio' && <label className="kb-field">
               <span>{t('form.auth')}</span>
               <select onChange={(event) => set('auth_type', event.target.value as Form['auth_type'])} value={form.auth_type}>
                 <option value="none">{t('auth.none')}</option><option value="bearer">{t('auth.bearer')}</option><option value="oauth">{t('auth.oauth')}</option>
               </select>
-            </label>
+            </label>}
             {form.auth_type === 'bearer' && (
               <label className="kb-field"><span>{t('form.token')} <em>*</em></span><input autoComplete="off" onChange={(event) => set('token', event.target.value)} placeholder={mcp?.token_mask ?? ''} type="password" value={form.token} /><small>{mcp?.token_mask ? t('form.keepHint') : t('form.tokenHint')}</small></label>
             )}

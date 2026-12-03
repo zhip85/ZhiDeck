@@ -72,6 +72,7 @@ import { LoginSecurityPage } from './pages/settings/LoginSecurityPage'
 import { NotificationRulesPage } from './pages/settings/NotificationRulesPage'
 import { WebhooksPage } from './pages/settings/WebhooksPage'
 import { ApprovalPoliciesPage } from './pages/settings/ApprovalPoliciesPage'
+import { CustomDomainPage } from './pages/settings/CustomDomainPage'
 import { DataPrivacyPage } from './pages/settings/DataPrivacyPage'
 import { TenantGlossaryPage } from './pages/settings/TenantGlossaryPage'
 import { TenantPiiRulesPage } from './pages/settings/TenantPiiRulesPage'
@@ -159,7 +160,8 @@ function App() {
     'audit:view',
   ].some(hasPermission)
   const visibleNavigation = navigation.filter((item) =>
-    hasPermission(item.permission) || (item.to === '/approvals' && approvalsInvolved),
+    (hasPermission(item.permission) || (item.to === '/approvals' && approvalsInvolved))
+    && (item.to !== '/billing' || user?.deployment?.billing !== false),
   )
   const returnPage = visibleNavigation[0]
     ?? (canViewOperations ? { to: '/operations', labelKey: 'operations' } : null)
@@ -200,6 +202,8 @@ function App() {
       ? t('settings:tabs.rules')
       : location.pathname === '/settings/glossary'
       ? t('settings:tabs.glossary')
+      : location.pathname === '/settings/domain'
+      ? t('settings:tabs.domain')
       : location.pathname === '/settings'
       ? t('nav:modelSettings')
       : t(`nav:${navigation.find((item) =>
@@ -568,8 +572,8 @@ function App() {
             <Route path="/capabilities" element={hasPermission('capabilities:view') && activeTenant ? <CapabilitiesPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/capabilities/skill/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <SkillFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/capabilities/skill/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <SkillFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
-            <Route path="/capabilities/mcp/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <McpFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
-            <Route path="/capabilities/mcp/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <McpFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/mcp/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <McpFormPage deployment={user?.deployment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/capabilities/mcp/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <McpFormPage deployment={user?.deployment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/capabilities/api/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <ApiFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/capabilities/api/:capabilityId" element={hasPermission('capabilities:view') && activeTenant ? <ApiFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/capabilities/chatflow/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
@@ -601,6 +605,7 @@ function App() {
             <Route path="/settings/glossary" element={hasPermission('settings:view') && activeTenant ? <TenantGlossaryPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/rules" element={hasPermission('settings:view') && activeTenant ? <TenantPiiRulesPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/privacy" element={hasPermission('settings:view') && activeTenant ? <DataPrivacyPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/settings/domain" element={hasPermission('settings:view') && activeTenant ? <CustomDomainPage key={activeTenant.id} canEdit={activeTenant.role === 'tenant_admin' && activeTenant.access_mode === 'full'} tenantId={activeTenant.id} /> : deniedPage} />
             <Route path="/assistants/:assistantId" element={hasPermission('assistants:view') && activeTenant ? <AssistantDetailPage environment={environment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants/:assistantId/oc" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants/:assistantId/oc/:stage" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />

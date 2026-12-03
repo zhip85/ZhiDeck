@@ -235,6 +235,27 @@ class ConventionTests(unittest.TestCase):
             validate_public_https_url("https://gone.example.com", failing)
         self.assertIn("无法解析", caught.exception.detail)
 
+    def test_url_validation_allows_only_explicitly_whitelisted_internal_networks(self) -> None:
+        from unittest.mock import patch
+
+        from beework.config import settings
+
+        internal = resolver_for("10.1.2.3")
+        with patch.object(settings, "internal_network_allowlist", "10.0.0.0/8"):
+            self.assertEqual(
+                validate_public_https_url("https://internal.example.com/v1", internal),
+                "https://internal.example.com/v1",
+            )
+            self.assertEqual(
+                validate_public_https_url("https://mixed.example.com", resolver_for("93.184.216.34", "10.1.2.3")),
+                "https://mixed.example.com",
+            )
+            with self.assertRaises(ApiError):
+                validate_public_https_url("https://other-internal.example.com", resolver_for("192.168.1.5"))
+        with patch.object(settings, "internal_network_allowlist", ""):
+            with self.assertRaises(ApiError):
+                validate_public_https_url("https://internal.example.com/v1", internal)
+
     # --- resource scope -------------------------------------------------
 
     def _scope_fixture(self):

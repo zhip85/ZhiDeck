@@ -14,8 +14,10 @@ ApiAuthType = Literal["none", "api_key", "bearer", "oauth_cc"]
 class McpWriteRequest(BaseModel):
     name: str = Field(max_length=200)
     description: str = Field(default="", max_length=1000)
-    transport: Literal["streamable_http"] = "streamable_http"  # stdio only on private deployments (T-124)
+    transport: Literal["streamable_http", "stdio"] = "streamable_http"  # stdio only on private deployments (T-124)
     url: str = Field(default="", max_length=500)
+    command: str = Field(default="", max_length=500)  # stdio: the executable to launch
+    args: list[str] = Field(default_factory=list, max_length=100)  # stdio: its arguments
     auth_type: AuthType = "none"
     token: str | None = Field(default=None, max_length=2000)  # blank / absent keeps the stored token
     oauth_authorize_url: str = Field(default="", max_length=500)
@@ -37,6 +39,8 @@ class McpToolEntry(BaseModel):
 class McpDetail(BaseModel):
     transport: str
     url: str
+    command: str = ""
+    args: list[str] = Field(default_factory=list)
     host: str
     auth_type: AuthType
     token_mask: str | None = None

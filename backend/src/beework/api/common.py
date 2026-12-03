@@ -12,6 +12,7 @@ from beework.auth import (
     CSRF_COOKIE,
 )
 from beework.config import settings
+from beework.deployment import deployment_capabilities
 from beework.entitlements import environments_for
 from beework.models import (
     AuditEvent,
@@ -119,6 +120,7 @@ def make_current_user_response(db: Session, user: User, restriction: str | None 
         locale=user.locale,
         sidebar_collapsed=user.sidebar_collapsed,
         help_center_url=settings.help_center_url,
+        deployment=deployment_capabilities(),
         restriction=restriction,
         memberships=[
             TenantMembershipResponse(

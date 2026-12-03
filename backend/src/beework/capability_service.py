@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 
 from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS, MountItem
 from beework.config import settings
+from beework.deployment import mcp_stdio_enabled
 from beework.model_secrets import seal, unseal
 from beework.models.capabilities import Capability, McpConnection
 from beework.tools import mcp_client
 from beework.tools.executor import PROVIDERS, ToolContext, ToolError, ToolOutput, ToolSpec
 from beework.tools.http import ToolHttpError, safe_request
-from beework.tools.mcp_client import McpClient, McpError
+from beework.tools.mcp_client import McpClient, McpError, StdioMcpClient
 
 OAUTH_STATE_MINUTES = 10
 TOKEN_REFRESH_MARGIN = timedelta(seconds=60)
@@ -141,7 +142,16 @@ def auth_headers(conn: McpConnection, ctx: ToolContext | None = None) -> dict[st
     return {"Authorization": f"Bearer {token}"}
 
 
-def client_for(conn: McpConnection, ctx: ToolContext | None = None) -> McpClient:
+def endpoint_of(conn: McpConnection) -> str:
+    """What the capability list shows: the host of an HTTP server, or the command of a stdio server."""
+    return conn.command if conn.transport == "stdio" else host_of(conn.url)
+
+
+def client_for(conn: McpConnection, ctx: ToolContext | None = None) -> McpClient | StdioMcpClient:
+    if conn.transport == "stdio":
+        if not mcp_stdio_enabled():
+            raise McpError("mcp.stdio_disabled", "stdio 仅在私有化部署开放")
+        return StdioMcpClient(conn.command, list(conn.args or []))
     return McpClient(conn.url, auth_headers(conn, ctx))
 
 
@@ -215,7 +225,7 @@ def list_mcp_candidates(db: Session, membership, q: str | None, limit: int) -> l
     for cap in db.scalars(statement.order_by(func.lower(Capability.name), Capability.id).limit(limit)):
         conn = db.get(McpConnection, cap.id)
         count = len(conn.selected_tools or []) if conn else 0
-        items.append({"id": cap.id, "kind": "mcp", "name": cap.name, "meta": {"summary": f"{count} 个工具 · {host_of(conn.url) if conn else ''}", "tools": count}})
+        items.append({"id": cap.id, "kind": "mcp", "name": cap.name, "meta": {"summary": f"{count} 个工具 · {endpoint_of(conn) if conn else ''}", "tools": count}})
     return items
 
 

@@ -603,5 +603,6 @@
     "pageNumber": "第 {{page}} 页",
     "viewTenantDetails": "进入租户详情",
     "provisionedSummary": "{{name}} 已开通 · 控制台：{{console}} · 主管理员：{{email}}"
-  }
+  },
+  "moduleUnavailable": "当前部署未启用该模块"
 }

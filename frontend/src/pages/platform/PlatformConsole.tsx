@@ -78,6 +78,8 @@ export function PlatformConsole({
   const isSkillsPage = location.pathname === '/platform/skills'
   const isChannelTypesPage = location.pathname === '/platform/channel-types'
   const isWidgetTemplatesPage = location.pathname === '/platform/widget-templates'
+  const multiTenant = user.deployment?.multi_tenant !== false
+  const billing = user.deployment?.billing !== false
 
   return (
     <div className={`platform-shell${collapsed ? ' sidebar-collapsed' : ''}`}>
@@ -98,16 +100,16 @@ export function PlatformConsole({
             <LayoutDashboard size={18} strokeWidth={1.8} /><span>{t('overviewPage')}</span>
           </NavLink>
         <div className="nav-caption nav-caption-lower">{t('opsData')}</div>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('tenants') : undefined} to="/platform/tenants">
+        {multiTenant && <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('tenants') : undefined} to="/platform/tenants">
           <Building2 size={18} strokeWidth={1.8} /><span>{t('tenants')}</span>
-        </NavLink>
+        </NavLink>}
         <div className="nav-caption">{t('definitions')}</div>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('models') : undefined} to="/platform/models">
           <Boxes size={18} strokeWidth={1.8} /><span>{t('models')}</span>
         </NavLink>
-        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('plans.nav') : undefined} to="/platform/plans">
+        {billing && <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('plans.nav') : undefined} to="/platform/plans">
           <Layers size={18} strokeWidth={1.8} /><span>{t('plans.nav')}</span>
-        </NavLink>
+        </NavLink>}
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('channelTypes.nav') : undefined} to="/platform/channel-types">
           <Radio size={18} strokeWidth={1.8} /><span>{t('channelTypes.nav')}</span>
         </NavLink>
@@ -177,7 +179,7 @@ export function PlatformConsole({
             : isModelPage
               ? <PlatformModelsPage />
               : isPlansPage
-                ? <PlatformPlansPage />
+                ? (billing ? <PlatformPlansPage /> : <section className="settings-page"><p className="form-error" role="alert">{t('moduleUnavailable')}</p></section>)
               : isGlossaryPage
                 ? <PlatformGlossaryPage />
               : isPiiPage
@@ -199,7 +201,7 @@ export function PlatformConsole({
               : isMailPage
                 ? <PlatformMailPage />
               : isTenantPage
-                ? <PlatformTenantsPage currentUserId={user.id} />
+                ? (multiTenant ? <PlatformTenantsPage currentUserId={user.id} /> : <section className="settings-page"><p className="form-error" role="alert">{t('moduleUnavailable')}</p></section>)
                 : <PlatformOverviewPage />}
         </div>
       </main>

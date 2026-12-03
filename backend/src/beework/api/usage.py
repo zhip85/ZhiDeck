@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from beework.api.subscription import portal_response
 from beework.auth import require_csrf
 from beework.db import get_db
+from beework.deployment import require_billing
 from beework.entitlements import environments_for, get_subscription, portal_grant_of, seat_usage
 from beework.errors import ApiError
 from beework.models import AuditEvent, Membership, PlatformModel
@@ -46,6 +47,7 @@ router = APIRouter()
 
 @router.get("/tenant/billing/usage", response_model=UsageSummary)
 def get_billing_usage(membership: Membership = Depends(require_tenant_permission("billing:view")),
+                      _: None = Depends(require_billing),
                       db: Session = Depends(get_db)) -> UsageSummary:
     return get_usage(membership=membership, db=db)
 
@@ -144,6 +146,7 @@ def update_budget(
     payload: BudgetUpdate,
     membership: Membership = Depends(require_tenant_permission("settings:edit")),
     _: None = Depends(require_csrf),
+    __: None = Depends(require_billing),
     db: Session = Depends(get_db),
 ) -> BudgetResponse:
     recipients = []

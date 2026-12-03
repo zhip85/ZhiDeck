@@ -54,6 +54,9 @@ class McpConnection(Base):
     tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, index=True)
     transport: Mapped[str] = mapped_column(String(16), nullable=False, default="streamable_http")
     url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    # stdio transport (private deployments only, T-124 / PRD 8.3#15): a local command launched by the worker.
+    command: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    args: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     auth_type: Mapped[str] = mapped_column(String(8), nullable=False, default="none")  # none | bearer | oauth
     secret_encrypted: Mapped[str | None] = mapped_column(String(2000))  # the bearer token
     secret_last4: Mapped[str | None] = mapped_column(String(4))

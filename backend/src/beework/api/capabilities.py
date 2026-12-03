@@ -125,7 +125,8 @@ def _validate_url(value: str, field: str = "服务地址") -> str:
 def _mcp_detail(conn: McpConnection) -> McpDetail:
     ticked = set(conn.selected_tools or [])
     return McpDetail(
-        transport=conn.transport, url=conn.url, host=svc.host_of(conn.url), auth_type=conn.auth_type,  # type: ignore[arg-type]
+        transport=conn.transport, url=conn.url, command=conn.command, args=list(conn.args or []),
+        host=svc.endpoint_of(conn), auth_type=conn.auth_type,  # type: ignore[arg-type]
         token_mask=svc.mask(conn.secret_last4), oauth_authorize_url=conn.oauth_authorize_url, oauth_token_url=conn.oauth_token_url,
         oauth_client_id=conn.oauth_client_id, oauth_client_secret_mask=svc.mask(conn.oauth_client_secret_last4),
         oauth_scopes=conn.oauth_scopes, oauth_authorized=bool(conn.oauth_access_encrypted), oauth_expires_at=conn.oauth_expires_at,
@@ -454,13 +455,40 @@ def copy_capability(
 # ---------------------------------------------------------------------------
 
 
+def _reset_mcp_auth(conn: McpConnection) -> None:
+    conn.auth_type = "none"
+    conn.secret_encrypted = conn.secret_last4 = None
+    conn.oauth_authorize_url = conn.oauth_token_url = conn.oauth_client_id = conn.oauth_scopes = ""
+    conn.oauth_client_secret_encrypted = conn.oauth_client_secret_last4 = None
+    conn.oauth_access_encrypted = conn.oauth_refresh_encrypted = None
+    conn.oauth_expires_at = None
+
+
 def _apply_mcp_fields(conn: McpConnection, payload: McpWriteRequest, *, creating: bool) -> bool:
     """Copy the form onto the connection; returns whether anything that affects connecting changed (the old test result
     and OAuth tokens no longer describe the new configuration then)."""
+    if payload.transport == "stdio":
+        if not settings.mcp_stdio_enabled:
+            raise ApiError(422, "capability.stdio_disabled", "stdio 仅在私有化部署开放")
+        command = payload.command.strip()
+        if not command:
+            raise ApiError(422, "capability.command_required", "请填写启动命令")
+        if "\x00" in command or any("\x00" in arg for arg in payload.args):
+            raise ApiError(422, "capability.command_invalid", "启动命令包含无效字符")
+        args = [arg for arg in payload.args][:100]
+        changed = creating or conn.transport != "stdio" or command != conn.command or args != list(conn.args or [])
+        conn.transport, conn.url, conn.command, conn.args = "stdio", "", command, args
+        _reset_mcp_auth(conn)
+        if changed:
+            conn.last_test_ok, conn.last_test_at, conn.last_test_error = False, None, None
+            conn.tools, conn.selected_tools = [], []
+            conn.health, conn.health_failures = "unknown", 0
+        return changed
     url = _validate_url(payload.url) if payload.url.strip() else ""
     if not url:
         raise ApiError(422, "capability.invalid_url", "请填写服务地址")
-    changed = creating or url != conn.url or payload.auth_type != conn.auth_type
+    changed = creating or conn.transport != "streamable_http" or url != conn.url or payload.auth_type != conn.auth_type
+    conn.transport, conn.command, conn.args = "streamable_http", "", []
     # A stored secret belongs to the host it was entered for: pointing the connection at another host must not carry it
     # along (someone who may edit connections could otherwise read the token out by pointing it at their own server).
     same_host = creating or svc.host_of(url) == svc.host_of(conn.url)

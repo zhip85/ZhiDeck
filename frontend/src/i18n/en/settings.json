@@ -9,7 +9,8 @@
     "glossary": "Glossary",
     "webhooks": "Webhooks",
     "notifications": "Notifications",
-    "security": "Sign-in security"
+    "security": "Sign-in security",
+    "domain": "Custom domain"
   },
   "privacy": {
     "title": "Data & privacy",
@@ -222,5 +223,32 @@
     "saving": "Saving…",
     "saved": "Sign-in security saved",
     "failed": "Save failed"
+  },
+  "domain": {
+    "title": "White-label & custom domain",
+    "subtitle": "Bind the company's own host name to the console and AI portal. Requires a plan or add-on that includes white-label / custom domain.",
+    "loading": "Loading custom domain…",
+    "loadFailed": "Could not load the custom domain",
+    "actionFailed": "Action failed",
+    "domain": "Custom domain",
+    "domainHint": "Enter the host name only, e.g. ai.example.com; do not include https://.",
+    "status": "Status",
+    "status_pending": "Pending verification",
+    "status_active": "Active",
+    "dnsTarget": "DNS target",
+    "notConfigured": "Not configured",
+    "token": "Verification token",
+    "verifiedAt": "Verified at",
+    "dnsHelp": "Point a CNAME for the domain at {{target}} at your DNS provider, then click “Verify”. The deployment's ingress issues the certificate on demand.",
+    "save": "Save binding",
+    "saving": "Saving…",
+    "verify": "Verify DNS",
+    "verified": "Domain verified and active",
+    "remove": "Remove binding",
+    "removed": "Custom domain binding removed",
+    "saved": "Saved; waiting for DNS verification",
+    "locked": "Only a tenant administrator may change the custom domain.",
+    "retry": "Retry",
+    "removeBody": "After removal this host will no longer receive a certificate and visitors cannot reach the console or AI portal through it. Remove the binding?"
   }
 }

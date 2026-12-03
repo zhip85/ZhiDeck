@@ -26,6 +26,7 @@ export type CurrentUser = {
   locale: 'zh-CN' | 'en' | null
   sidebar_collapsed: boolean
   help_center_url: string
+  deployment: { multi_tenant: boolean; billing: boolean; mcp_stdio: boolean }
   memberships: TenantMembership[]
   /** Set while the session may only fix what blocks it (T-093): enrol in two-step sign-in, or replace an expired password. */
   restriction?: 'mfa_enroll' | 'password_expired' | null

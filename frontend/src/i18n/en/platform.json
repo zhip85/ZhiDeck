@@ -603,5 +603,6 @@
     "pageNumber": "Page {{page}}",
     "viewTenantDetails": "View tenant details",
     "provisionedSummary": "{{name}} provisioned · console: {{console}} · primary administrator: {{email}}"
-  }
+  },
+  "moduleUnavailable": "This module is not enabled in this deployment"
 }

@@ -16,6 +16,7 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 
 from beework.config import settings
+from beework.deployment import address_is_allowed_internal
 
 DEFAULT_TIMEOUT = 30.0
 # The timeout the controlled executor set for the call in progress (T-165): providers keep calling ``safe_request`` without a timeout.
@@ -62,10 +63,11 @@ def system_resolver(hostname: str) -> list[str]:
 def _forbidden(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
         address = address.ipv4_mapped
-    return (
+    internal = (
         address.is_private or address.is_loopback or address.is_link_local or address.is_reserved
         or address.is_multicast or address.is_unspecified
     )
+    return internal and not address_is_allowed_internal(address)
 
 
 def resolve_public(hostname: str, resolver: Resolver | None, insecure: bool) -> list[str]:

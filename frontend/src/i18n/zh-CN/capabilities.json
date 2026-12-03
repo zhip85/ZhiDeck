@@ -76,13 +76,18 @@
     "description": "描述",
     "descriptionHint": "该描述会提供给路由与智能体判断何时调用。",
     "transport": "传输方式",
-    "transportHint": "当前仅支持 Streamable HTTP；stdio 仅在私有化部署开放。",
+    "transportHint": "Streamable HTTP 适用于所有部署；stdio 仅在私有化部署开放。",
     "url": "服务地址",
     "auth": "认证方式",
     "token": "访问令牌（Bearer）",
     "tokenHint": "加密存储，保存后只显示末四位。",
     "keepHint": "留空表示不修改。",
-    "tools": "工具 · {{count}}"
+    "tools": "工具 · {{count}}",
+    "stdio": "stdio（私有化）",
+    "command": "启动命令",
+    "commandHint": "由 Worker 直接执行，不经过 shell。仅私有化部署可用。",
+    "args": "命令参数",
+    "argsHint": "每行一个参数。"
   },
   "auth": {
     "none": "无",
@@ -371,7 +376,13 @@
     "view": "查看",
     "sectionIntent": "路由怎么认出它",
     "sectionCall": "调用方式",
-    "approval": {"label": "人工审批", "none": "不需要", "writes": "仅写操作需要", "always": "每次调用都需要", "hint": "需要审批时，智能体调用不会立即执行：系统创建审批单，通过后才执行一次；驳回或过期则不执行。"},
+    "approval": {
+      "label": "人工审批",
+      "none": "不需要",
+      "writes": "仅写操作需要",
+      "always": "每次调用都需要",
+      "hint": "需要审批时，智能体调用不会立即执行：系统创建审批单，通过后才执行一次；驳回或过期则不执行。"
+    },
     "useDescription": "用来源说明填入",
     "useTemplate": "插入模板",
     "kind": {

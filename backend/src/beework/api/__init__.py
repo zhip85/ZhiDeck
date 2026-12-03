@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from beework.api import (
     account,
@@ -23,6 +23,7 @@ from beework.api import (
     compliance,
     components,
     conversations,
+    custom_domains,
     dashboard,
     evaluations,
     files,
@@ -66,6 +67,7 @@ from beework.api import (
     usage,
     webhooks,
 )
+from beework.deployment import require_billing, require_multi_tenant
 
 router = APIRouter(prefix="/api/v1")
 for module in (
@@ -84,6 +86,7 @@ for module in (
     assistant_versions,
     compliance,
     conversations,
+    custom_domains,
     dashboard,
     auth,
     audit,
@@ -134,4 +137,9 @@ for module in (
     usage,
     webhooks,
 ):
-    router.include_router(module.router)
+    if module in (platform_tenants, tenant_provisioning):
+        router.include_router(module.router, dependencies=[Depends(require_multi_tenant)])
+    elif module in (platform_plans, subscription):
+        router.include_router(module.router, dependencies=[Depends(require_billing)])
+    else:
+        router.include_router(module.router)

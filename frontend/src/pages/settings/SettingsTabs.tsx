@@ -15,6 +15,7 @@ export function SettingsTabs() {
       <NavLink to="/settings/api">{t('tabs.api')}</NavLink>
       <NavLink to="/settings/webhooks">{t('tabs.webhooks')}</NavLink>
       <NavLink to="/settings/notifications">{t('tabs.notifications')}</NavLink>
+      <NavLink to="/settings/domain">{t('tabs.domain')}</NavLink>
     </nav>
   )
 }

@@ -3,8 +3,10 @@ export type CapStatus = 'draft' | 'available' | 'disabled'
 
 export type McpTool = { name: string; description: string; read_only: boolean; selected: boolean }
 export type McpDetail = {
-  transport: string
+  transport: 'streamable_http' | 'stdio'
   url: string
+  command: string
+  args: string[]
   host: string
   auth_type: 'none' | 'bearer' | 'oauth'
   token_mask: string | null

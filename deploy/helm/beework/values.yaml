@@ -1,0 +1,186 @@
+# BeeWork Helm values. Secrets are never written here: the workloads read them from an existing Secret (see
+# secrets.existingSecret). Create that Secret out-of-band (sealed-secrets, External Secrets, Vault, `kubectl create
+# secret ...`); the required keys are documented in docs/ops/deploy.md.
+
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+
+images:
+  api:
+    repository: ghcr.io/beework/api
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  worker:
+    repository: ghcr.io/beework/worker
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  web:
+    repository: ghcr.io/beework/web
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+
+# The Secret referenced by every workload. It must contain DATABASE_URL, AUTH_SECRET, MODEL_CREDENTIALS_SECRET,
+# LITELLM_MASTER_KEY, LITELLM_SALT_KEY, METRICS_TOKEN, BOOTSTRAP_PLATFORM_ADMIN_EMAIL, BOOTSTRAP_PLATFORM_ADMIN_PASSWORD,
+# the optional third-party keys, and BOOTSTRAP_ADMIN_PASSWORD when multiTenantEnabled is "false".
+secrets:
+  existingSecret: beework-secrets
+
+config:
+  environment: production
+  region: cn-beijing
+  appOrigin: https://beework.ai
+  publicApiUrl: https://beework.ai
+  valkeyUrl: redis://valkey:6379/0
+  litellmBaseUrl: http://litellm:4000
+  knowledgeEngine: dify
+  difyBaseUrl: ""
+  langfuseHost: ""
+  mailTransport: smtp
+  mailFrom: BeeWork <no-reply@beework.ai>
+  smtpHost: ""
+  smtpPort: "587"
+  smtpUseTls: "true"
+  smtpUseSsl: "false"
+  objectStore: s3
+  s3EndpointUrl: ""
+  s3Bucket: ""
+  s3Region: ""
+  s3AddressingStyle: virtual
+  kmsProvider: vault_transit
+  vaultAddr: ""
+  vaultTransitKey: beework
+  malwareScanner: clamav
+  clamdHost: clamav
+  clamdPort: "3310"
+  scanUnavailable: block
+  logFormat: json
+  metricsEnabled: "true"
+  # Private deployment switches (NFR-018 / T-124). Set multiTenantEnabled=false to hide the platform tenant module
+  # and bootstrap the single fixed tenant; billingEnabled=false hides plans / subscriptions / billing.
+  multiTenantEnabled: "true"
+  billingEnabled: "true"
+  mcpStdioEnabled: "false"
+  internalNetworkAllowlist: ""
+  customDomainTarget: ""
+  bootstrapPlatformAdminName: BeeWork Platform Admin
+  bootstrapTenantAdminEmail: ""
+  bootstrapTenantAdminName: ""
+
+replicaCount:
+  api: 2
+  worker: 1
+  web: 2
+
+resources:
+  api:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "2", memory: 2Gi }
+  worker:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "2", memory: 2Gi }
+  web:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+autoscaling:
+  api:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  worker:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 80
+  web:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  api:
+    enabled: true
+    minAvailable: 1
+  worker:
+    enabled: true
+    minAvailable: 1
+  web:
+    enabled: true
+    minAvailable: 1
+
+migrations:
+  enabled: true
+  # The migration Job is a pre-install / pre-upgrade Helm hook: API and Worker wait for a successful migration before
+  # rolling out.
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  # The primary console host plus the tenant subdomain wildcard. Custom domains (white-label add-on) are appended by
+  # the operator after DNS verification; see docs/ops/deploy.md.
+  hosts:
+    - host: beework.ai
+      paths:
+        - path: /
+          service: web
+        - path: /api
+          service: api
+        - path: /v1
+          service: api
+        - path: /h5
+          service: api
+        - path: /health
+          service: api
+    - host: "*.beework.ai"
+      paths:
+        - path: /
+          service: web
+        - path: /api
+          service: api
+        - path: /v1
+          service: api
+        - path: /h5
+          service: api
+        - path: /health
+          service: api
+  customDomains: []
+  tls:
+    - secretName: beework-tls
+      hosts:
+        - beework.ai
+        - "*.beework.ai"
+  # cert-manager is the recommended certificate issuer (HTTP-01 for the default hosts, DNS-01 for custom domains).
+  certManager:
+    enabled: false
+    clusterIssuer: letsencrypt-prod
+
+service:
+  api:
+    type: ClusterIP
+    port: 8000
+  worker:
+    type: ClusterIP
+    metricsPort: 9101
+  web:
+    type: ClusterIP
+    port: 80
+
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 1000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  readOnlyRootFilesystem: false
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

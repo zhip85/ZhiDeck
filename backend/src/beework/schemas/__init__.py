@@ -494,6 +494,14 @@ class TenantLifecycleResponse(BaseModel):
     operation: PlatformOperationResponse | None = None
 
 
+class DeploymentCapabilities(BaseModel):
+    """Switches of this deployment (T-124): the console hides the modules that are not installed."""
+
+    multi_tenant: bool = True
+    billing: bool = True
+    mcp_stdio: bool = False
+
+
 class CurrentUserResponse(BaseModel):
     id: UUID
     email: EmailStr
@@ -502,6 +510,7 @@ class CurrentUserResponse(BaseModel):
     locale: str | None = None
     sidebar_collapsed: bool = False
     help_center_url: str = ""
+    deployment: DeploymentCapabilities = Field(default_factory=DeploymentCapabilities)
     memberships: list[TenantMembershipResponse]
     # T-093: set while the session may only fix what blocks it: "mfa_enroll" (the tenant requires two-step sign-in) or "password_expired"
     restriction: str | None = None

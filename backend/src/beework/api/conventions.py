@@ -20,6 +20,7 @@ from beework import rbac
 from beework.auth import get_current_user
 from beework.auth import get_tenant_membership as rbac_membership
 from beework.db import get_db
+from beework.deployment import address_is_allowed_internal
 from beework.errors import ApiError  # noqa: F401  (re-exported: the documented import location)
 from beework.models import Membership, TenantRole, User, utc_now  # noqa: F401
 from beework.models.mixins import (  # noqa: F401  (re-exported: the documented import location)
@@ -246,7 +247,7 @@ def validate_public_https_url(url: str, resolver: Callable[[str], list[str]] | N
             or address.is_link_local
             or address.is_reserved
             or address.is_multicast
-        ):
+        ) and not address_is_allowed_internal(address):
             raise ApiError(status_code=400, code="security.invalid_url", detail="地址不得指向内网、回环或保留地址")
     return url
 

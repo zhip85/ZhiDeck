@@ -1,0 +1,19 @@
+{{- range $component := list "api" "worker" "web" }}
+{{- $settings := index $.Values.podDisruptionBudget $component }}
+{{- if $settings.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "beework.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "beework.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  minAvailable: {{ $settings.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "beework.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+{{- end }}
+{{- end }}

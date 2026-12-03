@@ -1,15 +1,39 @@
-{$BEEWORK_DOMAIN} {
-    encode zstd gzip
-    header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        X-Content-Type-Options "nosniff"
-        Referrer-Policy "no-referrer"
-        Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
-        -Server
-    }
-
-    @backend path /api/* /v1/* /h5/* /health/*
-    reverse_proxy @backend api:8000
-    reverse_proxy web:80
+{
+	on_demand_tls {
+		ask http://api:8000/api/v1/public/custom-domain/ask
+	}
 }
 
+{$BEEWORK_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+		-Server
+	}
+
+	@backend path /api/* /v1/* /h5/* /health/*
+	reverse_proxy @backend api:8000
+	reverse_proxy web:80
+}
+
+# White-label custom domains (T-124): only an active binding passes the on-demand TLS ask endpoint.
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+		-Server
+	}
+
+	@backend path /api/* /v1/* /h5/* /health/*
+	reverse_proxy @backend api:8000
+	reverse_proxy web:80
+}

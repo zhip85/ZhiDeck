@@ -69,3 +69,16 @@ export async function apiRequest<T>(
 ): Promise<T> {
   return (await apiRequestWithStatus<T>(path, options, tenantId, background)).data
 }
+
+let hostTenantPromise: Promise<string | null> | null = null
+
+/** The tenant that owns the white-label host the app was opened on (T-124), or null on the platform's own host. */
+export function hostTenantId(): Promise<string | null> {
+  if (!hostTenantPromise) {
+    hostTenantPromise = fetch('/api/v1/public/custom-domain/context', { credentials: 'same-origin' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { tenant_id?: unknown } | null) => (typeof data?.tenant_id === 'string' ? data.tenant_id : null))
+      .catch(() => null)
+  }
+  return hostTenantPromise
+}

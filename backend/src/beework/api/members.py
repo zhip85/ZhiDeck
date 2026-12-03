@@ -20,6 +20,7 @@ from beework.auth import (
     require_tenant_roles,
 )
 from beework.config import settings
+from beework.custom_domain_service import origin_is_allowed
 from beework.db import get_db
 from beework.entitlements import CONSOLE_FREE_ROLES, quota_limit, seat_usage
 from beework.mail import MailRateLimited, normalize_locale, send_mail
@@ -342,7 +343,7 @@ def accept_member_invitation(
     db: Session = Depends(get_db),
 ) -> CurrentUserResponse:
     origin = request.headers.get("origin")
-    if not settings.origin_allowed(origin):
+    if not origin_is_allowed(db, origin):
         raise HTTPException(status_code=403, detail="请求来源不合法")
     token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
     invitation = db.scalar(

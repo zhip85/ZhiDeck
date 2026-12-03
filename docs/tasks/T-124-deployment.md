@@ -203,3 +203,82 @@
 - 提交：`api/capabilities.py`、`api/common.py`、`tools/mcp_client.py`、`tests/test_mcp.py`、`tests/test_mcp_stdio.py`，另含 `api/custom_domains.py` 与 `tests/test_custom_domains.py` 中只属于 CR-09 的改动块，以及本记录。
 - 未提交（留在工作树）：`custom_domain_service.py`、`auth.py`、`api/members.py`、`bootstrap_production.py`、`schemas/custom_domains.py`，以及上述两个文件里属于 CR-03 / CR-04 的其余改动块。这些未经审查，留待后续轮次处理。
 - 未提交 `.local/`，未 push。
+
+### 第 5 轮
+
+- 阶段：返修（第二批 B：CR-03、CR-04、CR-06）
+- 执行者：Agent（本地 CLI 会话）
+- 日期：2026-12-04
+- 结论：CR-03、CR-04、CR-06 已按 finding 修复，后端定向测试与全量测试通过。CR-03 / CR-04 涉及的浏览器行为与真实 DNS 未验证，标注为**待 Leo 浏览器验收**。至此 CR-01 至 CR-09 均已处理，状态改为「待复验」。
+
+#### 开工时的工作树
+
+开工时工作树里有前序轮次留下的未提交改动，本轮在其基础上继续，没有重做：
+
+- **已有（CR-03）**：`custom_domain_service.py`（`normalize_host`、`host_of_header`、`host_of_origin`、`active_tenant_for_host`、`origin_is_allowed`）；`auth.py` 的 `require_csrf` 与 `api/members.py` 的邀请接受改用 `origin_is_allowed`；`api/custom_domains.py` 的 `/public/custom-domain/context` 端点。
+- **已有（CR-04）**：`_resolve_txt`、`_verification_name`、`verify` 里的 TXT 校验、`schemas/custom_domains.py` 的 `dns_record_name`、`normalize_domain` 拒绝部署目标主机。
+- **已有（CR-06，不完整）**：`bootstrap_production.py` 在订阅已存在时就地覆盖 `plan_version_id` 与 `entitlements`。
+- **已有（测试）**：`test_verification_needs_the_txt_record`、`test_the_deployment_target_cannot_be_used`、`put()` 的 `origin` 参数，以及 verify 用例里的 context / origin 断言。
+- 这些已有改动在开工前没有跑过全量测试，也没有审查。
+
+#### 逐条处理
+
+**CR-03（高）已修复（后端有测试；浏览器端未验）**
+
+- 问题拆成两半：来源校验（已有）和按 Host 选租户（本轮新增）。
+- 本轮新增：
+  - `custom_domain_service.custom_domain_tenant_for_request(db, request)`：取请求 Host，平台自身主机返回 None，其余按「状态 active 且租户 active 的绑定」查租户。
+  - `auth._resolve_tenant_membership`：请求落在白标主机上时，该主机所属租户**决定**工作区。没带 `X-Tenant-ID` 时直接用它，不再因多租户成员而 400。带了且与主机租户不一致返回 403「此域名只能访问其所属的企业工作区」，客户端无法用头把白标主机上的请求转到别的租户。
+  - 前端 `api.ts` 新增 `hostTenantId()`（读 context 端点，失败或 404 为 null，结果缓存到页面生命周期）。`App.tsx` 在启动 `/auth/me` 时并行读取，登录与 MFA 登录后也读取。当前用户是该租户成员时选中它，覆盖 localStorage 里上次的工作区。`finishLogin` 因此改成 async，两个调用处加了 `await`。
+- 沿用已有改动：`require_csrf` 与邀请接受的来源校验通过 `origin_is_allowed`，只接受 `https` 且为 active 绑定的主机。
+- 测试（`test_custom_domains.py`，新增 2 项）：
+  - `test_a_white_label_host_selects_its_tenant`：多工作区成员在平台主机不带头为 400，在白标主机不带头为 200，带头一致 200，带头指向别的租户 403，绑定 pending 后不再解析。
+  - `test_a_white_label_origin_needs_an_active_binding`：不存在或 pending 的绑定带该 Origin 为 403，active 后 200，别的域名与 `http://` 均 403。
+- 已知限制：
+  1. `origin_is_allowed` 接受**任一** active 白标域名的 Origin，没有要求 Origin 与请求 Host 一致。写请求仍要过 CSRF 双提交令牌，跨站页面读不到平台域名的 CSRF cookie，所以不构成绕过，但这个检查比「Origin 必须等于本次 Host」宽。没有进一步收紧。
+  2. Host 依赖入口透传。读了 `config/caddy/Caddyfile.prod`（`reverse_proxy` 默认透传 Host）和 Helm `ingress.yaml`（按 host 路由到 api / web），**没有真实跑过**入口。
+  3. 只接通了控制台 `get_tenant_membership` 这条路径和 SPA 启动。AI 门户（`PortalApp`）与 `/h5`、`/v1` 公开路由如何选租户没有检查，没有改动。
+  4. 邀请 / 重置密码邮件里的链接仍然用 `APP_ORIGIN`，未改。
+  5. 平台主机上每次启动会多一个返回 404 的 context 请求（浏览器控制台会显示），预期行为。
+  6. 白标域名是另一个 origin，session cookie 不共享，用户需要在该域名下单独登录。
+- 待 Leo 浏览器验收：通过白标域名登录、切换页面、做写操作（保存设置、邀请接受）不出现 403；多工作区账号在白标域名下直接进入所属租户。
+
+**CR-04（中）已修复（后端有测试；真实 DNS 未验）**
+
+- 沿用已有改动：verify 要求域名解析到部署目标，**并且** `_beework-verification.<域名>` 的 TXT 记录包含该行的 `verification_token`；缺失返回 409 `custom_domain.txt_missing`。
+- 本轮新增：
+  - 保留主机：除 `CUSTOM_DOMAIN_TARGET` 外，`PUBLIC_API_URL` 的主机也拒绝（422）。
+  - 域名变更时重新生成 `verification_token`，旧域名的 TXT 不能用于新域名。
+  - `dnspython` 此前只是 `email-validator` 的传递依赖，现在在 `requirements.txt` 声明为直接依赖（`>=2.6,<3`）。`requirements.lock` 里 `dnspython==2.9.2` 与哈希不变，只手工改了 `# via` 注释；**没有重新跑 pip-compile**。
+  - 前端域名页展示 TXT 记录名和记录值，`dnsHelp` 文案改为两步（CNAME + TXT），中英文同步。
+- 测试：新增 `test_a_wrong_txt_value_does_not_verify`（别的令牌不通过）、`test_reserved_hosts_cannot_be_bound`（`PUBLIC_API_URL` 主机与 `localhost`）、`test_changing_the_domain_issues_a_new_token`。
+- 已知限制：TXT 查询在测试里是桩替换，**没有对真实 DNS 做过查询**。`_resolve_txt` 使用系统解析器，且验证请求在 API 进程内同步查询，超时 5 秒。
+
+**CR-06（中）已修复**
+
+- 已有改动是对现有订阅就地覆盖 `plan_version_id` 与 `entitlements`，每次启动都会执行，会改写历史快照，也会抹掉私有部署里管理员特批的权益。本轮替换为：当前订阅的套餐不是 `enterprise`（或没有订阅）时，用 `create_subscription` 重建企业版快照，旧快照作为历史保留。已经是企业版时不改权益，只照旧去掉配额上限。
+- 改动文件：`backend/src/beework/bootstrap_production.py`。
+- 测试：`test_deployment.py` 新增 `test_it_replaces_a_non_enterprise_subscription_snapshot`：先有 standard 快照且 `custom_domain` 权益为关；bootstrap 两次后权益开、`tenant.plan` 为 enterprise、当前订阅 1 条、总订阅 2 条（幂等）。
+
+#### 改动文件
+
+- 后端源码：`custom_domain_service.py`（新文件）、`auth.py`、`api/members.py`、`api/custom_domains.py`、`schemas/custom_domains.py`、`bootstrap_production.py`、`requirements.txt`、`requirements.lock`。
+- 后端测试：`tests/test_custom_domains.py`、`tests/test_deployment.py`。
+- 前端：`src/api.ts`、`src/App.tsx`、`src/pages/settings/CustomDomainPage.tsx`、`src/i18n/zh-CN/settings.json`、`src/i18n/en/settings.json`。
+- 文档：本记录。
+- 其中「已有」改动按上文划分，本轮新增的是 `custom_domain_tenant_for_request`、`auth.py` 的主机选租户、保留主机、token 重新生成、依赖声明、全部前端改动、CR-06 的重写，以及本轮新增的 6 项测试（`test_custom_domains` 5 项、`test_deployment` 1 项）。
+
+#### 验证
+
+- `ruff 0.14.0`（容器）：全部通过。
+- 定向测试（一次性容器）：`test_custom_domains` 20 项、`test_deployment` 18 项，均通过。
+- 后端全量 `./scripts/test-postgres.sh`：迁移升级、`alembic check`、降级到 base、再升级通过，全量 **2143 项通过**，耗时约 568 秒。
+- 数字差异：第 4 轮 2137，本轮 2143，差 6，正好是本轮新增的 6 个用例（`test_custom_domains` 5、`test_deployment` 1）。第 1 轮 2128、第 3 轮 2132 的差异已在前几轮记录。main@117c912 的 2095 项基线本轮未重跑，不做对比。
+- 前端（在现有 web 容器内执行，未重启）：`tsc -b` 通过；`npm run lint` 0 error、12 条 warning，分布在 `assistants/`、`platform/`、`portal-admin/`、`portal/` 下，**不在本轮改动的文件里**，视为既有；`npm run build` 通过；`i18n:check` 通过（31 个命名空间）。`style:check` 仍是 `App.css` 5 处 px 字号的既有失败，非本轮引入。
+- 未连任何真实第三方引擎；未重启或重建任何常驻服务；未构建镜像；未做真实浏览器检查（1440 / 768 / 390、200% 缩放均未做）。
+- 中途一次：脚本分两段应用，第一段在 `App.tsx` 的锚点上断开，后端源码与 `api.ts` 已落盘而其余未改。已核对落盘内容，再用「全部匹配才写入」的方式补完，没有重复改动。
+
+#### 提交范围
+
+- 提交本记录所列后端、前端与文档文件。本轮第一次把 CR-03、CR-04、CR-06 的全部改动（含前几轮留在工作树里的部分）一并提交，因此提交内容就是已跑完全量测试的完整工作树。
+- 未提交 `.local/`，未 push。

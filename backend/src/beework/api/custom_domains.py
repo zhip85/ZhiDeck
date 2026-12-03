@@ -12,13 +12,17 @@ import socket
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, Query, Response, status
+import dns.exception
+import dns.resolver
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from beework.api.conventions import check_row_version
 from beework.auth import require_csrf, require_tenant_roles
 from beework.config import settings
+from beework.custom_domain_service import active_tenant_for_host, host_of_header
 from beework.db import get_db
 from beework.entitlements import ensure_entitlement, has_entitlement
 from beework.errors import ApiError
@@ -54,6 +58,10 @@ def normalize_domain(raw: str) -> str:
     platform_host = (urlsplit(settings.app_origin).hostname or "").lower()
     if platform_host and (value == platform_host or value.endswith("." + platform_host)):
         raise ApiError(422, "custom_domain.invalid", "该域名属于平台本身，请使用企业自己的域名")
+    target_host = (urlsplit(f"//{settings.custom_domain_target.strip()}").hostname or "").lower()
+    api_host = (urlsplit(settings.public_api_url or "").hostname or "").lower()
+    if value in {host for host in (target_host, api_host) if host}:
+        raise ApiError(422, "custom_domain.invalid", "该域名是部署入口，请使用企业自己的域名")
     return value
 
 
@@ -62,11 +70,30 @@ def _response(row: TenantCustomDomain) -> CustomDomainResponse:
         domain=row.domain,
         status="active" if row.status == "active" else "pending",
         verification_token=row.verification_token,
+        dns_record_name=_verification_name(row.domain),
         dns_target=settings.custom_domain_target.strip(),
         verified_at=row.verified_at,
         certificate_expires_at=row.certificate_expires_at,
         row_version=row.row_version,
     )
+
+
+def _verification_name(domain: str) -> str:
+    return f"_beework-verification.{domain}"
+
+
+def _resolve_txt(hostname: str) -> set[str]:
+    try:
+        answers = dns.resolver.resolve(hostname, "TXT", lifetime=5)
+    except dns.exception.DNSException:
+        return set()
+    values: set[str] = set()
+    for answer in answers:
+        try:
+            values.add(b"".join(answer.strings).decode("utf-8"))
+        except (AttributeError, UnicodeDecodeError):
+            values.add(answer.to_text().strip('"'))
+    return values
 
 
 def _resolve_addresses(hostname: str) -> set[str]:
@@ -122,6 +149,7 @@ def set_custom_domain(
     else:
         if row.domain != domain:
             row.status, row.verified_at, row.certificate_expires_at = "pending", None, None
+            row.verification_token = secrets.token_urlsafe(24)  # a TXT record proves one name, not the next one
         row.domain = domain
     row.updated_by = _actor(db, membership)
     row.row_version = (row.row_version or 0) + 1 if row.id is not None else 1
@@ -158,6 +186,13 @@ def verify_custom_domain(
             "custom_domain.dns_mismatch",
             f"域名尚未指向 {target}，请先配置 DNS 后再验证",
         )
+    txt_name = _verification_name(row.domain)
+    if row.verification_token not in _resolve_txt(txt_name):
+        raise ApiError(
+            409,
+            "custom_domain.txt_missing",
+            f"未找到 TXT 记录 {txt_name}，请添加后再验证",
+        )
     row.status, row.verified_at = "active", datetime.now(UTC)
     row.updated_by = _actor(db, membership)
     row.row_version += 1
@@ -193,6 +228,16 @@ def remove_custom_domain(
         )
         db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/public/custom-domain/context", include_in_schema=False)
+def custom_domain_context(request: Request, db: Session = Depends(get_db)) -> Response:
+    """The SPA asks this on boot so a white-label host opens the right tenant without a workspace switch."""
+    host = host_of_header(request.headers.get("host"))
+    tenant_id = active_tenant_for_host(db, host)
+    if tenant_id is None:
+        return Response(status_code=404)
+    return JSONResponse({"tenant_id": str(tenant_id), "domain": host or ""})
 
 
 @router.get("/public/custom-domain/ask", include_in_schema=False)

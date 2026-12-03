@@ -15,6 +15,7 @@ class CustomDomainResponse(BaseModel):
     domain: str
     status: Literal["pending", "active"]
     verification_token: str
+    dns_record_name: str
     dns_target: str
     verified_at: datetime | None = None
     certificate_expires_at: datetime | None = None

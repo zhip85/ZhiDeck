@@ -25,7 +25,7 @@ import {
 } from 'lucide-react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { apiRequest, setCurrentEnvironment } from './api'
+import { apiRequest, hostTenantId, setCurrentEnvironment } from './api'
 import { applyLocale, currentLocale, enumLabel, isLocale } from './i18n'
 import { LanguageSwitch } from './i18n/LanguageSwitch'
 import { resetLanguagePreferenceState } from './i18n/languagePreferenceState'
@@ -238,8 +238,8 @@ function App() {
       })
       .then(() => active && setApiStatus('online'))
       .catch(() => active && setApiStatus('offline'))
-    apiRequest<CurrentUser>('/api/v1/auth/me')
-      .then((currentUser) => {
+    Promise.all([apiRequest<CurrentUser>('/api/v1/auth/me'), hostTenantId()])
+      .then(([currentUser, hostTenant]) => {
         if (!active) return
         setUser(currentUser)
         setSessionError('')
@@ -247,7 +247,12 @@ function App() {
           void applyLocale(currentUser.locale)
         }
         const storedTenant = localStorage.getItem('beework.activeTenant')
-        if (!storedTenant || !currentUser.memberships.some((item) => item.id === storedTenant)) {
+        // A white-label host belongs to one tenant: open it, whatever workspace this browser used last (T-124).
+        const hostMember = hostTenant && currentUser.memberships.some((item) => item.id === hostTenant) ? hostTenant : ''
+        if (hostMember) {
+          setActiveTenantId(hostMember)
+          localStorage.setItem('beework.activeTenant', hostMember)
+        } else if (!storedTenant || !currentUser.memberships.some((item) => item.id === storedTenant)) {
           const firstTenant = currentUser.memberships[0]?.id ?? ''
           setActiveTenantId(firstTenant)
           if (firstTenant) localStorage.setItem('beework.activeTenant', firstTenant)
@@ -284,7 +289,7 @@ function App() {
       body: JSON.stringify({ email, password }),
     })
     if ('mfa_required' in result) return { mfaToken: result.mfa_token }
-    finishLogin(result)
+    await finishLogin(result)
   }
 
   async function handleMfaLogin(mfaToken: string, code: string, recoveryCode: string) {
@@ -292,17 +297,19 @@ function App() {
       method: 'POST',
       body: JSON.stringify({ mfa_token: mfaToken, ...(recoveryCode ? { recovery_code: recoveryCode } : { code }) }),
     })
-    finishLogin(currentUser)
+    await finishLogin(currentUser)
   }
 
-  function finishLogin(currentUser: CurrentUser) {
+  async function finishLogin(currentUser: CurrentUser) {
+    const hostTenant = await hostTenantId()
     resetLanguagePreferenceState()
     setUser(currentUser)
     setSessionError('')
     if (isLocale(currentUser.locale) && currentUser.locale !== currentLocale()) {
       void applyLocale(currentUser.locale)
     }
-    const firstTenant = currentUser.memberships[0]?.id ?? ''
+    const hostMember = hostTenant && currentUser.memberships.some((item) => item.id === hostTenant) ? hostTenant : ''
+    const firstTenant = hostMember || (currentUser.memberships[0]?.id ?? '')
     setActiveTenantId(firstTenant)
     if (firstTenant) localStorage.setItem('beework.activeTenant', firstTenant)
   }

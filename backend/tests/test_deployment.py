@@ -200,6 +200,44 @@ class SingleTenantBootstrapTests(unittest.TestCase):
             self.assertEqual(subscription.overage_policy, {key: "soft" for key in QUOTA_KEYS})
             self.assertEqual(db.scalar(select(func.count()).select_from(TenantSubscription)), 1)
 
+    def test_it_replaces_a_non_enterprise_subscription_snapshot(self) -> None:
+        from sqlalchemy import func, select
+
+        from beework.bootstrap_production import bootstrap_single_tenant
+        from beework.entitlements import create_subscription, ensure_default_plans, has_entitlement
+        from beework.models import Tenant
+        from beework.models.plans import TenantSubscription
+
+        with self.sessions.begin() as db:
+            ensure_default_plans(db)
+            tenant = Tenant(name="In-house", slug="in-house", plan="standard", seat_limit=5)
+            db.add(tenant)
+            db.flush()
+            create_subscription(db, tenant)
+            self.assertFalse(has_entitlement(db, tenant.id, "custom_domain"))
+
+        with (
+            patch("beework.bootstrap_production.SessionLocal", self.sessions),
+            patch.object(_settings, "multi_tenant_enabled", False),
+            patch.object(_settings, "single_tenant_name", "In-house"),
+            patch.object(_settings, "single_tenant_slug", "in-house"),
+            patch.object(_settings, "bootstrap_admin_email", "owner@example.com"),
+            patch.object(_settings, "bootstrap_admin_name", "Owner"),
+            patch.object(_settings, "bootstrap_admin_password", "a-real-tenant-password"),
+        ):
+            bootstrap_single_tenant()
+            bootstrap_single_tenant()
+
+        with self.sessions() as db:
+            tenant = db.scalar(select(Tenant).where(Tenant.slug == "in-house"))
+            self.assertEqual(tenant.plan, "enterprise")
+            self.assertTrue(has_entitlement(db, tenant.id, "custom_domain"))
+            current = db.scalar(
+                select(func.count()).select_from(TenantSubscription).where(TenantSubscription.is_current.is_(True))
+            )
+            self.assertEqual(current, 1)
+            self.assertEqual(db.scalar(select(func.count()).select_from(TenantSubscription)), 2)
+
     def test_it_does_nothing_when_multi_tenancy_stays_on(self) -> None:
         from sqlalchemy import func, select
 

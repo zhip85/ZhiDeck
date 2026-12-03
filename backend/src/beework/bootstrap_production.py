@@ -7,7 +7,7 @@ from beework.config import settings
 from beework.db import SessionLocal
 from beework.entitlements import QUOTA_KEYS, create_subscription, ensure_default_plans
 from beework.models import Membership, Organization, Tenant, User
-from beework.models.plans import TenantSubscription
+from beework.models.plans import Plan, PlanVersion, TenantSubscription
 from beework.security import hash_password
 from beework.tenant_profiles import profile_of
 
@@ -104,9 +104,17 @@ def bootstrap_single_tenant() -> None:
                 TenantSubscription.is_current.is_(True),
             )
         )
-        if subscription is None:
+        # A private install is always on the enterprise plan with every entitlement on. Entitlements are read from the
+        # subscription snapshot, not from ``tenant.plan``, so a tenant that already holds a snapshot of another plan
+        # (a standard one from an earlier install, say) gets a fresh enterprise snapshot; the old one stays as history.
+        current_plan_code = None
+        if subscription is not None:
+            version = db.get(PlanVersion, subscription.plan_version_id)
+            plan = db.get(Plan, version.plan_id) if version is not None else None
+            current_plan_code = plan.code if plan is not None else None
+        if subscription is None or current_plan_code != "enterprise":
             subscription = create_subscription(db, tenant)
-        # No plan sales in a private install: every entitlement on (enterprise defaults) and no quota limits.
+        # No plan sales in a private install: no quota limits.
         subscription.quotas = {key: None for key in QUOTA_KEYS}
         subscription.overage_policy = {key: "soft" for key in QUOTA_KEYS}
         db.flush()

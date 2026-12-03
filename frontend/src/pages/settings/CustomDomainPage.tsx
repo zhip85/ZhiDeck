@@ -8,6 +8,7 @@ type CustomDomain = {
   domain: string
   status: 'pending' | 'active'
   verification_token: string
+  dns_record_name: string
   dns_target: string
   verified_at: string | null
   certificate_expires_at: string | null
@@ -123,6 +124,10 @@ export function CustomDomainPage({ tenantId, canEdit }: { tenantId: string; canE
                 <strong><code>{binding.dns_target || t('domain.notConfigured')}</code></strong>
               </div>
               <div className="privacy-row">
+                <span>{t('domain.txtName')}</span>
+                <strong><code>{binding.dns_record_name}</code></strong>
+              </div>
+              <div className="privacy-row">
                 <span>{t('domain.token')}</span>
                 <strong><code>{binding.verification_token}</code></strong>
               </div>
@@ -134,7 +139,7 @@ export function CustomDomainPage({ tenantId, canEdit }: { tenantId: string; canE
               )}
             </>
           )}
-          <p className="wizard-muted">{t('domain.dnsHelp', { target: binding?.dns_target || '…' })}</p>
+          <p className="wizard-muted">{t('domain.dnsHelp', { target: binding?.dns_target || '…', name: binding?.dns_record_name || '…' })}</p>
           {canEdit ? (
             <div className="kb-form-actions">
               {binding && (

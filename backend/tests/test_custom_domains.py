@@ -28,6 +28,7 @@ from isolation import disable_external_integrations, stub_public_dns
 PASSWORD = "correct horse battery"
 PATH = "/api/v1/tenant/custom-domain"
 ASK = "/api/v1/public/custom-domain/ask"
+CONTEXT = "/api/v1/public/custom-domain/context"
 
 
 class CustomDomainTests(unittest.TestCase):
@@ -96,11 +97,19 @@ class CustomDomainTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": tenant}
 
-    def put(self, headers: dict[str, str], domain: str, row_version: int | None = None):
+    def put(
+        self,
+        headers: dict[str, str],
+        domain: str,
+        row_version: int | None = None,
+        *,
+        origin: str | None = None,
+    ):
         body = {"domain": domain}
         if row_version is not None:
             body["row_version"] = row_version
-        return self.client.put(PATH, json=body, headers=headers)
+        request_headers = {**headers, **({"Origin": origin} if origin else {})}
+        return self.client.put(PATH, json=body, headers=request_headers)
 
     def test_bind_read_and_remove(self) -> None:
         headers = self.login("admin@example.com", self.ids["acme"])
@@ -109,6 +118,7 @@ class CustomDomainTests(unittest.TestCase):
         data = response.json()
         self.assertEqual((data["domain"], data["status"], data["row_version"]), ("ai.example.com", "pending", 1))
         self.assertTrue(data["verification_token"])
+        self.assertEqual(data["dns_record_name"], "_beework-verification.ai.example.com")
 
         self.assertEqual(self.client.get(PATH, headers=headers).json()["domain"], "ai.example.com")
         updated = self.put(headers, "portal.example.com", data["row_version"])
@@ -174,10 +184,12 @@ class CustomDomainTests(unittest.TestCase):
 
     def test_verification_activates_the_binding_for_on_demand_tls(self) -> None:
         headers = self.login("admin@example.com", self.ids["acme"])
-        self.put(headers, "ai.example.com")
+        bound = self.put(headers, "ai.example.com")
+        token = bound.json()["verification_token"]
         with (
             patch.object(settings, "custom_domain_target", "console.example.com"),
             patch.object(api, "_resolve_addresses", return_value={"203.0.113.10"}),
+            patch.object(api, "_resolve_txt", return_value={token}),
         ):
             verified = self.client.post(f"{PATH}/verify", headers=headers)
         self.assertEqual(verified.status_code, 200, verified.text)
@@ -185,8 +197,102 @@ class CustomDomainTests(unittest.TestCase):
         self.assertIsNotNone(verified.json()["verified_at"])
         self.assertEqual(self.client.get(ASK, params={"domain": "ai.example.com"}).status_code, 204)
         self.assertEqual(self.client.get(ASK, params={"domain": "unknown.example.com"}).status_code, 404)
+        context = self.client.get(CONTEXT, headers={"Host": "ai.example.com"})
+        self.assertEqual(context.status_code, 200, context.text)
+        self.assertEqual(context.json()["tenant_id"], self.ids["acme"])
+        allowed = self.put(headers, "ai.example.com", verified.json()["row_version"], origin="https://ai.example.com")
+        self.assertEqual(allowed.status_code, 200, allowed.text)
         with patch.object(api, "has_entitlement", return_value=False):
             self.assertEqual(self.client.get(ASK, params={"domain": "ai.example.com"}).status_code, 404)
+
+    def test_verification_needs_the_txt_record(self) -> None:
+        headers = self.login("admin@example.com", self.ids["acme"])
+        self.put(headers, "ai.example.com")
+        with (
+            patch.object(settings, "custom_domain_target", "console.example.com"),
+            patch.object(api, "_resolve_addresses", return_value={"203.0.113.10"}),
+            patch.object(api, "_resolve_txt", return_value=set()),
+        ):
+            response = self.client.post(f"{PATH}/verify", headers=headers)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(response.json()["code"], "custom_domain.txt_missing")
+        self.assertEqual(self.client.get(PATH, headers=headers).json()["status"], "pending")
+
+    def test_the_deployment_target_cannot_be_used(self) -> None:
+        headers = self.login("admin@example.com", self.ids["acme"])
+        with patch.object(settings, "custom_domain_target", "console.example.com"):
+            response = self.put(headers, "console.example.com")
+        self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(response.json()["code"], "custom_domain.invalid")
+
+    def activate(self, tenant: str, domain: str) -> None:
+        with self.session_factory.begin() as db:
+            db.add(TenantCustomDomain(
+                tenant_id=UUID(tenant), domain=domain, status="active", verification_token="seeded-token", updated_by="test",
+            ))
+
+    def test_a_white_label_host_selects_its_tenant(self) -> None:
+        with self.session_factory.begin() as db:
+            admin = db.scalar(select(User).where(User.email == "admin@example.com"))
+            other_root = db.scalar(select(Organization).where(Organization.tenant_id == UUID(self.ids["other"])))
+            db.add(Membership(tenant_id=other_root.tenant_id, user_id=admin.id, organization_id=other_root.id, role="tenant_admin"))
+        headers = self.login("admin@example.com", self.ids["acme"])
+        self.activate(self.ids["acme"], "ai.example.com")
+        host = {"Host": "ai.example.com"}
+        bare = {key: value for key, value in headers.items() if key != "X-Tenant-ID"}
+        # Two workspaces and no X-Tenant-ID: the platform host cannot tell which one, the white-label host can.
+        self.assertEqual(self.client.get(PATH, headers=bare).status_code, 400)
+        self.assertEqual(self.client.get(PATH, headers={**bare, **host}).status_code, 200)
+        self.assertEqual(self.client.get(PATH, headers={**headers, **host}).status_code, 200)
+        # A client cannot steer a request that arrived on the white-label host to another tenant.
+        steered = self.client.get(PATH, headers={**headers, **host, "X-Tenant-ID": self.ids["other"]})
+        self.assertEqual(steered.status_code, 403, steered.text)
+        # A pending binding resolves nothing.
+        with self.session_factory.begin() as db:
+            row = db.scalar(select(TenantCustomDomain))
+            row.status = "pending"
+        self.assertEqual(self.client.get(PATH, headers={**bare, **host}).status_code, 400)
+
+    def test_a_white_label_origin_needs_an_active_binding(self) -> None:
+        headers = self.login("admin@example.com", self.ids["acme"])
+        origin = "https://ai.example.com"
+        self.assertEqual(self.put(headers, "ai.example.com", origin=origin).status_code, 403)
+        bound = self.put(headers, "ai.example.com")
+        self.assertEqual(bound.status_code, 200, bound.text)
+        version = bound.json()["row_version"]
+        self.assertEqual(self.put(headers, "ai.example.com", version, origin=origin).status_code, 403)  # still pending
+        with self.session_factory.begin() as db:
+            row = db.scalar(select(TenantCustomDomain))
+            row.status = "active"
+        allowed = self.put(headers, "ai.example.com", version, origin=origin)
+        self.assertEqual(allowed.status_code, 200, allowed.text)
+        version = allowed.json()["row_version"]
+        self.assertEqual(self.put(headers, "ai.example.com", version, origin="https://evil.example.com").status_code, 403)
+        self.assertEqual(self.put(headers, "ai.example.com", version, origin="http://ai.example.com").status_code, 403)
+
+    def test_a_wrong_txt_value_does_not_verify(self) -> None:
+        headers = self.login("admin@example.com", self.ids["acme"])
+        self.put(headers, "ai.example.com")
+        with (
+            patch.object(settings, "custom_domain_target", "console.example.com"),
+            patch.object(api, "_resolve_addresses", return_value={"203.0.113.10"}),
+            patch.object(api, "_resolve_txt", return_value={"another-tenants-token"}),
+        ):
+            response = self.client.post(f"{PATH}/verify", headers=headers)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(response.json()["code"], "custom_domain.txt_missing")
+
+    def test_reserved_hosts_cannot_be_bound(self) -> None:
+        headers = self.login("admin@example.com", self.ids["acme"])
+        with patch.object(settings, "public_api_url", "https://api.example.org"):
+            self.assertEqual(self.put(headers, "api.example.org").status_code, 422)
+        self.assertEqual(self.put(headers, "localhost").status_code, 422)
+
+    def test_changing_the_domain_issues_a_new_token(self) -> None:
+        headers = self.login("admin@example.com", self.ids["acme"])
+        first = self.put(headers, "ai.example.com").json()
+        second = self.put(headers, "portal.example.com", first["row_version"]).json()
+        self.assertNotEqual(first["verification_token"], second["verification_token"])
 
     def test_dns_mismatch_keeps_the_binding_pending(self) -> None:
         headers = self.login("admin@example.com", self.ids["acme"])

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from beework import logging_setup, login_policy, login_security
-from beework.config import settings
+from beework.custom_domain_service import custom_domain_tenant_for_request, origin_is_allowed
 from beework.db import get_db
 from beework.errors import ApiError
 from beework.models import AuthSession, Membership, Tenant, User
@@ -80,6 +80,7 @@ def require_csrf(
     request: Request,
     csrf_cookie: str | None = Cookie(default=None, alias=CSRF_COOKIE),
     csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
+    db: Session = Depends(get_db),
 ) -> None:
     if not csrf_cookie or not csrf_header or not secrets.compare_digest(
         csrf_cookie, csrf_header
@@ -89,7 +90,7 @@ def require_csrf(
             detail="安全校验失败，请刷新页面后重试",
         )
     origin = request.headers.get("origin")
-    if not settings.origin_allowed(origin):
+    if not origin_is_allowed(db, origin):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="请求来源不合法")
 
 
@@ -100,11 +101,20 @@ def _resolve_tenant_membership(
         Membership.user_id == user.id,
         Membership.status == "active",
     )
+    tenant_id: UUID | None = None
     if tenant_id_header:
         try:
             tenant_id = UUID(tenant_id_header)
         except ValueError:
             raise HTTPException(status_code=400, detail="租户 ID 格式无效") from None
+    # A white-label host belongs to one tenant (T-124 CR-03): it picks the workspace, and a client cannot steer a request
+    # that arrived on it to another tenant with X-Tenant-ID.
+    host_tenant_id = custom_domain_tenant_for_request(db, request)
+    if host_tenant_id is not None:
+        if tenant_id is not None and tenant_id != host_tenant_id:
+            raise HTTPException(status_code=403, detail="此域名只能访问其所属的企业工作区")
+        tenant_id = host_tenant_id
+    if tenant_id is not None:
         query = query.where(Membership.tenant_id == tenant_id)
     memberships = list(db.scalars(query))
     if not memberships:

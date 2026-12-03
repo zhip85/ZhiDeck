@@ -61,6 +61,8 @@ config:
   multiTenantEnabled: "true"
   billingEnabled: "true"
   mcpStdioEnabled: "false"
+  singleTenantName: BeeWork
+  singleTenantSlug: default
   internalNetworkAllowlist: ""
   customDomainTarget: ""
   bootstrapPlatformAdminName: BeeWork Platform Admin
@@ -173,7 +175,9 @@ service:
 
 podSecurityContext:
   runAsNonRoot: true
-  fsGroup: 1000
+  runAsUser: 101
+  runAsGroup: 101
+  fsGroup: 101
 
 securityContext:
   allowPrivilegeEscalation: false

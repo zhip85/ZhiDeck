@@ -151,6 +151,18 @@ class CustomDomainTests(unittest.TestCase):
         self.assertEqual(response.status_code, 409, response.text)
         self.assertEqual(response.json()["code"], "custom_domain.target_not_configured")
 
+    def test_update_without_row_version_is_refused(self) -> None:
+        headers = self.login("admin@example.com", self.ids["acme"])
+        created = self.put(headers, "ai.example.com")  # first binding: no row_version needed
+        self.assertEqual(created.status_code, 200, created.text)
+        refused = self.put(headers, "portal.example.com")  # an existing row must carry the version
+        self.assertEqual(refused.status_code, 422, refused.text)
+        self.assertEqual(refused.json()["code"], "conflict.row_version_required")
+        current = self.client.get(PATH, headers=headers).json()
+        self.assertEqual((current["domain"], current["row_version"]), ("ai.example.com", 1))  # nothing was overwritten
+        ok = self.put(headers, "portal.example.com", current["row_version"])
+        self.assertEqual(ok.status_code, 200, ok.text)
+
     def test_verification_activates_the_binding_for_on_demand_tls(self) -> None:
         headers = self.login("admin@example.com", self.ids["acme"])
         self.put(headers, "ai.example.com")

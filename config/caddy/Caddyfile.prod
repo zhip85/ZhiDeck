@@ -16,7 +16,7 @@
 
 	@backend path /api/* /v1/* /h5/* /health/*
 	reverse_proxy @backend api:8000
-	reverse_proxy web:80
+	reverse_proxy web:8080
 }
 
 # White-label custom domains (T-124): only an active binding passes the on-demand TLS ask endpoint.
@@ -35,5 +35,5 @@ https:// {
 
 	@backend path /api/* /v1/* /h5/* /health/*
 	reverse_proxy @backend api:8000
-	reverse_proxy web:80
+	reverse_proxy web:8080
 }

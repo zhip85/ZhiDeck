@@ -411,7 +411,8 @@ def copy_capability(
     if conn is not None:
         db.add(
             McpConnection(
-                capability_id=copy.id, tenant_id=copy.tenant_id, transport=conn.transport, url=conn.url, auth_type=conn.auth_type,
+                capability_id=copy.id, tenant_id=copy.tenant_id, transport=conn.transport, url=conn.url, command=conn.command,
+                args=list(conn.args or []), auth_type=conn.auth_type,
                 secret_encrypted=conn.secret_encrypted, secret_last4=conn.secret_last4, oauth_authorize_url=conn.oauth_authorize_url,
                 oauth_token_url=conn.oauth_token_url, oauth_client_id=conn.oauth_client_id,
                 oauth_client_secret_encrypted=conn.oauth_client_secret_encrypted, oauth_client_secret_last4=conn.oauth_client_secret_last4,

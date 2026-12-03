@@ -383,6 +383,17 @@ class McpTests(test_assistants.AssistantTests):
         self.assertEqual(self.post(f"{cap_id}/copy").json()["name"], "Docs server（副本 2）")
         self.assertEqual(self.post(f"mcp/{data['id']}/test").json()["capability"]["status"], "available")  # the copied token works
 
+    def test_copying_a_stdio_connection_keeps_its_command_and_args(self) -> None:
+        cap_id = self.create_mcp().json()["capability"]["id"]
+        with self.session_factory.begin() as db:  # turn the saved connection into a stdio one (T-124)
+            conn = db.get(McpConnection, UUID(cap_id))
+            conn.transport, conn.url, conn.command, conn.args = "stdio", "", "python", ["-m", "server"]
+        copy = self.post(f"{cap_id}/copy")
+        self.assertEqual(copy.status_code, 201, copy.text)
+        with self.session_factory() as db:
+            copied = db.get(McpConnection, UUID(copy.json()["id"]))
+            self.assertEqual((copied.transport, copied.url, copied.command, copied.args), ("stdio", "", "python", ["-m", "server"]))
+
     def test_delete_is_soft_and_reports_references(self) -> None:
         cap_id = self.ready_mcp()
         assistant = self.create(self.admin, "Uses MCP").json()["id"]

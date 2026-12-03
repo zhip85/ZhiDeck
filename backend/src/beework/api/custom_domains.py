@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from beework.api.conventions import check_row_version
 from beework.auth import require_csrf, require_tenant_roles
 from beework.config import settings
 from beework.db import get_db
@@ -97,8 +98,10 @@ def set_custom_domain(
     ensure_entitlement(db, membership.tenant_id, "custom_domain")
     domain = normalize_domain(payload.domain)
     row = db.scalar(select(TenantCustomDomain).where(TenantCustomDomain.tenant_id == membership.tenant_id))
-    if payload.row_version is not None and row is not None and row.row_version != payload.row_version:
-        raise ApiError(409, "conflict.stale", "该对象已被他人修改，请刷新后重试")
+    if row is not None:
+        if payload.row_version is None:
+            raise ApiError(422, "conflict.row_version_required", "更新自定义域名需要提供 row_version")
+        check_row_version(row, payload.row_version, db)
     taken = db.scalar(
         select(TenantCustomDomain).where(
             TenantCustomDomain.domain == domain,

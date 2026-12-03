@@ -74,6 +74,8 @@ METRICS_ENABLED: {{ .Values.config.metricsEnabled | quote }}
 MULTI_TENANT_ENABLED: {{ .Values.config.multiTenantEnabled | quote }}
 BILLING_ENABLED: {{ .Values.config.billingEnabled | quote }}
 MCP_STDIO_ENABLED: {{ .Values.config.mcpStdioEnabled | quote }}
+SINGLE_TENANT_NAME: {{ .Values.config.singleTenantName | quote }}
+SINGLE_TENANT_SLUG: {{ .Values.config.singleTenantSlug | quote }}
 INTERNAL_NETWORK_ALLOWLIST: {{ .Values.config.internalNetworkAllowlist | quote }}
 CUSTOM_DOMAIN_TARGET: {{ .Values.config.customDomainTarget | quote }}
 BOOTSTRAP_PLATFORM_ADMIN_NAME: {{ .Values.config.bootstrapPlatformAdminName | quote }}

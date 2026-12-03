@@ -92,3 +92,49 @@
 - 未执行 kind/k3d `helm install`，因此 CR-01 的运行时失败未被集群测试发现；本机 Docker 凭据不可用，`compose.prod` 冒烟仍未重跑。
 - 未做真实浏览器 1440 / 768 / 390、200% 缩放和自定义域名端到端检查；前端只通过类型、lint、构建、i18n 与 renderer。
 - `style:check` 的 `App.css` 5 处 px 字号为既有失败，仍需在 T-124 的完成记录中保留但不视为本轮引入。
+
+### 第 3 轮
+
+- 阶段：返修（第一批：CR-01、CR-05、CR-07、CR-08）
+- 执行者：Agent（本地 CLI 会话）
+- 日期：2026-12-03
+- 结论：四条均已按 finding 修复并通过对应验证；CR-01 只做了静态与 Helm 渲染验证，镜像构建与集群运行未验证（见下）。CR-02、CR-03、CR-04、CR-06、CR-09 本轮未处理，状态维持「返修中」。
+
+#### 逐条处理
+
+**CR-01（高）已修复，运行时未验证**
+
+- 改动文件：`backend/Dockerfile`、`frontend/Dockerfile.prod`、`frontend/nginx.prod.conf`、`deploy/helm/beework/values.yaml`、`deploy/helm/beework/templates/deployment-web.yaml`、`compose.prod.yaml`、`config/caddy/Caddyfile.prod`。
+- 改法：后端镜像创建 uid/gid 101 的 beework 用户，把 `/app` 与 `/data/uploads` 归属改为 101，并以 `USER 101` 运行。前端改用 `nginxinc/nginx-unprivileged:1.27-alpine`，监听端口由 80 改为 8080（nginx 配置、EXPOSE、HEALTHCHECK、web Deployment 的 containerPort、compose.prod 的 expose、Caddy 反代同步）。chart 的 `podSecurityContext` 补 `runAsUser: 101`、`runAsGroup: 101`、`fsGroup: 101`（原 fsGroup 为 1000）。Service 仍是 80 端口，targetPort 指向命名端口 http，无需改。
+- 验证：`helm lint`（默认值与单租户参数）0 个失败；`helm template` 退出码 0，渲染 15 个资源，api、worker、web、迁移 Job 四个工作负载均带 `runAsNonRoot: true` 与 `runAsUser: 101`，web 容器端口为 8080。helm 为 v3.16.2 官方二进制，下载到 /tmp 使用，未安装进系统。
+- 未验证：本轮未构建后端或前端镜像，未拉取 nginx-unprivileged，未跑 `compose.prod` 冒烟，也没有 kind/k3d 实跑，所以 Pod 能否真正起来仍需有镜像仓库与集群的环境补验。
+- 风险提示：开发 compose 与生产共用 `backend/Dockerfile`，开发环境已有的 `knowledge_uploads` 具名卷若是 root 属主，重建镜像后 uid 101 可能无法写入，需要在重建时一并处理（本轮按约束未重建任何服务）。Dockerfile 里 `groupadd/useradd` 带 `|| true`，失败会被吞掉，但最终靠数字 `USER 101` 生效，不依赖用户名存在。chart 没有为 `/data/uploads` 声明卷，多副本共享上传目录不在本批范围。
+
+**CR-05（中）已修复**
+
+- 改动文件：`backend/src/beework/api/custom_domains.py`、`backend/tests/test_custom_domains.py`。
+- 改法：已有绑定行时，省略 `row_version` 返回 422 `conflict.row_version_required`；带了则调用统一的 `check_row_version`（不一致返回 409 `conflict.stale`）。首次创建不需要 `row_version`。前端本来就在更新时传 `binding.row_version`，无需改前端。
+- 测试：新增 `test_update_without_row_version_is_refused`（首次绑定成功，省略版本更新被拒且数据未被覆盖，带正确版本更新成功）；`test_custom_domains` 定向 14 项通过，其中含既有的 `test_stale_row_version_is_a_conflict`。
+
+**CR-07（中）已修复**
+
+- 改动文件：`deploy/helm/beework/values.yaml`（新增 `config.singleTenantName` 默认 BeeWork、`config.singleTenantSlug` 默认 default）、`deploy/helm/beework/templates/_helpers.tpl`（ConfigMap 注入 `SINGLE_TENANT_NAME` / `SINGLE_TENANT_SLUG`）。默认值与 `compose.prod.yaml` 一致。
+- 验证：默认渲染出 `BeeWork` / `default`；传 `--set config.multiTenantEnabled=false --set config.singleTenantName='Acme Corp' --set config.singleTenantSlug=acme` 后渲染出 `Acme Corp` / `acme`；两种参数下 lint 均通过。
+
+**CR-08（中）已修复**
+
+- 改动文件：`backend/src/beework/api/capabilities.py`、`backend/tests/test_mcp.py`。
+- 改法：复制 MCP capability 时补复制 `command` 与 `args`（`args` 复制为新列表）。
+- 测试：新增 `test_copying_a_stdio_connection_keeps_its_command_and_args`（把连接改成 stdio 后复制，副本的 transport、url、command、args 与源一致）；该用例、既有复制用例与 `test_mcp_stdio` 共 12 项通过。
+
+#### 全量验证
+
+- `ruff 0.14.0 check`（本机无 uvx，用 `ghcr.io/astral-sh/ruff:0.14.0` 容器）：全部通过。
+- `./scripts/test-postgres.sh`：迁移升级、`alembic check`、降级到 base、再升级通过；全量 **2132 项通过**，耗时约 675 秒。
+- 数字差异说明：第 1 轮记录为 2128 项，本轮为 2132，差 4。其中 2 项是本轮新增（CR-05、CR-08 各 1 项），另 2 项（`test_verification_needs_the_txt_record`、`test_the_deployment_target_cannot_be_used`）属于工作树里尚未提交的 CR-04 相关改动。main@117c912 的 2095 项基线本轮未重跑，不做对比。
+- 注意：全量测试跑在完整工作树上，其中包含 CR-02、CR-03、CR-04、CR-06、CR-09 的未提交改动，而不是只含本轮提交内容的隔离副本。本轮提交里 `api/custom_domains.py` 与 `tests/test_custom_domains.py` 只含 CR-05 的部分（在 HEAD 基础上仅叠加 CR-05），这一精简版本没有单独跑过测试。
+
+#### 提交范围
+
+- 提交了本轮改动文件，另含本记录。`api/custom_domains.py`、`tests/test_custom_domains.py` 只暂存了 CR-05 的改动块；CR-03、CR-04、CR-09 的其余改动仍留在工作树，未提交、未经审查，后续轮次处理。
+- 未提交 `.local/`，未 push。

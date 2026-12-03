@@ -84,7 +84,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.prod
     expose:
-      - "80"
+      - "8080"
     restart: unless-stopped
 
   migrate:

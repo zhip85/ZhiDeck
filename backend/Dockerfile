@@ -20,6 +20,13 @@ COPY src ./src
 COPY tests ./tests
 ENV PYTHONPATH=/app/src
 
+RUN groupadd --gid 101 beework 2>/dev/null || true \
+    && useradd --uid 101 --gid 101 --create-home --shell /usr/sbin/nologin beework 2>/dev/null || true \
+    && mkdir -p /data/uploads \
+    && chown -R 101:101 /data/uploads /app
+
+USER 101
+
 EXPOSE 8000
 
 CMD ["uvicorn", "beework.main:app", "--host", "0.0.0.0", "--port", "8000"]

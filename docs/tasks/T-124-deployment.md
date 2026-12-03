@@ -65,3 +65,30 @@
 - 本机无 kind / k3d，未执行 `helm install` 冒烟；需在有镜像仓库凭据的集群补验。
 - 真实服务器、正式域名、真实 ACME 证书、自定义域名 DNS 与证书签发未验收。
 - 设计规范：新设置页沿用既有 `settings-page` / `privacy-form` / `ConfirmDialog`，已覆盖加载、空、错误重试、保存中、无权限和删除确认状态；按 `docs/design-system.md` 应做的真实浏览器 1440 / 768 / 390 与 200% 缩放目视检查未执行。`style:check` 的 5 处 `App.css` px 字号为既有问题。
+
+### 第 2 轮
+
+- 阶段：Code Review
+- 执行者：Agent（opencode / deepseek-v4.1-flash-free）
+- 日期：2026-12-03
+- 结论：**不通过**。本轮只做审查，未修改代码；以下 finding 为返修依据。开发自测与文档记录完整，但 Helm 默认安全上下文、MCP stdio 的权限边界、自定义域名的请求来源与租户解析存在会阻断验收的问题。
+
+#### Findings
+
+| 编号 | 严重度 | 涉及文件 | 问题与失效机制 |
+|---|---|---|---|
+| CR-01 | 高 | `deploy/helm/beework/values.yaml:175`、`deploy/helm/beework/templates/deployment-*.yaml`、`backend/Dockerfile`、`frontend/Dockerfile.prod` | Chart 默认给所有 Pod / 迁移 Job 设置 `runAsNonRoot: true`，但镜像没有非 root `USER`（`python:3.12-slim`、`nginx:1.27-alpine` 默认 root），也没有设置 `runAsUser`。kubelet 会以“image will run as root”拒绝启动，`helm install` 后 API / Worker / Web / migrate 全部无法拉起。这是默认值问题，不是用户漏配。 |
+| CR-02 | 高 | `backend/src/beework/tools/mcp_client.py`、`backend/src/beework/capability_service.py`、`backend/src/beework/api/capabilities.py` | 私有化开启 stdio 后，拥有 `capabilities:edit` 的租户管理员可以提交任意命令。`StdioMcpClient` 用 `subprocess.Popen` 继承了 API / Worker 的完整环境变量与文件系统，包括 `DATABASE_URL`、`AUTH_SECRET`、`MODEL_CREDENTIALS_SECRET`、LiteLLM 密钥等；命令也可读取容器内文件。当前注释假设“能编辑 MCP 的人本就有 Worker 权限”，但实际是普通租户管理员获得了读取部署密钥的路径。应限制 stdio 为平台管理员能力，或使用隔离 runner / 最小化环境变量。 |
+| CR-03 | 高 | `backend/src/beework/config.py:240`、`backend/src/beework/auth.py:79`、`backend/src/beework/api/custom_domains.py` | 自定义域名只做了绑定与证书 ask，没有接入租户解析；同时 `origin_allowed()` 只接受 `APP_ORIGIN`。用户通过 `https://ai.example.com` 打开控制台后，浏览器发出的写请求 `Origin` 是自定义域名，`require_csrf()` 会返回 403（`members.py` 的同类来源校验也一样）。当前域名只能读，不能完成控制台/门户的正常写操作；也没有任何按 Host 选择租户的逻辑，白标域名实际仍是平台域名的 TLS 别名。 |
+| CR-04 | 中 | `backend/src/beework/api/custom_domains.py:63,115,137`、`backend/src/beework/models/custom_domains.py`、`frontend/src/pages/settings/CustomDomainPage.tsx` | `verification_token` 生成并展示，但校验只比较自定义域名与 `CUSTOM_DOMAIN_TARGET` 的解析地址，从不读取/校验 token。又因为多个租户共用同一 DNS 目标，任何租户都可以在合法所有者之前抢占一个已经指向平台入口的域名（或直接绑定 `CUSTOM_DOMAIN_TARGET` 本身；当前只拒绝 `APP_ORIGIN` 及其子域）。结果是合法租户收到 `custom_domain.taken`，或平台目标主机被租户绑定。应实现 TXT/专属 token 校验，并拒绝目标主机与保留主机。 |
+| CR-05 | 中 | `backend/src/beework/schemas/custom_domains.py:11`、`backend/src/beework/api/custom_domains.py:100` | 更新已有绑定时 `row_version` 可以省略：条件写成 `payload.row_version is not None and ...`，因此旧客户端或并发页面不传版本就会直接覆盖，违背 `docs/architecture.md` 的“更新请求带 row_version，先 check_row_version”。应区分创建与更新：已有行必须带版本并调用 `check_row_version`；新建时只接受 `0`/`None` 的明确语义。 |
+| CR-06 | 中 | `backend/src/beework/bootstrap_production.py:107-110` | 单租户 bootstrap 只在没有当前订阅时创建 enterprise 快照；如果库里已有一个 standard 订阅，它只改 `tenant.plan` 和 quotas/overage，不改 `TenantSubscription.entitlements`。权益读取以订阅快照为准，结果是单租户模式仍被 standard 锁定（如 `custom_domain`、多环境、MCP），与“固定租户使用 enterprise、全部权益打开”不符。应重建 enterprise 订阅快照或显式刷新 entitlements。 |
+| CR-07 | 中 | `deploy/helm/beework/values.yaml`、`deploy/helm/beework/templates/_helpers.tpl` | Helm chart 没有暴露 `SINGLE_TENANT_NAME` / `SINGLE_TENANT_SLUG`，ConfigMap 也不注入这两个变量。单租户 Helm 安装只能使用默认 `BeeWork` / `default`，无法按客户设置固定租户名称和 slug；Compose 有这两个变量，两种部署能力不一致。 |
+| CR-08 | 中 | `backend/src/beework/api/capabilities.py:413-419` | 复制 MCP capability 时只复制 `transport` / `url`，没有复制 `command` / `args`。复制一个 stdio 连接会得到 `transport="stdio"` 但命令为空的记录，随后保存/测试会以 `mcp.spawn_failed` 失败。应复制 stdio 字段并补测试。 |
+| CR-09 | 中 | `backend/src/beework/api/custom_domains.py:53-56,195-206` | `custom_domain` 权益只在 PUT/verify 检查；GET 与 Caddy 的 `ask` 端点不检查。租户降级或移除加购后，已激活的绑定仍由 `ask` 返回 204，证书继续签发，权益失效没有生效。应在 ask（以及需要的读取路径）按当前订阅判断，或明确记录“已绑定保留”的产品例外。 |
+
+#### 验证缺口（非代码 finding）
+
+- 未执行 kind/k3d `helm install`，因此 CR-01 的运行时失败未被集群测试发现；本机 Docker 凭据不可用，`compose.prod` 冒烟仍未重跑。
+- 未做真实浏览器 1440 / 768 / 390、200% 缩放和自定义域名端到端检查；前端只通过类型、lint、构建、i18n 与 renderer。
+- `style:check` 的 `App.css` 5 处 px 字号为既有失败，仍需在 T-124 的完成记录中保留但不视为本轮引入。

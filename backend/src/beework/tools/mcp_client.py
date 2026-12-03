@@ -9,8 +9,11 @@ safe client. The legacy HTTP+SSE transport is not offered (deprecated by the MCP
 
 import itertools
 import json
+import os
 import queue
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -224,10 +227,31 @@ class StdioMcpClient:
         self._initialized = False
         self._process: subprocess.Popen[str] | None = None
         self._lines: queue.Queue[str | None] = queue.Queue()
+        self._home: str | None = None
+
+    def _ensure_home(self) -> str:
+        if self._home is None or not os.path.isdir(self._home):
+            self._home = tempfile.mkdtemp(prefix="beework-mcp-")
+            os.makedirs(os.path.join(self._home, "tmp"), exist_ok=True)
+        return self._home
+
+    def environment(self) -> dict[str, str]:
+        """Only the variables a local server needs: inherited process secrets (DATABASE_URL, keys) stay out."""
+        home = self._ensure_home()
+        allowed = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE")
+        env = {key: os.environ[key] for key in allowed if key in os.environ}
+        env.update(
+            HOME=home,
+            TMPDIR=os.path.join(home, "tmp"),
+            XDG_CACHE_HOME=os.path.join(home, "cache"),
+            NPM_CONFIG_CACHE=os.path.join(home, "npm-cache"),
+        )
+        return env
 
     def _start(self) -> None:
         if self._process is not None:
             return
+        home = self._ensure_home()
         try:
             self._process = subprocess.Popen(
                 [self.command, *self.args],
@@ -237,6 +261,8 @@ class StdioMcpClient:
                 text=True,
                 bufsize=1,
                 encoding="utf-8",
+                cwd=home,
+                env=self.environment(),
             )
         except OSError as exc:
             raise McpError("mcp.spawn_failed", f"无法启动命令：{self.command}") from exc
@@ -253,24 +279,26 @@ class StdioMcpClient:
 
     def close(self) -> None:
         process, self._process = self._process, None
-        if process is None:
-            return
-        try:
-            if process.stdin is not None:
-                process.stdin.close()
-        except OSError:
-            pass
-        try:
-            process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=2)
-        for stream in (process.stdout, process.stderr):
+        if process is not None:
             try:
-                if stream is not None:
-                    stream.close()
+                if process.stdin is not None:
+                    process.stdin.close()
             except OSError:
                 pass
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=2)
+            for stream in (process.stdout, process.stderr):
+                try:
+                    if stream is not None:
+                        stream.close()
+                except OSError:
+                    pass
+        if self._home is not None:
+            shutil.rmtree(self._home, ignore_errors=True)
+            self._home = None
 
     def _seconds(self) -> float:
         return self.timeout if self.timeout is not None else (CALL_TIMEOUT.get() or DEFAULT_TIMEOUT)

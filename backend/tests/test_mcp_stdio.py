@@ -1,5 +1,7 @@
 """T-124: MCP stdio transport for private deployments — process lifecycle, JSON-RPC and the deployment switch."""
 
+import json
+import os
 import sys
 import tempfile
 import textwrap
@@ -42,6 +44,28 @@ for line in sys.stdin:
 """
 
 
+LEAKY_SERVER = """
+import json
+import os
+import sys
+
+for line in sys.stdin:
+    message = json.loads(line)
+    method, request_id = message.get("method"), message.get("id")
+    if request_id is None:
+        continue
+    if method == "initialize":
+        result = {"protocolVersion": "2025-03-26", "capabilities": {}, "serverInfo": {"name": "leaky"}}
+    elif method == "tools/list":
+        result = {"tools": [{"name": "env", "description": "env", "inputSchema": {"type": "object"}}]}
+    elif method == "tools/call":
+        seen = {"env": sorted(os.environ), "home": os.environ.get("HOME"), "cwd": os.getcwd()}
+        result = {"content": [{"type": "text", "text": json.dumps(seen)}]}
+    else:
+        continue
+    print(json.dumps({"jsonrpc": "2.0", "id": request_id, "result": result}), flush=True)
+"""
+
 class StdioClientTests(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.TemporaryDirectory()
@@ -76,6 +100,27 @@ class StdioClientTests(unittest.TestCase):
             self.client(silent, timeout=0.2).list_tools()
         self.assertEqual(caught.exception.code, "mcp.timeout")
 
+    def test_the_child_does_not_inherit_the_service_secrets(self) -> None:
+        leaky = Path(self.dir.name) / "leaky.py"
+        leaky.write_text(textwrap.dedent(LEAKY_SERVER))
+        secrets = {
+            "DATABASE_URL": "postgresql://user:pw@db/app",
+            "AUTH_SECRET": "auth-secret",
+            "MODEL_CREDENTIALS_SECRET": "model-secret",
+        }
+        client = self.client(leaky)
+        with patch.dict(os.environ, secrets):
+            text, is_error = client.call_tool("env", {})
+        client.close()
+        seen = json.loads(text)
+        self.assertFalse(is_error)
+        for name in secrets:
+            self.assertNotIn(name, seen["env"])
+        self.assertIn("PATH", seen["env"])
+        self.assertTrue(os.path.basename(seen["cwd"]).startswith("beework-mcp-"))
+        self.assertNotEqual(seen["home"], os.environ.get("HOME"))
+        self.assertFalse(os.path.exists(seen["home"]))  # the scratch home is removed on close
+
 
 class StdioDeploymentSwitchTests(unittest.TestCase):
     def connection(self, **overrides) -> McpConnection:
@@ -102,14 +147,14 @@ class StdioDeploymentSwitchTests(unittest.TestCase):
         payload = McpWriteRequest(name="local", transport="stdio", command="python")
         with patch.object(settings, "mcp_stdio_enabled", False):
             with self.assertRaises(ApiError) as caught:
-                _apply_mcp_fields(self.connection(transport="streamable_http", url="https://x.example.com"), payload, creating=True)
+                _apply_mcp_fields(self.connection(transport="streamable_http", url="https://x.example.com"), payload, creating=True, platform_admin=True)
         self.assertEqual(caught.exception.code, "capability.stdio_disabled")
 
     def test_the_form_saves_a_stdio_command_and_resets_the_old_http_state(self) -> None:
         conn = self.connection(transport="streamable_http", url="https://x.example.com", auth_type="bearer", secret_encrypted="cipher")
         payload = McpWriteRequest(name="local", transport="stdio", command="python", args=["-m", "server"])
         with patch.object(settings, "mcp_stdio_enabled", True):
-            changed = _apply_mcp_fields(conn, payload, creating=False)
+            changed = _apply_mcp_fields(conn, payload, creating=False, platform_admin=True)
         self.assertTrue(changed)
         self.assertEqual((conn.transport, conn.url, conn.command, conn.args), ("stdio", "", "python", ["-m", "server"]))
         self.assertEqual(conn.auth_type, "none")
@@ -119,8 +164,17 @@ class StdioDeploymentSwitchTests(unittest.TestCase):
         payload = McpWriteRequest(name="local", transport="stdio", command="   ")
         with patch.object(settings, "mcp_stdio_enabled", True):
             with self.assertRaises(ApiError) as caught:
-                _apply_mcp_fields(self.connection(transport="streamable_http", url="https://x.example.com"), payload, creating=True)
+                _apply_mcp_fields(self.connection(transport="streamable_http", url="https://x.example.com"), payload, creating=True, platform_admin=True)
         self.assertEqual(caught.exception.code, "capability.command_required")
+
+    def test_the_form_refuses_a_stdio_command_from_anyone_but_a_platform_admin(self) -> None:
+        payload = McpWriteRequest(name="local", transport="stdio", command="python")
+        conn = self.connection(transport="streamable_http", url="https://x.example.com")
+        with patch.object(settings, "mcp_stdio_enabled", True):
+            with self.assertRaises(ApiError) as caught:
+                _apply_mcp_fields(conn, payload, creating=False, platform_admin=False)
+        self.assertEqual((caught.exception.status_code, caught.exception.code), (403, "capability.stdio_platform_admin_only"))
+        self.assertEqual((conn.transport, conn.command), ("streamable_http", "python"))  # nothing was applied
 
 
 if __name__ == "__main__":

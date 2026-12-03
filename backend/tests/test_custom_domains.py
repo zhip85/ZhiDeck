@@ -2,6 +2,7 @@
 
 import unittest
 from unittest.mock import patch
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
@@ -12,7 +13,15 @@ from beework.api import custom_domains as api
 from beework.config import settings
 from beework.db import get_db
 from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
+from beework.models import (
+    AuditEvent,
+    Base,
+    Membership,
+    Organization,
+    Tenant,
+    TenantCustomDomain,
+    User,
+)
 from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
 
@@ -176,6 +185,8 @@ class CustomDomainTests(unittest.TestCase):
         self.assertIsNotNone(verified.json()["verified_at"])
         self.assertEqual(self.client.get(ASK, params={"domain": "ai.example.com"}).status_code, 204)
         self.assertEqual(self.client.get(ASK, params={"domain": "unknown.example.com"}).status_code, 404)
+        with patch.object(api, "has_entitlement", return_value=False):
+            self.assertEqual(self.client.get(ASK, params={"domain": "ai.example.com"}).status_code, 404)
 
     def test_dns_mismatch_keeps_the_binding_pending(self) -> None:
         headers = self.login("admin@example.com", self.ids["acme"])
@@ -200,6 +211,25 @@ class CustomDomainTests(unittest.TestCase):
         with patch.object(settings, "app_origin", "https://beework.example.com"):
             response = self.put(headers, "beework.example.com")
         self.assertEqual(response.status_code, 422, response.text)
+
+    def test_a_downgraded_tenant_loses_the_binding(self) -> None:
+        from beework.models.plans import TenantSubscription
+
+        headers = self.login("admin@example.com", self.ids["acme"])
+        self.assertEqual(self.put(headers, "ai.example.com").status_code, 200)
+        with self.session_factory.begin() as db:
+            db.scalar(select(TenantCustomDomain)).status = "active"
+        self.assertEqual(self.client.get(PATH, headers=headers).status_code, 200)
+        self.assertEqual(self.client.get(ASK, params={"domain": "ai.example.com"}).status_code, 204)
+
+        with self.session_factory.begin() as db:  # the plan no longer includes the add-on
+            db.get(Tenant, UUID(self.ids["acme"])).plan = "standard"
+            for row in db.scalars(select(TenantSubscription).where(TenantSubscription.tenant_id == UUID(self.ids["acme"]))):
+                db.delete(row)
+        denied = self.client.get(PATH, headers=headers)
+        self.assertEqual((denied.status_code, denied.json()["code"]), (403, "plan.feature_locked"))
+        self.assertEqual(self.client.get(ASK, params={"domain": "ai.example.com"}).status_code, 404)
+        self.assertEqual(self.client.delete(PATH, headers=headers).status_code, 204)  # the tenant can still unbind
 
 
 if __name__ == "__main__":

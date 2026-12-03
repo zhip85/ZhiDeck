@@ -465,12 +465,16 @@ def _reset_mcp_auth(conn: McpConnection) -> None:
     conn.oauth_expires_at = None
 
 
-def _apply_mcp_fields(conn: McpConnection, payload: McpWriteRequest, *, creating: bool) -> bool:
+def _apply_mcp_fields(conn: McpConnection, payload: McpWriteRequest, *, creating: bool, platform_admin: bool) -> bool:
     """Copy the form onto the connection; returns whether anything that affects connecting changed (the old test result
     and OAuth tokens no longer describe the new configuration then)."""
     if payload.transport == "stdio":
         if not settings.mcp_stdio_enabled:
             raise ApiError(422, "capability.stdio_disabled", "stdio 仅在私有化部署开放")
+        # T-124 CR-02: the command runs on the API / Worker host with its file system, so only a platform admin (who
+        # already controls the deployment) may set or change it - never a tenant admin with capabilities:edit.
+        if not platform_admin:
+            raise ApiError(403, "capability.stdio_platform_admin_only", "stdio 命令在服务器上执行，仅平台管理员可配置")
         command = payload.command.strip()
         if not command:
             raise ApiError(422, "capability.command_required", "请填写启动命令")
@@ -536,6 +540,7 @@ def create_mcp(
     payload: McpWriteRequest,
     membership: Membership = Depends(require_tenant_permission("capabilities:edit")),
     _: None = Depends(require_csrf),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TestResult:
     """“连接”: saves a draft, tests the connection and, when it works with at least one tool, asks for the capability
@@ -550,7 +555,7 @@ def create_mcp(
     db.flush()
     conn = McpConnection(capability_id=cap.id, tenant_id=cap.tenant_id)
     db.add(conn)
-    _apply_mcp_fields(conn, payload, creating=True)
+    _apply_mcp_fields(conn, payload, creating=True, platform_admin=user.is_platform_admin)
     _audit(db, membership, "capability.created", cap)
     ok, error = (False, "请先完成 OAuth 授权后再测试连接") if payload.auth_type == "oauth" else svc.run_test(conn)
     warning = _try_request_enable(db, membership, cap) if ok and svc.is_ready(conn) else None
@@ -564,6 +569,7 @@ def update_mcp(
     payload: McpWriteRequest,
     membership: Membership = Depends(require_tenant_permission("capabilities:edit")),
     _: None = Depends(require_csrf),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CapabilityResponse:
     cap = _load(db, membership, capability_id, "mcp")
@@ -576,7 +582,7 @@ def update_mcp(
     if len(payload.description.strip()) > DESCRIPTION_MAX:
         raise ApiError(400, "validation.invalid_description", f"描述不能超过 {DESCRIPTION_MAX} 字")
     cap.description = payload.description.strip()
-    changed = _apply_mcp_fields(conn, payload, creating=False)
+    changed = _apply_mcp_fields(conn, payload, creating=False, platform_admin=user.is_platform_admin)
     if payload.selected_tools is not None and not changed:
         offered = {t["name"] for t in conn.tools or []}
         unknown = set(payload.selected_tools) - offered

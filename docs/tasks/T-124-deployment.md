@@ -138,3 +138,68 @@
 
 - 提交了本轮改动文件，另含本记录。`api/custom_domains.py`、`tests/test_custom_domains.py` 只暂存了 CR-05 的改动块；CR-03、CR-04、CR-09 的其余改动仍留在工作树，未提交、未经审查，后续轮次处理。
 - 未提交 `.local/`，未 push。
+
+### 第 4 轮
+
+- 阶段：返修（第二批：CR-02、CR-09）
+- 执行者：Agent（本地 CLI 会话）
+- 日期：2026-12-03
+- 结论：CR-02、CR-09 均已修复并通过定向测试与后端全量测试。CR-03、CR-04、CR-06 本轮未处理，状态维持「返修中」。
+
+#### 开工时的工作树
+
+开工时工作树里已有前序轮次留下的未提交改动，本轮在其基础上继续，没有重做：
+
+- **CR-02 相关（已有）**：`tools/mcp_client.py` 的 `StdioMcpClient` 已改为最小环境变量白名单、独立临时 HOME / cwd、`close()` 时清理临时目录。
+- **CR-09 相关（已有）**：`api/custom_domains.py` 的 `ask` 端点已增加 `has_entitlement` 校验，`test_custom_domains.py` 里已有对应的 patch 断言。
+- **属于 CR-03 / CR-04 / CR-06 的未提交改动（未碰）**：`custom_domain_service.py`、`auth.py`、`api/members.py`、`bootstrap_production.py`、`schemas/custom_domains.py`，以及 `custom_domains.py` / `test_custom_domains.py` 里的 context 端点、TXT 校验、保留主机校验、`origin_is_allowed` 相关部分。
+
+#### 逐条处理
+
+**CR-02（高）已修复**
+
+- 选择：**仅平台管理员可配置 stdio**，不做隔离 runner。
+- 理由：
+  1. 现有部署（Helm、compose.prod）没有可用于隔离 runner 的沙箱，做 runner 是单独的一个特性。
+  2. 删环境变量不是安全边界。子进程与 API / Worker 同 uid 时，仍可读 `/proc/<父进程>/environ` 和容器内文件。所以工作树里已有的最小环境变量只作纵深防御，不作为本条的修复依据。
+  3. 平台管理员本来就控制部署，不在这条威胁模型里。
+- 改动文件：`backend/src/beework/api/capabilities.py`、`backend/src/beework/api/common.py`、`backend/src/beework/tools/mcp_client.py`（沿用已有改动，本轮未再改）、`backend/tests/test_mcp.py`、`backend/tests/test_mcp_stdio.py`。
+- 改法：
+  - `_apply_mcp_fields` 新增必填参数 `platform_admin`。transport 为 stdio 且不是平台管理员时返回 403 `capability.stdio_platform_admin_only`，且发生在写入任何字段之前。
+  - `create_mcp` / `update_mcp` 通过 `get_current_user` 取当前用户并传入 `user.is_platform_admin`。
+  - `make_current_user_response` 里 `deployment.mcp_stdio` 改为「开关已开且当前用户是平台管理员」，因此前端 `McpFormPage` 的 stdio 选项自动只对平台管理员显示，前端未改。
+- 测试：
+  - `test_mcp_stdio`：新增子进程不继承 `DATABASE_URL` / `AUTH_SECRET` / `MODEL_CREDENTIALS_SECRET`、cwd 与 HOME 为临时目录且关闭后删除；新增表单拒绝非平台管理员；既有 3 处调用补 `platform_admin=True`。共 12 项通过。
+  - `test_mcp`：新增租户管理员创建 / 改写 stdio 命令被 403 且库内命令未变、平台管理员可创建、租户管理员仍可把连接改回 HTTP；新增 `/auth/me` 只对平台管理员返回 `mcp_stdio=true`。共 47 项通过。
+  - 开发过程中一个新用例首次失败，原因是测试里 `login()` 会清 cookie，旧 CSRF 令牌失效，已改为切回租户管理员时重新登录，不是产品代码问题。
+- 已知限制（如实记录）：
+  - 平台管理员配置的 stdio 命令仍以 API / Worker 的 uid 和文件系统运行，没有沙箱。
+  - 运行时（`client_for`）只检查部署开关，不再检查连接是谁创建的。没有数据迁移去清理旧记录；该特性在本分支内才引入、尚未发布，预期没有历史 stdio 行。若有环境在前几轮手工建过 stdio 连接，需要人工核对。
+  - 租户管理员对已有 stdio 连接发 PUT（即使只想改名称、描述或勾选工具）也会被 403，因为 PUT 里 transport 仍是 stdio。当前只能由平台管理员改。这是收紧的副作用，未单独放行。
+
+**CR-09（中）已修复**
+
+- 选择：GET 与 ask 都按当前订阅校验 `custom_domain` 权益，降级后拒绝（未采用「已绑定保留」的例外）。
+- 改动文件：`backend/src/beework/api/custom_domains.py`、`backend/tests/test_custom_domains.py`。
+- 改法：
+  - `GET /tenant/custom-domain` 调 `ensure_entitlement`，无权益返回 403 `plan.feature_locked`（本轮新增）。
+  - `GET /public/custom-domain/ask` 在行存在后再查 `has_entitlement`，无权益返回 404，不再签发证书（沿用工作树已有改动，本轮复核并纳入提交）。
+  - DELETE 不加门禁，降级后租户仍可解绑。
+- 测试：新增 `test_a_downgraded_tenant_loses_the_binding`（active 绑定降级后 GET 403、ask 404、DELETE 仍 204）。`test_verification_activates_the_binding_for_on_demand_tls` 里补了 ask 在无权益时 404 的断言。
+- 未验证：前端 `CustomDomainPage` 未改，GET 返回 403 时会走既有的错误条加重试；未在真实浏览器里确认该状态的呈现。设置页的「自定义域名」标签对无权益租户仍显示，本轮未处理。
+
+#### 验证
+
+- `ruff 0.14.0`（容器）：全部通过。中途发现 `test_custom_domains.py` 的 import 排序问题，已用 `ruff --fix` 修复。
+- 定向测试（完整工作树）：`test_mcp` 47、`test_mcp_stdio` 12、`test_custom_domains` 15，均通过。
+- 暂存版本隔离验证：把暂存区内容导出到临时目录，ruff 通过。`test_custom_domains` 13、`test_mcp` 47、`test_mcp_stdio` 12 均通过。这一版里 `custom_domains.py` / `test_custom_domains.py` 只含 CR-09 与已提交的 CR-05。
+- 后端全量 `./scripts/test-postgres.sh`：迁移升级、`alembic check`、降级到 base、再升级通过，全量 **2137 项通过**，耗时约 657 秒。
+- 数字差异：第 3 轮 2132 项，本轮 2137，差 5，正好是本轮新增的 5 个用例（`test_mcp` 2、`test_mcp_stdio` 2、`test_custom_domains` 1）。main@117c912 的 2095 项基线本轮未重跑，不做对比。
+- 注意：全量测试跑在完整工作树上，里面仍包含 CR-03、CR-04、CR-06 的未提交改动，不是只含本轮提交内容。精简提交版本只做了上述三个文件的定向测试，没有单独跑全量。
+- 未连任何真实第三方引擎；未重启或重建任何常驻服务；未构建镜像。
+
+#### 提交范围
+
+- 提交：`api/capabilities.py`、`api/common.py`、`tools/mcp_client.py`、`tests/test_mcp.py`、`tests/test_mcp_stdio.py`，另含 `api/custom_domains.py` 与 `tests/test_custom_domains.py` 中只属于 CR-09 的改动块，以及本记录。
+- 未提交（留在工作树）：`custom_domain_service.py`、`auth.py`、`api/members.py`、`bootstrap_production.py`、`schemas/custom_domains.py`，以及上述两个文件里属于 CR-03 / CR-04 的其余改动块。这些未经审查，留待后续轮次处理。
+- 未提交 `.local/`，未 push。

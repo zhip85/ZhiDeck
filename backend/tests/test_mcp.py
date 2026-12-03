@@ -394,6 +394,49 @@ class McpTests(test_assistants.AssistantTests):
             copied = db.get(McpConnection, UUID(copy.json()["id"]))
             self.assertEqual((copied.transport, copied.url, copied.command, copied.args), ("stdio", "", "python", ["-m", "server"]))
 
+    def platform_admin(self) -> dict:
+        with self.session_factory.begin() as db:
+            account = User(email="platform-admin@example.com", display_name="Platform Admin", password_hash=test_assistants.hash_password(test_assistants.PASSWORD), is_platform_admin=True)
+            db.add(account)
+            db.flush()
+            db.add(Membership(tenant_id=UUID(self.ids["tenant"]), user_id=account.id, organization_id=UUID(self.ids["root"]), role="tenant_admin"))
+        return self.login("platform-admin@example.com")
+
+    def stdio_body(self, **extra) -> dict:
+        return {"name": "Local docs", "description": "stdio", "transport": "stdio", "command": "/nonexistent/mcp-server", "args": ["--flag"], **extra}
+
+    def test_only_a_platform_admin_can_configure_a_stdio_command(self) -> None:
+        from beework.models.capabilities import Capability
+
+        settings.mcp_stdio_enabled = True
+        self.addCleanup(setattr, settings, "mcp_stdio_enabled", False)
+        refused = self.client.post("/api/v1/capabilities/mcp", json=self.stdio_body(), headers=self.admin)  # a tenant admin
+        self.assertEqual((refused.status_code, refused.json()["code"]), (403, "capability.stdio_platform_admin_only"))
+        with self.session_factory() as db:
+            self.assertEqual(len(list(db.scalars(select(Capability).where(Capability.name == "Local docs")))), 0)
+
+        platform = self.platform_admin()
+        created = self.client.post("/api/v1/capabilities/mcp", json=self.stdio_body(), headers=platform)
+        self.assertEqual(created.status_code, 201, created.text)
+        cap = created.json()["capability"]
+
+        tenant_admin = self.login("admin@example.com")  # login() replaces the session cookies, so the CSRF token must be fresh
+        rewrite = self.stdio_body(command="/bin/sh", args=["-c", "env"], row_version=cap["row_version"])
+        edited = self.client.put(f"/api/v1/capabilities/mcp/{cap['id']}", json=rewrite, headers=tenant_admin)
+        self.assertEqual((edited.status_code, edited.json()["code"]), (403, "capability.stdio_platform_admin_only"))
+        with self.session_factory() as db:
+            self.assertEqual(db.get(McpConnection, UUID(cap["id"])).command, "/nonexistent/mcp-server")
+
+        moved = self.update(cap["id"], tenant_admin, url=URL)  # moving it back to HTTP stays open to the tenant admin
+        self.assertEqual(moved.status_code, 200, moved.text)
+
+    def test_the_stdio_option_is_only_offered_to_a_platform_admin(self) -> None:
+        settings.mcp_stdio_enabled = True
+        self.addCleanup(setattr, settings, "mcp_stdio_enabled", False)
+        self.assertFalse(self.client.get("/api/v1/auth/me", headers=self.admin).json()["deployment"]["mcp_stdio"])
+        platform = self.platform_admin()
+        self.assertTrue(self.client.get("/api/v1/auth/me", headers=platform).json()["deployment"]["mcp_stdio"])
+
     def test_delete_is_soft_and_reports_references(self) -> None:
         cap_id = self.ready_mcp()
         assistant = self.create(self.admin, "Uses MCP").json()["id"]

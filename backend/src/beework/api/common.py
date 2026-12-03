@@ -112,6 +112,9 @@ def make_current_user_response(db: Session, user: User, restriction: str | None 
         row for row in memberships
         if tenant_access_mode(row[0].status, row[1].role) is not None
     ]
+    deployment = deployment_capabilities()
+    # stdio can only be configured by a platform admin (T-124 CR-02): hide the option from everyone else.
+    deployment["mcp_stdio"] = deployment["mcp_stdio"] and user.is_platform_admin
     return CurrentUserResponse(
         id=user.id,
         email=user.email,
@@ -120,7 +123,7 @@ def make_current_user_response(db: Session, user: User, restriction: str | None 
         locale=user.locale,
         sidebar_collapsed=user.sidebar_collapsed,
         help_center_url=settings.help_center_url,
-        deployment=deployment_capabilities(),
+        deployment=deployment,
         restriction=restriction,
         memberships=[
             TenantMembershipResponse(

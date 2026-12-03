@@ -20,7 +20,7 @@ from beework.api.conventions import check_row_version
 from beework.auth import require_csrf, require_tenant_roles
 from beework.config import settings
 from beework.db import get_db
-from beework.entitlements import ensure_entitlement
+from beework.entitlements import ensure_entitlement, has_entitlement
 from beework.errors import ApiError
 from beework.models import AuditEvent, Membership, TenantCustomDomain, User
 from beework.rbac import require_tenant_permission
@@ -84,6 +84,7 @@ def get_custom_domain(
     membership: Membership = Depends(require_tenant_permission("settings:view")),
     db: Session = Depends(get_db),
 ) -> CustomDomainResponse | None:
+    ensure_entitlement(db, membership.tenant_id, "custom_domain")  # T-124 CR-09: same gate as PUT / verify
     row = db.scalar(select(TenantCustomDomain).where(TenantCustomDomain.tenant_id == membership.tenant_id))
     return _response(row) if row is not None else None
 
@@ -196,7 +197,7 @@ def remove_custom_domain(
 
 @router.get("/public/custom-domain/ask", include_in_schema=False)
 def ask_ingress(domain: str = Query(min_length=1, max_length=253), db: Session = Depends(get_db)) -> Response:
-    """Caddy / cert-manager on-demand TLS: only an active binding may receive a certificate."""
+    """Caddy / cert-manager on-demand TLS: only an active, still-entitled binding may receive a certificate."""
     try:
         normalized = normalize_domain(domain)
     except ApiError:
@@ -207,4 +208,6 @@ def ask_ingress(domain: str = Query(min_length=1, max_length=253), db: Session =
             TenantCustomDomain.status == "active",
         )
     )
-    return Response(status_code=204) if row is not None else Response(status_code=404)
+    if row is None or not has_entitlement(db, row.tenant_id, "custom_domain"):
+        return Response(status_code=404)
+    return Response(status_code=204)

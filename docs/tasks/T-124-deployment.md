@@ -464,3 +464,56 @@
 
 - 主栈与上文快照一致，见验证表。
 - 本地提交，不 push。
+
+### 第 8 轮
+
+- 阶段：返修（修复异构验收 023 发现的 F-01、F-02）
+- 执行者：Agent（本地 CLI 会话）
+- 日期：2026-12-04
+- 结论：F-01 已修复并实测 502→200；F-02 措辞已改准。BUG-015 状态保持「已修复待复验」，未改。建议状态转「待复验」。看板与 `docs/development-status.md` 按任务指示本轮未改，由负责人同步。
+
+#### 说明：023 验收原文未找到
+
+仓库内 `docs/tasks`、`docs/qa` 按 `F-01`、`F-02` 搜索无命中，没有找到 023 的验收结果文件。F-01、F-02 的内容依据任务派单里的描述，没有读到验收原文。
+
+#### 改动（仅 `docs/ops/deploy.md`，无代码、无 compose、无 Caddyfile 改动）
+
+**F-01：升级流程补 proxy 重建**
+
+- 「启动与升级」在 `up -d --build` 之后新增段落，写死一种做法：`docker compose --env-file .env.prod -f compose.prod.yaml up -d --force-recreate --no-deps proxy`，后接 `ps proxy` 与 `curl --fail https://ai.example.com/`。每次升级固定执行，不要求判断 Caddyfile 是否改动。
+- 说明原因：compose 的 config-hash 只含 Caddyfile 的挂载路径，不含文件内容；Caddy 不自动重载。
+- 选重建而非 `caddy reload` 的理由：单文件 bind mount 在文件被新 inode 替换后，容器内读不到新内容（见下方证据）。
+- 注明重建期间 80 / 443 中断数秒，证书在 `caddy_data` 卷，不受影响。
+
+**F-02：uploads-init 措辞**
+
+- 删除「对已正确的卷无副作用」与「首次 chown」。
+- 改为：幂等，重复运行后所有权结果仍是 101:101、数据不变；但不是零副作用，`chown -R` 每次遍历整个卷，并会刷新已属 101:101 文件的 ctime（内容与 mtime 不变）；大卷每次 `up` 的耗时没有测过。
+
+#### 升级路径验证证据
+
+隔离项目 `beework-prodsmoke`，端口 127.0.0.1:18080 / 18443，沿用第 6、7 轮 override，镜像复用，`up -d --no-build`。旧版 Caddyfile 用 `sed` 把仓库的 `Caddyfile.local` 改回 `web:80`，放在 `/tmp/beework-prodsmoke/Caddyfile.upgrade`，通过 `CADDYFILE_PATH` 挂载；仓库文件未动。
+
+| 步骤 | 结果 | 证据 |
+|---|---|---|
+| 1. 旧配置起栈 | 前端 502 | `https://localhost:18443/` 返回 502；`/health/ready` 经代理 200；proxy 内 `reverse_proxy web:80`，Caddyfile sha256 `098adf07…`，容器 ID `77b3adec…`，started `03:04:19Z`，config-hash `453c6199…` |
+| 2. 用 `cp` 加 `mv` 换上新版 Caddyfile（新 inode，等同 git pull 替换文件） | 仍 502 | 宿主文件 inode 102895100→102895188，内容为 `web:8080`；运行中的 proxy 容器内 `/etc/caddy/Caddyfile` 变成 No such file or directory，Caddy 仍用已加载的旧配置，前端仍 502 |
+| 3. 只跑常规 `up -d` | proxy 未被重建，仍 502 | 容器 ID、created、started、config-hash 与步骤 1 完全一致 |
+| 4. 跑 deploy.md 的重建命令 | **前端 200** | 输出 `Container beework-prodsmoke-proxy-1 Recreate / Recreated / Started`；容器 ID 变为 `0df65141…`，started `03:04:37Z`；容器内 `reverse_proxy web:8080`，sha256 `0965ef04…`，与仓库 `Caddyfile.local` 一致；`/` 返回 200 并给出 index.html，`/health/ready` 200；proxy 日志无 error / refused（已排除 OCSP 提示） |
+
+**结论：proxy 是被重建的，不是被重载的。** 步骤 3 与步骤 4 前后 config-hash 都是 `453c6199…`，说明 compose 确实不会因文件内容变化而重建，也印证了 F-01 的机制。步骤 4 只重建了 proxy，其余容器没有被动（`ps` 中 api、web、postgres 等的运行时长连续，没有重新创建）。
+
+#### 未验证
+
+- 步骤 4 用的是等价的包装命令：`docker compose -p beework-prodsmoke --env-file … -f compose.prod.yaml -f override.yaml up -d --force-recreate --no-deps proxy`，没有逐字运行文档里的命令（文档里没有 `-p` 与 override）。文档里的 `curl --fail https://ai.example.com/` 也没有逐字运行，实际用的是 `curl -sk https://localhost:18443/`。
+- 第 3 步用的是 `up -d --no-build`，没有跑文档里的 `up -d --build`；`--build` 只影响镜像，不影响 proxy 是否重建，但未实测。
+- **`caddy reload` 方案没有测，也没有采用。** 换文件后容器内文件消失，是在本机（macOS，Docker Desktop）上观察到的；Linux 主机上单文件 bind mount 换 inode 后的表现（预期是仍看到旧内容）没有实测。文档里已分平台注明。
+- F-02 的 ctime 刷新行为没有在本轮实测，依据是 023 的 F-02 描述与 `chown -R` 的语义；大体量卷的耗时仍未测。
+- 只验证了 linux/arm64 镜像；`Caddyfile.prod` 仍没有运行过；重建期间中断了多久没有精确测，文档写的是「数秒」。
+
+#### 清理与主栈核对
+
+- 冒烟项目 `down -v`（只作用于 `beework-prodsmoke`）：无残留容器、卷、网络；`docker ps -a` 无 prodsmoke、`api-run` 容器。
+- 主栈与开工前快照逐项对比：容器 ID、StartedAt、重启次数、卷、网络均无差异；`docker ps` 共 8 个在跑；`curl http://127.0.0.1:5173` 返回 200。全程没有对主栈容器、卷、网络执行重启、重建或删除。
+- 保留未删：镜像 `beework-prodsmoke-{api,worker,migrate}:latest`、`beework-web-prod:latest`，以及 `/tmp/beework-prodsmoke/`（含随机密钥 `env.prod`，权限 600）。
+- `docs/tasks/BUGS.md` 未改，BUG-015 仍是「已修复待复验」。不 push。

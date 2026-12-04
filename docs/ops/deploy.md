@@ -59,7 +59,17 @@ docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
 
 若迁移失败，API 不会启动。保留旧镜像和数据库备份，按对应版本迁移的降级能力处理，不要直接删除数据卷。
 
-`uploads-init` 是一次性服务（root 运行，只对 `uploads` 卷执行 `chown -R 101:101 /data/uploads` 后退出）。API、Worker 与 `migrate` 以 uid 101 运行，必须等它成功后才启动。原因：Docker 只会在首次挂载**空**卷时把镜像内的属主复制进去；曾被旧版（root 运行）镜像写入过的 `uploads` 卷仍属 root，升级后 uid 101 会写入失败（BUG-016）。该步骤幂等，每次 `up` 都会运行一遍，对已正确的卷无副作用，新装空卷同样适用。卷里文件很多时，首次 chown 会多花一点时间。开发栈 `compose.yaml` 没有单独的部署章节；它的 `api`、`worker` 与生产共用 `backend/Dockerfile`，`knowledge_uploads` 卷也有同款 `uploads-init`，下次重建开发栈 api/worker 时自动生效。
+**升级后必须让 proxy 重建（Caddyfile 可能已变）。** `up -d` 只在服务的 compose 配置或镜像变化时才重建容器；compose 的配置哈希只含 Caddyfile 的挂载路径，不含文件内容，所以 Caddyfile 内容变了，proxy 容器也不会被重建，Caddy 也不会自动重载配置。例如 web 监听端口从 80 改为 8080 后，只跑 `up -d --build`，运行中的 proxy 仍转发到旧的 `web:80`，前端页面返回 502。每次升级（拉取新版本、`up -d --build` 之后）固定再执行下面这一条，不必判断 Caddyfile 有没有改：
+
+```bash
+docker compose --env-file .env.prod -f compose.prod.yaml up -d --force-recreate --no-deps proxy
+docker compose --env-file .env.prod -f compose.prod.yaml ps proxy
+curl --fail https://ai.example.com/
+```
+
+这里用重建而不用 `caddy reload`：Caddyfile 是单文件 bind mount，`git pull` 等操作会用新文件（新 inode）替换旧文件，已运行的容器仍挂着旧文件，容器内的 reload 读不到新内容。实测（macOS Docker Desktop）换文件后，运行中的容器里 `/etc/caddy/Caddyfile` 直接变成不存在；Linux 主机上按 bind mount 语义通常是仍看到旧内容，这一点没有实测。重建会重新挂载，两种平台结果一致。`--no-deps` 保证只重建 proxy，不动 api、web 等。重建期间 80 / 443 会中断几秒；证书存放在 `caddy_data` 卷，不受影响。
+
+`uploads-init` 是一次性服务（root 运行，只对 `uploads` 卷执行 `chown -R 101:101 /data/uploads` 后退出）。API、Worker 与 `migrate` 以 uid 101 运行，必须等它成功后才启动。原因：Docker 只会在首次挂载**空**卷时把镜像内的属主复制进去；曾被旧版（root 运行）镜像写入过的 `uploads` 卷仍属 root，升级后 uid 101 会写入失败（BUG-016）。该步骤幂等：每次 `up` 都会运行一遍，重复运行后所有权结果仍是 101:101，卷内数据不变，新装空卷同样适用。但它不是零副作用：`chown -R` 每次都会遍历整个卷，并会刷新已经属于 101:101 的文件的 ctime（inode 变更时间，文件内容与 mtime 不变）；如果有依赖 ctime 的备份或审计工具，需要知道这一点。卷里文件很多时每次 `up` 都会多花时间，这个耗时没有在大体量卷上测过。开发栈 `compose.yaml` 没有单独的部署章节；它的 `api`、`worker` 与生产共用 `backend/Dockerfile`，`knowledge_uploads` 卷也有同款 `uploads-init`，下次重建开发栈 api/worker 时自动生效。
 
 ## Kubernetes / Helm
 

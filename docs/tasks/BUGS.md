@@ -17,7 +17,7 @@
 
 另有 BUG-015、BUG-016 来自 T-124 CR-01 运行时验证（第 6 轮），不属于 QA-06，见下方「T-124 CR-01 运行时验证」一节。
 
-2026-12-04 起，BUG-001 ～ BUG-014 已按文末「复核记录（039，2026-12-04）」逐项更新状态；状态取值：确认待修复 / 关单-脚本失效 / 关单-已被覆盖 / 存疑。
+2026-12-04 起，BUG-001 ～ BUG-014 已按文末「复核记录（039，2026-12-04）」逐项更新状态；状态取值：确认待修复 / 关单-脚本失效 / 关单-已被覆盖 / 存疑 / 已修复待复验。
 
 ---
 
@@ -39,7 +39,8 @@
 
 - 严重度：未定级
 - 来源：QA-06（页面报告）
-- 状态：确认待修复
+- 状态：已修复待复验（提交 8d7feef，2026-12-04）
+- 修复说明：frontend/src/App.css 移动端媒体查询内，企业名加 min-width:0 + text-overflow:ellipsis，分隔符与当前页名 flex:none（当前页名 max-width:60% 并加省略号），当前页名不再被 overflow:hidden 截掉。同一条规则同时覆盖 App.tsx 与 PlatformConsole.tsx 的面包屑。验证：无头 Chrome 在 390px 宽 iframe 内对改前/改后构建各渲染一次，改前当前页名被裁（pageFullyVisible=false），改后完整可见（true）；该验证用的是估算宽度的模拟顶栏，非真实页面。待环境复验：QA 栈起来后在真实 390px 页面复看 admin_home / assistants / channels / settings 四页（BUG-003～005 此前也未单独看过截图）。
 - 复核依据（039，2026-12-04）：同一根因：frontend/src/App.css 移动端媒体查询内 `.breadcrumbs { min-width: 0; overflow: hidden; white-space: nowrap }`，没有 text-overflow: ellipsis，390px 下当前页名被直接截掉。App.css 自基线 117c912 起无改动。面包屑是同一组件（App.tsx:549）。基线截图 admin_home_390.png 已核对：顶栏只剩企业名，「/ 工作台」不见。
 - 现象原文：
 
@@ -51,7 +52,8 @@
 
 - 严重度：未定级
 - 来源：QA-06（页面报告）
-- 状态：确认待修复
+- 状态：已修复待复验（提交 8d7feef，2026-12-04）
+- 修复说明：frontend/src/App.css 移动端媒体查询内，企业名加 min-width:0 + text-overflow:ellipsis，分隔符与当前页名 flex:none（当前页名 max-width:60% 并加省略号），当前页名不再被 overflow:hidden 截掉。同一条规则同时覆盖 App.tsx 与 PlatformConsole.tsx 的面包屑。验证：无头 Chrome 在 390px 宽 iframe 内对改前/改后构建各渲染一次，改前当前页名被裁（pageFullyVisible=false），改后完整可见（true）；该验证用的是估算宽度的模拟顶栏，非真实页面。待环境复验：QA 栈起来后在真实 390px 页面复看 admin_home / assistants / channels / settings 四页（BUG-003～005 此前也未单独看过截图）。
 - 复核依据（039，2026-12-04）：同一根因：frontend/src/App.css 移动端媒体查询内 `.breadcrumbs { min-width: 0; overflow: hidden; white-space: nowrap }`，没有 text-overflow: ellipsis，390px 下当前页名被直接截掉。App.css 自基线 117c912 起无改动。面包屑是同一组件（App.tsx:549）。本页只按同一组件同一规则推断，未单独看 admin_assistants_390.png。
 - 现象原文：
 
@@ -63,7 +65,8 @@
 
 - 严重度：未定级
 - 来源：QA-06（页面报告）
-- 状态：确认待修复
+- 状态：已修复待复验（提交 8d7feef，2026-12-04）
+- 修复说明：frontend/src/App.css 移动端媒体查询内，企业名加 min-width:0 + text-overflow:ellipsis，分隔符与当前页名 flex:none（当前页名 max-width:60% 并加省略号），当前页名不再被 overflow:hidden 截掉。同一条规则同时覆盖 App.tsx 与 PlatformConsole.tsx 的面包屑。验证：无头 Chrome 在 390px 宽 iframe 内对改前/改后构建各渲染一次，改前当前页名被裁（pageFullyVisible=false），改后完整可见（true）；该验证用的是估算宽度的模拟顶栏，非真实页面。待环境复验：QA 栈起来后在真实 390px 页面复看 admin_home / assistants / channels / settings 四页（BUG-003～005 此前也未单独看过截图）。
 - 复核依据（039，2026-12-04）：同一根因：frontend/src/App.css 移动端媒体查询内 `.breadcrumbs { min-width: 0; overflow: hidden; white-space: nowrap }`，没有 text-overflow: ellipsis，390px 下当前页名被直接截掉。App.css 自基线 117c912 起无改动。面包屑是同一组件（App.tsx:549）。本页只按同一组件同一规则推断，未单独看 admin_channels_390.png。
 - 现象原文：
 
@@ -75,7 +78,8 @@
 
 - 严重度：未定级
 - 来源：QA-06（页面报告）
-- 状态：确认待修复
+- 状态：已修复待复验（提交 8d7feef，2026-12-04）
+- 修复说明：frontend/src/App.css 移动端媒体查询内，企业名加 min-width:0 + text-overflow:ellipsis，分隔符与当前页名 flex:none（当前页名 max-width:60% 并加省略号），当前页名不再被 overflow:hidden 截掉。同一条规则同时覆盖 App.tsx 与 PlatformConsole.tsx 的面包屑。验证：无头 Chrome 在 390px 宽 iframe 内对改前/改后构建各渲染一次，改前当前页名被裁（pageFullyVisible=false），改后完整可见（true）；该验证用的是估算宽度的模拟顶栏，非真实页面。待环境复验：QA 栈起来后在真实 390px 页面复看 admin_home / assistants / channels / settings 四页（BUG-003～005 此前也未单独看过截图）。
 - 复核依据（039，2026-12-04）：同一根因：frontend/src/App.css 移动端媒体查询内 `.breadcrumbs { min-width: 0; overflow: hidden; white-space: nowrap }`，没有 text-overflow: ellipsis，390px 下当前页名被直接截掉。App.css 自基线 117c912 起无改动。面包屑是同一组件（App.tsx:549）。本页只按同一组件同一规则推断，未单独看 admin_settings_390.png。
 - 现象原文：
 

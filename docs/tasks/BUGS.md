@@ -27,8 +27,9 @@
 
 - 严重度：未定级
 - 来源：QA-06（页面报告）
-- 状态：存疑
+- 状态：已修复待复验（提交 5f086e0，2026-12-04）
 - 复核依据（039，2026-12-04）：基线 117c912 的前端启动流程里没有 custom-domain 请求；这条 404 的请求地址没有留存：页面报告与运行日志只记了控制台文案，日志中检索不到 404。定向复核（QA-06-recheck-20261203-160231.log）复开 /platform 无 4xx，未复现；流程报告 a1_list 步骤也记过同文案 404，说明不止平台首页。缺：404 的 URL 与稳定复现步骤，需在新栈上用带请求记录的走查复跑 /platform。注意：基线之后的 T-124 改动起，App 启动会请求 /api/v1/public/custom-domain/context，非白标域名返回 404（backend/src/beework/api/custom_domains.py:233-240，代码推断，未运行验证），复跑时可能在所有页面产生同类控制台 404，需先排除。
+- 043 取证与修复（2026-12-04）：用 Chrome 探针（playwright）在两个全新浏览器上下文里各打开一次 http://127.0.0.1:5173/platform，记录 console 错误对应的资源地址：第一个上下文出现 404 `/favicon.ico`，第二个没有。这与报告里 404 只出现一次吻合：/platform 是平台角色的第一个页面，流程里 a1_list 是该流程的第一步（脚本顺序推断）。frontend/index.html 与基线相同，没有图标声明，也没有 frontend/public；走查脚本只在失败请求里排除了 /favicon，没有在 console 错误里排除，所以被记成 404。基线没有 custom-domain 请求，所以基线那条 404 只能是它。修复：新增 frontend/public/favicon.svg（沿用 --forest、--mint 令牌色）并在 index.html 声明。验证：vite build 输出到 /tmp，在 5199 端口临时 preview，同一探针不再请求 /favicon.ico，/favicon.svg 返回 200 image/svg+xml；tsc 通过；eslint 未能运行（worktree 的 node_modules 是指向主仓库的软链，没有 eslint 可执行文件），未跑 docker 里的 lint。待复验：新栈上重跑 QA-06 页面走查，/platform 不应再有该条 404。注意：基线之后新增的 /api/v1/public/custom-domain/context 在非白标域名返回 404（探针已实测，每个页面都有），会在所有页面产生同类控制台 404，盖住本条复验；这不是 BUG-001 的原因，本次不修，另行处理。
 - 现象原文：
 
 ```
@@ -169,6 +170,7 @@
 - 来源：QA-06（流程报告）
 - 状态：存疑
 - 复核依据（039，2026-12-04）：脚本等 .portal-suggestions button；该区域只在 portal.config.default_agent_questions 非空时渲染（PortalChat.tsx:451）。基线运行的页面文本 employee_portal.txt 显示员工首页没有推荐问题，也没有「默认问答」字样。代码侧的可能原因：T-183（bc7a435，早于基线）之后，默认问答入口模式为「内置」时，问题取内置智能体配置的 suggested_questions（backend/src/beework/api/portal.py:305-310）；夹具通过 default_assistant_id 指向「客服助手」并写 suggested_items，只有入口模式为 legacy_assistant 时才会被读取，而 seed_qa_data.py 没有设置该模式。这是代码推断，不能确认：没有 QA 租户的 /portal/me/config 返回值与入口模式，无法区分夹具与现状脱节、还是产品缺陷（例如旧的默认智能体设置被静默忽略）。缺：在新栈上取 /portal/me/config 的 has_default_agent、default_agent_questions 与入口模式。
+- 043 补证（2026-12-04）：QA 栈（15173）当前没有运行，主栈不能碰，所以仍没有 QA 租户的 /portal/me/config 实测值。代码层新增三点：(1) scripts/seed_qa_data.py 只用 PUT /portal/settings 设置 default_assistant_id，没有再调用 /portal/agent 切到 legacy_assistant 并发布；backend/tests/test_portal_chat.py 的 set_default_agent 在同样的 PUT 之后还要切模式并发布，之后才断言 has_default_agent 和 default_agent_questions。(2) legacy_mode 只由迁移 0091 给迁移时已有 default_assistant_id 的租户回填；QA 租户的设置是迁移之后由夹具写入的，effective() 会落到 builtin，问题取内置配置的 suggested_questions，默认是空列表，PortalChat 在问题为空时不渲染 .portal-suggestions（PortalChat.tsx:451）。(3) 门户前端未检索到 t(defaultAgent)（文案「默认问答」）的使用点，脚本实际只等 .portal-suggestions button。这条链路与夹具过期一致，但仍是代码推断；另外「旧的默认智能体设置在内置模式下不生效」是否算产品缺陷，T-183 规格写的是「指定智能体选择保留为兼容引用，模式切换须发布」，倾向于设计如此，需要产品侧确认。缺：新栈上 GET /portal/me/config 的 has_default_agent、default_agent_questions 与入口模式；取到后若是 builtin 且问题为空，即可改判关单-脚本失效（夹具补切 legacy_assistant 并发布，或在内置配置里设推荐问题后复跑）。
 - 现象原文：
 
 ```
@@ -181,6 +183,7 @@
 - 来源：QA-06（流程报告）
 - 状态：存疑
 - 复核依据（039，2026-12-04）：直接原因是 BUG-012：没有推荐问题按钮可点，click 走默认 30000ms 超时。但「点问题 → 建会话 → 得到最终回答」这条产品链路本次从未跑到：脚本还断言回答含夹具模型的「固定回答」；QA-06.md 也记录员工问答最终输出没有证据（只见「思考中」）。缺：在新栈上用真实推荐问题（先在内置智能体配置并发布推荐问题，或从应用卡片进入）跑一次，拿到最终回答与会话落库的证据。
+- 043 补证（2026-12-04）：结论不变。直接原因仍是 BUG-012（没有推荐问题按钮）；脚本断言的「固定回答」依赖夹具模型的 mock_response，会话建立与最终回答这条链路仍然没有运行证据。缺项同 BUG-012，另需新栈上真实点一次推荐问题并取到最终回答。
 - 现象原文：
 
 ```
@@ -193,6 +196,7 @@
 - 来源：QA-06（流程报告）
 - 状态：存疑
 - 复核依据（039，2026-12-04）：依附 BUG-013：会话没有创建，脚本在页面文本里找「怎么申请退货|最近」，QA 页面文本侧栏只有「暂无对话」，与「没有会话」一致，不能当作侧栏漏显的证据。但侧栏列表的渲染本身没读代码，也没有「有会话时」的证据。缺：BUG-013 补跑成功后，看同一会话是否出现在侧栏。
+- 043 补证（2026-12-04）：已读侧栏渲染（frontend/src/portal/PortalApp.tsx:155）：所有分组都为空时显示「暂无对话」，否则按分组渲染会话，逻辑上没有看到漏显路径；但这只是读代码，没有「有会话时」的实际页面证据。缺项同 BUG-013：BUG-013 补跑成功后，核对同一会话是否出现在侧栏。
 - 现象原文：
 
 ```

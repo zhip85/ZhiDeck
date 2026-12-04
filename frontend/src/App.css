@@ -2642,6 +2642,23 @@
     white-space: nowrap;
   }
 
+  .breadcrumbs > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .breadcrumbs .crumb-slash {
+    flex: none;
+  }
+
+  .breadcrumbs strong {
+    flex: none;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .search-button {
     width: 32px;
     justify-content: center;

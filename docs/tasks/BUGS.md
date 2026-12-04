@@ -15,6 +15,8 @@
 
 共 14 条：BUG-001 ～ BUG-005 为页面问题，BUG-006 ～ BUG-014 为失败的流程步骤。
 
+另有 BUG-015、BUG-016 来自 T-124 CR-01 运行时验证（第 6 轮），不属于 QA-06，见下方「T-124 CR-01 运行时验证」一节。
+
 ---
 
 ## 一、页面问题（页面报告，5 条）
@@ -175,6 +177,38 @@
 
 ```
 - ❌ **员工门户** › the conversation shows in the sidebar — no sign of the conversation in the list
+```
+
+---
+
+## T-124 CR-01 运行时验证（第 6 轮，2 条）
+
+- 来源：`docs/tasks/T-124-deployment.md` 第 6 轮「CR-01 运行时验证」Findings。
+- 日期：2026-12-04
+- 修复：T-124 第 7 轮（本地提交，未 push）。
+
+### BUG-015 默认 Caddyfile.local 仍指向 web:80，经代理访问前端 502（RV-01）
+
+- 严重度：高
+- 来源：CR-01 运行时验证（T-124 第 6 轮）
+- 状态：已修复待复验
+- 修复摘要：`config/caddy/Caddyfile.local` 改为 `reverse_proxy web:8080`。全仓库搜索 `web:80` 的残留引用，除该处外没有其他配置文件引用，详见 T-124 第 7 轮记录。
+- 现象原文：
+
+```
+web 已改监听 8080，`Caddyfile.prod` 已同步成 `web:8080`，但 `Caddyfile.local` 第 13 行仍是 `reverse_proxy web:80`。而 `.env.prod.example` 与 `compose.prod.yaml` 默认使用的正是 `Caddyfile.local`，所以按默认配置起栈后前端页面返回 502（API 路径正常）。
+```
+
+### BUG-016 uploads 卷已有数据且属 root 时，uid 101 写入 Permission denied（RV-02）
+
+- 严重度：中
+- 来源：CR-01 运行时验证（T-124 第 6 轮）
+- 状态：已修复待复验
+- 修复摘要：`compose.prod.yaml` 新增一次性 root 服务 `uploads-init`（`chown -R 101:101 /data/uploads`），migrate / api / worker 以 `service_completed_successfully` 依赖它；`docs/ops/deploy.md` 补充说明。Helm 路径未改，原因见 T-124 第 7 轮记录。
+- 现象原文：
+
+```
+镜像只对镜像内 `/data/uploads` 做了 `chown`，Docker 仅在首次挂载**空**卷时才把该属主复制进去。已有数据且属 root 的 `uploads` 卷（例如此前以 root 运行的镜像用过的卷）在升级到 `USER 101` 后无法写入。已复现；一次性 `docker run --user 0 ... chown -R 101:101 /data/uploads` 后写入恢复。新装不受影响。
 ```
 
 ---

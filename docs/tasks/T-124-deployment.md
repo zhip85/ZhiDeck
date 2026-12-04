@@ -340,3 +340,75 @@
 - 主栈：8 个容器名称与 ID 与开工快照一致，StartedAt 与重启次数不变，卷与网络列表与快照一致，`curl http://127.0.0.1:5173` 返回 200。全程未对主栈任何容器、卷、网络执行操作。
 - 保留未删：镜像 `beework-prodsmoke-{api,worker,migrate}:latest`、`beework-web-prod:latest`，以及 `/tmp/beework-prodsmoke/`（含一次性随机密钥的 `env.prod`，权限 600）。`compose.prod.yaml` 里 web 的 `image: beework-web-prod` 不带项目名前缀，所以该镜像标签不属于 `beework-prodsmoke` 项目。
 - 不推送；本轮没有改任何代码，只追加本记录。
+
+### 第 7 轮
+
+- 阶段：返修（修复第 6 轮 CR-01 运行时验证发现的 RV-01、RV-02，对应 BUG-015、BUG-016）
+- 执行者：Agent（本地 CLI 会话）
+- 日期：2026-12-04
+- 结论：RV-01、RV-02 均已修复并复现验证通过；BUG-015、BUG-016 状态改为「已修复待复验」。Helm 路径未改（原因见下），`Caddyfile.prod` 只做了语法校验，未实测。建议状态转「待复验」。看板与 `docs/development-status.md` 按任务指示本轮未改，由负责人同步。
+
+#### 改动
+
+修复提交 `adaed7b`（T-124 第7轮）：`compose.prod.yaml`、`config/caddy/Caddyfile.local`、`docs/ops/deploy.md`；文档提交含 `docs/tasks/BUGS.md` 与本记录。无后端代码改动，无迁移。
+
+**RV-01：`web:80` 残留（BUG-015）**
+
+全仓库（排除 node_modules、.git、.venv）按 `web:80`、`targetPort/containerPort: 80`、`listen 80`、`EXPOSE 80`、`80:80`、`port: 80` 等多个模式搜索，逐个核对：
+
+| 位置 | 处理 | 原因 |
+|---|---|---|
+| `config/caddy/Caddyfile.local:13` `reverse_proxy web:80` | **已改为 `web:8080`** | web 容器监听 8080（`frontend/nginx.prod.conf` `listen 8080`），这是唯一的真残留；它是 `compose.prod.yaml` 与 `.env.prod.example` 的默认 Caddyfile |
+| `config/caddy/Caddyfile.prod:19、38` | 不改 | 已是 `web:8080` |
+| `compose.prod.yaml:68` `"80:80"` | 不改 | proxy 自己对外的 HTTP 端口，不是 web |
+| `deploy/helm/beework/values.yaml:174` `service.web.port: 80` | 不改 | Service 对外端口；`deployment-web.yaml` 的 Service `targetPort: http` 指向容器 8080（`helm template` 渲染已核对），Ingress 使用 Service 端口，链路正确 |
+| `deployment-web.yaml:39` `containerPort: 8080` | 不改 | 已正确 |
+| `docs/tasks/T-124-deployment.md` 第 6 轮中的 `web:80` | 不改 | 历史记录，按规则只追加不改写 |
+| `docs/ops`、`scripts`、`ops`、`README.md`、`.env.prod.example` | 无命中 | 没有同类引用 |
+
+**RV-02：uploads 卷属主（BUG-016）**
+
+- `compose.prod.yaml` 新增 `uploads-init`：`postgres:17-alpine`（本文件已使用的镜像，无新依赖）、`user: "0:0"`、`chown -R 101:101 /data/uploads`、`restart: "no"`；`cap_drop: ALL`，只加回 `CHOWN`、`DAC_OVERRIDE`、`FOWNER`（实测足够）。`migrate`、`api`、`worker` 均以 `service_completed_successfully` 依赖它。每次 `up` 都会运行，幂等。
+- `docs/ops/deploy.md`：「启动与升级」补 `uploads-init` 说明；「数据与密钥」补 uploads 属主与 Helm 说明。
+- **Helm 未改**：chart 没有为 `/data/uploads` 声明任何卷（`helm template` 输出中无 `volumes`、`volumeMounts`、PVC、emptyDir），Pod 内该目录只是镜像层，属主已由镜像的 `chown` 保证，不存在 root 属主旧卷问题；`values.yaml` 默认 `config.objectStore: s3`。给无卷的 chart 硬加 initContainer 没有对象，所以不改，已在 `deploy.md` 写明。若以后加 PVC，`podSecurityContext.fsGroup: 101` 由 kubelet 修正属主，不支持 fsGroup 的卷类型才需要 initContainer。
+- **开发 `compose.yaml`（只读检查，未改）**：api、worker 与生产共用 `backend/Dockerfile`，`knowledge_uploads` 同样挂 `/data/uploads`，无 `user:` 覆盖。运行中的主栈 api、worker 容器是 root（`id` 为 uid=0），`knowledge_uploads` 卷内 `/data/uploads` 及其内容属 `0:0`。结论：现在没问题（root 可写）；但主栈今后若用新 Dockerfile（`USER 101`）重建，会遇到与 RV-02 同类的写入失败。**这是有隐患，未处理**，需另行决定是给开发 compose 加同样的 init 服务，还是重建前手动 chown。注：试图用 `docker image inspect` 取镜像的 User 字段时模板报错，没有取到，这个结论依据的是运行中容器的 `id` 输出。
+
+#### 验证证据
+
+隔离冒烟：项目 `beework-prodsmoke`，端口 127.0.0.1:18080/18443（沿用第 6 轮 override），环境文件 `/tmp/beework-prodsmoke/env.prod`，`up -d --no-build` 复用第 6 轮镜像。
+
+| 验证点 | 结果 | 证据 |
+|---|---|---|
+| 静态：`docker compose config -q` | 通过 | rc=0；展开结果里 `uploads-init` 与 migrate/api/worker 的依赖正确 |
+| 静态：Caddyfile.local、Caddyfile.prod 语法 | 通过 | `caddy:2.8.4-alpine` 的 `caddy validate`，两份均 `Valid configuration`。**Caddyfile.prod 未实际运行**（on-demand TLS 需公网域名） |
+| 静态：`helm lint` / `helm template` | 通过 | `alpine/helm:3.16.2`；lint 0 failed（仅提示缺 icon）；template rc=0；chart 未改 |
+| RV-02 对照（修复前路径） | 复现 | 造非空 root 属主卷（含 `existing.txt`、`tenants/t1/a.bin`，属主 0:0，755）：`--user 101:101` `touch` 返回 `Permission denied` |
+| RV-02 旧卷走新部署路径 | 通过 | `uploads-init` 与 migrate 退出码 0，api healthy；api、worker（uid 101）内：卷与旧文件属主均为 101:101，旧内容 `old` 完好，`touch`、`mkdir -p`、覆盖写旧文件均成功 |
+| RV-02 新装空卷路径 | 通过 | `down -v` 后从零 `up`：`uploads-init` 与 migrate 退出 0，api healthy；卷属主 101:101，api、worker 内写入与建子目录成功 |
+| 幂等 | 通过 | 旧卷场景里 `up` 被误执行了两次（我一次回复里输出了两个命令块，CLI 都执行了），第二次 `uploads-init` 在已修复的卷上重跑，退出 0，数据与属主不变；这是计划外但有效的重跑证据 |
+| RV-01 经代理访问前端 | 通过 | `https://localhost:18443/` 返回 200 并给出 index.html（旧卷场景与新装场景各一次）；`/health/ready` 经代理 200；HTTP 18080 返回 308 跳转 https |
+| 代理日志 | 无错误 | 唯一命中是 `stapling OCSP` warn（本地自签证书无 OCSP 服务），不是代理错误；我最初的 grep 因匹配 `error` 字段名才命中它 |
+
+#### 测试
+
+- 后端静态检查：`ghcr.io/astral-sh/ruff:0.14.0` 容器跑 `ruff check .`，All checks passed（本机无 uvx）。
+- 全量：`./scripts/test-postgres.sh`，**Ran 2143 tests in 518.050s，OK，TEST_RC=0**（含迁移升降级与 `alembic check`）。测试在工作树上跑，本轮没有后端代码改动。
+- 定向：`test_deployment`、`test_custom_domains`、`test_security_hardening`、`test_object_store`，Ran 57 tests，OK。输出中的 `ScannerUnavailable` 与 `infected upload quarantined` 是用例里故意触发的日志，不是失败。
+- 无效项（如实记录）：定向测试前两次失败都是我调用有误。第一次把输出里被遮蔽的占位串当连接串，SQLAlchemy 解析失败；第二次用 `tests.xxx` 包路径，`test_object_store` 里的 `import test_knowledge_documents` 找不到（需要 `tests/` 在 `sys.path`，全量用 `discover -s tests` 所以没问题），2 个 error。均未涉及被测代码；改用脚本里的 `TEST_URL` 并设置 `PYTHONPATH=/app/src:/app/tests` 后通过。
+- 全量测试脚本只在主栈 postgres 内建、删一次性库 `beework_test`，并用 `docker compose run --rm` 起一次性容器，没有重启主栈常驻服务；跑完无 `api-run` 残留容器。
+
+#### 未验证
+
+- `Caddyfile.prod` 的真实运行（含 on-demand TLS）：只做了语法校验。
+- Helm：没有集群，`helm install` 与 Pod 实际拉起未验；Helm 路径的 RV-02 结论依据是 chart 无卷声明，不是实测。
+- 没有原样运行 `scripts/check_prod_compose.sh`；冒烟用的是等价的 curl 检查，管理员存在性与单租户检查本轮没跑。
+- 只验证了 linux/arm64；没有浏览器打开页面，没有登录或做写操作；worker 只确认容器 Up，没看其日志。
+- 大体量 uploads 卷上每次部署 `chown -R` 的耗时没有测（测试卷只有几个文件）。
+- 开发 `compose.yaml` 的同类隐患只做了只读检查，未处理。
+
+#### 清理与主栈核对
+
+- 冒烟项目 `down -v`（只作用于 `beework-prodsmoke` 项目，卷名均带该前缀）：无残留容器、卷、网络；`docker ps -a` 无 `prodsmoke`、`api-run` 容器。
+- 主栈 8 个容器 ID、StartedAt、重启次数、卷、网络与本轮开工前快照逐项 diff 为空；`curl http://127.0.0.1:5173` 返回 200。全程没有对主栈容器、卷、网络执行重启、重建或删除。
+- 保留未删：镜像 `beework-prodsmoke-{api,worker,migrate}:latest`、`beework-web-prod:latest`，以及 `/tmp/beework-prodsmoke/`（含随机密钥 `env.prod`，权限 600）。
+- 不 push。

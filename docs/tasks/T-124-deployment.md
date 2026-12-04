@@ -412,3 +412,55 @@
 - 主栈 8 个容器 ID、StartedAt、重启次数、卷、网络与本轮开工前快照逐项 diff 为空；`curl http://127.0.0.1:5173` 返回 200。全程没有对主栈容器、卷、网络执行重启、重建或删除。
 - 保留未删：镜像 `beework-prodsmoke-{api,worker,migrate}:latest`、`beework-web-prod:latest`，以及 `/tmp/beework-prodsmoke/`（含随机密钥 `env.prod`，权限 600）。
 - 不 push。
+
+### 第 7 轮补充：开发栈同类隐患处理
+
+- 阶段：返修补充（处理第 7 轮「未验证」与 RV-02 小节中遗留的开发 `compose.yaml` 同类隐患）
+- 执行者：Agent（本地 CLI 会话）
+- 日期：2026-12-04
+- 结论：已处理并在隔离环境验证通过。第 7 轮中「开发 compose.yaml 的同类隐患……未处理」一条（第 374 行、第 407 行）是当时的状态，历史记录不改写，以本节为准。对运行中的主栈没有任何操作，改动要到下次重建或 `up` 主栈时才生效。看板与 `docs/development-status.md` 本补充未改，由负责人同步。
+
+#### 改法
+
+只改 `compose.yaml`（净增 25 行，无删除，无其他内容改动）：
+
+- 新增 `uploads-init`：与 `compose.prod.yaml` 同款——`postgres:17-alpine`（开发栈 `litellm-db-init` 已在用，无新依赖）、`user: "0:0"`、`entrypoint: ["sh", "-c"]`、`command: ["chown -R 101:101 /data/uploads"]`、`restart: "no"`、`cap_drop: ALL` 后只加回 `CHOWN`、`DAC_OVERRIDE`、`FOWNER`。与生产唯一的区别是挂载的卷名：`knowledge_uploads:/data/uploads`（生产是 `uploads`）。
+- `api` 与 `worker` 的 `depends_on` 各加 `uploads-init: condition: service_completed_successfully`。
+- 没有给 `migrate` 加依赖：开发栈没有 `migrate` 服务，迁移在 `api` 的启动命令里执行。
+- 没有改 `web`、`mailpit`、`litellm`、`postgres`、`valkey` 及各 profile 服务。
+
+#### 验证证据
+
+| 验证点 | 结果 | 证据 |
+|---|---|---|
+| 静态：`docker compose -f compose.yaml config -q` | 通过 | rc=0；服务列表含 `uploads-init` |
+| 渲染后依赖 | 通过 | 展开后 `api`、`worker` 的 `depends_on` 都含 `uploads-init: service_completed_successfully`（`required: true`），原有的 postgres、valkey（worker 还有 api）依赖保留 |
+| 对照（无 init） | 复现 | 隔离命名卷里预置 root 属主（0:0）的非空内容（`existing.txt`、`tenants/t1/a.bin`）。`--user 101:101` 的 `touch` 返回 `Permission denied`，rc=1 |
+| 经 init，旧卷 | 通过 | 最小隔离 compose（项目 `t124-uploads-verify`）：`uploads-init` 段用脚本从 `compose.yaml` 原样抽出，再加一个 uid 101 的消费容器，依赖条件同为 `service_completed_successfully`。`uploads-init` 退出码 0；消费方看到卷和旧文件属主都是 101:101，旧内容 `old` 完好，`touch`、`mkdir -p`、新建文件、覆盖写旧文件均成功（`WRITE_OK`，rc=0）；root 视角核对修复后卷内全部属主为 101:101 |
+| 幂等 | 通过 | 第二次运行：`uploads-init` 再次退出 0，属主与数据不变（读到上一轮覆盖写的 `changed`），消费方写入成功 |
+| 拆净 | 通过 | `down -v --remove-orphans` 并删除预置卷；无 `t124` 开头的容器、卷、网络残留 |
+| 主栈不受影响 | 通过 | 前后快照对比：8 个容器的 ID、StartedAt、重启次数逐项一致；卷与网络列表一致；`curl http://127.0.0.1:5173` 返回 200 |
+
+验证脚本留在 `/tmp/t124-uploads-verify/run.sh`（不在仓库内）。
+
+#### 生效时机
+
+本次只改了文件，没有重建或重启主栈。主栈当前的 api、worker 仍是旧容器（root 运行），不受影响。下次对开发栈执行 `docker compose up`（含重建）时，`uploads-init` 会先跑一遍，再启动 `api`、`worker`，所以今后用新 Dockerfile（`USER 101`）重建时，`knowledge_uploads` 卷会自动修正属主，不用手动 chown。
+
+#### 未验证
+
+- 没有在真实开发栈上跑过：没有对真实的 `knowledge_uploads` 卷执行 `uploads-init`，也没有用新镜像重建 api/worker。隔离验证用的是 `postgres:17-alpine` 消费容器，不是真实 api/worker 镜像。
+- 没有验证 `compose.yaml` 改动后，下次 `up` 是否会因配置变化重建 api/worker（`depends_on` 变化是否改变服务配置哈希，未实测）。
+- 隔离验证用的是外部命名卷，不是 compose 自己管理的 `knowledge_uploads` 卷。属主复制规则对两者相同，但没有逐一实测。
+- 大体量卷上 `chown -R` 的耗时没测。
+- 只验证了本机（macOS）Docker；没有登录或做写操作。
+
+#### 无效项（如实记录）
+
+- 隔离脚本第一次执行前套了 `timeout`，macOS 没有该命令，在脚本开始前就退出（rc=127），没有碰 Docker，无副作用；去掉后重跑。
+- 第一次渲染检查的 awk 范围只覆盖 `uploads-init` 到 `valkey`，没有包含 api、worker，所以又单独补查了两者展开后的 `depends_on`（见上表）。
+
+#### 清理与提交
+
+- 主栈与上文快照一致，见验证表。
+- 本地提交，不 push。

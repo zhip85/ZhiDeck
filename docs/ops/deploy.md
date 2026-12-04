@@ -59,7 +59,7 @@ docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
 
 若迁移失败，API 不会启动。保留旧镜像和数据库备份，按对应版本迁移的降级能力处理，不要直接删除数据卷。
 
-`uploads-init` 是一次性服务（root 运行，只对 `uploads` 卷执行 `chown -R 101:101 /data/uploads` 后退出）。API、Worker 与 `migrate` 以 uid 101 运行，必须等它成功后才启动。原因：Docker 只会在首次挂载**空**卷时把镜像内的属主复制进去；曾被旧版（root 运行）镜像写入过的 `uploads` 卷仍属 root，升级后 uid 101 会写入失败（BUG-016）。该步骤幂等，每次 `up` 都会运行一遍，对已正确的卷无副作用，新装空卷同样适用。卷里文件很多时，首次 chown 会多花一点时间。
+`uploads-init` 是一次性服务（root 运行，只对 `uploads` 卷执行 `chown -R 101:101 /data/uploads` 后退出）。API、Worker 与 `migrate` 以 uid 101 运行，必须等它成功后才启动。原因：Docker 只会在首次挂载**空**卷时把镜像内的属主复制进去；曾被旧版（root 运行）镜像写入过的 `uploads` 卷仍属 root，升级后 uid 101 会写入失败（BUG-016）。该步骤幂等，每次 `up` 都会运行一遍，对已正确的卷无副作用，新装空卷同样适用。卷里文件很多时，首次 chown 会多花一点时间。开发栈 `compose.yaml` 没有单独的部署章节；它的 `api`、`worker` 与生产共用 `backend/Dockerfile`，`knowledge_uploads` 卷也有同款 `uploads-init`，下次重建开发栈 api/worker 时自动生效。
 
 ## Kubernetes / Helm
 

@@ -13,7 +13,7 @@ from beework.models import Membership, User
 
 TENANT_DEPENDENCIES = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
 # What an employee may reach: the portal's own surface and their own session / notifications.
-EMPLOYEE_PREFIXES = ("/api/v1/portal/me/", "/api/v1/notifications", "/api/v1/_probe")  # _probe: routes other test modules add
+EMPLOYEE_PREFIXES = ("/api/v1/portal/me/", "/api/v1/cross-end/", "/api/v1/notifications", "/api/v1/_probe")  # _probe: routes other test modules add
 
 
 def depends_on_tenant(dependant) -> bool:

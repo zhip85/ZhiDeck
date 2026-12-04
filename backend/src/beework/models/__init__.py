@@ -846,6 +846,7 @@ from beework.models import (  # noqa: E402,F401
     channels,
     components,
     conversations,
+    cross_end,
     custom_domains,
     dashboard,
     evaluations,

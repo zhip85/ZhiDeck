@@ -20,6 +20,7 @@ from beework.auth import (
     require_tenant_roles,
 )
 from beework.config import settings
+from beework.cross_end_service import revoke_confirmations
 from beework.custom_domain_service import origin_is_allowed
 from beework.db import get_db
 from beework.entitlements import CONSOLE_FREE_ROLES, quota_limit, seat_usage
@@ -634,6 +635,10 @@ def change_member_status(
         ).update({"revoked_at": now}, synchronize_session=False)
         # SET-013: a suspended member's personal API keys stop working at once.
         revoke_keys_of_user(db, membership.tenant_id, target_user.id, "member_suspended")
+        # T-187/SV-02: a suspended member's pending and approved device confirmations are revoked in the same transaction.
+        revoke_confirmations(
+            db, tenant_id=membership.tenant_id, reason="member_suspended", actor_user_id=membership.user_id, user_id=target_user.id,
+        )
     db.add(
         AuditEvent(
             tenant_id=membership.tenant_id,
@@ -694,6 +699,9 @@ def remove_member(
         AuthSession.revoked_at.is_(None),
     ).update({"revoked_at": datetime.now(UTC)}, synchronize_session=False)
     revoke_keys_of_user(db, membership.tenant_id, target_user.id, "member_removed")
+    revoke_confirmations(
+        db, tenant_id=membership.tenant_id, reason="member_removed", actor_user_id=membership.user_id, user_id=target_user.id,
+    )
     db.add(
         AuditEvent(
             tenant_id=membership.tenant_id,

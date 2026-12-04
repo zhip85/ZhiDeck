@@ -191,7 +191,8 @@
 
 - 严重度：高
 - 来源：CR-01 运行时验证（T-124 第 6 轮）
-- 状态：已修复待复验
+- 状态：已关闭
+- 关闭依据：026 验收通过（2026-12-04），commit 09c1c92。
 - 修复摘要：`config/caddy/Caddyfile.local` 改为 `reverse_proxy web:8080`。全仓库搜索 `web:80` 的残留引用，除该处外没有其他配置文件引用，详见 T-124 第 7 轮记录。
 - 现象原文：
 
@@ -203,7 +204,8 @@ web 已改监听 8080，`Caddyfile.prod` 已同步成 `web:8080`，但 `Caddyfil
 
 - 严重度：中
 - 来源：CR-01 运行时验证（T-124 第 6 轮）
-- 状态：已修复待复验
+- 状态：已关闭
+- 关闭依据：026 验收通过（2026-12-04），commit 09c1c92。
 - 修复摘要：`compose.prod.yaml` 新增一次性 root 服务 `uploads-init`（`chown -R 101:101 /data/uploads`），migrate / api / worker 以 `service_completed_successfully` 依赖它；`docs/ops/deploy.md` 补充说明。Helm 路径未改，原因见 T-124 第 7 轮记录。
 - 现象原文：
 

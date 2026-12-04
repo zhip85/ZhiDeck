@@ -517,3 +517,16 @@
 - 主栈与开工前快照逐项对比：容器 ID、StartedAt、重启次数、卷、网络均无差异；`docker ps` 共 8 个在跑；`curl http://127.0.0.1:5173` 返回 200。全程没有对主栈容器、卷、网络执行重启、重建或删除。
 - 保留未删：镜像 `beework-prodsmoke-{api,worker,migrate}:latest`、`beework-web-prod:latest`，以及 `/tmp/beework-prodsmoke/`（含随机密钥 `env.prod`，权限 600）。
 - `docs/tasks/BUGS.md` 未改，BUG-015 仍是「已修复待复验」。不 push。
+
+### 第 8 轮验收（026）
+
+- 阶段：验收（复验 023 的 F-01、F-02）
+- 执行者：026 验收 Agent；本节由本地 CLI 会话据 `done/026-accept-round8.result` 记账
+- 日期：2026-12-04
+- 复验对象：本地 `task/T-124-deployment` 的 `09c1c92`
+- 结论：**通过（高危清零）**
+- F-01（高）：已修复。`deploy.md` 单机升级在 `up -d --build` 后要求执行 `up -d --force-recreate --no-deps proxy` 并检查 proxy 状态和前端根路径；通读未发现另一条只构建就结束的单机升级路径。第 8 轮证据链完整（旧配置 502 → 常规 `up -d` 后仍 502、容器 ID 与 config-hash 未变 → 强制重建后容器 ID `77b3adec…` 变为 `0df65141…`、前端 200），旧版与新版 Caddyfile 的 SHA-256 前缀经独立计算与记录一致。测试使用本机 override，未覆盖正式域名与 `Caddyfile.prod`，记录中已交代。
+- F-02（低）：核心措辞已修复（幂等、`chown -R` 刷新 ctime、内容与 mtime 不变、大卷耗时未测）。遗留一处非阻塞措辞：「每次 `up` 都会运行」范围过宽，`up --no-deps proxy` 不会运行 `uploads-init`；本轮不改，不阻塞关单。
+- R-01（信息）：记录一致。提交只改了 `deploy.md` 并追加第 8 轮记录，无记录外改动。
+- 未重跑项：026 在只读沙箱中运行，`git fetch origin` 无法写入 `FETCH_HEAD`，也无法连接 Docker socket，因此容器与后端测试未重跑；结论依据提交 diff 与第 8 轮记录。全量 2143 项、定向 57 项均来自第 7 轮，第 8 轮无全量或定向回归重跑记录。
+- 状态联动：BUG-015、BUG-016 据本次验收改为「已关闭」（见 `docs/tasks/BUGS.md`）。看板与 `docs/development-status.md` 本次记账未改，由负责人同步。不 push。

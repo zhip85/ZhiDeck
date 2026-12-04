@@ -882,3 +882,8 @@ from beework.models import (  # noqa: E402,F401
     webhooks,
 )
 from beework.models.custom_domains import TenantCustomDomain  # noqa: E402,F401
+from beework.models.device_tasks import (  # noqa: E402,F401
+    DeviceTask,
+    DeviceTaskEvent,
+    WorkbenchDevice,
+)

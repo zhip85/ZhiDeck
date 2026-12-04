@@ -25,7 +25,7 @@
 
 | 编号 | 交付物 | 期次 | 本仓前置 | 外部条件 | 状态 |
 |---|---|---|---|---|---|
-| T-188/SV-01 | 服务端跨端任务协议 | MVP | — | — | 待开发 |
+| T-188/SV-01 | 服务端跨端任务协议 | MVP | — | — | 待验收 |
 | T-188/JA-01 | 派活、确认、结果与审计联验 | MVP | T-188、T-190、T-199、T-201、T-188/SV-01、T-187/SV-02 | — | 待开发 |
 | T-188/JA-03 | 设备重连与去重联验 | MVP | T-188、T-188/SV-01、T-189/WB-04-A、T-201 | — | 待开发 |
 
@@ -58,3 +58,21 @@
 - 日期：2026-12-04
 - 结论：规格与看板已按新版 PLAN 同步，待文档复验；业务任务状态保持待开发。
 - 记录：更新本页范围、依赖、分期和验收要求。仅文档，无迁移或接口实现，无真实第三方引擎实跑。
+
+### 第 2 轮（T-188/SV-01）
+
+- 阶段：开发（子交付物 T-188/SV-01 服务端跨端任务协议）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-04
+- 结论：开发完成，定向测试与 ruff 通过；状态由待开发改为待验收。JA-01 / JA-03 联验、真实设备端、SV-02 确认凭据均未做，见下方未完成项。
+- 记录：
+  - 分支 `task/T-188-sv01`，基线 main `755dfa8`（代码基线 `34b4fe1`）。迁移 `0100_device_tasks`（上游 `0099_mcp_stdio`），可升降级，`alembic check` 无差异。新表：`workbench_devices`、`device_tasks`、`device_task_events`，均带租户列与租户内复合唯一键。
+  - 新增文件：`device_task_service.py`、`api/device_tasks.py`（门户侧）、`api/device_channel.py`（设备侧 HTTP 与 WebSocket）、`models/device_tasks.py`、`schemas/device_tasks.py`、迁移、`tests/test_device_tasks.py`、`tests/test_device_tasks_postgres.py`。修改：`models/__init__.py`、`api/__init__.py`、`worker/runner.py`、`worker/scheduler.py`（新增定时作业 `device_tasks.expire`）、`tests/test_worker.py`（作业数 25 改 26，并补作业名）。
+  - 门户侧接口 `/api/v1/device-tasks`：`GET /state-machine`、`GET /devices`、`GET ''`（分页、过滤、仅本人）、`POST ''`（需 CSRF，幂等键，指定唯一目标设备）、`GET /{id}`、`POST /{id}/cancel`（仅下发前可取消）。设备侧 `/api/v1/device`：`POST /heartbeat`、`GET /tasks/pending`、`POST /tasks/{id}/events`、`WS /channel`。协议版本 1，状态机版本 1，共 11 个状态，终态不可再迁移。
+  - 结果协议：事件按 (任务, 尝试, seq) 去重；同结果换 seq 只记一次；冲突终态只保留一个；未下发任务的结果被拒；尝试号不符被拒；设备确认后才回 ACK（事务提交后）；重连重投不开新尝试；已撤销设备的未完成任务被关闭，不重跑。
+  - 审计：每次状态变化与状态机事务同提交，动作含 `device_task.submitted / queued / dispatched / started / confirmation_required / result_recorded / needs_review / rejected / cancelled / expired / device_registered / device_revoked / device_token_rotated`，另有被拒请求的审计（如 `submit_rejected`、`event_rejected`）。
+  - 权限与隔离：门户接口走 `get_tenant_membership`，写操作加 `require_csrf`；只能看和操作自己的任务与设备；跨租户与他人任务返回 404；设备令牌失效、撤销或成员失效返回 401（`device.unauthorized`）。
+  - 验证：`ruff 0.14.0 check .` 通过；`test_device_tasks` 21 项 + `test_worker` 18 项共 39 项通过（SQLite）；`test_device_tasks_postgres` 4 项通过（PostgreSQL：并行同键提交只建一个任务、并行提交序号不重复、同结果不同 seq 只接受一次、冲突终态只留一个）；迁移升降级与 `alembic check` 在 PostgreSQL 上通过。按指示未跑后端全量与前端检查。
+  - 开发中发现并修复的缺陷：`channel_valid` 原先用 `Session.get`，会话提交后命中身份映射里的旧设备对象，通道永远看不到撤销或令牌轮换；已改为每次直接查列。对应用例 `test_the_channel_pushes_new_tasks_and_closes_when_the_device_is_revoked` 现在通过。
+  - 已知限制：从 `beework.schemas` 或 `beework.errors` 开头导入会触发主线本就存在的循环导入，`device_task_service` 因此从 `beework.api.conventions` 取 `ApiError`，`test_device_tasks.py` 先导入 `beework.api`。
+  - 未完成 / 存疑：① 未连真实设备端或 Tauri 客户端，无真实第三方引擎；协议只用夹具验证。② JA-01 门户派活联验、JA-03 设备重连联验未做，也依赖 SV-02 与 WB-04-A。③ 设备证书与许可（T-203/BC-01-A mTLS）未做，当前设备通道令牌是最小替身。④ 生效策略与执行前检查（BC-01-B / WB-04）、确认凭据本身（SV-02）不在本轮。⑤ 队列有效期 72 小时是 PLAN P-04 的建议值，待产品确认。⑥ `needs_review` 只到自动化终点，人工结论为后续交付。⑦ 看板 `docs/tasks/README.md` 在本分支没有 T-188 行（那些行只在计划分支 `task/T-186-208-plan-register`），本轮未改看板，计划分支合入后需把 T-188/SV-01 行同步为待验收。⑧ 本文件原样取自计划分支，该分支合入后两边会在本文件有冲突，保留双方内容即可。

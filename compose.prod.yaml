@@ -87,6 +87,26 @@ services:
       - "8080"
     restart: unless-stopped
 
+  # One-shot, runs as root: make the uploads volume writable by the non-root app user (uid/gid 101).
+  # Docker only copies the image's ownership into an EMPTY volume; a volume that already holds
+  # root-owned data (e.g. used by an older root image) would otherwise reject writes from uid 101 (BUG-016).
+  # Idempotent: re-running on an already-correct volume changes nothing, and an empty new volume is fine.
+  # Reuses postgres:17-alpine (already required by litellm-db-init); only busybox chown is needed.
+  uploads-init:
+    image: postgres:17-alpine
+    user: "0:0"
+    entrypoint: ["sh", "-c"]
+    command: ["chown -R 101:101 /data/uploads"]
+    volumes:
+      - uploads:/data/uploads
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    restart: "no"
+
   migrate:
     build:
       context: ./backend
@@ -97,6 +117,8 @@ services:
     volumes:
       - uploads:/data/uploads
     depends_on:
+      uploads-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       valkey:
@@ -115,6 +137,8 @@ services:
     volumes:
       - uploads:/data/uploads
     depends_on:
+      uploads-init:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
       postgres:
@@ -139,6 +163,8 @@ services:
     volumes:
       - uploads:/data/uploads
     depends_on:
+      uploads-init:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
       postgres:

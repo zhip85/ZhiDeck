@@ -59,6 +59,8 @@ docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
 
 若迁移失败，API 不会启动。保留旧镜像和数据库备份，按对应版本迁移的降级能力处理，不要直接删除数据卷。
 
+`uploads-init` 是一次性服务（root 运行，只对 `uploads` 卷执行 `chown -R 101:101 /data/uploads` 后退出）。API、Worker 与 `migrate` 以 uid 101 运行，必须等它成功后才启动。原因：Docker 只会在首次挂载**空**卷时把镜像内的属主复制进去；曾被旧版（root 运行）镜像写入过的 `uploads` 卷仍属 root，升级后 uid 101 会写入失败（BUG-016）。该步骤幂等，每次 `up` 都会运行一遍，对已正确的卷无副作用，新装空卷同样适用。卷里文件很多时，首次 chown 会多花一点时间。
+
 ## Kubernetes / Helm
 
 Chart 位于 `deploy/helm/beework/`，包含 API、Worker、Web、迁移 Job（`pre-install` / `pre-upgrade` Hook）、Service、Ingress、HPA、PDB 和 ServiceAccount。
@@ -141,7 +143,7 @@ MCP stdio 的启动命令由 Worker 以无 shell 方式执行，编辑 MCP 连�
 
 - `postgres_data` 保存 BeeWork 与 LiteLLM 数据。
 - `valkey_data` 保存 Valkey AOF。
-- `uploads` 保存单机模式上传文件。多主机部署前切换为 S3 兼容对象存储。
+- `uploads` 保存单机模式上传文件。多主机部署前切换为 S3 兼容对象存储。Compose 部署的属主由 `uploads-init` 保证为 101:101；Helm Chart 目前没有为 `/data/uploads` 声明任何卷，使用本地对象存储时该目录是 Pod 内的临时层（不跨副本、不随 Pod 重建保留），所以生产 Helm 部署应使用 `OBJECT_STORE=s3`。若后续给 Chart 加 PVC，`podSecurityContext.fsGroup: 101` 会让 kubelet 在挂载时修正属主（不支持 fsGroup 的卷类型才需要 initContainer）。
 - `caddy_data` 保存证书和 Caddy 状态。
 - `AUTH_SECRET`、`MODEL_CREDENTIALS_SECRET`、`LITELLM_SALT_KEY` 必须长期稳定并纳入安全备份。丢失后已有会话、模型凭证或 LiteLLM 凭证可能无法继续使用。
 - `.env.prod` 不提交 Git。生产环境应进一步迁移到云密钥管理或受控的 secrets 文件。

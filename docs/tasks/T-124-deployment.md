@@ -542,4 +542,4 @@
   - 现在做不了的环境 / 人工验收项已转入新任务 **T-185**（`docs/tasks/T-185-deployment-verification.md`，状态：待环境）：kind / k3d 的 `helm install` 冒烟、`Caddyfile.prod` 在正式域名与真实证书下运行、amd64 镜像构建、`check_prod_compose.sh` 干净环境原样复跑、单租户真实部署冒烟（计费与租户列表接口 404）、真实 DNS 下 CNAME + TXT 全流程、浏览器人工验收（需 Leo 本人）。原预计编号 T-125 已被「性能与容量验证」占用，故顺延为 T-185。
   - 验收标准第 1 条的 Helm 部分未打勾，已注明转 T-185；第 2 条（单租户 404）后端测试已覆盖，真实部署验证同样在 T-185。
   - 同步更新 `docs/development-status.md` 中 T-124 的状态，并登记 T-185 为待环境。
-  - 本次只改 T-124 任务文件、新任务文件与 `docs/development-status.md`；不 push 之外的任何服务操作，未碰 Docker。
+  - 本次只改 T-124 任务文件、新任务文件与 `docs/development-status.md`；本次只做了 git 操作（含 push），没有对任何服务做操作，未碰 Docker。

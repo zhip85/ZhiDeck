@@ -231,6 +231,7 @@ Code Review / 验收 findings 格式：
 | [T-182](./T-182-routing-real-engine-acceptance.md) | 路由真实链路验收与时序稳定性复核 | T-168 | 可用 LiteLLM/JEV、Langfuse | 已完成 | Codex | 2026-11-29 最终验收通过：恢复既有出站代理后真实评测 4/4（100%），正常 / 四进程压力分类成功且预算内；路径 A 页面 / Langfuse、完整网关、50 项针对性及同代码 1940 项全量通过；失败历史保留，最终文档已合入本地 main |
 | [T-183](./T-183-portal-builtin-agent.md) | 门户内置企业 AI：平台默认、企业逐项继承与覆盖、配置发布与兼容迁移 | T-010、T-025、T-093、T-141、T-143、T-149、T-151 | 真实 LiteLLM 对话模型与测试租户 | 已完成 | Codex | 2026-11-29 独立验收通过：两个 P2 接口 / 浏览器复验、1949 项全量及迁移升降级 / check、前端 / Ruff / 完整网关通过；真实 Gemini 对话、租户用量和 Langfuse 回读已核对；已合入本地 main，未推送 |
 | [T-184](./T-184-portal-agent-capabilities.md) | 门户内置企业 AI：企业资源授权与能力调度 | T-183、T-160、T-162、T-165、T-181 | 真实 LiteLLM / Dify / 工具服务 / Langfuse | 已完成 | Codex | 2026-11-30 独立验收通过：108 项相关 + 4 项 PG、新真实对话 / Chrome / 追踪通过；超时为受控回归，外部延迟补测未覆盖；已合入 main |
+| [T-185](./T-185-deployment-verification.md) | 部署环境验收（自 T-124 转入） | T-124 | 目标环境、正式域名与真实 DNS、Leo 本人浏览器验收 | 待环境 | | 2026-12-04 自 T-124 拆出：kind / k3d Helm 冒烟、Caddyfile.prod 真实证书、amd64 构建、干净环境 compose 冒烟、单租户真实部署、真实 DNS 全流程、浏览器人工验收 |
 
 **推荐顺序**：第一批 T-169（最轻）、T-160（地基）、T-163（并行）；第二批 T-161、T-162；第三批 T-164、T-165、T-168；渠道 T-166、T-167 随时可并行（T-041 渠道框架先行）。
 
@@ -277,7 +278,7 @@ Code Review / 验收 findings 格式：
 | [T-121](./T-121-object-storage-scan.md) | 对象存储适配与上传病毒扫描 | T-002 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-121-object-store`；S3 与 ClamAV 没有连过真实服务（只有 mock、离线 boto3 与假 clamd）；新增依赖 boto3 |
 | [T-122](./T-122-backup-restore.md) | 备份与恢复 | T-121、T-124 | — | 部分待验收 | | 已验收：演练 / RPO 120 秒 / 手册 / 重建任务（见任务文件）；**RTO、真实存储、PG17、真实引擎重建拆到 T-174** |
 | [T-123](./T-123-observability.md) | 平台可观测：指标、日志、告警与 SLO | T-002 | — | 已完成 | 2026-11-15 | 自带 Prometheus 导出（未用 OTel）；旅程探测与 Alertmanager 未做 |
-| [T-124](./T-124-deployment.md) | 部署：Helm、单机与私有化开关 | T-120、T-121、T-123 | — | 待复验 | deepseek-v4.1-flash-free（继续第 1 轮 Codex 切片） | 分支 `task/T-124-deployment`；第 2 轮 Code Review 的 CR-01~CR-09 已在第 3、4、5 轮全部返修，见任务文件；CR-03/CR-04 的浏览器与真实 DNS 行为待 Leo 浏览器验收 |
+| [T-124](./T-124-deployment.md) | 部署：Helm、单机与私有化开关 | T-120、T-121、T-123 | — | 已完成（代码与本地验证完成，环境验收转 T-185） | deepseek-v4.1-flash-free（继续第 1 轮 Codex 切片） | 分支 `task/T-124-deployment`；第 2 轮 Code Review 的 CR-01~CR-09 已在第 3、4、5 轮全部返修，见任务文件；CR-03/CR-04 的浏览器与真实 DNS 行为待 Leo 浏览器验收；环境 / 人工验收项已转 [T-185](./T-185-deployment-verification.md) |
 | [T-125](./T-125-performance-capacity.md) | 性能与容量验证 | T-124 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-126](./T-126-security-hardening.md) | 安全加固与供应链门禁 | — | — | 已完成（有条件） | GPT-5 | Web 安全头、供应链扫描、SBOM、IDOR 路由覆盖与安全文档已完成；Vite 构建期未修复漏洞见任务记录；2026-11-25 验收通过（安全头、路由守卫清单、CI 扫描配置与文档逐项核对）；**条件**：GitHub Actions 的 gitleaks / Trivy / SBOM / 镜像扫描需推送后首次实跑，例外 2027-01-31 到期 |
 | [T-127](./T-127-isolation-regions.md) | 增强 / 独享隔离与多区域部署 | T-124、T-120 | 企业客户需求 + 多区域拓扑决策 | 阻塞 | | 已决定 V1.0 只做共享隔离，本任务延后到 V1.0 之后 |

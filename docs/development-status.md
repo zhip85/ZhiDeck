@@ -13,6 +13,7 @@
 - 分支 `task/T-203-bc01a`（基线 main）。实现设备许可额度、按租户的设备 CA 与证书签发 / 吊销、握手校验及审计；新增权限 `devices:view/manage`，仅 `tenant_admin`，**待产品确认**。迁移 `0103_devices`（原 0100_devices，接在 0102_workbench_release 之后）。
 - 验证：`tests/test_devices.py` 12 项通过；一次性 PostgreSQL 17 上迁移升级 → `alembic check` → 降级 → 再升级通过；`ruff check .` 通过。受影响的 13 个测试模块在一次性 PostgreSQL 17 容器里共 264 项通过、0 失败（含 `test_devices` 12 项）。
 - 未连真实第三方引擎。遗留：吊销只在握手生效，任务令牌 401 与 P-01a/b 测量归 BC-01-B / WB-01；无 CRL / OCSP 与证书续期；真正的 mTLS 终止需部署侧配合；无前端界面（BC-01-C）；全量 `test-postgres.sh` 未跑。
+- BC-01-A 第 3 轮返修（059 A01/A02，待复验）：设备域新增 `POST /devices/login`，握手改认登录票据，不再依赖门户会话与 CSRF Cookie；握手与吊销共用租户锁并对证书行、通道行加行锁，吊销提交后握手必被拒。PostgreSQL 并发用例与 M3/M6 服务端计时证据（P-01a ≤ 5 秒，实测 0.015～0.039 秒）已补；真实 Caddy 联调、P-01b 客户端停用仍未做。
 
 ### T-203/BC-01-E-MVP 返修（2026-12-05，待复验，对应 052 验收 F05/F06）
 

@@ -1,9 +1,8 @@
 """Workbench device licence, certificate issuing / revoking and handshake (T-203/BC-01-A)."""
 
-from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,11 +20,9 @@ from beework.api.conventions import (
     paginate,
     require_platform_admin,
 )
-from beework.auth import get_tenant_membership, require_csrf
-from beework.cross_end_service import revoke_confirmations
+from beework.auth import _resolve_tenant_membership, require_csrf
 from beework.db import get_db
 from beework.models import AuditEvent, Membership, Tenant, User
-from beework.models.device_tasks import WorkbenchDevice
 from beework.models.devices import DeviceCertificate, DeviceLicense
 from beework.rbac import require_tenant_permission
 from beework.schemas.devices import (
@@ -34,6 +31,8 @@ from beework.schemas.devices import (
     DeviceIssueResponse,
     DeviceLicenseResponse,
     DeviceLicenseUpdate,
+    DeviceLoginRequest,
+    DeviceLoginResponse,
     DeviceResponse,
     DeviceRevokeRequest,
 )
@@ -135,47 +134,64 @@ def revoke_device(
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> DeviceCertificate:
-    lock_tenant(db, membership.tenant_id)
-    device = db.get(DeviceCertificate, device_id)
+    lock_tenant(db, membership.tenant_id)  # the handshake takes the same lock: from this commit on it sees the revocation (059 A02)
+    device = db.scalar(
+        select(DeviceCertificate).where(DeviceCertificate.id == device_id).with_for_update().execution_options(populate_existing=True)
+    )
     if device is None:
         raise ApiError(404, 'not_found', '未找到指定资源')
     ensure_resource_in_scope(membership, device, db)
     if device.status == 'revoked':
         raise ApiError(409, 'device.already_revoked', '该设备已被吊销')
-    now = datetime.now(UTC)
-    device.status, device.revoked_at, device.revoked_by = 'revoked', now, membership.user_id
-    device.revoke_reason = (payload.reason or '').strip() or None
     # The same transaction cuts the device off the task channel (055 A02): token gone, waiting tasks cancelled, started ones sent to
     # review, pending and approved confirmations of the device revoked. Nothing is left that the old certificate or token can use.
-    channel = db.get(WorkbenchDevice, device.id)
-    tasks_closed = 0
-    if channel is not None and channel.tenant_id == device.tenant_id:
-        tasks_closed = device_task_service.revoke_device(db, channel, membership.user_id, now)
-    confirmations_revoked = revoke_confirmations(
-        db, tenant_id=device.tenant_id, reason='device_revoked', actor_user_id=membership.user_id, device_id=device.id,
-    )
-    db.add(AuditEvent(
-        tenant_id=membership.tenant_id, actor_user_id=membership.user_id, target_user_id=device.user_id,
-        action='device.revoked',
-        details={
-            'device_id': str(device.id), 'device_name': device.name, 'revoked_at': now.isoformat(),
-            'tasks_closed': str(tasks_closed), 'confirmations_revoked': str(confirmations_revoked),
-            **({'reason': device.revoke_reason} if device.revoke_reason else {}),
-        },
-    ))
+    devices.revoke(db, device, actor_user_id=membership.user_id, reason=payload.reason)
     db.commit()
     return device
 
 
+# -- device side: sign-in identity and handshake (059 A01) -------------------------------------------------------------------
+
+
+@router.post('/devices/login', response_model=DeviceLoginResponse)
+def device_login(payload: DeviceLoginRequest, request: Request, db: Session = Depends(get_db)) -> DeviceLoginResponse:
+    """Sign-in on the device domain. The device domain only forwards ``/devices/login``, ``/devices/handshake`` and ``/device/*``, and the
+    portal's session and CSRF cookies belong to the portal host, so the handshake cannot lean on them. The user proves who they are
+    here (password, two-step code when the account has one) and gets a short-lived ticket for the handshake; no cookie is set."""
+    ip = request.client.host if request.client else None
+    user = devices.authenticate_login(db, payload.email, payload.password, payload.mfa_code, ip)
+    membership = _resolve_tenant_membership(
+        request, user, str(payload.tenant_id) if payload.tenant_id else None, db, writable_when_read_only=False,
+    )
+    ticket = devices.issue_login_ticket(user.id, membership.tenant_id)
+    db.add(AuditEvent(tenant_id=membership.tenant_id, actor_user_id=user.id, action='device.login', details={}))
+    db.commit()
+    return DeviceLoginResponse(
+        login_ticket=ticket, expires_in=devices.LOGIN_TICKET_MINUTES * 60, tenant_id=membership.tenant_id, user_id=user.id,
+    )
+
+
+def device_login_membership(
+    request: Request, authorization: str | None = Header(default=None), db: Session = Depends(get_db),
+) -> Membership:
+    """The signed-in user of the handshake: from the login ticket (``Authorization: Bearer``), never from a portal cookie. A bearer header
+    is not sent by a browser on its own, so no CSRF check applies."""
+    user_id, tenant_id = devices.read_login_ticket(device_task_service.bearer_token(authorization))
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        raise ApiError(401, 'device.login_required', '账号不可用，请重新登录')
+    return _resolve_tenant_membership(request, user, str(tenant_id), db, writable_when_read_only=False)
+
+
 @router.post('/devices/handshake', response_model=DeviceHandshakeResponse)
 def device_handshake(
-    membership: Membership = Depends(get_tenant_membership),
-    _: None = Depends(require_csrf),
+    membership: Membership = Depends(device_login_membership),
     db: Session = Depends(get_db),
     x_device_proxy_token: str | None = Header(default=None),
     x_device_cert: str | None = Header(default=None),
 ) -> DeviceHandshakeResponse:
-    """The device identity is the client certificate of the mutual-TLS connection (forwarded by the trusted proxy), never a body."""
+    """Who: the login ticket of the device domain. Which device: the client certificate of the mutual-TLS connection (forwarded by the
+    trusted proxy), never a body."""
     cert = devices.client_certificate(db, membership.tenant_id, membership.user_id, x_device_proxy_token, x_device_cert)
     device, token = devices.handshake(db, membership.tenant_id, membership.user_id, cert)
     return DeviceHandshakeResponse(

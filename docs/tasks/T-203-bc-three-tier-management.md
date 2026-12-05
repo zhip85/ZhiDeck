@@ -145,3 +145,37 @@
   - 改动文件：`backend/src/beework/{config,device_service}.py`、`api/devices.py`、`schemas/devices.py`、`backend/tests/test_devices.py`、`backend/tests/test_employee_role.py`（合并）、`backend/migrations/versions/0103_devices.py`（由 0100 改名）、`config/caddy/Caddyfile.{local,prod}`、`compose.prod.yaml`、`.env.example`、本文件与 `docs/development-status.md`。
   - 验证（一次性容器 `bw-sv01-tools:latest`，Python 3.12，SQLite，未碰主栈容器）：`ruff 0.14.0 check .` 通过；`test_devices` 运行 34 项通过（返修前 29 项，新增 5 项）；`test_employee_role` 14、`test_device_tasks` 24、`test_workbench_release` 8、`test_cross_end` 24、`test_tenant_auth` 37 项通过。
   - 遗留：① Caddy 配置未在真实 Caddy 上启动验证，也未做真实客户端证书的端到端联调。② 握手接口要求登录会话，而设备域名与门户域名不同，浏览器会话 cookie 不会随设备域名请求发送；设备域名如何携带用户会话（同父域 cookie、或设备侧换取一次性票据）需要部署与 WB-01 对齐，本轮没有改。③ M6 的 P-01a / P-01b 计时没有测量：吊销与通道令牌失效是同一事务，没有计时用例；客户端停用页归 WB-01。④ 通道的撤权钩子对「角色收窄」仍未接线，归 BC-01-B。⑤ 未跑 PostgreSQL 迁移升降级，见回执中 A05 的链验证。
+
+
+### BC-01-A 第 3 轮（返修，对应 059 复验 A01、A02）
+
+- 阶段：返修（059 复验 findings 逐条处理，仅 A01、A02）
+- 执行者：开发 Agent（本地 CLI 驱动，AWS Quick Balanced 模式）
+- 日期：2026-12-05
+- 结论：A01、A02 代码与定向测试已完成，状态改为待复验。真实 Caddy 与真实客户端证书的端到端联调仍未做（见遗留）。
+- 记录：
+  - **A01（已修复）**：设备域名原先只放行握手和任务通道，握手却依赖门户会话与 CSRF Cookie，而这两个 Cookie 只绑定门户主机。现在设备域有自己的登录身份入口：
+    - 新增 `POST /api/v1/devices/login`（邮箱、密码、可选两步验证码、可选 `tenant_id`）。校验与门户登录一致：IP 限流与账号锁定、密码（未知邮箱同耗时）、强制 SSO、两步验证码（防重放）、受限账号。通过后只返回 2 分钟有效、绑定用户与租户的登录票据（JWT，`typ=device_login`，密钥由 `auth_secret` 派生）。不建立门户会话，不设置任何 Cookie。写 `device.login` 审计，失败写 `auth.login_failed` / `auth.mfa_failed`。
+    - `POST /devices/handshake` 改为只认 `Authorization: Bearer <login_ticket>`，不再依赖 `get_tenant_membership` 与 `require_csrf`，也就不读门户会话和 CSRF Cookie。票据复用 `_resolve_tenant_membership`，因此成员状态、租户停用与只读、IP 白名单、白标域名仍然生效。设备由 mTLS 客户端证书（`X-Device-Cert` + `X-Device-Proxy-Token`）决定，这一段未改。
+    - `config/caddy/Caddyfile.prod` 设备域放行路径加入 `/api/v1/devices/login`。
+  - **A02（已修复）**：竞态原因是握手读到 `active` 后，吊销先提交，握手随后仍写回 `token_hash`。修法：
+    - 握手先 `lock_tenant`，再对证书行和通道行加 `FOR UPDATE` 并 `populate_existing` 重读，之后才检查状态和写令牌。
+    - 吊销接口先 `lock_tenant`，再对证书行 `FOR UPDATE` 重读，并在同一事务内吊销通道、清令牌、取消任务、撤销确认，持锁到提交。逻辑抽成 `device_service.revoke`。
+    - 因此握手要么在吊销事务之前完成（令牌随即被吊销事务清除），要么在吊销提交之后开始并读到 `revoked`，必被拒。不存在吊销提交后仍写令牌的窗口。
+  - **M3/M6 计时证据**：
+    - `test_after_the_revocation_commit_the_handshake_is_refused_and_timed`（SQLite，全链路）：吊销提交后握手 401 `device.revoked`；旧令牌访问 `heartbeat` 与 `tasks/pending` 均 401（M3）；通道状态 `revoked` 且无令牌；记录 `revoked_at` 与首次被拒时间 `disabled_reported_at`，间隔 0.039 秒，断言 ≤ P-01a 的 5 秒。
+    - `test_devices_postgres.py`（真实 PostgreSQL 17，两个用例）：
+      1. 吊销事务未提交时启动握手，握手必须阻塞等待（1.5 秒后线程仍存活），提交后被拒，401 `device.revoked`，提交到拒绝耗时 0.015 秒，断言 ≤ 5 秒，且通道无令牌。
+      2. 8 路并行（1 个吊销加 7 个握手），无论顺序，最终通道为 `revoked` 且无令牌，之后再握手 401。
+  - 新增/改写测试：握手辅助函数改为「设备域登录 → 票据 → 握手」，全程不带门户 Cookie，并断言握手不设置任何 Cookie。新增：门户会话和 CSRF 不能当作握手身份（含把会话令牌当票据）、登录失败 / 限定租户 / 两步验证码缺失 / 票据过期 / 账号停用后票据失效。既有握手用例全部改走设备域登录。
+  - 改动文件：`backend/src/beework/{device_service.py,api/devices.py,schemas/devices.py}`、`backend/tests/{test_devices.py,test_devices_postgres.py}`、`config/caddy/Caddyfile.prod`、本文件、`docs/development-status.md`。无迁移变更。
+  - 验证（一次性 PostgreSQL 17 容器 + `bw-sv01-tools`，Python 3.12，未碰主栈容器）：`ruff 0.14.0 check .` 通过。`test_devices` 与 `test_devices_postgres` 共 39 项通过（`test_devices` 37 项，原 34 项，新增 3 项；PostgreSQL 并发 2 项）。受影响模块 `test_devices`、`test_devices_postgres`、`test_device_tasks`、`test_device_tasks_postgres`、`test_employee_role`、`test_cross_end`、`test_workbench_release`、`test_tenant_auth`、`test_api_spec`、`test_conventions` 共 184 项，183 通过，1 项错误，为不稳定的 WebSocket 用例（见遗留 ①）。
+  - 是否连过真实第三方引擎：没有。
+  - 遗留：
+    1. `test_device_tasks.DeviceTaskTests.test_the_channel_syncs_acknowledges_and_deduplicates`（WebSocket，`CancelledError`）不稳定。单独运行在基线 `e6dd480` 上 6 次失败 4 次，本轮代码上 3 次失败 2 次，该用例走通道令牌，不经过握手或登录。整模块在本轮代码上 6 次失败 2 次，基线上 5 次失败 0 次，样本小，不能排除本轮改动的影响，需开发负责人复核。
+    2. Caddy 配置未在真实 Caddy 上启动验证，也没有用真实客户端证书做端到端联调。登录路径放行只靠配置检查与测试。
+    3. 登录票据 2 分钟内可重复使用，不是一次性。它只能打开握手，仍需客户端证书与代理令牌。需要一次性票据的话，要另加存储。
+    4. M6 的 P-01b（客户端停用页）归 WB-01，本轮只覆盖服务端 P-01a。
+    5. 设备域登录对启用 SSO 的账号返回 403，设备端暂不支持 SSO 登录。
+    6. `api/devices.py` 引用了 `auth._resolve_tenant_membership`（私有函数），建议后续在 `auth.py` 暴露公开包装。
+    7. 未跑完整 `./scripts/test-postgres.sh`、迁移升降级（本轮无迁移改动）与前端检查。

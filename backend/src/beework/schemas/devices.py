@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class DeviceIssueRequest(BaseModel):
@@ -60,3 +60,19 @@ class DeviceLicenseResponse(BaseModel):
     active: int
     remaining: int
     row_version: int  # 0 = no licence row yet
+
+
+class DeviceLoginRequest(BaseModel):
+    """Sign-in on the device domain (059 A01). ``tenant_id`` is needed when the user belongs to several workspaces."""
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=256)
+    mfa_code: str | None = Field(default=None, max_length=16)
+    tenant_id: UUID | None = None
+
+
+class DeviceLoginResponse(BaseModel):
+    login_ticket: str
+    expires_in: int
+    tenant_id: UUID
+    user_id: UUID

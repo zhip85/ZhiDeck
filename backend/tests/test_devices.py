@@ -13,12 +13,12 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from sqlalchemy import select
 
 import test_assistants
-from beework import device_task_service, rbac
+from beework import device_service, device_task_service, rbac
 from beework.config import settings
 from beework.models import AuditEvent, Membership, User
 from beework.models.cross_end import CrossEndConfirmation
 from beework.models.device_tasks import DeviceTask, WorkbenchDevice
-from beework.models.devices import DeviceCA
+from beework.models.devices import DeviceCA, DeviceCertificate
 from beework.schemas.device_tasks import TaskAction, TaskSubmitRequest
 from beework.security import hash_password
 
@@ -95,15 +95,31 @@ class DeviceTests(test_assistants.AssistantTests):
         body = {"name": name, "user_id": str(self.uid(for_email)), "csr_pem": make_csr(), **extra}
         return self.call("POST", "/devices", by, body, tenant)
 
-    def handshake(self, certificate_pem: str | None, email: str = ADMIN, tenant: str | None = None, proxy_token: str | None = PROXY_TOKEN, body=None):
-        """The handshake as the proxy forwards it after the mutual-TLS handshake (055 A01): the certificate is in a header, together
-        with the proxy token; ``body`` is whatever the caller adds on its own, which must not count."""
-        headers = self.login(email, tenant)
+    def device_login(self, email: str = ADMIN, tenant: str | None = None, password=PASSWORD, **extra):
+        """Sign in on the device domain (059 A01): no portal cookie is sent and none is kept."""
+        self.client.cookies.clear()
+        body = {"email": email, "password": password, "tenant_id": tenant or self.ids["tenant"], **extra}
+        response = self.client.post("/api/v1/devices/login", json=body)
+        self.client.cookies.clear()
+        return response
+
+    def handshake(self, certificate_pem: str | None, email: str = ADMIN, tenant: str | None = None, proxy_token: str | None = PROXY_TOKEN, body=None, ticket: str | None = None):
+        """The handshake as the device sends it: the login ticket of the device domain as a bearer (no portal session, no CSRF cookie), and
+        the certificate the proxy forwards after the mutual-TLS handshake (055 A01) with the proxy token; ``body`` is whatever the caller
+        adds on its own, which must not count."""
+        if ticket is None:
+            login = self.device_login(email, tenant)
+            self.assertEqual(login.status_code, 200, login.text)
+            ticket = login.json()["login_ticket"]
+        self.client.cookies.clear()
+        headers = {"Authorization": f"Bearer {ticket}"}
         if proxy_token is not None:
             headers["X-Device-Proxy-Token"] = proxy_token
         if certificate_pem is not None:
             headers["X-Device-Cert"] = der_header(certificate_pem)
-        return self.client.post("/api/v1/devices/handshake", json=body, headers=headers)
+        response = self.client.post("/api/v1/devices/handshake", json=body, headers=headers)
+        self.assertFalse(self.client.cookies, "the device handshake must not set or need any cookie")
+        return response
 
     def membership(self, email: str = ADMIN) -> Membership:
         with self.session_factory() as db:
@@ -436,6 +452,83 @@ class DeviceTests(test_assistants.AssistantTests):
         refused = self.handshake(body["certificate_pem"])
         self.assertEqual((refused.status_code, refused.json()["code"]), (401, "device.revoked"))
         self.assertNotIn("channel_token", refused.text)
+
+    # -- 059 A01: the device domain has its own sign-in identity; the handshake needs no portal session or CSRF cookie --------
+
+    def test_handshake_needs_the_device_login_not_the_portal_session(self) -> None:
+        self.set_license(self.tenant, 1)
+        pem = self.issue().json()["certificate_pem"]
+        portal = self.login(ADMIN)  # a portal session with its CSRF cookie, exactly what the device domain never receives
+        self.assertTrue(self.client.cookies.get("beework_session") and self.client.cookies.get("beework_csrf"))
+        session_token = self.client.cookies.get("beework_session")
+        portal["X-Device-Proxy-Token"], portal["X-Device-Cert"] = PROXY_TOKEN, der_header(pem)
+        refused = self.client.post("/api/v1/devices/handshake", headers=portal)  # the portal session is no identity here
+        self.assertEqual((refused.status_code, refused.json()["code"]), (401, "device.login_required"))
+        as_bearer = self.handshake(pem, ticket=session_token)  # nor is the portal session token presented as a ticket
+        self.assertEqual((as_bearer.status_code, as_bearer.json()["code"]), (401, "device.login_required"))
+        self.assertEqual(self.audits("device.activated"), [])
+        ok = self.handshake(pem)  # the device domain flow: login, then handshake, with no cookie at all
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual(ok.json()["user_id"], str(self.uid(ADMIN)))
+        self.assertEqual(len(self.audits("device.login")), 1)  # only the real device-domain flow signed in; the two refused tries never did
+
+    def test_device_login_failures_and_ticket_validity(self) -> None:
+        self.set_license(self.tenant, 1)
+        pem = self.issue().json()["certificate_pem"]
+        wrong = self.device_login(password="wrong password")
+        self.assertEqual((wrong.status_code, wrong.json()["code"]), (401, "device.login_failed"))
+        self.assertEqual(self.device_login("nobody@example.com").status_code, 401)
+        self.assertNotIn("set-cookie", wrong.headers)
+        outsider = self.device_login(ADMIN, str(self.other))  # a workspace the user does not belong to
+        self.assertEqual(outsider.status_code, 403)
+        with mock.patch("beework.login_policy.has_mfa", return_value=True):  # two-step account: the code is required
+            need_code = self.device_login()
+        self.assertEqual((need_code.status_code, need_code.json()["code"]), (401, "device.mfa_required"))
+        for bad in (None, "", "not-a-jwt"):
+            r = self.client.post("/api/v1/devices/handshake", headers={"Authorization": f"Bearer {bad}"} if bad else {})
+            self.assertEqual((r.status_code, r.json()["code"]), (401, "device.login_required"))
+        with mock.patch.object(device_service, "LOGIN_TICKET_MINUTES", -1):  # a ticket that is already out of date
+            expired = self.device_login().json()["login_ticket"]
+        late = self.handshake(pem, ticket=expired)
+        self.assertEqual((late.status_code, late.json()["code"]), (401, "device.login_required"))
+        with self.session_factory.begin() as db:  # an account switched off after login loses the ticket
+            ticket = self.device_login().json()["login_ticket"]
+            db.get(User, self.uid(ADMIN)).is_active = False
+        gone = self.handshake(pem, ticket=ticket)
+        self.assertEqual((gone.status_code, gone.json()["code"]), (401, "device.login_required"))
+        self.assertEqual(self.audits("device.activated"), [])
+
+    # -- 059 A02 / 055 M3, M6: revocation commit -> handshake refused, with the timing as evidence ------------------------------
+
+    def test_after_the_revocation_commit_the_handshake_is_refused_and_timed(self) -> None:
+        self.set_license(self.tenant, 1)
+        body = self.issue().json()
+        device_id = UUID(body["id"])
+        token = self.handshake(body["certificate_pem"]).json()["channel_token"]
+        self.assertEqual(self.heartbeat(token).status_code, 200)
+        self.assertEqual(self.call("POST", f"/devices/{body['id']}/revoke", body={"reason": "lost"}).status_code, 200)
+        committed = datetime.now(UTC)
+        refused = self.handshake(body["certificate_pem"])
+        answered = datetime.now(UTC)
+        self.assertEqual((refused.status_code, refused.json()["code"]), (401, "device.revoked"))
+        self.assertNotIn("channel_token", refused.text)
+        # M3: the old token is refused on the task API and on the config / task pull
+        self.assertEqual(self.heartbeat(token).status_code, 401)
+        self.client.cookies.clear()
+        pull = self.client.get("/api/v1/device/tasks/pending", headers=self.channel_headers(token))
+        self.assertEqual((pull.status_code, pull.json()["code"]), (401, "device.unauthorized"))
+        with self.session_factory() as db:
+            channel = db.get(WorkbenchDevice, device_id)
+            self.assertEqual((channel.status, channel.token_hash), ("revoked", None))
+            cert = db.get(DeviceCertificate, device_id)
+            revoked_at, reported_at = device_service.aware(cert.revoked_at), device_service.aware(cert.disabled_reported_at)
+        # M6: revocation written, first refused handshake recorded (server stops issuing), both with times
+        stop_issuing = (reported_at - revoked_at).total_seconds()
+        print(f"M6 evidence: revoked_at={revoked_at.isoformat()} first_refused_at={reported_at.isoformat()} stop_issuing={stop_issuing:.3f}s (P-01a <= 5s)")
+        self.assertGreaterEqual(reported_at, revoked_at)
+        self.assertLessEqual(stop_issuing, 5.0)
+        self.assertLessEqual((answered - committed).total_seconds(), 5.0)
+        self.assertEqual(self.audits("device.revoked")[0].details["revoked_at"], revoked_at.isoformat())
 
 
 if __name__ == "__main__":

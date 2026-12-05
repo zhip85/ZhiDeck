@@ -53,7 +53,9 @@ https:// {
 			mode require
 		}
 	}
-	@device path /api/v1/devices/handshake /api/v1/device/*
+	# /devices/login is the sign-in identity of the device domain (059 A01): the portal session and CSRF cookies belong to the portal host,
+	# so the handshake cannot use them. Login gives a short-lived ticket; the client certificate still decides which device it is.
+	@device path /api/v1/devices/login /api/v1/devices/handshake /api/v1/device/*
 	handle @device {
 		reverse_proxy api:8000 {
 			header_up -X-Device-Cert

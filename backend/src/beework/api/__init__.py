@@ -26,6 +26,8 @@ from beework.api import (
     cross_end,
     custom_domains,
     dashboard,
+    device_channel,
+    device_tasks,
     evaluations,
     files,
     flow_connections,
@@ -72,6 +74,8 @@ from beework.deployment import require_billing, require_multi_tenant
 
 router = APIRouter(prefix="/api/v1")
 for module in (
+    device_channel,
+    device_tasks,
     account,
     annotations,
     api_keys,

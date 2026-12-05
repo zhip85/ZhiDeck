@@ -12,8 +12,11 @@ from beework.main import app
 from beework.models import Membership, User
 
 TENANT_DEPENDENCIES = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
-# What an employee may reach: the portal's own surface and their own session / notifications.
-EMPLOYEE_PREFIXES = ("/api/v1/portal/me/", "/api/v1/cross-end/", "/api/v1/notifications", "/api/v1/_probe")  # _probe: routes other test modules add
+# What an employee may reach: the portal's own surface and their own session / notifications. The cross-end session API (T-187/SV-02) and
+# the cross-device task center (T-188/SV-01) are the employee's own too.
+EMPLOYEE_PREFIXES = (
+    "/api/v1/portal/me/", "/api/v1/cross-end/", "/api/v1/notifications", "/api/v1/_probe", "/api/v1/device-tasks",
+)  # _probe: routes other test modules add
 
 
 def depends_on_tenant(dependant) -> bool:
@@ -142,6 +145,8 @@ class EmployeeTests(test_assistants.AssistantTests):
         routes = [ctx for included in app.routes if hasattr(included, "effective_route_contexts") for ctx in included.effective_route_contexts()]
         self.assertGreater(len(routes), 200)
         for route in routes:
+            if getattr(route, "dependant", None) is None:
+                continue  # a WebSocket route (the device channel) has no HTTP dependency tree; it authenticates with a device token
             if not depends_on_tenant(route.dependant):
                 continue
             path = route.path
@@ -163,6 +168,20 @@ class EmployeeTests(test_assistants.AssistantTests):
         config = self.client.get("/api/v1/portal/me/config", headers=headers)
         self.assertEqual(config.status_code, 200, config.text)
         self.assertEqual((config.json()["has_console"], config.json()["portal_name"]), (False, "Acme AI"))
+
+    def test_the_task_center_is_open_to_an_employee_and_scoped_to_them(self) -> None:
+        headers = self.login("staff@example.com")
+        for path in ("/state-machine", "/devices", ""):
+            response = self.client.get(f"/api/v1/device-tasks{path}", headers=headers)
+            self.assertEqual(response.status_code, 200, (path, response.text))
+        self.assertEqual(self.client.get("/api/v1/device-tasks", headers=headers).json()["total"], 0)
+        unknown = {
+            "device_id": str(uuid4()), "action": {"kind": "file.delete", "params": {"path": "work/a.txt"}},
+            "confirm_level": "L2", "idempotency_key": "employee-key-0001",
+        }
+        submitted = self.client.post("/api/v1/device-tasks", json=unknown, headers=headers)
+        self.assertEqual((submitted.status_code, submitted.json()["code"]), (404, "device_task.device_not_found"), submitted.text)
+        self.assertEqual(self.client.get(f"/api/v1/device-tasks/{uuid4()}", headers=headers).status_code, 404)
 
     def test_the_employee_cannot_reach_another_tenants_portal(self) -> None:
         headers = {**self.login("staff@example.com"), "X-Tenant-ID": self.ids["other"]}

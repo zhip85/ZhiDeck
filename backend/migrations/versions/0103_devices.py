@@ -1,13 +1,13 @@
 """Workbench device licences, certificate authorities and device certificates (T-203/BC-01-A)
 
-Revision ID: 0100_devices
-Revises: 0099_mcp_stdio
+Revision ID: 0103_devices
+Revises: 0102_workbench_release
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = '0100_devices'
-down_revision = '0099_mcp_stdio'
+revision = '0103_devices'
+down_revision = '0102_workbench_release'
 branch_labels = None
 depends_on = None
 

@@ -846,6 +846,7 @@ from beework.models import (  # noqa: E402,F401
     channels,
     components,
     conversations,
+    cross_end,
     custom_domains,
     dashboard,
     devices,
@@ -881,5 +882,11 @@ from beework.models import (  # noqa: E402,F401
     tools,
     usage,
     webhooks,
+    workbench_release,
 )
 from beework.models.custom_domains import TenantCustomDomain  # noqa: E402,F401
+from beework.models.device_tasks import (  # noqa: E402,F401
+    DeviceTask,
+    DeviceTaskEvent,
+    WorkbenchDevice,
+)

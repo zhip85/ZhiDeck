@@ -2633,13 +2633,32 @@
 
   .topbar-actions {
     flex-shrink: 0;
-    gap: 8px;
+    gap: 6px;
   }
 
   .breadcrumbs {
     min-width: 0;
+    gap: 6px;
     overflow: hidden;
     white-space: nowrap;
+  }
+
+  /* The current page name has priority: the tenant name gives up width first (BUG-005). */
+  .breadcrumbs > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .breadcrumbs .crumb-slash {
+    flex: none;
+  }
+
+  .breadcrumbs strong {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .search-button {

@@ -36,3 +36,15 @@
 - 本批次重跑：`test_security_hardening` 4 项通过（含路由守卫清单与安全头）、后端全量回归通过、前端类型 / lint / i18n / 构建通过。
 - **条件**：GitHub Actions 中的 gitleaks / Trivy / SBOM / 镜像扫描需要推送后首次实跑，本批次只能在本地核对配置与脚本，无法替代 CI 实跑结果。
 - 已知例外（不阻断，2027-01-31 到期）：Vite 构建期 `picomatch` ReDoS（advisory `1247710`），上游无修复版本，例外有负责人与到期日，过期即阻断。
+
+## 返修记录（2026-12-05，CI supply-chain 新失败）
+
+- 阶段：返修（PR #1 CI run 47479775413 的 supply-chain 第 7 步 npm audit 门禁失败，062 已诊断）。
+- 执行者：Agent（本地 CLI 会话）。
+- 日期：2026-12-05。
+- 处理：
+  - react-router 高危公告 `1250826`（SSR 路由清单路径无限展开 DoS）、`1250828`（vendored turbo-stream 原型污染）的受影响范围均为 `>=7.0.0 <7.18.5`，已有修复版本。将 `react-router-dom` 从 7.18.4 升级到 7.18.7（`^7.18.7`，同时带动 `react-router` 7.18.7），不需要登记例外。
+  - 过期例外 `1247710`（picomatch）已不再被 npm 报出，从 `.security/npm-audit-exceptions.json` 移除，`exceptions` 为空数组。
+  - 本文件上方“已知例外：1247710”两处描述是当时的历史记录，按只追加原则不改写；该例外自本记录起已失效。
+- 验证：`npm audit` 0 个漏洞；`scripts/check_npm_audit.py` 通过（0 条显式例外）；前端 `tsc -b`、`oxlint`、`i18n:check`、`test:renderer`、`build` 通过。
+- 遗留：gitleaks / Trivy / SBOM / 镜像扫描（含 bfbfcec 的 trivy-action v0.33.1 标签）在 CI 第 8~14 步，上次被跳过，需推送后重跑才能验证。

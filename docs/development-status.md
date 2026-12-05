@@ -8,6 +8,20 @@
 - 合入检查：PostgreSQL 迁移升级、`alembic check`、降级至 base、重新升级及后端全量 2198 项通过。Ruff 0.14.0、前端 TypeScript / Lint / 构建、LiteLLM 网关端到端访问检查通过；前端 Lint 有 12 条警告。网关使用隔离环境和真实本地 LiteLLM，未调用模型供应商。
 - 遗留：真实设备、WB-02 / WB-03 客户端及 JA-01 / JA-02 / JA-03 联验由各自交付物跟进。
 
+### T-203/BC-01-E-MVP 返修（2026-12-05，待复验，对应 052 验收 F05/F06）
+
+- F05：`/api/v1/workbench/version-check` 属员工 Workbench 启动调用，登记到员工可访问前缀（平台发布管理接口仍只对平台管理员开放），并补员工访问回归。F06：迁移改为 `0102_workbench_release`，接在 `0101_cross_end_session` 之后；三个分支合入后的预期链为 `0099_mcp_stdio → 0100_device_tasks → 0101_cross_end_session → 0102_workbench_release`，单头 `0102_workbench_release`。
+- 验证：ruff 通过；`test_workbench_release` 8、`test_employee_role` 14、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_cross_end` 24 项通过；PostgreSQL 上 `alembic check` 无差异。本分支已并入返修后的 SV-01 与 SV-02，合入顺序必须是 SV-01 → SV-02 → BC-01-E。
+
+### T-203/BC-01-E-MVP 发布首包与最低版本配置（2026-12-04，开发完成，待验收）
+
+- 新增平台管理员接口：登记 Workbench 发布版本、设置最低版本（须为已登记版本，row_version 乐观锁）、查询握手记录；新增已登录租户成员的版本检查接口 `POST /api/v1/workbench/version-check`，低于最低版本返回 `upgrade_required` 及下载地址，等于或高于放行，未配置最低版本不拦截。
+- 版本号仅接受 x.y.z，按数值比较（1.10.0 大于 1.9.0）。每次检查写一条握手记录；登记版本与修改最低版本写平台审计，最低版本审计含新旧值。
+- 迁移 `0102_workbench_release`（3 张表）；SQLite 上升级、降级、再升级通过，与模型比对无差异。
+- 验证：`tests/test_workbench_release.py` 8 项通过（AC-BC01E-1、校验失败、401/403、无 CSRF、乐观锁冲突、跨租户）。ruff 0.14.0 首次发现 2 处 I001 导入排序，已修复；复跑 `ruff check .` 通过，8 项定向测试重跑通过。ruff 与测试均在一次性容器（beework-api 镜像，只读挂载 backend）内运行，未碰主栈。
+- 未验证：PostgreSQL 全量套件与 `test-postgres.sh` 未跑（由批量验收统一跑）；未连真实第三方引擎。
+- 遗留：握手接口尚未绑定设备证书，`device_ref` 为客户端自报的不透明字段，BC-01-A 落地后由其握手调用 `evaluate_client_version`；BC-01-E-V1 灰度范围、WB-01 强制升级页、REL-01 发布流程不在本单。
+
 ### T-187/SV-02 返修（2026-12-05，待复验，对应 052 验收 F02/F03/F04/F06）
 
 - F02：任务归属与动作绑定以 `device_tasks` 为唯一权威，无记录不再放行，确认与凭证核对设备、尝试、动作摘要、确认级别和任务状态。F03：SV-01 的状态审计同事务关联到任务，客户端只能补报 `task_executed`。F04：幂等键在运行时同事务置 accepted，中断后可补全回复，不再十分钟后重发。F06：迁移改为 `0101_cross_end_session`，接在 `0100_device_tasks` 之后，PostgreSQL 上单头、`alembic check` 无差异。

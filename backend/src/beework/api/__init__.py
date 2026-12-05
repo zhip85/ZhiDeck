@@ -69,6 +69,7 @@ from beework.api import (
     traces,
     usage,
     webhooks,
+    workbench_release,
 )
 from beework.deployment import require_billing, require_multi_tenant
 
@@ -142,6 +143,7 @@ for module in (
     test_cases,
     usage,
     webhooks,
+    workbench_release,
 ):
     if module in (platform_tenants, tenant_provisioning):
         router.include_router(module.router, dependencies=[Depends(require_multi_tenant)])

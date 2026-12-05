@@ -13,9 +13,11 @@ from beework.models import Membership, User
 
 TENANT_DEPENDENCIES = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
 # What an employee may reach: the portal's own surface and their own session / notifications. The cross-end session API (T-187/SV-02) and
-# the cross-device task center (T-188/SV-01) are the employee's own too.
+# the cross-device task center (T-188/SV-01) are the employee's own too. The Workbench version check (T-203/BC-01-E) is called by every
+# employee's Workbench at startup; the platform administrator's release endpoints live under /api/v1/platform/ and are not in this list.
 EMPLOYEE_PREFIXES = (
     "/api/v1/portal/me/", "/api/v1/cross-end/", "/api/v1/notifications", "/api/v1/_probe", "/api/v1/device-tasks",
+    "/api/v1/workbench/",
 )  # _probe: routes other test modules add
 
 
@@ -182,6 +184,20 @@ class EmployeeTests(test_assistants.AssistantTests):
         submitted = self.client.post("/api/v1/device-tasks", json=unknown, headers=headers)
         self.assertEqual((submitted.status_code, submitted.json()["code"]), (404, "device_task.device_not_found"), submitted.text)
         self.assertEqual(self.client.get(f"/api/v1/device-tasks/{uuid4()}", headers=headers).status_code, 404)
+
+    def test_the_workbench_version_check_is_open_to_an_employee_and_validated(self) -> None:
+        url = "/api/v1/workbench/version-check"
+        headers = self.login("staff@example.com")
+        checked = self.client.post(url, json={"client_version": "1.0.0"}, headers=headers)
+        self.assertEqual(checked.status_code, 200, checked.text)
+        self.assertEqual(checked.json()["decision"], "allow")
+        self.assertEqual(self.client.post(url, json={}, headers=headers).status_code, 422)  # still validated, not merely skipped
+        self.assertEqual(self.client.post(url, json={"client_version": "latest"}, headers=headers).status_code, 422)
+        foreign = {**headers, "X-Tenant-ID": self.ids["other"]}
+        self.assertIn(self.client.post(url, json={"client_version": "1.0.0"}, headers=foreign).status_code, (403, 404))
+        # The administrator's release management is not the employee's: it stays closed to them.
+        for method, path in (("get", "/api/v1/platform/workbench/releases"), ("get", "/api/v1/platform/workbench/min-version")):
+            self.assertIn(getattr(self.client, method)(path, headers=headers).status_code, (401, 403, 404), path)
 
     def test_the_employee_cannot_reach_another_tenants_portal(self) -> None:
         headers = {**self.login("staff@example.com"), "X-Tenant-ID": self.ids["other"]}

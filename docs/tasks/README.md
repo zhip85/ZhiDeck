@@ -391,7 +391,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-204/BC-02-B](./T-204-bc-app-registration.md#子交付物登记) | 命名空间、计量、审计与数据边界 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/BC-02-C](./T-204-bc-app-registration.md#子交付物登记) | 控制台模块挂载 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/REL-02](./T-204-bc-app-registration.md#子交付物登记) | 控制台注册侧上线 | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 | | MVP |
-| [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | BeeWork × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D、T-205（仅停用用例） | TA-BE-04-A/S、TA-BE-06-A（操作记录查询接口）、REL-05（先签收）；试点续保包入口与所有者待产品确认 | 待开发 | | MVP |
+| [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | BeeWork × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（仅 AC-BC06-4 操作 ID 查询，不含 B9-3 审批）、T-205（仅停用用例） | TA-BE-04-A/S、TA-BE-06-A（操作记录查询接口）、REL-05（先签收）；试点续保包入口与所有者待产品确认 | 待开发 | | MVP |
 | [T-204/REL-03](./T-204-bc-app-registration.md#子交付物登记) | 两仓上线顺序 | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 | | MVP |
 | [T-205](./T-205-bc-partner-ops-org.md) | BC-03 合作应用 管理模块·运营与组织 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-01、TA-BE-06-A、TA-BE-08-D；FX-METRIC-1 期望待产品确认 | 待开发 | | MVP |
 | [T-205/JA-06](./T-205-bc-partner-ops-org.md#子交付物登记) | 三项指标端到端联验 | T-205 | TA-BE-02-R、TA-BE-03-A、TA-BE-08-A～D；FX-MATCH-1、FX-METRIC-1 期望待产品确认 | 待开发 | | MVP |
@@ -407,7 +407,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-208/BC-06-A](./T-208-bc-partner-reports-settings.md#子交付物登记) | 指标查询与使用分析 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-08-D；FX-METRIC-1 期望待产品确认 | 待开发 | | MVP |
 | [T-208/BC-06-B](./T-208-bc-partner-reports-settings.md#子交付物登记) | 应用设置 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-B 应用设置接口 | 待开发 | | MVP |
 | [T-208/BC-06-C](./T-208-bc-partner-reports-settings.md#子交付物登记) | 报表导出与团队对比 | T-204/BC-02-A、T-204/BC-02-C、T-208/BC-06-A | TA-BE-08-E；FX-METRIC-1 期望待产品确认 | 待开发 | | V1 |
-| [T-208/BC-06-D](./T-208-bc-partner-reports-settings.md#子交付物登记) | 审计与操作 ID 查询 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-A 操作记录查询接口、TA-BE-04 拦截记录；B9-3 审批对象待产品确认 | 待开发 | | MVP |
+| [T-208/BC-06-D](./T-208-bc-partner-reports-settings.md#子交付物登记) | 审计与操作 ID 查询 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-A 操作记录查询接口、TA-BE-04 拦截记录；B9-3 审批对象与审批人待产品确认（只影响 AC-BC06-5，不阻塞 AC-BC06-4 与 JA-05） | 待开发 | | MVP |
 
 ## 验收记录
 

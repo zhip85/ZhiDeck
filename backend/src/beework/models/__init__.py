@@ -838,6 +838,7 @@ def prevent_audit_event_mutation(session, _flush_context, _instances) -> None:
 from beework.models import (  # noqa: E402,F401
     ai_label,
     annotations,
+    app_registry,
     approvals,
     assistants,
     capabilities,

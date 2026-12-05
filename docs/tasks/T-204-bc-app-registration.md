@@ -28,7 +28,7 @@
 
 | 编号 | 交付物 | 期次 | 本仓前置 | 外部条件 | 状态 |
 |---|---|---|---|---|---|
-| T-204/BC-02-A | 应用条目与凭证 | MVP | — | — | 待开发 |
+| T-204/BC-02-A | 应用条目与凭证 | MVP | — | — | 待验收 |
 | T-204/BC-02-B | 命名空间、计量、审计与数据边界 | MVP | T-204/BC-02-A | — | 待开发 |
 | T-204/BC-02-C | 控制台模块挂载 | MVP | T-204/BC-02-A | — | 待开发 |
 | T-204/REL-02 | 控制台注册侧上线 | MVP | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 |
@@ -79,3 +79,36 @@
 - 日期：2026-12-04
 - 结论：046-02、046-04、046-07 的 BeeWork 侧已改，待 046 复验；业务任务状态保持待开发。
 - 记录：JA-05 拆为四个用例（接入链路、M1 回填及控制台按操作 ID 查询入口、违规草稿拦截、按 TA-BE-01 统一规则的停用），点名接口、页面与工单（T-208/BC-06-D）；REL-03 改为 REL-05 → JA-05 → REL-04 → 放量，更正不存在的「合作应用 PLAN 第七节」引用，补 REL-04/05 互引。仅文档，无迁移或接口实现，无真实第三方引擎实跑。遗留：发布与回退负责人、试点续保包入口与所有者、无上一已审核版本时的回退处置待产品确认；REL-04/05 正文待 合作应用 补丁 046-07 落库。
+
+### BC-02-A 第 1 轮（开发）
+
+- 阶段：BC-02-A 应用条目与凭证，开发
+- 执行者：AWS Quick（Balanced 模式，经本地 CLI）
+- 日期：2026-12-05
+- 结论：开发完成，状态改为待验收。BC-02-B、BC-02-C、REL-02、JA-05、REL-03 不在本轮，状态不变。
+- 分支与基线：`task/T-204-bc02a`，代码基线为 main（755dfa8）。第一个提交 a191fe6 是纯文档（基线文档），取自 `task/T-186-208-plan-register` 的 PLAN、本任务文件和看板，不含该分支上的 CI 与测试改动。
+- 记录：
+  - **范围**：只做平台侧（管理层级 L1）。租户侧权限点、模块挂载、租户可见性属于 BC-02-C，本轮没有新增 rbac 权限，也没有前端。命名空间、计量审计账户、数据边界声明属于 BC-02-B，未做。
+  - **接口**（`/api/v1` 下，均需平台管理员；写操作需 CSRF）：`GET`、`POST /platform/apps`；`GET`、`PUT /platform/apps/{id}`（`row_version` 乐观锁）；`POST /platform/apps/{id}/offline`；`GET`、`POST /platform/apps/{id}/credentials`（签发）；`POST .../credentials/{cid}/rotate`；`POST .../credentials/{cid}/revoke`。调用校验：`POST /app-calls/verify`，只用应用凭证认证，不走会话。
+  - **应用条目**：`app_key`（小写短标识，唯一）、名称（不区分大小写唯一）、描述、状态 active / offline。不删除，只下线。下线后不可再编辑、不可再签发。
+  - **凭证**：`bwa_` 加 32 位随机字符，只存 SHA-256 哈希和掩码，明文仅在签发或轮换响应里出现一次。绑定（应用、租户、渠道），同一绑定同时只允许一个未吊销且未被轮换替代的凭证（部分唯一索引，另有应用层检查）。可选有效期。签发在 `lock_tenant` 下进行，租户必须处于可服务状态。
+  - **轮换**：签发同绑定的新凭证并关联 `rotated_from_id`。`grace_minutes=0` 时旧凭证立即吊销；大于 0 时旧凭证在宽限期内继续有效，到期失效，被替代的凭证不能再次轮换。
+  - **吊销与下线**：吊销记录时间、操作者和原因，重复吊销 409。应用下线时把该应用所有未吊销凭证一并吊销（原因 `app_offline`），对应 AC-BC02-3 的凭证部分；命名空间冻结、模块卸载、计量账户封存属 BC-02-B / C。
+  - **逐调用绑定校验（PLAN 3.5）**：请求头 `X-App-ID`、`X-App-Tenant-ID`、`X-App-Channel-ID` 必须齐全且与凭证绑定一致，否则 403 `app_credential.binding_mismatch`。凭证无效、已吊销 → 401，已过期 → 401，应用已下线 → 403，租户不可用 → 403。能定位到凭证的拒绝写租户审计（result=failure），未知令牌无租户可记。接口路径、请求头名称和凭证格式是本轮自行定的，合作应用 接入前需与 TA-BE-04 对齐。
+  - **审计**：`app.created/updated/offline`（平台审计）、`app_credential.issued/rotated/revoked`（租户审计加平台审计各一条）、`app_credential.rejected`。`details` 不含明文凭证和哈希，测试断言覆盖。
+  - **迁移**：`0101_app_registry`，新增 `registered_apps`、`app_credentials`，可降级。**编号说明**：`task/T-203-bc01a` 已占用 0100（`0100_devices`，上游同为 `0099_mcp_stdio`）。本分支以 main 为基线，故跳过 0100、直接用 0101 避免重名；两个分支都合入后会出现两个迁移 head，合入者需要补一个合并迁移。
+  - **新增文件**：`models/app_registry.py`、`schemas/app_registry.py`、`app_service.py`、`api/app_registry.py`、`migrations/versions/0101_app_registry.py`、`tests/test_app_registry.py`。共享文件只各加一行注册：`models/__init__.py`、`api/__init__.py`。
+  - **验证**（均在一次性容器内完成，没有触碰主栈容器）：
+    - `tests/test_app_registry.py` 共 36 项通过：新增 19 项，另有 17 项是继承 `AssistantTests` 夹具的基类用例。覆盖成功并写审计、校验失败（key 格式、空名称、超长、重名重 key、有效期越界）、无平台管理员 403、未知应用 / 凭证 / 租户 404、跨应用访问凭证 404、过期 `row_version` 409、分页（`limit=101` → 422）、应用 / 租户 / 渠道不一致的越权用例、凭证过期、轮换（含宽限期）、吊销、应用下线级联、敏感值扫描（明文和哈希不出现在响应与审计里）。
+    - 受影响的 14 个模块（`test_app_registry`、`test_employee_role`、`test_security_hardening`、`test_entitlements`、`test_tenant_profiles`、`test_prompt_suggestions`、`test_portal_seat_check`、`test_portal_resources_postgres`、`test_portal_agent_postgres`、`test_retire_flow_canvas_migration`、`test_conventions`、`test_tenant_auth`、`test_usage`、`test_webhooks`）在一次性 PostgreSQL 17 上共 **232 项通过，0 失败，0 错误**（约 72 秒）。
+    - 迁移在一次性 PostgreSQL 17 上升级到 head、`alembic check`（无新增操作）、降级到 base、再升级到 head，均通过。
+    - `ruff check .`（0.14.0）通过。
+  - **是否连过真实第三方引擎**：没有。本交付物不依赖 Dify、LiteLLM、Langfuse。
+  - **遗留与存疑**：
+    1. 按 BC-02-C 的权限点定义租户侧可见与操作者权限；本轮的应用与凭证接口只有平台管理员能访问。
+    2. 校验接口只负责「凭证加三项 ID 是否一致」，还没有被 Runtime 调用链接入（AC-BC02-1 的调用 Runtime、计量出账属 BC-02-B 与 TA-BE-04 联调）。
+    3. 凭证格式、请求头名称、校验接口路径待与 合作应用 仓（TA-BE-04）确认；渠道 ID 目前是应用自定义的字符串，没有渠道注册表。
+    4. 迁移编号与 T-203 的 0100 并行，合入后需补合并迁移（见上）。
+    5. 单独运行 `test_webhooks` 会因 `test_channels` 触发循环导入而失败，在 main 上同样出现，与本任务无关；和其他模块一起加载时通过。
+    6. 没有跑完整 `./scripts/test-postgres.sh` 全量套件，也没有跑前端检查（本轮无前端改动），由验收时统一执行。
+    7. 本轮没有 push，没有合入 main。

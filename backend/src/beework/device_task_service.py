@@ -15,7 +15,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -293,14 +293,38 @@ def authenticate_device(db: Session, token: str | None) -> WorkbenchDevice:
 
 
 def channel_valid(db: Session, device_id: UUID, token_hash: str | None) -> bool:
-    """Whether a device that opened a channel may keep it: still active and the token was not rotated."""
+    """Whether a device that opened a channel may keep it: still active, token not rotated and its owner still an active member."""
     # Read the columns from the database every time. ``Session.get`` would answer from the identity map, and after a
     # commit (``expire_on_commit=False``) the session holds the old device row, so a revocation would never be seen.
-    row = db.execute(
-        select(WorkbenchDevice.status, WorkbenchDevice.token_hash).where(WorkbenchDevice.id == device_id)
-    ).one_or_none()
+    row = _current_grant(db, device_id)
     db.rollback()  # do not keep a transaction open between the polls of an idle channel
     return row is not None and row.status == "active" and row.token_hash == token_hash
+
+
+def _current_grant(db: Session, device_id: UUID):
+    """The device's status and token hash, but only while its owner still has an active membership in the tenant."""
+    return db.execute(
+        select(WorkbenchDevice.status, WorkbenchDevice.token_hash).where(
+            WorkbenchDevice.id == device_id,
+            exists().where(
+                Membership.tenant_id == WorkbenchDevice.tenant_id,
+                Membership.user_id == WorkbenchDevice.user_id,
+                Membership.status == "active",
+            ),
+        )
+    ).one_or_none()
+
+
+def require_active_owner(db: Session, device: WorkbenchDevice) -> None:
+    """Re-check the current grant whenever a task is delivered or a result recorded (F01).
+
+    The handshake check is not enough for a channel that stays open: a member suspended or removed afterwards, or a
+    device revoked afterwards, must get nothing more and be able to change nothing. Reads the database, not the
+    (possibly stale) device object.
+    """
+    row = _current_grant(db, device.id)
+    if row is None or row.status != "active":
+        raise ApiError(401, "device.unauthorized", "设备令牌缺失或已失效")
 
 
 def touch(db: Session, device: WorkbenchDevice, now: datetime | None = None, *, force: bool = False) -> None:
@@ -494,6 +518,7 @@ def deliver_pending(
     reconnect never opens another attempt. Expired tasks are not delivered.
     """
     now = now or utc_now()
+    require_active_owner(db, device)
     expire_due(db, now, device_id=device.id)
     rows = db.scalars(
         select(DeviceTask)
@@ -543,6 +568,7 @@ def record_event(
     changes nothing; a different terminal is refused and logged.
     """
     now = now or utc_now()
+    require_active_owner(db, device)
     task = db.scalar(
         select(DeviceTask).where(DeviceTask.id == task_id, DeviceTask.tenant_id == device.tenant_id).with_for_update()
     )

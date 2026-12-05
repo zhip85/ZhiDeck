@@ -76,3 +76,16 @@
   - 开发中发现并修复的缺陷：`channel_valid` 原先用 `Session.get`，会话提交后命中身份映射里的旧设备对象，通道永远看不到撤销或令牌轮换；已改为每次直接查列。对应用例 `test_the_channel_pushes_new_tasks_and_closes_when_the_device_is_revoked` 现在通过。
   - 已知限制：从 `beework.schemas` 或 `beework.errors` 开头导入会触发主线本就存在的循环导入，`device_task_service` 因此从 `beework.api.conventions` 取 `ApiError`，`test_device_tasks.py` 先导入 `beework.api`。
   - 未完成 / 存疑：① 未连真实设备端或 Tauri 客户端，无真实第三方引擎；协议只用夹具验证。② JA-01 门户派活联验、JA-03 设备重连联验未做，也依赖 SV-02 与 WB-04-A。③ 设备证书与许可（T-203/BC-01-A mTLS）未做，当前设备通道令牌是最小替身。④ 生效策略与执行前检查（BC-01-B / WB-04）、确认凭据本身（SV-02）不在本轮。⑤ 队列有效期 72 小时是 PLAN P-04 的建议值，待产品确认。⑥ `needs_review` 只到自动化终点，人工结论为后续交付。⑦ 看板 `docs/tasks/README.md` 在本分支没有 T-188 行（那些行只在计划分支 `task/T-186-208-plan-register`），本轮未改看板，计划分支合入后需把 T-188/SV-01 行同步为待验收。⑧ 本文件原样取自计划分支，该分支合入后两边会在本文件有冲突，保留双方内容即可。
+
+### 第 3 轮（T-188/SV-01 返修，对应 052 验收 F01、F05、F06）
+
+- 阶段：返修
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：F01、F05（SV-01 部分）已修复；F06 在本分支无需改号。定向测试与 Ruff 通过，状态改为待复验。
+- 记录：
+  - **F01（高）已修复**。`device_task_service.py` 新增 `_current_grant` 与 `require_active_owner`：每次读库核对设备仍为 active，且设备主人在该租户的成员状态仍为 active，不使用握手时加载的旧设备对象。`deliver_pending` 与 `record_event` 入口先调用它，失败返回 401 `device.unauthorized`，不下发、不记事件、不写审计。`channel_valid` 复用同一查询，推送轮询因此也会在成员停用后断开。`api/device_channel.py` 中 WebSocket 每收到一帧都先核对授权，失败即以 4401 关闭，不再回错误帧；`pusher` 与 `handle` 遇到 401 同样关闭。新增 3 条回归用例（在 `tests/test_device_tasks.py`）：已连接通道在成员停用后发 `started` 被断开，任务状态、事件表和审计均不变；停用后发 `sync` 被断开，排队任务不被下发；服务层用停用前加载的设备对象调用 `deliver_pending` 与 `record_event` 均得到 401。
+  - **F05（中，SV-01 部分）已修复**。`tests/test_employee_role.py` 的 `EMPLOYEE_PREFIXES` 登记 `/api/v1/device-tasks`（员工自己的任务中心，路由内部仍按成员和本人过滤）。新增 `test_the_task_center_is_open_to_an_employee_and_scoped_to_them`：员工可读状态机、设备列表和任务列表，向不存在的设备提交得 404 `device_task.device_not_found`，读不存在的任务得 404。另外，`test_every_console_endpoint_refuses_an_employee` 遍历到新增的 `/device/channel` WebSocket 路由时，该路由没有 `dependant`，会让扫描器抛 `AttributeError`。现在扫描器跳过没有 `dependant` 的路由；该路由用设备令牌认证，不属于控制台端点。`/workbench/version-check` 属于 BC-01-E-MVP，在其分支处理。
+  - **F06（高）本分支无需改号**。SV-01 在三条分支的合入顺序里排第一，保留 `0100_device_tasks`，上游为 `0099_mcp_stdio`。PostgreSQL 上 `alembic upgrade head` 后 `alembic heads` 为单头 `0100_device_tasks`，`alembic check` 无差异。合入后的整条链是否线性，要等 SV-02 和 BC-01-E 按顺序改号后再核对。
+  - **验证**：`ruff 0.14.0 check .` 通过，`git diff --check` 通过。`test_device_tasks`、`test_device_tasks_postgres`、`test_employee_role`、`test_worker` 四个模块合计 59 项通过、0 失败，其中包含 PostgreSQL 专用测试。运行环境是一次性容器，连接 `bw-sv01-pg` 里新建的临时库 `beework_sv01_fix`，未碰主栈容器。
+  - **遗留**：第一次运行曾报告 2 个错误，其一是上述扫描器的 `AttributeError`，已修。另一个只看到 `CancelledError` 的尾部，没有定位到具体用例；修复扫描器后连续两次重跑均未再出现，原因未确认，复验时请留意。未连真实设备端，F01 回归只用夹具验证。

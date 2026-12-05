@@ -15,7 +15,7 @@ import beework.api  # noqa: F401  (load the api package first: avoids the beewor
 import test_open_api
 from beework import device_task_service as service
 from beework.api import device_channel
-from beework.models import AuditEvent
+from beework.models import AuditEvent, Membership
 from beework.models.device_tasks import DeviceTask, DeviceTaskEvent, WorkbenchDevice
 from beework.worker.queue import HANDLERS
 
@@ -506,3 +506,66 @@ class DeviceTaskTests(unittest.TestCase):
                     ws.receive_json()
                 self.assertEqual(closed.exception.code, 4401)
         self.assertEqual(self.get_task(headers, task_id).json()['status'], 'rejected')
+
+
+    # -- an open channel follows the owner's membership (F01) --------------------------------------
+
+    def suspend_owner(self, user='admin', tenant='tenant'):
+        with self.session_factory.begin() as db:
+            membership = db.scalar(
+                select(Membership).where(Membership.tenant_id == self.ids[tenant], Membership.user_id == self.ids[user])
+            )
+            membership.status = 'suspended'
+
+    def task_status(self, task_id):
+        with self.session_factory() as db:
+            return db.scalar(select(DeviceTask.status).where(DeviceTask.id == UUID(task_id)))
+
+    def test_an_open_channel_refuses_results_once_the_owner_is_suspended(self):
+        device_id, token = self.device(online=True)
+        headers = self.login('admin')
+        task_id = self.submit(headers, device_id).json()['id']
+        with mock.patch.object(device_channel, 'PUSH_POLL_SECONDS', 3600):  # only the inbound frame can notice
+            with self.client.websocket_connect(f'{DEVICE}/channel', headers=bearer(token)) as ws:
+                ws.send_json({'type': 'sync', 'last_ack_seq': 0})
+                self.assertEqual(ws.receive_json()['type'], 'task.dispatch')
+                self.assertEqual(ws.receive_json()['type'], 'sync.complete')
+                self.suspend_owner()
+                ws.send_json({'type': 'event', 'task_id': task_id, 'event': {'attempt': 1, 'seq': 1, 'type': 'started'}})
+                with self.assertRaises(WebSocketDisconnect) as closed:
+                    ws.receive_json()
+                self.assertEqual(closed.exception.code, 4401)
+        self.assertEqual(self.task_status(task_id), 'dispatched')  # the event changed nothing
+        self.assertEqual(self.count(DeviceTaskEvent, DeviceTaskEvent.task_id == UUID(task_id)), 0)
+        self.assertEqual(self.audits('started', task_id=task_id), [])
+        self.assertEqual(self.error(self.event(token, task_id)), (401, 'device.unauthorized'))
+
+    def test_an_open_channel_delivers_nothing_once_the_owner_is_suspended(self):
+        device_id, token = self.device()  # offline: the task waits in the queue
+        headers = self.login('admin')
+        task_id = self.submit(headers, device_id).json()['id']
+        self.assertEqual(self.task_status(task_id), 'queued')
+        with mock.patch.object(device_channel, 'PUSH_POLL_SECONDS', 3600):
+            with self.client.websocket_connect(f'{DEVICE}/channel', headers=bearer(token)) as ws:
+                self.suspend_owner()
+                ws.send_json({'type': 'sync', 'last_ack_seq': 0})
+                with self.assertRaises(WebSocketDisconnect) as closed:
+                    ws.receive_json()
+                self.assertEqual(closed.exception.code, 4401)
+        self.assertEqual(self.task_status(task_id), 'queued')  # never dispatched
+        self.assertEqual(self.audits('dispatched', task_id=task_id), [])
+        self.assertEqual(self.error(self.pending(token)), (401, 'device.unauthorized'))
+
+    def test_the_service_rechecks_the_owner_when_delivering_and_recording(self):
+        device_id, token, task_id, _ = self.delivered()
+        with self.session_factory() as db:
+            device = db.get(WorkbenchDevice, device_id)  # a device object loaded while the owner was still active
+            self.suspend_owner()
+            with self.assertRaises(service.ApiError) as delivering:
+                service.deliver_pending(db, device)
+            self.assertEqual(delivering.exception.status_code, 401)
+            body = service.DeviceEventRequest(attempt=1, seq=1, type='started')
+            with self.assertRaises(service.ApiError) as recording:
+                service.record_event(db, device, UUID(task_id), body)
+            self.assertEqual(recording.exception.status_code, 401)
+        self.assertEqual(self.task_status(task_id), 'dispatched')

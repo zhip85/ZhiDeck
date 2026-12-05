@@ -134,6 +134,8 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
                 await call(service.touch, device)
                 ack = await call(service.record_event, device, task_id, body)
             except ApiError as error:
+                if error.status_code == 401:  # the grant ended while the channel was open: close, do not answer
+                    raise
                 await send_error(error, task_id=str(task_id), seq=body.seq)
             else:
                 await send({"type": "event.ack", **ack.model_dump(mode="json")})
@@ -149,7 +151,17 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
             if not isinstance(frame, dict):
                 await send_error(ApiError(422, "protocol.invalid_message", "消息必须是 JSON 对象"))
                 continue
-            await handle(frame)
+            if not await call(service.channel_valid, device_id, token_hash):
+                # every inbound frame re-checks the grant: a member suspended after the handshake loses the channel at once
+                await websocket.close(code=CLOSE_UNAUTHORIZED)
+                return
+            try:
+                await handle(frame)
+            except ApiError as error:  # the service re-checks again when it delivers or records
+                if error.status_code != 401:
+                    raise
+                await websocket.close(code=CLOSE_UNAUTHORIZED)
+                return
 
     async def pusher() -> None:
         while True:
@@ -159,7 +171,13 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
                 return
             await call(service.touch, device)
             if state["cursor"] is not None:
-                state["cursor"] = await push_from(state["cursor"])
+                try:
+                    state["cursor"] = await push_from(state["cursor"])
+                except ApiError as error:
+                    if error.status_code != 401:
+                        raise
+                    await websocket.close(code=CLOSE_UNAUTHORIZED)
+                    return
 
     tasks = {asyncio.create_task(reader()), asyncio.create_task(pusher())}
     try:

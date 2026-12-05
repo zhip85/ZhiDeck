@@ -18,7 +18,7 @@ from beework.config import settings
 from beework.errors import ApiError
 from beework.models import AuditEvent, Membership, Organization, Tenant, User
 from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, EndUser
+from beework.models.conversations import Conversation, EndUser, TenantCompliancePolicy
 from beework.models.jobs import RunEvent
 from beework.models.portal_attachments import PortalAttachment
 from beework.models.portal_seats import PortalSeatAssignment
@@ -210,6 +210,10 @@ class PortalChatTests(test_open_api.OpenApiTests):
         self.assertEqual(self.send(self.emp()).json()["message"]["content"], "[You are helpful.] echo: 你好")
 
     def test_streaming_relays_start_delta_and_done(self) -> None:
+        # Under the default redacting policy (SET-070) a finished run's per-token events are scrubbed, so a relay that
+        # reads after the worker finished sees only ``done``. Keep the tokens so the test does not depend on that timing.
+        with self.session_factory.begin() as db:
+            db.add(TenantCompliancePolicy(tenant_id=self.ids["tenant"], retention_days=30, redact_pii=False, allow_export=True))
         headers = self.emp()
         response = self.client.post("/api/v1/portal/me/chat", json={"app_id": self.app_id, "message": "hi", "stream": True}, headers=headers)
         self.assertEqual((response.status_code, response.headers["content-type"].split(";")[0]), (200, "text/event-stream"))

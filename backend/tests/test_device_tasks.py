@@ -3,11 +3,14 @@
 Uses the open-API fixture (two tenants; users admin, admin2, viewer, foreign) without re-running that module's tests.
 '''
 
+import contextlib
+import threading
 import unittest
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 from uuid import UUID, uuid4
 
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from starlette.websockets import WebSocketDisconnect
 
@@ -455,11 +458,34 @@ class DeviceTaskTests(unittest.TestCase):
 
     # -- the WebSocket channel -------------------------------------------------------------------
 
+    @contextlib.contextmanager
+    def settled_channel(self, token):
+        """Open the device channel; on leaving, disconnect and wait until the server side has finished its cleanup.
+
+        Starlette's test client cancels the app task right after it sends the disconnect, which a real server (uvicorn)
+        does not do. Without the wait that cancel can land inside the channel's own cleanup (the gather in
+        device_channel.channel) and surface as CancelledError from the exit of the with-block: a harness race, not a channel bug.
+        """
+        finished = threading.Event()
+        inner = test_open_api.app
+
+        async def watched(scope, receive, send):
+            try:
+                await inner(scope, receive, send)
+            finally:
+                if scope['type'] == 'websocket':
+                    finished.set()
+
+        with TestClient(watched).websocket_connect(f'{DEVICE}/channel', headers=bearer(token)) as ws:
+            yield ws
+            ws.close()
+            self.assertTrue(finished.wait(10), 'the channel did not finish after the device disconnected')
+
     def test_the_channel_syncs_acknowledges_and_deduplicates(self):
         device_id, token = self.device(online=True)
         headers = self.login('admin')
         task_id = self.submit(headers, device_id).json()['id']
-        with self.client.websocket_connect(f'{DEVICE}/channel', headers=bearer(token)) as ws:
+        with self.settled_channel(token) as ws:
             ws.send_json({'type': 'sync', 'last_ack_seq': 0})
             message = ws.receive_json()
             self.assertEqual((message['type'], message['task_id'], message['attempt'], message['device_seq']), ('task.dispatch', task_id, 1, 1))

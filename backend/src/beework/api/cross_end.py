@@ -49,8 +49,6 @@ router = APIRouter(prefix='/cross-end', tags=['cross-end'])
 seat = Depends(portal_service.require_portal_seat)
 NOT_FOUND = ('not_found', '未找到指定内容')
 STALE_PENDING = timedelta(minutes=10)
-# Errors raised after the runtime took the message: the user message is stored, so a retry of the key must not run it again.
-POST_START_ERRORS = {'run_failed', 'timeout', 'run_cancelled', 'confirmation_required'}
 OPEN_RUN = ('queued', 'running', 'awaiting')
 
 
@@ -158,6 +156,20 @@ def _replay(db: Session, key: CrossEndMessageKey) -> SendReply:
     )
 
 
+def _recover(db: Session, key: CrossEndMessageKey) -> SendReply | None:
+    '''A key the runtime took (marked in the very commit that stored the message) whose send never finished, e.g. the process died
+    while waiting: once the reply exists it is completed from the stored messages, and the message is never run again (052 F04).'''
+    reply = db.scalar(
+        select(Message).where(Message.conversation_id == key.session_id, Message.run_id == key.run_id, Message.role == 'assistant')
+        .order_by(Message.seq.desc()).limit(1)
+    )
+    if reply is None:
+        return None
+    key.reply_seq, key.status = reply.seq, 'done'
+    db.commit()
+    return _replay(db, key)
+
+
 def _claim_key(
     db: Session, membership: Membership, payload: SendRequest, request_hash: str,
 ) -> tuple[CrossEndMessageKey | None, SendReply | None]:
@@ -173,6 +185,9 @@ def _claim_key(
             if existing.status == 'done':
                 return None, _replay(db, existing)
             if existing.status == 'accepted':
+                recovered = _recover(db, existing)
+                if recovered is not None:
+                    return None, recovered
                 raise ApiError(409, 'cross_end.send_accepted', '该消息已交给智能体处理，请读取会话消息获取结果，不要重发')
             if datetime.now(UTC) - _aware(existing.updated_at) < STALE_PENDING:
                 raise ApiError(409, 'cross_end.send_in_progress', '该消息正在处理中')
@@ -200,42 +215,43 @@ def _send(db: Session, membership: Membership, payload: SendRequest, session_id:
     if replay is not None:
         return replay
     key_id = key.id
+
+    def accept(user_message: Message) -> None:
+        '''Runs in the runtime's transaction right after the user message is stored: the key becomes ``accepted`` in the same commit
+        that stores the message and the run, so no interruption leaves a stored message under a key that looks unfinished.'''
+        held = db.get(CrossEndMessageKey, key_id)
+        held.status, held.session_id, held.run_id, held.user_seq = 'accepted', user_message.conversation_id, user_message.run_id, user_message.seq
+        if session_id is None:
+            db.add(AuditEvent(
+                tenant_id=membership.tenant_id, actor_user_id=membership.user_id, action='cross_end.session_started',
+                details={'session_id': str(user_message.conversation_id), 'run_id': str(user_message.run_id)},
+            ))
+
     try:
-        reply = portal_chat.chat(
+        reply = portal_chat.run_chat(
             ChatRequest(
                 app_id=payload.app_id, message=payload.message, conversation_id=session_id, project_id=payload.project_id, stream=False,
             ),
-            membership, None, db,
+            membership, db, on_user_message=accept,
         )
     except ApiError as error:
         db.rollback()
         held = db.get(CrossEndMessageKey, key_id)
-        if held is not None:
-            if error.code in POST_START_ERRORS:
-                held.status = 'accepted'
-            else:
-                db.delete(held)  # refused before the runtime took it: the same key may be sent again
+        if held is not None and held.status == 'pending':
+            db.delete(held)  # the runtime never took it: the same key may be sent again
             db.commit()
-        raise
+        raise error
     assistant = db.scalar(
         select(Message).where(Message.conversation_id == reply.conversation_id, Message.run_id == reply.run_id, Message.role == 'assistant')
         .order_by(Message.seq.desc()).limit(1)
     )
-    user_seq = db.scalar(select(func.max(Message.seq)).where(
-        Message.conversation_id == reply.conversation_id, Message.role == 'user', Message.seq < assistant.seq,
-    )) if assistant is not None else None
     held = db.get(CrossEndMessageKey, key_id)
     db.refresh(held)
-    held.session_id, held.run_id, held.user_seq, held.reply_seq = reply.conversation_id, reply.run_id, user_seq, assistant.seq if assistant else None
+    held.reply_seq = assistant.seq if assistant else None
     held.status = 'done'
-    if session_id is None:
-        db.add(AuditEvent(
-            tenant_id=membership.tenant_id, actor_user_id=membership.user_id, action='cross_end.session_started',
-            details={'session_id': str(reply.conversation_id), 'run_id': str(reply.run_id)},
-        ))
     db.commit()
     return SendReply(
-        session_id=reply.conversation_id, run_id=reply.run_id, user_seq=user_seq, reply_seq=held.reply_seq, message=reply.message,
+        session_id=reply.conversation_id, run_id=reply.run_id, user_seq=held.user_seq, reply_seq=held.reply_seq, message=reply.message,
         usage=reply.usage,
     )
 

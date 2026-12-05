@@ -6,6 +6,7 @@ switched off (projects, pinning, search) answer 403 ``portal.feature_disabled`` 
 runtime — frozen live version, OC pipeline, tracing, usage — with ``source=portal``.
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -384,6 +385,12 @@ def chat(
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ):
+    return run_chat(payload, membership, db)
+
+
+def run_chat(payload: ChatRequest, membership: Membership, db: Session, *, on_user_message: Callable[[Message], None] | None = None):
+    """The body of the portal chat. ``on_user_message`` runs in the runtime's own transaction right after the user message is stored,
+    so a caller (cross-end send, 052 F04) can record that the message was taken in the same commit that stores it."""
     existing = _conversation(db, membership, payload.conversation_id) if payload.conversation_id is not None else None
     app_id = payload.app_id
     if app_id is None and existing is not None:
@@ -454,10 +461,15 @@ def chat(
                 "message_id": str(user_message.id), "attachment_count": str(len(attachments)),
             })
 
+    def on_message(user_message: Message) -> None:
+        link_attachments(user_message)
+        if on_user_message is not None:
+            on_user_message(user_message)
+
     run, conversation = start_chat(
         db, target, source="portal", channel_type="portal", channel_instance_id=None, external_id=str(membership.user_id),
         end_user_name=user.display_name if user else None, message=payload.message, message_context=attachment_context or None,
-        on_user_message=link_attachments if attachments else None, conversation_id=payload.conversation_id, on_create=prepare,
+        on_user_message=on_message, conversation_id=payload.conversation_id, on_create=prepare,
     )
     if project is not None:
         project.last_used_at = datetime.now(UTC)

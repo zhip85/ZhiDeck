@@ -9,7 +9,6 @@
 
 import hashlib
 import json
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -21,19 +20,12 @@ from sqlalchemy.orm import Session
 from beework.errors import ApiError
 from beework.models import AuditEvent, utc_now
 from beework.models.cross_end import CrossEndConfirmation, TaskAuditLink
+from beework.models.device_tasks import DeviceTask
 
 PENDING, APPROVED, REJECTED, REVOKED, EXPIRED = 'pending', 'approved', 'rejected', 'revoked', 'expired'
 ACTION_MAX_CHARS = 8000
 NOT_FOUND_TASK = ('not_found', '未找到指定任务')
 NOT_FOUND_CONFIRMATION = ('not_found', '未找到指定确认')
-
-# SV-01 registers how to find the owner of a task in its own table; until then the first linked event decides.
-TaskOwnerLookup = Callable[[Session, UUID, UUID], UUID | None]
-_OWNER_LOOKUPS: list[TaskOwnerLookup] = []
-
-
-def register_task_owner_lookup(lookup: TaskOwnerLookup) -> None:
-    _OWNER_LOOKUPS.append(lookup)
 
 
 def _aware(value: datetime) -> datetime:
@@ -62,23 +54,46 @@ def effective_status(confirmation: CrossEndConfirmation, now: datetime | None = 
 
 # -- task ownership and audit correlation ------------------------------------------------------------------
 
+def authoritative_task(db: Session, tenant_id: UUID, task_id: UUID) -> DeviceTask | None:
+    '''The task record of SV-01 is the only authority on who owns a task and what it is (052 F02); no audit event creates ownership.'''
+    return db.scalar(select(DeviceTask).where(DeviceTask.tenant_id == tenant_id, DeviceTask.id == task_id))
+
+
 def task_owner(db: Session, tenant_id: UUID, task_id: UUID) -> UUID | None:
-    for lookup in _OWNER_LOOKUPS:
-        owner = lookup(db, tenant_id, task_id)
-        if owner is not None:
-            return owner
-    return db.scalar(
-        select(TaskAuditLink.owner_user_id)
-        .where(TaskAuditLink.tenant_id == tenant_id, TaskAuditLink.task_id == task_id)
-        .order_by(TaskAuditLink.created_at, TaskAuditLink.id).limit(1)
-    )
+    task = authoritative_task(db, tenant_id, task_id)
+    return task.user_id if task is not None else None
 
 
-def ensure_task_owner(db: Session, tenant_id: UUID, task_id: UUID, user_id: UUID) -> None:
-    '''Another employee's task (and another tenant's) is indistinguishable from a missing one.'''
-    owner = task_owner(db, tenant_id, task_id)
-    if owner is not None and owner != user_id:
+def ensure_task_owner(db: Session, tenant_id: UUID, task_id: UUID, user_id: UUID) -> DeviceTask:
+    '''A task that does not exist, another employee's and another tenant's are the same plain 404.'''
+    task = authoritative_task(db, tenant_id, task_id)
+    if task is None or task.user_id != user_id:
         raise ApiError(404, *NOT_FOUND_TASK)
+    return task
+
+
+def _task_mismatches(
+    task: DeviceTask, device_id: UUID, attempt: int, kind: str, params: dict[str, Any], target: str | None, confirm_level: str | None = None,
+) -> list[str]:
+    '''What a claimed binding gets wrong about the real task: device, attempt, action (SV-01 digest of device, kind, parameters) and level.'''
+    from beework import device_task_service
+
+    wrong: list[str] = []
+    if task.device_id != device_id:
+        wrong.append('device')
+    if task.attempt != attempt:
+        wrong.append('attempt')
+    if target is not None or device_task_service.action_digest(device_id, kind, params) != task.action_digest:
+        wrong.append('action')
+    if confirm_level is not None and task.confirm_level != confirm_level:
+        wrong.append('confirm_level')
+    return wrong
+
+
+def _task_open(task: DeviceTask) -> bool:
+    from beework import device_task_service
+
+    return task.status in device_task_service.ACTIVE
 
 
 def record_task_audit(
@@ -224,6 +239,16 @@ def _refuse(
     raise ApiError(status_code, code, detail)
 
 
+def _refuse_request(db: Session, task: DeviceTask, *, user_id: UUID, attempt: int, reason: str, code: str, detail: str) -> None:
+    '''A confirmation request the real task does not support: audit it under the task, commit that and answer 409.'''
+    record_task_audit(
+        db, tenant_id=task.tenant_id, task_id=task.id, owner_user_id=task.user_id, actor_user_id=user_id, source='server',
+        stage='confirmation_request_rejected', attempt=attempt, result='failure', extra={'reason': reason, 'task_status': task.status},
+    )
+    db.commit()
+    raise ApiError(409, code, detail)
+
+
 def _same_request_or_conflict(
     db: Session, existing: CrossEndConfirmation, *, user_id: UUID, device_id: UUID, digest: str,
 ) -> tuple[CrossEndConfirmation, bool]:
@@ -244,10 +269,18 @@ def create_confirmation(
 ) -> tuple[CrossEndConfirmation, bool]:
     '''Create the confirmation of one (task, attempt) or return the one that exists for the same device and action.'''
     digest = action_digest(kind, params, target)
-    ensure_task_owner(db, tenant_id, task_id, user_id)
+    task = ensure_task_owner(db, tenant_id, task_id, user_id)
+    wrong = _task_mismatches(task, device_id, attempt, kind, params, target, confirm_level)
+    if wrong:
+        _refuse_request(
+            db, task, user_id=user_id, attempt=attempt, reason='task_mismatch:' + ','.join(wrong), code='confirmation.task_mismatch',
+            detail='确认请求与该任务的设备、尝试、动作或确认等级不符',
+        )
     existing = _by_attempt(db, tenant_id, task_id, attempt)
     if existing is not None:
         return _same_request_or_conflict(db, existing, user_id=user_id, device_id=device_id, digest=digest)
+    if not _task_open(task):
+        _refuse_request(db, task, user_id=user_id, attempt=attempt, reason='task_closed', code='confirmation.task_closed', detail='任务已结束，不能再申请确认')
     now = utc_now()
     confirmation = CrossEndConfirmation(
         id=uuid4(), tenant_id=tenant_id, user_id=user_id, device_id=device_id, task_id=task_id, attempt=attempt, session_id=session_id,
@@ -346,7 +379,12 @@ def verify_voucher(
             ('device', confirmation.device_id == device_id), ('action', confirmation.action_digest == digest),
         ) if not same
     ]
-    linkable = task_owner(db, tenant_id, task_id) == user_id  # never let a refusal claim a task that is not already this user's
+    task = authoritative_task(db, tenant_id, task_id)
+    if task is None or task.user_id != user_id:
+        mismatched.append('task_record')  # a voucher is only ever good for a real task of this user (052 F02)
+    else:
+        mismatched += [name for name in _task_mismatches(task, device_id, attempt, kind, params, target) if name not in mismatched]
+    linkable = task is not None and task.user_id == user_id  # never let a refusal claim a task that is not already this user's
     if mismatched:
         _refuse(
             db, confirmation, user_id=user_id, task_id=task_id, attempt=attempt, stage='voucher_rejected',
@@ -364,6 +402,8 @@ def verify_voucher(
             db, confirmation, reason=confirmation.status, status_code=403, code=f'confirmation.{confirmation.status}',
             detail=f'确认凭证不可用（{confirmation.status}）', **refusal,
         )
+    if not _task_open(task):
+        _refuse(db, confirmation, reason='task_closed', status_code=409, code='confirmation.task_closed', detail='任务已结束，凭证不再有效', **refusal)
     return confirmation
 
 

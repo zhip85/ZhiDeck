@@ -69,3 +69,19 @@
   - 既有失败（与本任务无关）：main 上 `test_portal_chat` 42 项中 `test_streaming_relays_start_delta_and_done` 失败（期望 delta，只收到 start、done）；计划分支提交 `2861118` 在修它，未并入 main，本轮未改。
   - 未连真实第三方引擎；运行用测试夹具的假网关模型。PostgreSQL 并发用例未单独编写，并发决策的 PostgreSQL 行为只由条件更新语义保证，SQLite 下已验证。
   - 未完成 / 存疑：① 迁移编号与 SV-01 冲突：SV-01 在 `task/T-188-sv01` 也用 `0100_device_tasks`（上游同为 `0099_mcp_stdio`），两分支合并会有两个 head，需补 merge 迁移，或后合入者改号。② 任务归属：SV-01 的 `device_tasks` 未接入。SV-02 提供 `register_task_owner_lookup`，SV-01 合入后必须注册其归属查询；注册前以首个回传者为归属人，且确认创建、审计回传不校验设备确属该用户。③ `device_id` 目前只作为绑定值，未校验设备存在、归属和未吊销，待 SV-01 合入后接入。④ SV-01 的 `/device-tasks` 同样走租户成员依赖，其分支未登记 `test_employee_role` 白名单，合并后该用例会失败，需登记。⑤ 凭证为服务端确认记录加校验接口，未做离线可本地验签的签名凭证，该部分属 BC-01-B / WB-04-A。⑥ 确认有效期默认 15 分钟，上限 24 小时，为暂定值，待产品确认。⑦ 确认过期按读取时判定，没有定时批量落库，过期审计在首次被触达时写入。⑧ 撤权钩子只挂在成员停用与移除；设备吊销（SV-01 / BC-01-A）和角色收窄后的撤销尚未接线，`revoke_confirmations` 已支持按设备撤销。⑨ 发送接口走非流式，阻塞等待回答；流式与进行中回答的断线续传沿用 T-143 的限制。⑩ 看板 `docs/tasks/README.md` 在本分支没有 T-187 行（行只在 `task/T-186-208-plan-register`），本轮未改，计划分支合入后需把 SV-02 同步为待验收。⑪ 本文件与 PLAN 原样取自计划分支，合入后两边在本文件有冲突，保留双方内容即可。
+
+### 第 3 轮（T-187/SV-02 返修，对应 052 验收 F02、F03、F04、F06）
+
+- 阶段：返修（052 批量验收 findings 逐条处理）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：F02、F03、F04、F06 已修复，定向测试与 ruff 通过；SV-02 状态改为待复验。看板 `docs/tasks/README.md` 在本分支没有 T-187 行，状态同步只记在 `docs/development-status.md`。
+- 记录：
+  - 分支做法：本分支先 `git merge --no-ff` 并入返修后的 `task/T-188-sv01`（`e6daeed`），提交 `c7e799e`（解决 `test_employee_role` 前缀与状态文档冲突）；因此本分支现含 SV-01 的提交与代码，合入顺序必须是 SV-01 → SV-02。
+  - **F06（已修复）**：迁移 `0100_cross_end_session` 改名为 `0101_cross_end_session`（`git mv`），down_revision 改为 `0100_device_tasks`。PostgreSQL 上 `alembic upgrade head` 后 `alembic heads` 为单头 `0101_cross_end_session`，`alembic check` 无差异，降到 `0100_device_tasks` 再升回成功。文档中的旧编号引用已同步。
+  - **F02（已修复）**：删除 `register_task_owner_lookup` 与「无记录放行、首条审计建立归属」的逻辑。`device_tasks` 是唯一权威：任务不存在、属于他人或他租户，`ensure_task_owner` 统一 404。创建确认时核对 device、attempt、动作摘要（SV-01 的 `action_digest`）与确认级别，不符 409 `confirmation.task_mismatch` 并留审计；任务已结束 409 `confirmation.task_closed`。`verify_voucher` 额外对照真实任务记录（缺失或非本人记 `task_record`，并核对 device、attempt、action），任务已结束 409 `confirmation.task_closed`。另一租户向同一 task_id 写审计现在得 404，且不产生任何关联行。
+  - **F03（已修复）**：`device_task_service._audit` 在事件带 task_id 且任务在本租户存在时，同事务写入 `TaskAuditLink(source='server', stage=<动作名>)`；`device_mismatch` 的拒绝事件不关联。任务审计汇总现在含 SV-01 的 submitted、queued、dispatched、started、result 等真实状态事件。`AuditIngest.stage` 收窄为只允许 `task_executed`，客户端不能再补报或伪造任务状态。测试改为真实 SV-01 任务加服务端事件加客户端 `task_executed` 的序列。
+  - **F04（已修复）**：`portal_chat.chat` 拆出 `run_chat(..., on_user_message=)`。跨端发送在运行时同一事务内、用户消息入库时把幂等键置为 `accepted` 并写入 session_id、run_id、user_seq（新会话同事务写 `cross_end.session_started` 审计）。进程在等待回答时中断，键不会停在 pending 被十分钟后删除重发：重试同键先在已有助手回复时补写 reply_seq、置 done 并重放，尚无回复则 409 `cross_end.send_accepted`，不会再次运行。仅运行时未接收（键仍 pending）的失败才释放键。移除了 `POST_START_ERRORS`。
+  - 改动文件：`backend/migrations/versions/0101_cross_end_session.py`（由 0100 改名）、`backend/src/beework/cross_end_service.py`、`api/cross_end.py`、`api/portal_chat.py`、`device_task_service.py`、`schemas/cross_end.py`、`tests/test_cross_end.py`、`docs/development-status.md`、本文件。
+  - 验证（一次性 PostgreSQL 17 容器 + Python 3.12 镜像，临时库，未碰主栈容器）：`ruff 0.14.0 check .` 通过；`test_cross_end` 24 项通过（新增 F02 三条、F04 一条回归，其余改用真实 SV-01 任务）；`test_employee_role` 13、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_worker` 18 项通过；`test_portal_chat` 42 项中 1 项失败，为 `test_streaming_relays_start_delta_and_done`，与返修前 main 上既有失败相同（修复在计划分支 `2861118`），本轮未改。
+  - 未连真实第三方引擎。遗留：设备吊销撤权钩子仍未接线；离线可验签凭证属 BC-01-B / WB-04-A；JA-02 联验未做；`test_cross_end` 的 F04 用例用 mock 模拟等待回答时进程中断，未做真实进程杀死。

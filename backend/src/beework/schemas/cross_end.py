@@ -126,7 +126,7 @@ class SessionMessages(BaseModel):
 
 class AuditIngest(BaseModel):
     # Only what a device or a client really observed is reportable; confirmation and voucher events are written by the server only.
-    stage: Literal['task_submitted', 'task_dispatched', 'task_started', 'task_executed', 'task_result']
+    stage: Literal['task_executed']  # the server writes every other task state itself (052 F03)
     source: Literal['portal', 'workbench']
     event_key: ClientKey  # a retry of the same report carries the same key
     attempt: int | None = Field(default=None, ge=1, le=1000, strict=True)

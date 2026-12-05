@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from beework.api.conventions import ApiError
 from beework.models import AuditEvent, Membership, utc_now
+from beework.models.cross_end import TaskAuditLink
 from beework.models.device_tasks import DeviceTask, DeviceTaskEvent, WorkbenchDevice
 from beework.schemas.device_tasks import (
     DeviceEntry,
@@ -104,14 +105,31 @@ def action_digest(device_id: UUID, kind: str, params: dict) -> str:
     return _digest({"device_id": str(device_id), "kind": kind, "params": params})
 
 
-def _audit(db: Session, tenant_id: UUID, actor_user_id: UUID | None, action: str, *, result: str = "success", **details) -> None:
+def _audit(
+    db: Session, tenant_id: UUID, actor_user_id: UUID | None, action: str, *, result: str = "success", link: bool = True, **details
+) -> None:
+    """Write one audit event. An event of an existing task of this tenant is also linked to it in the same transaction, so the
+    merged task audit of SV-02 carries the real state events and not only what a client reports (052 F03)."""
+    audit = AuditEvent(
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        action=action,
+        result=result,
+        details={key: str(value) for key, value in details.items() if value is not None},
+    )
+    db.add(audit)
+    task_id = details.get("task_id")
+    if not link or task_id is None:
+        return
+    owner = db.scalar(select(DeviceTask.user_id).where(DeviceTask.tenant_id == tenant_id, DeviceTask.id == task_id))
+    if owner is None:
+        return
+    db.flush()
+    attempt = details.get("attempt")
     db.add(
-        AuditEvent(
-            tenant_id=tenant_id,
-            actor_user_id=actor_user_id,
-            action=action,
-            result=result,
-            details={key: str(value) for key, value in details.items() if value is not None},
+        TaskAuditLink(
+            tenant_id=tenant_id, task_id=task_id, owner_user_id=owner, audit_event_id=audit.id, correlation_id=str(task_id),
+            source="server", stage=action, attempt=int(attempt) if attempt is not None else None,
         )
     )
 
@@ -551,6 +569,7 @@ def deliver_pending(
 def _reject_event(db: Session, device: WorkbenchDevice, task_id: UUID, body: DeviceEventRequest, status: int, code: str, detail: str, **extra) -> None:
     _audit(
         db, device.tenant_id, device.user_id, "device_task.event_rejected", result="failure",
+        link=extra.get("reason") != "device_mismatch",  # a device that is not the task's target never writes into that task's audit
         task_id=task_id, device_id=device.id, attempt=body.attempt, seq=body.seq, type=body.type, code=code, **extra,
     )
     db.commit()

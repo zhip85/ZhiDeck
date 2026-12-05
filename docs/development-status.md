@@ -2,10 +2,15 @@
 
 > 当前任务状态以最新 `origin/main` 的 [任务看板](./tasks/README.md) 为准；下文日期记录是阶段快照，不应把旧记录中的“开发中 / 待验收 / 未合入”作为当前结论。分支与工作树盘点见看板“当前状态与分支核对”。
 
+### T-187/SV-02 返修（2026-12-05，待复验，对应 052 验收 F02/F03/F04/F06）
+
+- F02：任务归属与动作绑定以 `device_tasks` 为唯一权威，无记录不再放行，确认与凭证核对设备、尝试、动作摘要、确认级别和任务状态。F03：SV-01 的状态审计同事务关联到任务，客户端只能补报 `task_executed`。F04：幂等键在运行时同事务置 accepted，中断后可补全回复，不再十分钟后重发。F06：迁移改为 `0101_cross_end_session`，接在 `0100_device_tasks` 之后，PostgreSQL 上单头、`alembic check` 无差异。
+- 验证：ruff 通过；`test_cross_end` 24、`test_employee_role` 13、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_worker` 18 项通过；`test_portal_chat` 仅既有失败 `test_streaming_relays_start_delta_and_done`。本分支已并入返修后的 SV-01，合入顺序必须是 SV-01 → SV-02。详见 [T-187 完成情况第 3 轮](./tasks/T-187-wb-assistant-conversation.md#完成情况)。`docs/tasks/README.md` 在本分支无 T-187 行，状态只记在此处。
+
 ### T-187/SV-02 服务端会话、确认与审计关联（2026-12-04，开发完成待验收）
 
 - 新增跨端会话、确认与任务审计关联：`/api/v1/cross-end` 复用 T-143 的门户会话（session_id 即会话 id、按 seq 定序，`client_message_id` 幂等发送）；确认状态单一来源（同一 confirmation_id 只接受第一个终态决策，批准后的记录即确认凭证，绑定租户、用户、设备、task_id、attempt、动作摘要与有效期）；撤权（成员停用、移除）同事务撤销确认；按 task_id 合并任务审计。他人会话 403、跨租户 404。
-- 迁移 `0100_cross_end_session` 可升降级，`alembic check` 无差异（独立一次性 PostgreSQL 容器）。Ruff 通过；`test_cross_end` 20 项，回归 `test_employee_role`、`test_open_api`、`test_tenant_auth` 76 项通过。未跑后端全量与前端检查。main 上 `test_portal_chat` 的 `test_streaming_relays_start_delta_and_done` 为既有失败（修复在计划分支 `2861118`）。
+- 迁移 `0101_cross_end_session`(原 0100,已按 052 F06 改号接在 0100_device_tasks 之后)可升降级，`alembic check` 无差异（独立一次性 PostgreSQL 容器）。Ruff 通过；`test_cross_end` 20 项，回归 `test_employee_role`、`test_open_api`、`test_tenant_auth` 76 项通过。未跑后端全量与前端检查。main 上 `test_portal_chat` 的 `test_streaming_relays_start_delta_and_done` 为既有失败（修复在计划分支 `2861118`）。
 - 未完成：与 SV-01 迁移编号同为 0100，合并需 merge 迁移；SV-01 任务归属查询与设备校验待接入；离线可验签凭证属 BC-01-B / WB-04-A；JA-02 联验未做。详见 [T-187 完成情况第 2 轮](./tasks/T-187-wb-assistant-conversation.md#完成情况)。
 - 提交在分支 `task/T-187-sv02`，未合入、未推送。以下为此前阶段记录。
 

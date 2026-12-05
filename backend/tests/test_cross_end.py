@@ -6,17 +6,22 @@ Reuses the portal-chat fixture (employees emp1, emp2, a foreign tenant employee,
 import threading
 import unittest
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from unittest import mock
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select, update
 
 import beework.api  # noqa: F401  (load the api package first: avoids the beework.schemas import cycle)
 import test_portal_chat
+from beework import conversations as conversation_service
 from beework import cross_end_service as service
+from beework import device_task_service
 from beework.errors import ApiError
-from beework.models import AuditEvent
-from beework.models.conversations import Message
+from beework.models import AuditEvent, Membership
+from beework.models.conversations import Conversation, Message
 from beework.models.cross_end import CrossEndConfirmation, CrossEndMessageKey, TaskAuditLink
+from beework.models.device_tasks import DeviceTask, WorkbenchDevice
+from beework.schemas.device_tasks import DeviceEventRequest, TaskAction, TaskSubmitRequest
 
 BASE = '/api/v1/cross-end'
 
@@ -25,6 +30,7 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
     def setUp(self) -> None:
         super().setUp()
         self.device = uuid4()
+        self.task_devices: dict[str, UUID] = {}
 
     # -- helpers --------------------------------------------------------------------------------
 
@@ -41,9 +47,35 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
-    def confirm(self, headers, task_id=None, attempt=1, device_id=None, kind='file.delete', params=None, **extra):
+    def new_task(self, owner='emp1'):
+        # A real SV-01 task of the employee (its device is offline, so it is queued): the only thing a confirmation can be about.
+        with self.session_factory.begin() as db:
+            device, _ = device_task_service.register_device(
+                db, tenant_id=self.ids['tenant'], user_id=self.ids[owner], name=f'dev-{uuid4().hex[:6]}',
+            )
+            device_id = device.id
+        with self.session_factory.begin() as db:
+            membership = db.scalar(select(Membership).where(Membership.tenant_id == self.ids['tenant'], Membership.user_id == self.ids[owner]))
+            task, _ = device_task_service.submit_task(db, membership, TaskSubmitRequest(
+                device_id=device_id, action=TaskAction(kind='file.delete', params={'path': 'work/sample.txt'}), confirm_level='L2',
+                idempotency_key=f'task-{uuid4().hex[:16]}',
+            ))
+            task_id = task.id
+        self.task_devices[str(task_id)] = device_id
+        return task_id, device_id
+
+    def close_task(self, task_id, owner='emp1'):
+        with self.session_factory.begin() as db:
+            membership = db.scalar(select(Membership).where(Membership.tenant_id == self.ids['tenant'], Membership.user_id == self.ids[owner]))
+            device_task_service.cancel_task(db, membership, UUID(str(task_id)))
+
+    def confirm(self, headers, task_id=None, attempt=1, device_id=None, kind='file.delete', params=None, owner='emp1', **extra):
+        if task_id is None:
+            task_id, own_device = self.new_task(owner)
+            device_id = device_id or own_device
+        device_id = device_id or self.task_devices.get(str(task_id), self.device)
         body = {
-            'task_id': str(task_id or uuid4()), 'attempt': attempt, 'device_id': str(device_id or self.device),
+            'task_id': str(task_id), 'attempt': attempt, 'device_id': str(device_id),
             'action': {'kind': kind, 'params': params or {'path': 'work/sample.txt'}}, **extra,
         }
         return self.client.post(f'{BASE}/confirmations', json=body, headers=headers)
@@ -55,7 +87,7 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
 
     def verify(self, headers, confirmation_id, task_id, attempt=1, device_id=None, kind='file.delete', params=None):
         body = {
-            'task_id': str(task_id), 'attempt': attempt, 'device_id': str(device_id or self.device),
+            'task_id': str(task_id), 'attempt': attempt, 'device_id': str(device_id or self.task_devices.get(str(task_id), self.device)),
             'action': {'kind': kind, 'params': params or {'path': 'work/sample.txt'}},
         }
         return self.client.post(f'{BASE}/confirmations/{confirmation_id}/verify', json=body, headers=headers)
@@ -193,7 +225,7 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
 
     def test_a_confirmation_is_created_once_per_attempt_and_decided_once(self):
         headers = self.emp('emp1')
-        task_id = uuid4()
+        task_id, _ = self.new_task()
         created = self.confirm(headers, task_id=task_id, summary='删除 work/sample.txt')
         self.assertEqual(created.status_code, 201, created.text)
         confirmation = created.json()['confirmation']
@@ -201,11 +233,15 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
         replay = self.confirm(headers, task_id=task_id)
         self.assertEqual((replay.status_code, replay.json()['replayed'], replay.json()['confirmation']['id']), (200, True, confirmation['id']))
         self.assertEqual(self.count(CrossEndConfirmation), 1)
-        conflict = self.confirm(headers, task_id=task_id, device_id=uuid4())
-        self.assertEqual((conflict.status_code, conflict.json()['code']), (409, 'confirmation.binding_conflict'))
-        changed = self.confirm(headers, task_id=task_id, params={'path': 'work/other.txt'})
-        self.assertEqual((changed.status_code, changed.json()['code']), (409, 'confirmation.binding_conflict'))
-        self.assertEqual(self.confirm(headers, task_id=task_id, attempt=2).status_code, 201)  # a new attempt is a new confirmation
+        for name, kwargs in {
+            'device': dict(device_id=uuid4()), 'action': dict(params={'path': 'work/other.txt'}), 'attempt': dict(attempt=2),
+        }.items():
+            refused = self.confirm(headers, task_id=task_id, **kwargs)
+            self.assertEqual((refused.status_code, refused.json()['code']), (409, 'confirmation.task_mismatch'), name)
+        self.assertEqual(self.count(CrossEndConfirmation), 1)
+        with self.session_factory.begin() as db:
+            db.execute(update(DeviceTask).where(DeviceTask.id == task_id).values(attempt=2))
+        self.assertEqual(self.confirm(headers, task_id=task_id, attempt=2).status_code, 201)  # a new attempt of the task is a new confirmation
         first = self.decide(headers, confirmation['id'], 'approve', 'portal')
         self.assertEqual((first.status_code, first.json()['confirmation']['status']), (200, 'approved'))
         late = self.decide(headers, confirmation['id'], 'reject', 'workbench')
@@ -215,7 +251,7 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
         self.assertEqual(stages.count('confirmation_requested'), 2)
         self.assertEqual(stages.count('confirmation_approved'), 1)
         self.assertEqual(stages.count('confirmation_decision_rejected'), 1)
-        self.assertEqual(stages.count('confirmation_request_rejected'), 2)
+        self.assertEqual(stages.count('confirmation_request_rejected'), 3)
 
     def test_both_ends_see_the_same_confirmation_state(self):
         headers = self.emp('emp1')
@@ -253,12 +289,13 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
         self.assertEqual(self.confirm(other, task_id=task_id).status_code, 404)  # another employee's task
         self.assertEqual(self.client.get(f'{BASE}/confirmations', headers=other).json(), [])
         foreign = self.login('empforeign', self.ids['other'])
+        self.assertEqual(self.confirm(foreign, task_id=task_id).status_code, 404)  # another tenant's task
         self.assertEqual(self.decide(foreign, confirmation_id).status_code, 404)
         self.assertEqual(self.client.get(f'{BASE}/confirmations/{confirmation_id}', headers=foreign).status_code, 404)
         self.assertEqual(self.status_of(confirmation_id), 'pending')
         # Another employee's session cannot be attached to a confirmation either.
         session_id = self.start(self.emp('emp1'), '会话').json()['session_id']
-        self.assertEqual(self.confirm(self.emp('emp2'), session_id=session_id).status_code, 403)
+        self.assertEqual(self.confirm(self.emp('emp2'), session_id=session_id, owner='emp2').status_code, 403)
 
     def test_concurrent_decisions_leave_exactly_one_terminal_state(self):
         headers = self.emp('emp1')
@@ -356,8 +393,8 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
     def test_suspending_or_removing_a_member_revokes_their_confirmations_in_the_same_transaction(self):
         mine = self.emp('emp1')
         suspended = self.confirm(mine).json()['confirmation']
-        removed_one = self.confirm(mine, attempt=2, task_id=suspended['task_id']).json()['confirmation']
-        untouched = self.confirm(self.emp('emp2')).json()['confirmation']
+        removed_one = self.confirm(mine).json()['confirmation']
+        untouched = self.confirm(self.emp('emp2'), owner='emp2').json()['confirmation']
         admin = self.login('admin')
         response = self.client.patch(f'/api/v1/members/{self.ids["emp1"]}/status', json={'status': 'suspended'}, headers=admin)
         self.assertEqual(response.status_code, 200, response.text)
@@ -367,52 +404,57 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
         self.assertEqual(self.status_of(untouched['id']), 'revoked')
         self.assertTrue(self.audits(untouched['task_id'], 'confirmation_revoked'))
 
-    # -- merged task audit ---------------------------------------------------------------------------
-
     def test_one_task_id_gathers_portal_device_and_server_events_in_order(self):
         headers = self.emp('emp1')
-        task_id = uuid4()
-        other_task = uuid4()
+        task_id, device_id = self.new_task()
+        other_task, _ = self.new_task()
 
         def report(stage, source, key, task=task_id, **extra):
             return self.client.post(f'{BASE}/tasks/{task}/audit', json={'stage': stage, 'source': source, 'event_key': key, **extra}, headers=headers)
 
-        self.assertEqual(report('task_submitted', 'portal', 'submit-0001', details={'device': 'D2'}).status_code, 200)
-        self.assertEqual(report('task_dispatched', 'portal', 'dispatch-001').status_code, 200)
+        # The state events come from the real SV-01 task protocol, not from what a client reports (052 F03).
+        with self.session_factory() as db:
+            device = db.get(WorkbenchDevice, device_id)
+            self.assertEqual(len(device_task_service.deliver_pending(db, device)), 1)
         created = self.confirm(headers, task_id=task_id, source='workbench').json()['confirmation']
         self.assertEqual(self.decide(headers, created['id'], 'approve', 'portal').status_code, 200)
-        self.assertEqual(report('task_started', 'workbench', 'started-0001', attempt=1).status_code, 200)
+        with self.session_factory() as db:
+            device = db.get(WorkbenchDevice, device_id)
+            device_task_service.record_event(db, device, task_id, DeviceEventRequest(attempt=1, seq=1, type='started'))
         self.assertEqual(report('task_executed', 'workbench', 'executed-001', attempt=1, confirmation_id=created['id']).status_code, 200)
-        self.assertEqual(report('task_result', 'workbench', 'result-0001', attempt=1, details={'outcome': 'success'}).status_code, 200)
-        self.assertEqual(report('task_submitted', 'portal', 'submit-other', task=other_task).status_code, 200)
+        with self.session_factory() as db:
+            device = db.get(WorkbenchDevice, device_id)
+            device_task_service.record_event(db, device, task_id, DeviceEventRequest(attempt=1, seq=2, type='result', outcome='success'))
         body = self.client.get(f'{BASE}/tasks/{task_id}/audit', headers=headers).json()
         self.assertEqual(
             [(e['stage'], e['source']) for e in body['items']],
-            [('task_submitted', 'portal'), ('task_dispatched', 'portal'), ('confirmation_requested', 'workbench'),
-             ('confirmation_approved', 'portal'), ('task_started', 'workbench'), ('task_executed', 'workbench'), ('task_result', 'workbench')],
+            [('device_task.submitted', 'server'), ('device_task.queued', 'server'), ('device_task.dispatched', 'server'),
+             ('confirmation_requested', 'workbench'), ('confirmation_approved', 'portal'), ('device_task.started', 'server'),
+             ('task_executed', 'workbench'), ('device_task.result_recorded', 'server')],
         )
-        self.assertEqual([e['seq'] for e in body['items']], list(range(1, 8)))
-        self.assertEqual((body['task_id'], body['correlation_id'], body['total']), (str(task_id), str(task_id), 7))
-        self.assertTrue(all(e['details']['task_id'] == str(task_id) and e['details']['correlation_id'] == str(task_id) for e in body['items']))
-        self.assertEqual(self.client.get(f'{BASE}/tasks/{other_task}/audit', headers=headers).json()['total'], 1)  # another task is not mixed in
+        self.assertEqual([e['seq'] for e in body['items']], list(range(1, 9)))
+        self.assertEqual((body['task_id'], body['correlation_id'], body['total']), (str(task_id), str(task_id), 8))
+        self.assertTrue(all(e['details']['task_id'] == str(task_id) for e in body['items']))
+        self.assertEqual(self.client.get(f'{BASE}/tasks/{other_task}/audit', headers=headers).json()['total'], 2)  # another task is not mixed in
 
     def test_client_audit_reports_are_idempotent_and_validated(self):
         headers = self.emp('emp1')
-        task_id = uuid4()
+        task_id, _ = self.new_task()
         url = f'{BASE}/tasks/{task_id}/audit'
-        body = {'stage': 'task_started', 'source': 'workbench', 'event_key': 'started-key-1', 'attempt': 1, 'details': {'a': 'b'}}
+        base = self.count(TaskAuditLink, TaskAuditLink.task_id == task_id)  # the server's own events of the task
+        body = {'stage': 'task_executed', 'source': 'workbench', 'event_key': 'executed-key-1', 'attempt': 1, 'details': {'a': 'b'}}
         first = self.client.post(url, json=body, headers=headers)
         again = self.client.post(url, json=body, headers=headers)
         self.assertEqual((first.status_code, first.json()['replayed'], again.status_code, again.json()['replayed']), (200, False, 200, True))
-        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == task_id), 1)
+        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == task_id), base + 1)
         self.assertEqual(len(self.audits(task_id)), 1)
         changed = self.client.post(url, json={**body, 'details': {'a': 'different'}}, headers=headers)
         self.assertEqual((changed.status_code, changed.json()['code']), (409, 'audit.event_conflict'))
-        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == task_id), 1)
+        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == task_id), base + 1)
         self.assertEqual(len(self.audits(task_id, 'event_rejected')), 1)
-        # Confirmation and voucher events are written by the server only; a client cannot forge them.
-        for stage in ('confirmation_approved', 'voucher_rejected', 'nonsense'):
-            self.assertEqual(self.client.post(url, json={**body, 'stage': stage, 'event_key': 'forge-key-001'}, headers=headers).status_code, 422)
+        # Confirmation, voucher and task-state events are written by the server only; a client cannot forge them.
+        for stage in ('confirmation_approved', 'voucher_rejected', 'task_started', 'task_result', 'task_submitted', 'nonsense'):
+            self.assertEqual(self.client.post(url, json={**body, 'stage': stage, 'event_key': 'forge-key-001'}, headers=headers).status_code, 422, stage)
         self.assertEqual(self.client.post(url, json={**body, 'event_key': 'x'}, headers=headers).status_code, 422)
         self.assertEqual(self.client.post(url, json={**body, 'event_key': 'big-details-1', 'details': {'k': 'v' * 600}}, headers=headers).status_code, 422)
         other_confirmation = self.confirm(headers).json()['confirmation']['id']
@@ -423,31 +465,115 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
 
     def test_task_audit_is_private_to_the_task_owner(self):
         headers = self.emp('emp1')
-        task_id = uuid4()
+        task_id, _ = self.new_task()
         url = f'{BASE}/tasks/{task_id}/audit'
-        body = {'stage': 'task_submitted', 'source': 'portal', 'event_key': 'submit-owner1'}
+        body = {'stage': 'task_executed', 'source': 'workbench', 'event_key': 'executed-own1', 'attempt': 1}
         self.assertEqual(self.client.post(url, json=body, headers=headers).status_code, 200)
         other = self.emp('emp2')
         self.assertEqual(self.client.get(url, headers=other).status_code, 404)
-        self.assertEqual(self.client.post(url, json={**body, 'event_key': 'submit-other1'}, headers=other).status_code, 404)
+        self.assertEqual(self.client.post(url, json={**body, 'event_key': 'executed-oth1'}, headers=other).status_code, 404)
         foreign = self.login('empforeign', self.ids['other'])
         self.assertEqual(self.client.get(url, headers=foreign).status_code, 404)  # the task is not visible across tenants
-        # An unknown task_id in the foreign tenant is that tenant's own record: tenant links are isolated, so nothing of tenant A changes.
-        self.assertEqual(self.client.post(url, json=body, headers=foreign).status_code, 200)
-        tenant_a = TaskAuditLink.tenant_id == self.ids['tenant']
-        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == task_id, tenant_a), 1)
-        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == task_id, TaskAuditLink.tenant_id == self.ids['other']), 1)
+        self.assertEqual(self.client.post(url, json=body, headers=foreign).status_code, 404)  # nor can another tenant write into it
+        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == task_id, TaskAuditLink.tenant_id == self.ids['other']), 0)
         headers = self.emp('emp1')
-        self.assertEqual(self.client.get(url, headers=headers).json()['total'], 1)
+        self.assertEqual(self.client.get(url, headers=headers).json()['total'], 3)  # submitted, queued and the one client report
         self.assertEqual(self.client.get(f'{BASE}/tasks/{uuid4()}/audit', headers=headers).status_code, 404)
 
-    def test_a_task_owner_lookup_registered_by_the_task_protocol_decides_ownership(self):
-        task_id = uuid4()
-        service.register_task_owner_lookup(lambda db, tenant_id, task: self.ids['emp2'] if task == task_id else None)
-        self.addCleanup(service._OWNER_LOOKUPS.clear)
-        mine = self.emp('emp1')
-        self.assertEqual(self.confirm(mine, task_id=task_id).status_code, 404)
-        self.assertEqual(self.confirm(self.emp('emp2'), task_id=task_id).status_code, 201)
+    # -- 052 F02: the task record is the only authority -------------------------------------------------
+
+    def test_an_unknown_task_gets_no_confirmation_and_no_audit_trail(self):
+        headers = self.emp('emp1')
+        unknown = uuid4()
+        self.assertEqual(self.confirm(headers, task_id=unknown).status_code, 404)
+        url = f'{BASE}/tasks/{unknown}/audit'
+        body = {'stage': 'task_executed', 'source': 'workbench', 'event_key': 'unknown-0001', 'attempt': 1}
+        self.assertEqual(self.client.post(url, json=body, headers=headers).status_code, 404)
+        self.assertEqual(self.client.get(url, headers=headers).status_code, 404)
+        self.assertEqual(self.count(CrossEndConfirmation), 0)
+        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == unknown), 0)
+        task_id, _ = self.new_task()
+        foreign = self.login('empforeign', self.ids['other'])
+        self.assertEqual(self.client.post(f'{BASE}/tasks/{task_id}/audit', json=body, headers=foreign).status_code, 404)
+        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == task_id, TaskAuditLink.tenant_id == self.ids['other']), 0)
+        self.assertEqual(self.count(AuditEvent, AuditEvent.tenant_id == self.ids['other'], AuditEvent.action.like('cross_end.%')), 0)
+
+    def test_a_confirmation_request_must_match_the_real_task(self):
+        headers = self.emp('emp1')
+        task_id, _ = self.new_task()
+        wrong = {
+            'device': dict(device_id=uuid4()), 'attempt': dict(attempt=2), 'kind': dict(kind='file.write'),
+            'params': dict(params={'path': 'work/other.txt'}),
+        }
+        for name, kwargs in wrong.items():
+            refused = self.confirm(headers, task_id=task_id, **kwargs)
+            self.assertEqual((refused.status_code, refused.json()['code']), (409, 'confirmation.task_mismatch'), name)
+        self.assertEqual(self.count(CrossEndConfirmation), 0)
+        rejected = self.audits(task_id, 'confirmation_request_rejected')
+        self.assertEqual(len(rejected), len(wrong))
+        self.assertTrue(all(a.details['reason'].startswith('task_mismatch:') for a in rejected))
+        self.assertEqual(self.confirm(headers, task_id=task_id).status_code, 201)  # the task's own binding is accepted
+
+    def test_a_closed_task_takes_no_new_confirmation_and_its_voucher_is_void(self):
+        headers = self.emp('emp1')
+        closed_id, _ = self.new_task()
+        confirmation_id, task_id = self.approved(headers)
+        self.close_task(closed_id)
+        self.close_task(task_id)
+        refused = self.confirm(headers, task_id=closed_id)
+        self.assertEqual((refused.status_code, refused.json()['code']), (409, 'confirmation.task_closed'))
+        voucher = self.verify(headers, confirmation_id, task_id)
+        self.assertEqual((voucher.status_code, voucher.json()['code']), (409, 'confirmation.task_closed'))
+        self.assertEqual(len(self.audits(closed_id, 'confirmation_request_rejected')), 1)
+
+    def test_a_voucher_is_checked_against_the_real_task_record(self):
+        headers = self.emp('emp1')
+        confirmation_id, task_id = self.approved(headers)
+        other_device = uuid4()
+        with self.session_factory.begin() as db:  # a confirmation row bound to a device the task does not run on
+            db.execute(update(CrossEndConfirmation).where(CrossEndConfirmation.id == UUID(confirmation_id)).values(device_id=other_device))
+        refused = self.verify(headers, confirmation_id, task_id, device_id=other_device)
+        self.assertEqual((refused.status_code, refused.json()['code']), (403, 'confirmation.binding_mismatch'))
+        self.assertTrue(any('device' in a.details['reason'] for a in self.audits(task_id, 'voucher_rejected')))
+        unknown = uuid4()  # an approved confirmation for a task that does not exist is no voucher
+        forged = CrossEndConfirmation(
+            id=uuid4(), tenant_id=self.ids['tenant'], user_id=self.ids['emp1'], device_id=self.device, task_id=unknown, attempt=1,
+            action_kind='file.delete', action_digest=service.action_digest('file.delete', {'path': 'work/sample.txt'}, None),
+            summary='forged', confirm_level='L2', status='approved', expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+        with self.session_factory.begin() as db:
+            db.add(forged)
+        response = self.verify(headers, forged.id, unknown, device_id=self.device)
+        self.assertEqual((response.status_code, response.json()['code']), (403, 'confirmation.binding_mismatch'))
+        self.assertEqual(self.count(TaskAuditLink, TaskAuditLink.task_id == unknown), 0)
+
+    # -- 052 F04: a send interrupted after the runtime took it ------------------------------------------
+
+    def test_a_send_interrupted_after_the_runtime_took_it_is_recovered_and_never_run_twice(self):
+        headers = self.emp('emp1')
+        key = 'crash-key-00001'
+        with mock.patch('beework.api.portal_chat.wait_for_reply', side_effect=RuntimeError('process died')):
+            try:
+                self.start(headers, '会中断', key=key)
+            except RuntimeError:
+                pass
+        with self.session_factory() as db:
+            held = db.scalar(select(CrossEndMessageKey).where(CrossEndMessageKey.client_message_id == key))
+            self.assertEqual(held.status, 'accepted')  # set in the very commit that stored the message
+            session_id, run_id, user_seq = held.session_id, held.run_id, held.user_seq
+        self.assertTrue(session_id and run_id and user_seq)
+        with self.session_factory.begin() as db:  # long past the old ten-minute window that used to free the key
+            db.execute(update(CrossEndMessageKey).values(updated_at=datetime.now(UTC) - timedelta(hours=1)))
+        waiting = self.start(headers, '会中断', key=key)
+        self.assertEqual((waiting.status_code, waiting.json()['code']), (409, 'cross_end.send_accepted'))
+        with self.session_factory.begin() as db:
+            conversation_service.append_message(db, db.get(Conversation, session_id), 'assistant', '补发的回答', run_id=run_id)
+        done = self.start(headers, '会中断', key=key)
+        self.assertEqual(done.status_code, 200, done.text)
+        self.assertTrue(done.json()['replayed'])
+        self.assertEqual((done.json()['message']['content'], done.json()['user_seq'], done.json()['session_id']), ('补发的回答', user_seq, str(session_id)))
+        self.assertEqual(self.start(headers, '会中断', key=key).json()['replayed'], True)
+        self.assertEqual(self.count(Message, Message.conversation_id == session_id, Message.role == 'user'), 1)  # never run again
 
 
 def load_tests(loader, tests, pattern):

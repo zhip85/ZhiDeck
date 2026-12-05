@@ -11,9 +11,11 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from sqlalchemy import select
+from starlette.websockets import WebSocketDisconnect
 
 import test_assistants
 from beework import device_service, device_task_service, rbac
+from beework.api import device_channel
 from beework.config import settings
 from beework.models import AuditEvent, Membership, User
 from beework.models.cross_end import CrossEndConfirmation
@@ -529,6 +531,76 @@ class DeviceTests(test_assistants.AssistantTests):
         self.assertLessEqual(stop_issuing, 5.0)
         self.assertLessEqual((answered - committed).total_seconds(), 5.0)
         self.assertEqual(self.audits("device.revoked")[0].details["revoked_at"], revoked_at.isoformat())
+
+    # -- 064 A02 / 055 M3, M6: every device route refuses the old token; the open channel is closed and audited with the times --------------
+
+    def test_m3_every_device_route_refuses_the_old_token_after_the_revocation_commit(self) -> None:
+        self.set_license(self.tenant, 1)
+        body = self.issue().json()
+        token = self.handshake(body["certificate_pem"]).json()["channel_token"]
+        task_id = self.submit_task_for(UUID(body["id"]))
+        self.assertEqual(self.client.get("/api/v1/device/tasks/pending", headers=self.channel_headers(token)).status_code, 200)
+        self.assertEqual(self.call("POST", f"/devices/{body['id']}/revoke", body={"reason": "lost"}).status_code, 200)
+        self.client.cookies.clear()
+        headers = self.channel_headers(token)
+        event = {"attempt": 1, "seq": 1, "type": "started"}
+        pulls = {
+            "heartbeat": self.client.post("/api/v1/device/heartbeat", headers=headers),
+            "tasks/pending": self.client.get("/api/v1/device/tasks/pending", headers=headers),
+            "tasks/pending?after_seq": self.client.get("/api/v1/device/tasks/pending", params={"after_seq": 0, "limit": 100}, headers=headers),
+            "tasks/{id}/events": self.client.post(f"/api/v1/device/tasks/{task_id}/events", json=event, headers=headers),
+        }
+        for route, response in pulls.items():
+            self.assertEqual((response.status_code, response.json()["code"]), (401, "device.unauthorized"), route)
+            self.assertNotIn("task_id", response.text, route)  # nothing about the task leaks to the revoked device
+        with self.assertRaises(WebSocketDisconnect):  # the channel is refused at its handshake too
+            with self.client.websocket_connect("/api/v1/device/channel", headers=headers):
+                pass
+
+    def test_m6_an_open_channel_is_closed_and_audited_with_the_revocation_and_close_times(self) -> None:
+        self.set_license(self.tenant, 1)
+        body = self.issue().json()
+        device_id = UUID(body["id"])
+        token = self.handshake(body["certificate_pem"]).json()["channel_token"]
+        self.client.cookies.clear()
+        with mock.patch.object(device_channel, "PUSH_POLL_SECONDS", 0.05):
+            with self.client.websocket_connect("/api/v1/device/channel", headers=self.channel_headers(token)) as ws:
+                ws.send_json({"type": "sync", "last_ack_seq": 0})
+                self.assertEqual(ws.receive_json()["type"], "sync.complete")
+                self.assertEqual(self.call("POST", f"/devices/{body['id']}/revoke", body={"reason": "lost"}).status_code, 200)
+                with self.assertRaises(WebSocketDisconnect) as closed:
+                    ws.receive_json()
+                observed = datetime.now(UTC)
+        self.assertEqual(closed.exception.code, 4401)
+        with self.session_factory() as db:
+            revoked_at = device_service.aware(db.get(DeviceCertificate, device_id).revoked_at)
+        stop_seconds = (observed - revoked_at).total_seconds()
+        # M6 (server side of P-01a): the revocation time, the time the open channel was closed, both archived on the audit trail
+        closed_events = self.audits("device_task.channel_closed")
+        self.assertEqual(len(closed_events), 1, "the close is audited exactly once")
+        details = closed_events[0].details
+        self.assertEqual((details["device_id"], details["cause"]), (str(device_id), "device_revoked"))
+        self.assertEqual(details["revoked_at"], revoked_at.isoformat())
+        closed_at = datetime.fromisoformat(details["closed_at"])
+        self.assertGreaterEqual(closed_at, revoked_at)
+        self.assertLessEqual(float(details["stop_seconds"]), 5.0)  # P-01a
+        self.assertLessEqual(stop_seconds, 5.0)
+        self.assertLessEqual(abs((closed_at - revoked_at).total_seconds() - float(details["stop_seconds"])), 0.001)
+        # the associated audit records of the same revocation carry the same device and the same revocation time
+        self.assertEqual(self.audits("device.revoked")[0].details["revoked_at"], revoked_at.isoformat())
+        self.assertEqual(self.audits("device_task.device_revoked")[0].details["device_id"], str(device_id))
+        # the client-facing "disabled" signal: the first handshake after the revocation is refused and its time is recorded
+        self.assertEqual(self.handshake(body["certificate_pem"]).status_code, 401)
+        with self.session_factory() as db:
+            reported_at = device_service.aware(db.get(DeviceCertificate, device_id).disabled_reported_at)
+        rejected = [e for e in self.audits("device.handshake_rejected") if e.details.get("device_id") == str(device_id)]
+        self.assertTrue(rejected and rejected[-1].details["code"] == "device.revoked")
+        print(
+            f"M6 evidence: revoked_at={revoked_at.isoformat()} channel_closed_at={closed_at.isoformat()} "
+            f"stop_seconds={details['stop_seconds']} (P-01a <= 5s) handshake_refused_at={reported_at.isoformat()}"
+        )
+        self.assertGreaterEqual(reported_at, revoked_at)
+
 
 
 if __name__ == "__main__":

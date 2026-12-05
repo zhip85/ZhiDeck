@@ -90,6 +90,17 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
         return
     device_id, token_hash = device.id, device.token_hash
     await websocket.accept()
+    closing = {"audited": False}
+
+    async def refuse() -> None:
+        """Close an open channel whose grant ended; the first close is audited with the revocation and close times (055 M6)."""
+        try:
+            if not closing["audited"]:
+                closing["audited"] = True
+                await call(service.record_channel_closed, device_id)
+        finally:
+            await websocket.close(code=CLOSE_UNAUTHORIZED)
+
     await call(service.touch, device, force=True)
 
     async def send(frame: dict) -> None:
@@ -153,21 +164,21 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
                 continue
             if not await call(service.channel_valid, device_id, token_hash):
                 # every inbound frame re-checks the grant: a member suspended after the handshake loses the channel at once
-                await websocket.close(code=CLOSE_UNAUTHORIZED)
+                await refuse()
                 return
             try:
                 await handle(frame)
             except ApiError as error:  # the service re-checks again when it delivers or records
                 if error.status_code != 401:
                     raise
-                await websocket.close(code=CLOSE_UNAUTHORIZED)
+                await refuse()
                 return
 
     async def pusher() -> None:
         while True:
             await asyncio.sleep(PUSH_POLL_SECONDS)
             if not await call(service.channel_valid, device_id, token_hash):  # revoked or the token was rotated
-                await websocket.close(code=CLOSE_UNAUTHORIZED)
+                await refuse()
                 return
             await call(service.touch, device)
             if state["cursor"] is not None:
@@ -176,7 +187,7 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
                 except ApiError as error:
                     if error.status_code != 401:
                         raise
-                    await websocket.close(code=CLOSE_UNAUTHORIZED)
+                    await refuse()
                     return
 
     tasks = {asyncio.create_task(reader()), asyncio.create_task(pusher())}

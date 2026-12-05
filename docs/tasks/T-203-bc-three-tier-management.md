@@ -179,3 +179,22 @@
     5. 设备域登录对启用 SSO 的账号返回 403，设备端暂不支持 SSO 登录。
     6. `api/devices.py` 引用了 `auth._resolve_tenant_membership`（私有函数），建议后续在 `auth.py` 暴露公开包装。
     7. 未跑完整 `./scripts/test-postgres.sh`、迁移升降级（本轮无迁移改动）与前端检查。
+
+### BC-01-A 第 4 轮（返修，对应 064 复验 A02）
+
+- 阶段：返修（064 复验 findings，仅 A02）
+- 执行者：开发 Agent（本地 CLI 驱动，AWS Quick Balanced 模式）
+- 日期：2026-12-05
+- 结论：A02 在服务端范围内的证据缺口已补齐，状态改为待复验。客户端停用页与在途任务终止（P-01b）归 WB-01，本仓库没有客户端，仍未测量，见遗留。
+- 记录：
+  - **A02（服务端证据已补，P-01b 未覆盖）**：
+    - M3 配置拉取 401：后端没有名为「配置」的独立设备接口。设备令牌可访问的路由只有 `heartbeat`、`tasks/pending`、`tasks/{id}/events` 和 WebSocket `/channel`。新增 `test_m3_every_device_route_refuses_the_old_token_after_the_revocation_commit`：吊销提交后，用旧令牌访问这四处全部返回 401 `device.unauthorized`（`tasks/pending` 带 `after_seq` 与 `limit` 参数再测一次），响应不含任务信息，`/channel` 在握手阶段即被拒绝。若 064 所称的「配置拉取」另有指向，请复验时指明，现有代码里没有对应路由。
+    - M6 服务端停发计时与关联审计：通道此前被吊销关闭时不写审计。现在 `device_channel` 在授权结束关闭通道前调用新增的 `device_task_service.record_channel_closed`，写 `device_task.channel_closed` 审计，字段含 `device_id`、`cause`、`revoked_at`、`closed_at`、`stop_seconds`，同一次关闭只写一条，与 `device.revoked`、`device_task.device_revoked` 同属一次吊销。新增 `test_m6_an_open_channel_is_closed_and_audited_with_the_revocation_and_close_times`：通道在线时吊销，通道以 4401 关闭，断言审计里的吊销时间等于 `revoked_at`，`stop_seconds` ≤ 5 秒（P-01a），并核对 `device.revoked` 与 `device_task.device_revoked` 的设备与吊销时间一致；随后首次握手被拒，`disabled_reported_at` 与 `device.handshake_rejected` 审计均已记录。
+    - 实测：SQLite 下吊销到通道关闭 0.011 至 0.015 秒，吊销到握手被拒 0.036 秒；PostgreSQL 下吊销提交到等待中的握手被拒 0.011 秒。
+  - 改动文件：`backend/src/beework/device_task_service.py`、`backend/src/beework/api/device_channel.py`、`backend/tests/test_devices.py`、本文件、`docs/development-status.md`。无迁移变更，无新接口。
+  - 验证（一次性容器 `bw-sv01-tools`，Python 3.12，连 `bw-sv01-pg` 里新建后已删除的临时库，未碰主栈容器）：`ruff 0.14.0 check .` 通过。`test_devices` 39 项通过（原 37 项，新增 2 项）。受影响模块 `test_devices`、`test_devices_postgres`、`test_device_tasks`、`test_device_tasks_postgres`、`test_employee_role`、`test_cross_end`、`test_workbench_release`、`test_tenant_auth`、`test_api_spec`、`test_conventions` 共 186 项全部通过，含 PostgreSQL 并发用例。
+  - 是否连过真实第三方引擎：没有。
+  - 遗留：
+    1. P-01b（客户端进入停用页并终止在途任务）的计时与客户端侧关联审计没有补，因为客户端属于 WB-01，本仓库没有。服务端已提供两个可核对的信号：通道以 4401 关闭，且 `device_task.channel_closed` 审计带时间；重连后的首次握手返回 401 `device.revoked`。WB-01 需要在客户端侧上报停用时间并与上述审计关联，联验归 JA-04。
+    2. 第 3 轮遗留 ①（`test_the_channel_syncs_acknowledges_and_deduplicates` 不稳定）本轮整批 186 项跑一次均通过，不代表已排除，仍需开发负责人复核。
+    3. 第 3 轮遗留 ②、③、⑤、⑥、⑦ 未变。

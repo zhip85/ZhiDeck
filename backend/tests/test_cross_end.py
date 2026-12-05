@@ -6,16 +6,18 @@ Reuses the portal-chat fixture (employees emp1, emp2, a foreign tenant employee,
 import threading
 import unittest
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest import mock
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 import beework.api  # noqa: F401  (load the api package first: avoids the beework.schemas import cycle)
 import test_portal_chat
 from beework import conversations as conversation_service
 from beework import cross_end_service as service
 from beework import device_task_service
+from beework.api import cross_end as cross_end_api
 from beework.errors import ApiError
 from beework.models import AuditEvent, Membership
 from beework.models.conversations import Conversation, Message
@@ -574,6 +576,56 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
         self.assertEqual((done.json()['message']['content'], done.json()['user_seq'], done.json()['session_id']), ('补发的回答', user_seq, str(session_id)))
         self.assertEqual(self.start(headers, '会中断', key=key).json()['replayed'], True)
         self.assertEqual(self.count(Message, Message.conversation_id == session_id, Message.role == 'user'), 1)  # never run again
+
+    # -- 055 F04: freeing a stale key must be exclusive with the key being accepted --------------------
+
+    def left_pending(self, headers, message, key):
+        with mock.patch('beework.api.portal_chat.run_chat', side_effect=RuntimeError('process died')):
+            try:
+                self.start(headers, message, key=key)
+            except RuntimeError:
+                pass
+        with self.session_factory.begin() as db:  # the key stays pending, long past the stale window
+            db.execute(update(CrossEndMessageKey).where(CrossEndMessageKey.client_message_id == key).values(
+                updated_at=datetime.now(UTC) - timedelta(hours=1)))
+
+    def test_reclaiming_a_stale_key_never_deletes_one_the_original_send_accepted_meanwhile(self):
+        headers = self.emp('emp1')
+        key = 'race-key-00001'
+        self.left_pending(headers, '会竞争', key)
+        state = {'done': False}
+        real_aware = cross_end_api._aware
+
+        def aware_after_original_accepts(value):
+            if not state['done']:  # the original request commits its acceptance after the retry read the stale key, before it frees it
+                state['done'] = True
+                with self.session_factory.begin() as db:
+                    db.execute(update(CrossEndMessageKey).where(CrossEndMessageKey.client_message_id == key).values(
+                        status='accepted', run_id=uuid4(), user_seq=1))
+            return real_aware(value)
+
+        with mock.patch.object(cross_end_api, '_aware', aware_after_original_accepts), mock.patch('beework.api.portal_chat.run_chat') as runtime:
+            response = self.start(headers, '会竞争', key=key)
+        self.assertEqual((response.status_code, response.json()['code']), (409, 'cross_end.send_accepted'))
+        runtime.assert_not_called()  # the runtime is never started a second time
+        with self.session_factory() as db:
+            held = db.scalars(select(CrossEndMessageKey).where(CrossEndMessageKey.client_message_id == key)).all()
+        self.assertEqual([h.status for h in held], ['accepted'])
+
+    def test_a_send_whose_key_was_reclaimed_is_not_accepted_by_the_runtime(self):
+        headers = self.emp('emp1')
+        key = 'race-key-00002'
+
+        def runtime(payload, membership, db, *, on_user_message=None):
+            with self.session_factory.begin() as other:  # a retry freed the key while this send was starting
+                other.execute(delete(CrossEndMessageKey).where(CrossEndMessageKey.client_message_id == key))
+            on_user_message(SimpleNamespace(conversation_id=uuid4(), run_id=uuid4(), seq=1))
+            raise AssertionError('the runtime must not go on once its key was freed')
+
+        with mock.patch('beework.api.portal_chat.run_chat', side_effect=runtime):
+            response = self.start(headers, '被回收', key=key)
+        self.assertEqual((response.status_code, response.json()['code']), (409, 'cross_end.send_in_progress'))
+        self.assertEqual(self.count(CrossEndMessageKey, CrossEndMessageKey.client_message_id == key), 0)
 
 
 def load_tests(loader, tests, pattern):

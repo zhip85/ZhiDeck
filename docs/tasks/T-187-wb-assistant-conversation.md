@@ -85,3 +85,19 @@
   - 改动文件：`backend/migrations/versions/0101_cross_end_session.py`（由 0100 改名）、`backend/src/beework/cross_end_service.py`、`api/cross_end.py`、`api/portal_chat.py`、`device_task_service.py`、`schemas/cross_end.py`、`tests/test_cross_end.py`、`docs/development-status.md`、本文件。
   - 验证（一次性 PostgreSQL 17 容器 + Python 3.12 镜像，临时库，未碰主栈容器）：`ruff 0.14.0 check .` 通过；`test_cross_end` 24 项通过（新增 F02 三条、F04 一条回归，其余改用真实 SV-01 任务）；`test_employee_role` 13、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_worker` 18 项通过；`test_portal_chat` 42 项中 1 项失败，为 `test_streaming_relays_start_delta_and_done`，与返修前 main 上既有失败相同（修复在计划分支 `2861118`），本轮未改。
   - 未连真实第三方引擎。遗留：设备吊销撤权钩子仍未接线；离线可验签凭证属 BC-01-B / WB-04-A；JA-02 联验未做；`test_cross_end` 的 F04 用例用 mock 模拟等待回答时进程中断，未做真实进程杀死。
+
+### 第 4 轮（T-187/SV-02 返修第二轮，对应 055 复验 F04）
+
+- 阶段：返修（055 复验 findings 逐条处理）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：F04 已修复，定向测试与 ruff 通过；SV-02 状态改为待复验。看板在本分支没有 T-187 行，不改。
+- 记录：
+  - **F04（已修复，以 055 原文为准）**：055 指出的是过期清理与接收状态转换没有互斥：重试读到过期的 `pending` 后，原请求若先提交消息和 `accepted`，重试仍按主键无条件删除该键并再次启动运行时。修复分三处。
+    1. 过期回收改为条件 DELETE，只删 `id` 匹配且 `status='pending'` 的行；已被改为 `accepted` 的行不会被删，循环重读后得到 409 `cross_end.send_accepted`。
+    2. 接收转换（`accept` 钩子）改为条件 UPDATE（`WHERE id=? AND status='pending'`）并检查 rowcount。没抢到（键已被回收）则抛 409 `cross_end.send_in_progress`，此时该运行时事务尚未提交，用户消息与运行随之回滚，不会再启动。
+    3. 读取键时加 `populate_existing`，避免会话里的旧状态掩盖对方已提交的结果。
+  - 新增回归 2 条：`test_reclaiming_a_stale_key_never_deletes_one_the_original_send_accepted_meanwhile`（重试读到过期 pending 后、回收前原请求提交 accepted：键保留，运行时不被再次调用）；`test_a_send_whose_key_was_reclaimed_is_not_accepted_by_the_runtime`（原请求进入接收钩子时键已被回收：409，无残留键）。两条在未修复代码上均失败（1 失败、1 错误），修复后通过。
+  - 改动文件：`backend/src/beework/api/cross_end.py`、`backend/tests/test_cross_end.py`、本文件。无迁移改动。
+  - 验证（一次性容器 `bw-sv01-tools:latest`，Python 3.12，SQLite，只读思路挂载 worktree，未碰主栈容器）：`test_cross_end` 26 项通过；`ruff 0.14.0 check .` 通过。
+  - 局限：并发由测试里在关键点插入对方提交来确定性复现，跑在 SQLite；PostgreSQL 下的行为只由条件 DELETE/UPDATE 的语句级原子性保证，本轮未做 PostgreSQL 真并发用例。延续上一轮遗留：F04 的“进程中断”用例仍用 mock，未做真实杀进程。

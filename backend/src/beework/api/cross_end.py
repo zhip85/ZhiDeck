@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -178,7 +178,7 @@ def _claim_key(
         existing = db.scalar(select(CrossEndMessageKey).where(
             CrossEndMessageKey.tenant_id == membership.tenant_id, CrossEndMessageKey.user_id == membership.user_id,
             CrossEndMessageKey.client_message_id == payload.client_message_id,
-        ))
+        ).execution_options(populate_existing=True))
         if existing is not None:
             if existing.request_hash != request_hash:
                 raise ApiError(409, 'cross_end.idempotency_conflict', '该 client_message_id 已用于不同内容的消息')
@@ -191,7 +191,10 @@ def _claim_key(
                 raise ApiError(409, 'cross_end.send_accepted', '该消息已交给智能体处理，请读取会话消息获取结果，不要重发')
             if datetime.now(UTC) - _aware(existing.updated_at) < STALE_PENDING:
                 raise ApiError(409, 'cross_end.send_in_progress', '该消息正在处理中')
-            db.delete(existing)  # a send that never finished (the process died): free the key
+            # A send that never finished (the process died): free the key. Only a row that is still ``pending`` is freed, in one
+            # statement, so it cannot race the original send moving the same row to ``accepted`` (055 F04): whichever statement
+            # runs second sees the other's result, and the loop reads the key again either way.
+            db.execute(delete(CrossEndMessageKey).where(CrossEndMessageKey.id == existing.id, CrossEndMessageKey.status == 'pending'))
             db.commit()
             continue
         key = CrossEndMessageKey(
@@ -219,8 +222,13 @@ def _send(db: Session, membership: Membership, payload: SendRequest, session_id:
     def accept(user_message: Message) -> None:
         '''Runs in the runtime's transaction right after the user message is stored: the key becomes ``accepted`` in the same commit
         that stores the message and the run, so no interruption leaves a stored message under a key that looks unfinished.'''
-        held = db.get(CrossEndMessageKey, key_id)
-        held.status, held.session_id, held.run_id, held.user_seq = 'accepted', user_message.conversation_id, user_message.run_id, user_message.seq
+        taken = db.execute(
+            update(CrossEndMessageKey).where(CrossEndMessageKey.id == key_id, CrossEndMessageKey.status == 'pending').values(
+                status='accepted', session_id=user_message.conversation_id, run_id=user_message.run_id, user_seq=user_message.seq,
+            ).execution_options(synchronize_session=False)
+        )
+        if taken.rowcount != 1:  # a retry freed the stale key first: this send must not go on (nothing of it is committed yet)
+            raise ApiError(409, 'cross_end.send_in_progress', '该消息正在处理中')
         if session_id is None:
             db.add(AuditEvent(
                 tenant_id=membership.tenant_id, actor_user_id=membership.user_id, action='cross_end.session_started',

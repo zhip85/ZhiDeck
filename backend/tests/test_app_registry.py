@@ -4,11 +4,14 @@ Each write endpoint: success + audit, validation failure, 403 (no platform admin
 """
 
 from datetime import timedelta
+from unittest import mock
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 import test_assistants
+from beework.api import app_registry as registry_api
 from beework.models import AuditEvent, Tenant, User, utc_now
 from beework.models.app_registry import AppCredential, RegisteredApp
 from beework.security import hash_password
@@ -270,24 +273,67 @@ class AppRegistryTests(test_assistants.AssistantTests):
         self.assertEqual(len(events), 1)
         self.assertNotIn(new['credential'], str(events[0].details))
 
-    def test_rotate_with_grace_keeps_old_until_it_lapses(self) -> None:
+    def test_rotation_refuses_the_old_credential_at_once_and_has_no_grace_period(self) -> None:
+        # PLAN 3.5 / AC-BC02-4 (055 A03): after a rotation the old credential is refused; there is no grace period to ask for.
         app = self.make_app()
         old = self.issue(app['id']).json()
-        new = self.call(
-            'POST', f'/platform/apps/{app["id"]}/credentials/{old["id"]}/rotate', body={'grace_minutes': 10},
-        ).json()
-        self.assertEqual(self.good_call(old['credential'], app['id']).status_code, 200)
+        path = f'/platform/apps/{app["id"]}/credentials/{old["id"]}/rotate'
+        asked = self.call('POST', path, body={'grace_minutes': 10})
+        self.assertEqual(asked.status_code, 422, asked.text)  # not silently ignored
+        self.assertEqual(self.good_call(old['credential'], app['id']).status_code, 200)  # the refused request changed nothing
+        new = self.call('POST', path, body={}).json()
+        refused = self.good_call(old['credential'], app['id'])
+        self.assertEqual((refused.status_code, refused.json()['code']), (401, 'app_credential.invalid'))
         self.assertEqual(self.good_call(new['credential'], app['id']).status_code, 200)
         row = self.credential_row(old['id'])
-        self.assertEqual((row.status, row.revoked_at), ('superseded', None))
-        self.set_credential(old['id'], expires_at=utc_now() - timedelta(seconds=1))
-        lapsed = self.good_call(old['credential'], app['id'])
-        self.assertEqual((lapsed.status_code, lapsed.json()['code']), (401, 'app_credential.expired'))
-        self.assertEqual(self.good_call(new['credential'], app['id']).status_code, 200)
-        # A superseded credential cannot be rotated again, and the binding stays single.
-        again = self.call('POST', f'/platform/apps/{app["id"]}/credentials/{old["id"]}/rotate', body={})
-        self.assertEqual((again.status_code, again.json()['code']), (409, 'app_credential.superseded'))
-        self.assertEqual(self.issue(app['id']).status_code, 409)
+        self.assertEqual((row.status, row.revoke_reason), ('revoked', 'rotated'))
+        self.assertIsNotNone(row.revoked_at)
+        self.assertIsNotNone(row.superseded_at)
+        again = self.call('POST', path, body={})
+        self.assertEqual((again.status_code, again.json()['code']), (409, 'app_credential.revoked'))
+        self.assertEqual(self.issue(app['id']).status_code, 409)  # the binding stays single
+        self.assertNotIn('grace_minutes', self.audits('app_credential.rotated', tenant_id=self.tenant)[0].details)
+
+    # -- 055 A04: the name rule holds for concurrent writers, not only for the pre-check ----------------
+
+    def racing_check(self):
+        """The pre-check of the first request passes because the other writer has not committed yet; any later check is the real one."""
+        real, calls = registry_api._ensure_unique, []
+
+        def check(*args, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                return None
+            return real(*args, **kwargs)
+
+        return mock.patch.object(registry_api, '_ensure_unique', side_effect=check)
+
+    def test_app_name_is_unique_in_the_database_ignoring_case(self) -> None:
+        self.make_app('partner-renewal', 'Partner Renewal')
+        with self.assertRaises(IntegrityError):
+            with self.session_factory.begin() as db:
+                db.add(RegisteredApp(app_key='other-key', name='PARTNER RENEWAL', description='', status='active'))
+        self.assertEqual(self.call('GET', '/platform/apps').json()['total'], 1)
+
+    def test_concurrent_create_with_the_same_name_is_409(self) -> None:
+        self.make_app('partner-renewal', 'Partner Renewal')
+        with self.racing_check():
+            raced = self.call('POST', '/platform/apps', body={'app_key': 'other-key', 'name': 'toa renewal', 'description': ''})
+        self.assertEqual((raced.status_code, raced.json()['code']), (409, 'app.name_taken'))
+        self.assertEqual(self.call('GET', '/platform/apps').json()['total'], 1)
+        self.assertEqual(len(self.audits('app.created')), 1)
+
+    def test_concurrent_rename_to_a_taken_name_is_409(self) -> None:
+        self.make_app('partner-renewal', 'Partner Renewal')
+        second = self.make_app('second-app', 'Second App')
+        with self.racing_check():
+            raced = self.call('PUT', f'/platform/apps/{second["id"]}', body={
+                'name': 'PARTNER RENEWAL', 'description': '', 'row_version': second['row_version'],
+            })
+        self.assertEqual((raced.status_code, raced.json()['code']), (409, 'app.name_taken'))
+        after = self.call('GET', f'/platform/apps/{second["id"]}').json()
+        self.assertEqual((after['name'], after['row_version']), ('Second App', second['row_version']))
+        self.assertEqual(self.audits('app.updated'), [])
 
     def test_rotate_errors(self) -> None:
         app = self.make_app()
@@ -297,7 +343,7 @@ class AppRegistryTests(test_assistants.AssistantTests):
         self.assertEqual(self.call('POST', f'{path}/{uuid4()}/rotate', body={}).status_code, 404)
         # Addressed through another app's URL the credential is not revealed.
         self.assertEqual(self.call('POST', f'/platform/apps/{other_app["id"]}/credentials/{credential["id"]}/rotate', body={}).status_code, 404)
-        self.assertEqual(self.call('POST', f'{path}/{credential["id"]}/rotate', body={'grace_minutes': 1441}).status_code, 422)
+        self.assertEqual(self.call('POST', f'{path}/{credential["id"]}/rotate', body={'expires_in_days': 0}).status_code, 422)
         self.assertEqual(self.call('POST', f'{path}/{credential["id"]}/rotate', ADMIN, {}).status_code, 403)
         self.call('POST', f'{path}/{credential["id"]}/revoke', body={})
         revoked = self.call('POST', f'{path}/{credential["id"]}/rotate', body={})
@@ -370,7 +416,7 @@ class AppRegistryTests(test_assistants.AssistantTests):
         app = self.make_app()
         issued = self.issue(app['id']).json()
         token = issued['credential']
-        rotated = self.call('POST', f'/platform/apps/{app["id"]}/credentials/{issued["id"]}/rotate', body={'grace_minutes': 5}).json()
+        rotated = self.call('POST', f'/platform/apps/{app["id"]}/credentials/{issued["id"]}/rotate', body={}).json()
         self.good_call(token, app['id'], channel='h5')  # a refused call, too
         with self.session_factory() as db:
             hashes = [row.key_hash for row in db.scalars(select(AppCredential))]

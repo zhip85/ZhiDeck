@@ -126,6 +126,7 @@ def create_app(
         db.flush()
     except IntegrityError:
         db.rollback()
+        _ensure_unique(db, name, app_key=payload.app_key)  # tells which rule was broken by the concurrent writer
         raise ApiError(409, 'app.key_taken', '应用标识已被使用') from None
     _audit_app(db, user, 'app.created', app)
     db.commit()
@@ -153,6 +154,11 @@ def update_app(
     _ensure_unique(db, name, exclude_id=app.id)
     app.name, app.description = name, (payload.description or '').strip()
     app.row_version, app.updated_by = app.row_version + 1, user.display_name[:64]
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(409, 'app.name_taken', '应用名称已被使用') from None
     _audit_app(db, user, 'app.updated', app)
     db.commit()
     return app
@@ -274,7 +280,7 @@ def rotate_credential(
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> CredentialIssueResponse:
-    """Issue a replacement with the same binding. The old credential stops at once, or after ``grace_minutes``."""
+    """Issue a replacement with the same binding. The old credential is refused from this moment (PLAN 3.5, 055 A03): no grace period."""
     app = _get_app(db, app_id, lock=True)
     old = _get_credential(db, app_id, credential_id)
     lock_tenant(db, old.tenant_id)
@@ -287,11 +293,7 @@ def rotate_credential(
         raise ApiError(409, 'app_credential.superseded', '该凭证已被轮换')
     now = utc_now()
     old.superseded_at = now
-    if payload.grace_minutes == 0:
-        old.revoked_at, old.revoked_by, old.revoke_reason = now, user.id, 'rotated'
-    else:
-        until = now + timedelta(minutes=payload.grace_minutes)
-        old.expires_at = min(aware(old.expires_at), until) if old.expires_at else until
+    old.revoked_at, old.revoked_by, old.revoke_reason = now, user.id, 'rotated'
     db.flush()  # free the binding before the replacement takes it
     new, plaintext = _new_credential(app, old.tenant_id, old.channel_id, old.name, user, payload.expires_in_days)
     new.rotated_from_id = old.id
@@ -303,7 +305,7 @@ def rotate_credential(
         raise ApiError(409, 'app_credential.exists', '该凭证刚被其他操作更改，请刷新后重试') from None
     _audit_credential(
         db, user, 'app_credential.rotated', new, app,
-        previous_credential_id=str(old.id), grace_minutes=str(payload.grace_minutes),
+        previous_credential_id=str(old.id),
     )
     db.commit()
     return _issue_response(new, plaintext)

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, text
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
@@ -32,7 +32,10 @@ class RegisteredApp(Base, TimestampMixin, VersionedMixin):
     """An application registered with the platform (management tier L1). Never deleted: it goes offline."""
 
     __tablename__ = 'registered_apps'
-    __table_args__ = (UniqueConstraint('app_key', name='uq_registered_apps_app_key'),)
+    __table_args__ = (
+        UniqueConstraint('app_key', name='uq_registered_apps_app_key'),
+        Index('uq_registered_apps_name_lower', func.lower(text('name')), unique=True),  # 055 A04: the name rule lives in the database
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     app_key: Mapped[str] = mapped_column(String(40), nullable=False)  # stable slug, e.g. partner-renewal
@@ -66,7 +69,7 @@ class AppCredential(Base, TenantOwnedMixin, TimestampMixin):
     masked: Mapped[str] = mapped_column(String(40), nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Set when a rotation replaced this credential; it may keep working until ``expires_at`` (grace period).
+    # Set when a rotation replaced this credential; the rotation also revokes it, so it is refused from then on.
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rotated_from_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey('app_credentials.id', ondelete='SET NULL'))
     created_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey('users.id', ondelete='SET NULL'))

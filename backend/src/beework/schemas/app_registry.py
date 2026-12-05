@@ -47,7 +47,8 @@ class CredentialIssueRequest(BaseModel):
 
 
 class CredentialRotateRequest(BaseModel):
-    grace_minutes: int = Field(default=0, ge=0, le=1440)  # how long the old credential keeps working
+    model_config = ConfigDict(extra='forbid')  # a grace period is not supported: the old credential is refused at once (PLAN 3.5)
+
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)  # for the new credential; none = no expiry
 
 

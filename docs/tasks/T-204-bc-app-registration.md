@@ -112,3 +112,20 @@
     5. 单独运行 `test_webhooks` 会因 `test_channels` 触发循环导入而失败，在 main 上同样出现，与本任务无关；和其他模块一起加载时通过。
     6. 没有跑完整 `./scripts/test-postgres.sh` 全量套件，也没有跑前端检查（本轮无前端改动），由验收时统一执行。
     7. 本轮没有 push，没有合入 main。
+
+
+### BC-02-A 第 2 轮（返修，对应 055 复验 A03、A04、A05）
+
+- 阶段：返修（055 复验 findings 逐条处理）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：A03、A04、A05 已修复，定向测试、ruff 与 PostgreSQL 迁移升降级通过；状态改为待复验。
+- 记录：
+  - 分支做法：本分支 `git merge --no-ff` 并入 `task/T-203-bc01a`（含 SV-01、SV-02、BC-01-E、BC-01-A 的返修提交），提交 `cffcfb7`；合入顺序必须是 SV-01 → SV-02 → BC-01-E → BC-01-A → BC-02-A。冲突仅两处文档（看板、状态文档），BC-01-A 行取待验收，BC-02-A 行保留待验收。
+  - **A05（已修复）**：迁移 `0101_app_registry` 改名为 `0104_app_registry`，down_revision 改为 `0103_devices`。本分支 `alembic heads` 为单头 `0104_app_registry`。
+  - **A03（已修复）**：按 PLAN 3.5，轮换后旧凭证立即被拒，去掉宽限期。轮换一律在同事务内吊销旧凭证（`revoke_reason=rotated`），新凭证沿用同一绑定。`CredentialRotateRequest` 禁止多余字段，带 `grace_minutes` 的请求得 422，不会被静默忽略；审计不再记录 `grace_minutes`。原“宽限期内旧凭证返回 200”的用例改为：旧凭证 401、新凭证 200、再次轮换得 409 `app_credential.revoked`、绑定仍然唯一。
+  - **A04（已修复）**：在数据库层加大小写不敏感的唯一索引 `uq_registered_apps_name_lower`（`lower(name)`，迁移与模型同步）。创建与改名在写入时捕获 `IntegrityError` 并返回 409，创建时重查区分标识冲突与名称冲突，改名返回 `app.name_taken`；回滚后没有重复记录，也没有多余审计。
+  - 新增回归 4 条（均在未修复代码上失败）：轮换无宽限期；数据库拒绝大小写不同的重名；并发创建同名得 409；并发改名为已用名称得 409，原名称与 row_version 不变。并发由测试在预检之后让另一写入者先提交来确定性复现。
+  - 改动文件：`backend/migrations/versions/0104_app_registry.py`（由 0101 改名并加索引）、`backend/src/beework/api/app_registry.py`、`models/app_registry.py`、`schemas/app_registry.py`、`backend/tests/test_app_registry.py`、`docs/tasks/README.md`、`docs/development-status.md`、本文件。
+  - 验证：一次性容器 `bw-sv01-tools:latest`（Python 3.12，SQLite）：`ruff 0.14.0 check .` 通过；`test_app_registry` 39 项通过（返修前 36 项，新增 4 项、删除 1 项旧宽限用例）。一次性 PostgreSQL 17 容器（已清理）：`alembic upgrade head`、`alembic check`（无差异）、降到 base、再升到 head 通过；在 PostgreSQL 上直接插入大小写不同的重名被唯一索引拒绝。未碰主栈容器。
+  - 遗留：完整 Runtime 调用、计量、模块卸载（AC-BC02-3、AC-BC02-4 的其余部分）仍待对应交付物联验；本轮未做 PostgreSQL 真并发（两条连接同时写）用例，并发只由唯一索引的数据库语义加测试内的确定性复现覆盖。

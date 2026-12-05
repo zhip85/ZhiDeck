@@ -31,6 +31,7 @@ def upgrade():
         sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint('app_key', name='uq_registered_apps_app_key'),
     )
+    op.create_index('uq_registered_apps_name_lower', 'registered_apps', [sa.text('lower(name)')], unique=True)
     op.create_table(
         'app_credentials',
         sa.Column('id', sa.Uuid(), primary_key=True),
@@ -65,4 +66,5 @@ def downgrade():
     op.drop_index('ix_app_credentials_app_id', table_name='app_credentials')
     op.drop_index('ix_app_credentials_tenant_id', table_name='app_credentials')
     op.drop_table('app_credentials')
+    op.drop_index('uq_registered_apps_name_lower', table_name='registered_apps')
     op.drop_table('registered_apps')

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from beework import auth
 from beework.api.conventions import require_platform_admin
+from beework.api.device_channel import current_device
 from beework.main import app
 
 TENANT_GUARDS = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
@@ -75,7 +76,11 @@ class TenantRouteGuardInventoryTests(unittest.TestCase):
                 if not depends_on(route.dependant, {require_platform_admin}):
                     uncovered.append(route.path)
                 continue
-            if not depends_on(route.dependant, TENANT_GUARDS):
+            guards = TENANT_GUARDS
+            if route.path == "/api/v1/device/tasks/{task_id}/events":
+                # The channel token binds the device to its tenant.
+                guards = {current_device}
+            if not depends_on(route.dependant, guards):
                 uncovered.append(route.path)
         self.assertEqual(sorted(set(uncovered)), [], "resource routes without an explicit tenant/platform guard")
 

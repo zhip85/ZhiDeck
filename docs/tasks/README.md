@@ -354,10 +354,10 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-186](./T-186-wb-client-activation.md) | WB-01 客户端骨架与激活身份 | T-203/BC-01-A、T-203/BC-01-B、T-203/BC-01-E-MVP | — | 待开发 | | MVP |
 | [T-186/REL-01](./T-186-wb-client-activation.md#子交付物登记) | 桌面首包 | T-186、T-203/BC-01-E-MVP、T-188/JA-01、T-203/JA-04 | MacBook Tauri 真机、签名与分发，发布和回退负责人待产品确认 | 待开发 | | MVP |
 | [T-187](./T-187-wb-assistant-conversation.md) | WB-02 助理会话 | T-187/SV-02 | Runtime 会话接口 | 待开发 | | MVP |
-| [T-187/SV-02](./T-187-wb-assistant-conversation.md#子交付物登记) | 服务端会话、确认与审计关联 | — | Runtime 会话接口；复用 T-143 会话与 T-022、T-161 审批基础，复用项不新增开工依赖 | 待开发 | | MVP |
+| [T-187/SV-02](./T-187-wb-assistant-conversation.md#子交付物登记) | 服务端会话、确认与审计关联 | — | Runtime 会话接口；复用 T-143 会话与 T-022、T-161 审批基础，复用项不新增开工依赖 | 已完成 | | MVP；055/059 验收通过，已合入 main |
 | [T-187/JA-02](./T-187-wb-assistant-conversation.md#子交付物登记) | 双向接续联验 | T-187、T-187/SV-02、T-188、T-198、T-201 | — | 待开发 | | MVP |
 | [T-188](./T-188-wb-task-center-dispatch.md) | WB-03 任务中心与跨端派活接收 | T-186、T-188/SV-01 | — | 待开发 | | MVP |
-| [T-188/SV-01](./T-188-wb-task-center-dispatch.md#子交付物登记) | 服务端跨端任务协议 | — | — | 待开发 | | MVP |
+| [T-188/SV-01](./T-188-wb-task-center-dispatch.md#子交付物登记) | 服务端跨端任务协议 | — | — | 已完成 | | MVP；055/059 验收通过，已合入 main |
 | [T-188/JA-01](./T-188-wb-task-center-dispatch.md#子交付物登记) | 派活、确认、结果与审计联验 | T-188、T-190、T-199、T-201、T-188/SV-01、T-187/SV-02 | — | 待开发 | | MVP |
 | [T-188/JA-03](./T-188-wb-task-center-dispatch.md#子交付物登记) | 设备重连与去重联验 | T-188、T-188/SV-01、T-189/WB-04-A、T-201 | — | 待开发 | | MVP |
 | [T-189](./T-189-wb-local-execution.md) | WB-04 本地执行引擎 | — | 见子项 | 待开发 | | MVP 命令/文件；V1 其余 |

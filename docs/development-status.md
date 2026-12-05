@@ -2,6 +2,32 @@
 
 > 当前任务状态以最新 `origin/main` 的 [任务看板](./tasks/README.md) 为准；下文日期记录是阶段快照，不应把旧记录中的“开发中 / 待验收 / 未合入”作为当前结论。分支与工作树盘点见看板“当前状态与分支核对”。
 
+### T-188/SV-01 与 T-187/SV-02（2026-12-05，已验收并合入 main）
+
+- 依据 055 / 059 复验结论合入两个服务端子交付物，迁移链为 `0099_mcp_stdio` → `0100_device_tasks` → `0101_cross_end_session`。设备事件路由的安全清单检查要求 `current_device` 鉴权依赖，仍由服务查询核对任务的租户和目标设备。
+- 合入检查：PostgreSQL 迁移升级、`alembic check`、降级至 base、重新升级及后端全量 2198 项通过。Ruff 0.14.0、前端 TypeScript / Lint / 构建、LiteLLM 网关端到端访问检查通过；前端 Lint 有 12 条警告。网关使用隔离环境和真实本地 LiteLLM，未调用模型供应商。
+- 遗留：真实设备、WB-02 / WB-03 客户端及 JA-01 / JA-02 / JA-03 联验由各自交付物跟进。
+
+### T-187/SV-02 返修（2026-12-05，待复验，对应 052 验收 F02/F03/F04/F06）
+
+- F02：任务归属与动作绑定以 `device_tasks` 为唯一权威，无记录不再放行，确认与凭证核对设备、尝试、动作摘要、确认级别和任务状态。F03：SV-01 的状态审计同事务关联到任务，客户端只能补报 `task_executed`。F04：幂等键在运行时同事务置 accepted，中断后可补全回复，不再十分钟后重发。F06：迁移改为 `0101_cross_end_session`，接在 `0100_device_tasks` 之后，PostgreSQL 上单头、`alembic check` 无差异。
+- 验证：ruff 通过；`test_cross_end` 24、`test_employee_role` 13、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_worker` 18 项通过；`test_portal_chat` 仅既有失败 `test_streaming_relays_start_delta_and_done`。本分支已并入返修后的 SV-01，合入顺序必须是 SV-01 → SV-02。详见 [T-187 完成情况第 3 轮](./tasks/T-187-wb-assistant-conversation.md#完成情况)。`docs/tasks/README.md` 在本分支无 T-187 行，状态只记在此处。
+
+### T-187/SV-02 服务端会话、确认与审计关联（2026-12-04，开发完成待验收）
+
+- 新增跨端会话、确认与任务审计关联：`/api/v1/cross-end` 复用 T-143 的门户会话（session_id 即会话 id、按 seq 定序，`client_message_id` 幂等发送）；确认状态单一来源（同一 confirmation_id 只接受第一个终态决策，批准后的记录即确认凭证，绑定租户、用户、设备、task_id、attempt、动作摘要与有效期）；撤权（成员停用、移除）同事务撤销确认；按 task_id 合并任务审计。他人会话 403、跨租户 404。
+- 迁移 `0101_cross_end_session`(原 0100,已按 052 F06 改号接在 0100_device_tasks 之后)可升降级，`alembic check` 无差异（独立一次性 PostgreSQL 容器）。Ruff 通过；`test_cross_end` 20 项，回归 `test_employee_role`、`test_open_api`、`test_tenant_auth` 76 项通过。未跑后端全量与前端检查。main 上 `test_portal_chat` 的 `test_streaming_relays_start_delta_and_done` 为既有失败（修复在计划分支 `2861118`）。
+- 未完成：与 SV-01 迁移编号同为 0100，合并需 merge 迁移；SV-01 任务归属查询与设备校验待接入；离线可验签凭证属 BC-01-B / WB-04-A；JA-02 联验未做。详见 [T-187 完成情况第 2 轮](./tasks/T-187-wb-assistant-conversation.md#完成情况)。
+- 提交在分支 `task/T-187-sv02`，未合入、未推送。以下为此前阶段记录。
+
+### T-188/SV-01 服务端跨端任务协议（2026-12-04，开发完成待验收）
+
+- 新增跨端任务协议服务端：任务提交（幂等、指定唯一目标设备）、11 态状态机（版本 1）、WebSocket / HTTP 下发、设备结果协议（按任务 + 尝试 + seq 去重、冲突终态只留一个、事务提交后才 ACK）、离线排队与 72 小时过期（定时作业 `device_tasks.expire`）、设备撤销与令牌轮换。每次状态变化同事务写审计；门户接口走租户成员权限与 CSRF，他人与跨租户返回 404，设备令牌失效返回 401。
+- 迁移 `0100_device_tasks` 可升降级，`alembic check` 无差异。Ruff 通过；`test_device_tasks` 21 项、`test_worker` 18 项、PostgreSQL `test_device_tasks_postgres` 4 项通过。未跑后端全量与前端检查。
+- 未完成：未连真实设备端；JA-01 / JA-03 联验、SV-02 确认凭据、BC-01-A 设备证书（当前用设备令牌替身）、BC-01-B 策略与执行前检查均未做；队列有效期 72 小时待产品确认（P-04）。详见 [T-188 完成情况第 2 轮](./tasks/T-188-wb-task-center-dispatch.md#完成情况)。
+- 2026-12-05 返修（052 验收 F01、F05、F06，待复验）：已打开的设备 WebSocket 在设备主人成员停用后，下发与回传入口重新核对授权并断开（F01）；员工端路由登记 `/api/v1/device-tasks` 并补员工访问用例，权限扫描器跳过 WebSocket 路由（F05）；迁移保持 `0100_device_tasks` 继承 `0099_mcp_stdio`，单头（F06）。四个定向模块共 59 项通过，Ruff 通过。详见任务文件第 3 轮。
+- 提交在分支 `task/T-188-sv01`，未合入、未推送。以下为此前阶段记录。
+
 ### 默认企业 AI / 门户体验职责整合（2026-11-30，已实现待验收）
 
 - 默认企业 AI 统一负责入口模式、兼容智能体与 AI 行为；门户体验只管理工作空间和员工功能，消除重复编辑入口。新增 `legacy_assistant_id` 随既有 JSON 草稿与发布 / 回滚版本维护，旧数据兼容读取，门户体验省略旧字段不会重置。无迁移。

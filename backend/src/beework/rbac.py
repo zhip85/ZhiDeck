@@ -47,6 +47,7 @@ PERMISSION_CATALOG: dict[str, PermissionModule] = {
     "models": {"label": "模型与环境 / BYOK", "actions": ["view", "edit", "delete"]},
     "organizations": {"label": "组织架构", "actions": ["view"]},
     "audit": {"label": "审计日志", "actions": ["view", "export"]},
+    "devices": {"label": "设备许可", "actions": ["view", "manage"]},  # T-203/BC-01-A: tenant_admin only; 待产品确认
 }
 
 DEPRECATED_MODULES = frozenset({"agents"})  # valid in stored roles, hidden from the role matrix

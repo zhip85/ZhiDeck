@@ -9,6 +9,9 @@ class Settings(BaseSettings):
         "postgresql+psycopg://beework:beework_local_only@localhost:5432/beework"
     )
     valkey_url: str = "redis://localhost:6379/0"
+    # Shared secret the TLS-terminating reverse proxy sends with the client certificate it verified (T-203/BC-01-A, 055 A01).
+    # Empty = the device handshake is switched off (503): the certificate is never taken from the request body.
+    device_proxy_token: str = ""
     auth_secret: str = "local-only-change-this-secret-before-deploying"
     model_credentials_secret: str = "local-only-model-credentials-secret"
     auth_cookie_secure: bool = False
@@ -216,6 +219,8 @@ class Settings(BaseSettings):
                 or self.auth_secret == "local-only-change-this-secret-before-deploying"
             ):
                 raise ValueError("AUTH_SECRET must be at least 32 characters outside development")
+            if self.device_proxy_token and len(self.device_proxy_token) < 32:
+                raise ValueError("DEVICE_PROXY_TOKEN must be at least 32 characters when set")
             if not self.auth_cookie_secure:
                 raise ValueError("AUTH_COOKIE_SECURE must be true outside development")
             if not self.app_origin.startswith("https://"):

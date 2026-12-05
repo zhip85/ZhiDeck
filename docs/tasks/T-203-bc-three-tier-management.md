@@ -1,0 +1,147 @@
+# T-203 三层管理补全（PLAN BC-01）
+
+**版本**：MVP 基线；V1 完善　**状态**：待开发
+
+由派单 032 注册，038c 第 2 轮按[新版 PLAN](./PLAN-beework-workbench-portal-console.md)同步。PRD 口径以 PLAN 第一节为准。
+
+## 依赖与外部条件
+
+- 本仓前置：—。
+- 外部条件：见子项。
+
+## 目标、范围与验收
+
+**BC-01 三层管理补全**（MVP 基线 / V1 完善），拆为五项交付物。本节「管理层级」指 PRD 第 3 条的 L1/L2/L3：
+- **BC-01-A 设备许可与签发接口**（MVP，阻塞 WB-01）：设备许可额度、设备证书（mTLS）签发与吊销接口，控制台为唯一签发/吊销方。
+  - AC-BC01A-1 签发后设备握手通过；超过许可额度 → 拒绝。
+  - AC-BC01A-2 吊销后按 3.3 的 M3/M6 验证。
+  - AC-BC01A-3 跨租户签发/吊销 → 404；无权限角色 → 403；签发与吊销均有审计。
+- **BC-01-B 有效策略与吊销级联**（MVP，服务端）：3.3 的有效策略计算、服务端权限、吊销自上而下级联、policy_version。
+  - AC-BC01B-1 管理层级 L1 设上限，管理层级 L2 在上限内放权，管理层级 L3 只能收窄；放宽被拒绝。
+  - AC-BC01B-2 管理层级 L2 收回某授权后，下游员工的有效策略在 P-01a 内更新，policy_version 递增。
+  - AC-BC01B-3 3.3 用例矩阵 M1、M2、M3、M6、M8 的服务端部分；离线授权快照签发与撤销纳入本交付物。
+- **BC-01-C 管理层级 L1/L2 管理界面与审计隔离**（MVP 基线 / V1 完善）：管理层级 L1 的租户、全局模型目录、合规基线；管理层级 L2 的组织角色、门户配置、场景启用分发、Workbench 授权策略、企业配额与审计。MVP 基线范围拟定为：租户、设备许可、Workbench 授权策略、组织角色、审计按层隔离；其余 V1（待确认，见第十一节）。
+  - AC-BC01C-1 测试租户预置带标记串的业务内容（会话、任务、审计内容）；管理层级 L1 登录后遍历管理层级 L1 授权可访问的页面与 API 响应，标记串出现次数为 0。
+  - AC-BC01C-2 管理层级 L2 管理员只能看到本租户；跨租户 → 404。
+  - AC-BC01C-3 管理层级 L1 的审计只含元数据，不含业务内容。
+- **BC-01-D 套餐与场景市场审核**（V1）：套餐、场景市场审核。
+- **BC-01-E Workbench 版本发布**（独立按期签收）：MVP 交付首包版本登记及最低版本配置、提供版本拦截依据（WB-01、REL-01 前置）；V1 交付灰度范围设置（WB-08 前置）。
+  - AC-BC01E-1（MVP）配置最低版本后，低于阈值进入升级页，等于阈值的有效设备可进入业务；留版本配置审计与两次握手记录。
+
+适用 PLAN 第六节的分组说明、第八节页面映射及第九节验收总则。涉及写操作，逐接口记录成功、校验失败、无权与跨租户用例及留证。产品待确认问题按第十一节及 合作应用 PLAN 第九节关闭。
+
+## 子交付物登记
+
+依赖点名子编号时，以该子项完成为准。联合验收和发布项各自签收。
+
+| 编号 | 交付物 | 期次 | 本仓前置 | 外部条件 | 状态 |
+|---|---|---|---|---|---|
+| T-203/BC-01-A | 设备许可与签发 | MVP | — | devices:view/manage 授权范围待产品确认 | 待验收 |
+| T-203/BC-01-B | 有效策略与吊销 | MVP | — | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 |
+| T-203/BC-01-C | 管理界面与审计隔离 | MVP 基线；V1 完善 | — | MVP 拆分范围待产品确认 | 待开发 |
+| T-203/BC-01-D | 套餐与市场审核 | V1 | — | — | 待开发 |
+| T-203/BC-01-E-MVP | 发布首包与最低版本配置 | MVP | — | — | 待开发 |
+| T-203/BC-01-E-V1 | 灰度范围配置 | V1 | T-203/BC-01-E-MVP | — | 待开发 |
+| T-203/JA-04 | 撤权与吊销联验 | MVP | T-186、T-189/WB-04-A、T-190、T-199、T-203/BC-01-A、T-203/BC-01-B | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 |
+
+### JA-04 撤权与吊销联验
+
+- **JA-04 撤权与吊销**（MVP）：跑 3.3 的 M1～M8 全矩阵。
+
+## 不在范围
+
+范围以 PLAN 对应期次和第一节 PRD 口径为界。TA-FE / TA-BE 由 合作应用 仓交付。
+
+## 完成情况
+
+> 以下内容只追加、不得覆盖或删除以往轮次。阶段结束时由执行该阶段的 Agent 按第 1、2、3……轮追加记录，并同步更新看板状态。
+
+（尚无记录，状态：待开发。）
+
+### 第 1 轮
+
+- 阶段：038c 第 2 轮返修，任务规格同步
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-04
+- 结论：规格与看板已按新版 PLAN 同步，待文档复验；业务任务状态保持待开发。
+- 记录：更新本页范围、依赖、分期和验收要求。仅文档，无迁移或接口实现，无真实第三方引擎实跑。
+
+### 第 2 轮（T-203/BC-01-E-MVP 开发）
+
+- 阶段：开发（子交付物 T-203/BC-01-E-MVP 发布首包与最低版本配置）
+- 执行者：Claude（Agent）
+- 日期：2026-12-04
+- 结论：服务端交付与定向测试已完成，状态待验收。BC-01-E-V1 灰度范围配置不在本轮。
+- 记录：
+  - 新增：`models/workbench_release.py`（发布登记、最低版本策略、握手记录）、迁移 `0102_workbench_release`、`workbench_release.py`（版本解析与判定服务）、`schemas/workbench_release.py`、`api/workbench_release.py`；`models/__init__.py` 与 `api/__init__.py` 各注册一行。
+  - 接口：平台管理员 `GET/POST /platform/workbench/releases`（登记版本，下载地址须 HTTPS 公网）、`GET/PUT /platform/workbench/min-version`（最低版本须为已登记版本，row_version 乐观锁）、`GET /platform/workbench/handshakes`；已登录租户成员 `POST /workbench/version-check`。
+  - 规则：版本号仅接受 x.y.z 并按数值比较；低于最低版本返回 upgrade_required 及下载地址，等于或高于放行；未配置最低版本不拦截。每次检查写一条握手记录。登记版本与修改最低版本写平台审计，最低版本审计含新旧值。
+  - 测试：`tests/test_workbench_release.py` 8 项通过（修复 ruff 后重跑仍为 8 项通过；ruff 0.14.0 `check .` 通过），覆盖 AC-BC01E-1（低于拦截、等于放行、两次握手记录）、校验失败、403、401、无 CSRF、乐观锁冲突、跨租户。迁移在 SQLite 上升级、降级、再升级通过，与模型比对无差异。
+  - 未验证：未跑 PostgreSQL 全量套件和 `test-postgres.sh`（按任务要求，由批量验收统一跑）；未连真实第三方引擎。
+  - 遗留：握手接口尚未绑定设备证书，BC-01-A 落地后由其握手调用 `evaluate_client_version`，`device_ref` 当前为客户端自报的不透明字段；WB-01 强制升级页与 REL-01 发布流程不在本单。
+
+### 第 3 轮（T-203/BC-01-E-MVP 返修，对应 052 验收 F05、F06）
+
+- 阶段：返修（052 批量验收 findings 逐条处理）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：F05（BC-01-E 部分）、F06 已修复，定向测试与 ruff 通过；BC-01-E-MVP 状态改为待复验。
+- 记录：
+  - 分支做法：本分支 `git merge --no-ff` 并入 `task/T-187-sv02`（含 SV-01 与 SV-02 的返修提交），因此本分支含它们的代码与迁移；合入顺序必须是 SV-01 → SV-02 → BC-01-E。合并时 `docs/development-status.md` 冲突，保留双方内容。
+  - **F06（已修复）**：迁移 `0100_workbench_release` 改名为 `0102_workbench_release`（`git mv`），down_revision 由 `0099_mcp_stdio` 改为 `0101_cross_end_session`；文档中的旧编号同步。PostgreSQL 上 `alembic upgrade head` 依次经过 `0099_mcp_stdio → 0100_device_tasks → 0101_cross_end_session → 0102_workbench_release`，`alembic heads` 为单头 `0102_workbench_release`，`alembic check` 无差异，降到 `0101_cross_end_session` 再升回成功。
+  - **F05（已修复）**：`POST /api/v1/workbench/version-check` 是每个员工 Workbench 启动时都要调用的接口，依赖租户成员（并非控制台接口），按设计应对员工开放，因此在 `tests/test_employee_role.py` 的 `EMPLOYEE_PREFIXES` 登记 `/api/v1/workbench/`；平台管理员的发布、最低版本、握手记录接口在 `/api/v1/platform/workbench/` 下，不在登记范围，对员工仍关闭。该扫描用例此前对此路由在空请求体下得 422，登记后不再要求它返回 403。新增 `test_the_workbench_version_check_is_open_to_an_employee_and_validated`：员工可正常检查（200、allow），空体与非法版本号仍 422，跨租户 403 或 404，平台发布接口对员工不可达。接口代码本身未改。
+  - 改动文件：`backend/migrations/versions/0102_workbench_release.py`（由 0100 改名）、`backend/tests/test_employee_role.py`、`docs/development-status.md`、本文件；其余为并入的 SV-01 / SV-02 提交。
+  - 验证（一次性 PostgreSQL 17 容器 + Python 3.12 镜像，临时库，未碰主栈容器）：`ruff 0.14.0 check .` 通过；`test_workbench_release` 8、`test_employee_role` 14、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_cross_end` 24 项通过。
+  - 未连真实第三方引擎。遗留：AC-BC01E-1 联验缺口（握手尚未绑定设备证书，`device_ref` 为客户端自报字段）不计入本轮；`test_worker`、`test_portal_chat` 未在本分支重跑（分别已在 SV-01、SV-02 分支跑过）。
+
+### BC-01-A 第 1 轮（开发）
+
+- 阶段：BC-01-A 设备许可与签发，开发
+- 执行者：AWS Quick（Balanced 模式）
+- 日期：2026-12-05
+- 结论：开发完成，状态改为待验收。其余子交付物（BC-01-B～E、JA-04）不在本轮范围，状态不变。
+- 分支与基线：`task/T-203-bc01a`，代码基线为 main（755dfa8）。第一个提交 ab8b34e 是纯文档，取自 `task/T-186-208-plan-register` 的 PLAN、本任务文件和看板，不含该分支上的 CI 与测试改动。
+- 记录：
+  - **接口**（均在 `/api/v1` 下）：
+    - 租户侧：`GET /devices/license`、`GET /devices`（`status`、`user_id` 筛选，分页）、`GET /devices/{id}`、`POST /devices`（签发，提交 CSR）、`POST /devices/{id}/revoke`、`POST /devices/handshake`（握手校验）。
+    - 平台侧：`GET`、`PUT /platform/tenants/{tenant_id}/device-license`（设置额度，`row_version` 乐观锁，只有平台管理员可调）。
+  - **设备许可额度**：每租户一行，没有记录视为 0 台。额度只统计未吊销且未过期的证书。下调额度不会吊销已有设备，但之后不能再签发。签发在 `lock_tenant` 下做额度检查，避免并发超发。
+  - **证书签发**：每个租户有自己的设备 CA（ECDSA P-256），首次签发时创建，私钥经 `model_secrets` 按租户数据密钥加密存储。设备只提交 CSR，设备私钥不出设备，响应里没有任何私钥。证书主体由服务端决定，CSR 中的主体被忽略。扩展为 clientAuth、非 CA、SAN 带租户与设备标识，有效期 1～825 天。CSR 校验：PEM、签名有效、RSA 2048 位以上或 P-256 / P-384。
+  - **吊销**：写入吊销时间、操作者和原因，同事务写审计。重复吊销 409。吊销后用该证书握手返回 401，并记录首次被拒的时间（`disabled_reported_at`），作为 AC-WB01-3 里"停用上报时间"的服务端依据。
+  - **握手校验**：校验证书格式、是否登记、是否由本租户 CA 签发、是否在有效期内、是否已吊销、证书是否签发给当前登录用户。每次拒绝都写 `device.handshake_rejected` 审计（result=failure）。首次成功握手写 `device.activated`。
+  - **权限**：`rbac.PERMISSION_CATALOG` 新增 `devices:view`、`devices:manage`，只授予 `tenant_admin`（5 个内置角色里只有它）。**待产品确认**：是否要给其他角色或自定义角色开放。握手接口只要求有效租户成员身份，不要求 `devices:*`，因为 Workbench 用户通常是门户员工。
+  - **审计**：新增 `device.issued`、`device.revoked`、`device.activated`、`device.handshake_rejected`、`device_license.updated`。平台调整额度时同时写租户审计和平台审计（`tenant_id=None`）。`details` 只含标识、序列号、指纹，不含证书私钥或 PEM 正文。
+  - **迁移**：`0103_devices`（原 `0100_devices`，已改接在 `0102_workbench_release` 之后），新增 `device_licenses`、`device_cas`、`device_certificates`，可降级。
+  - **新增文件**：`models/devices.py`、`schemas/devices.py`、`device_service.py`、`api/devices.py`、`migrations/versions/0103_devices.py`、`tests/test_devices.py`。共享文件只各加一行注册：`rbac.py`、`models/__init__.py`、`api/__init__.py`。
+  - **改动既有测试**：`tests/test_employee_role.py` 的员工可达前缀名单加入 `/api/v1/devices/handshake`。原因：该测试要求所有租户接口都拒绝员工，而握手要给员工用。设备管理类接口仍然拒绝员工，由 `test_device_management_without_permission_is_403` 覆盖。
+  - **验证**：
+    - `tests/test_devices.py` 共 12 项，全部通过。覆盖 AC-BC01A-1（签发后握手通过、超额度拒绝）、AC-BC01A-2 的服务端部分（吊销后旧证书握手 401）、AC-BC01A-3（跨租户 404、无权限 403、签发与吊销均有审计），另有校验失败（CSR 无效、RSA 1024、空名称、有效期越界、非本租户成员）、乐观锁 409、列表分页（`limit=101` → 422）、平台额度的 403 / 404 / 422。
+    - 在一次性 PostgreSQL 17 上跑迁移：升级到 head、`alembic check`（无差异）、降级到 base、再升级到 head，均通过。
+    - `ruff check .`（0.14.0）通过。
+    - 受影响模块回归：`test_devices`（12 项）、`test_employee_role`、`test_portal_apps`、`test_conventions`、`test_portal_seats`、`test_tenant_auth`、`test_api_spec`、`test_entitlements`、`test_tenant_lifecycle`、`test_open_api`、`test_notifications`、`test_approvals`、`test_assistants`，在一次性 PostgreSQL 17 容器里共 **264 项通过，0 失败，0 错误**（160 秒），随后 ruff 再次通过。过程中 `test_employee_role` 先失败一次（握手接口被判为员工可达），按上面"改动既有测试"处理后通过。
+  - **是否连过真实第三方引擎**：没有。本交付物不依赖 Dify、LiteLLM、Langfuse。证书由 `cryptography` 库在服务内签发，不接外部 CA。
+  - **遗留与存疑**：
+    1. `devices:view/manage` 的授权范围**待产品确认**，目前仅 `tenant_admin`。
+    2. 吊销只在握手时生效。M3 里的"旧令牌调用任务 API 与配置拉取返回 401"、M6 里的 P-01a / P-01b 测量，依赖任务令牌和下发链路，属于 BC-01-B / WB-01，本轮未覆盖，也没有测量 P-01a / P-01b。
+    3. 没有 CRL / OCSP，也没有证书续期或轮换接口。证书到期后需要重新签发。
+    4. 握手目前是应用层校验：客户端把证书 PEM 交给接口。真正的 mTLS 终止（反向代理校验客户端证书并传给后端）需要部署侧配合，本轮没有做。
+    5. 没有前端界面。设备许可的管理界面归 BC-01-C。
+    6. 没有跑完整的 `./scripts/test-postgres.sh` 全量套件，也没有跑前端检查，因为本轮没有前端改动。全量由开发负责人验收时统一跑。
+    7. 本轮没有 push，没有合入 main。
+
+
+### BC-01-A 第 2 轮（返修，对应 055 复验 A01、A02、A05）
+
+- 阶段：返修（055 复验 findings 逐条处理）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：A01、A02、A05 代码与定向测试已完成，状态改为待复验；mTLS 的部署侧配置未在真实 Caddy 上验证（见遗留）。
+- 记录：
+  - 分支做法：本分支 `git merge --no-ff` 并入 `task/T-203-bc01e`（含 SV-01、SV-02、BC-01-E 的返修提交），提交 `9a7dd94`；因此本分支含它们的代码，合入顺序必须是 SV-01 → SV-02 → BC-01-E → BC-01-A → BC-02-A。冲突 5 处（api 注册、员工前缀、状态文档、PLAN、本文件），均保留双方内容；PLAN 取本分支一侧。
+  - **A05（BC-01-A 部分，已修复）**：迁移 `0100_devices` 改名为 `0103_devices`，down_revision 改为 `0102_workbench_release`。本分支上 `alembic heads` 为单头 `0103_devices`。
+  - **A01（已修复）**：握手不再接收请求体里的证书 PEM（`DeviceHandshakeRequest` 已删除）。设备身份只取自反向代理转发的、已通过双向 TLS 的客户端证书：请求头 `X-Device-Cert`（DER 的 base64）加 `X-Device-Proxy-Token`，令牌用常量时间比较，缺失或不符 401 `device.proxy_untrusted`，无证书 401 `device.client_cert_missing`，均留拒绝审计；未配置令牌（`DEVICE_PROXY_TOKEN` 为空）时握手整体 503 `device.mtls_not_configured`。服务端继续校验证书链属本租户 CA、有效期、吊销与证书属主。持有私钥的证明来自 TLS 握手本身（设备须对握手签名），Caddy 的设备域名配置 `client_auth mode require`，并剥掉外部请求自带的这两个头。生产环境设置令牌时要求至少 32 字符。
+  - **A02（已修复）**：签发证书时同事务在任务通道登记同 id 的设备（`WorkbenchDevice`，无令牌）；握手成功才发放通道令牌（响应新增 `channel_token`，再次握手会使旧令牌失效）。吊销证书同事务调用 SV-01 的 `revoke_device`（令牌清除、排队任务取消、执行中任务转待复核）并撤销该设备的待确认与已批准确认；吊销审计记录关闭的任务数与撤销的确认数。吊销后旧令牌访问任务通道得 401（M3），且已吊销设备不再能取得通道令牌。
+  - 新增回归：握手忽略请求体、代理令牌缺失或错误、未配置令牌 503；吊销后旧通道令牌 401、排队任务取消、确认撤销、审计；再次握手换令牌；已吊销设备拿不到令牌。既有握手用例改为走请求头。
+  - 改动文件：`backend/src/beework/{config,device_service}.py`、`api/devices.py`、`schemas/devices.py`、`backend/tests/test_devices.py`、`backend/tests/test_employee_role.py`（合并）、`backend/migrations/versions/0103_devices.py`（由 0100 改名）、`config/caddy/Caddyfile.{local,prod}`、`compose.prod.yaml`、`.env.example`、本文件与 `docs/development-status.md`。
+  - 验证（一次性容器 `bw-sv01-tools:latest`，Python 3.12，SQLite，未碰主栈容器）：`ruff 0.14.0 check .` 通过；`test_devices` 运行 34 项通过（返修前 29 项，新增 5 项）；`test_employee_role` 14、`test_device_tasks` 24、`test_workbench_release` 8、`test_cross_end` 24、`test_tenant_auth` 37 项通过。
+  - 遗留：① Caddy 配置未在真实 Caddy 上启动验证，也未做真实客户端证书的端到端联调。② 握手接口要求登录会话，而设备域名与门户域名不同，浏览器会话 cookie 不会随设备域名请求发送；设备域名如何携带用户会话（同父域 cookie、或设备侧换取一次性票据）需要部署与 WB-01 对齐，本轮没有改。③ M6 的 P-01a / P-01b 计时没有测量：吊销与通道令牌失效是同一事务，没有计时用例；客户端停用页归 WB-01。④ 通道的撤权钩子对「角色收窄」仍未接线，归 BC-01-B。⑤ 未跑 PostgreSQL 迁移升降级，见回执中 A05 的链验证。

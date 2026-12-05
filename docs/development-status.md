@@ -2,11 +2,57 @@
 
 > 当前任务状态以最新 `origin/main` 的 [任务看板](./tasks/README.md) 为准；下文日期记录是阶段快照，不应把旧记录中的“开发中 / 待验收 / 未合入”作为当前结论。分支与工作树盘点见看板“当前状态与分支核对”。
 
+
 ### T-204/BC-02-A 应用条目与凭证（2026-12-05，开发完成待验收，未合入、未推送）
 
 - 分支 `task/T-204-bc02a`（基线 main）。实现平台侧应用条目（注册、编辑、下线）与应用凭证（签发、轮换含宽限期、吊销，绑定应用 / 租户 / 渠道，只存哈希），以及按 PLAN 3.5 的逐调用绑定校验接口 `POST /app-calls/verify`；应用下线级联吊销凭证；全部写操作有审计。迁移 `0101_app_registry`（与 T-203 的 `0100_devices` 并行，合入后需补合并迁移）。
 - 验证：`tests/test_app_registry.py` 36 项通过（新增 19 项）；受影响的 14 个模块在一次性 PostgreSQL 17 上共 232 项通过、0 失败；迁移升级 → `alembic check` → 降级 → 再升级通过；`ruff check .` 通过。
 - 未连真实第三方引擎。遗留：无租户侧权限点与前端（BC-02-C）；命名空间、计量审计账户、数据边界声明未做（BC-02-B）；接口路径与请求头待与 合作应用 仓对齐；全量 `test-postgres.sh` 未跑。
+
+### T-203/BC-01-A 返修（2026-12-05，待复验，对应 055 复验 A01/A02/A05）
+
+- A01：握手只认反向代理转发的双向 TLS 客户端证书（请求头 + 代理令牌），不再接收请求体里的证书；A02：签发同事务登记任务通道设备，握手后才发通道令牌，吊销同事务吊销通道、取消排队任务、撤销确认；A05：迁移改 `0103_devices` 接在 `0102_workbench_release` 之后。详见 [T-203 BC-01-A 第 2 轮](./tasks/T-203-bc-three-tier-management.md)。
+- 验证：ruff 通过；`test_devices` 34 项通过；相邻五个模块通过。Caddy 双向 TLS 配置未在真实 Caddy 上验证。
+
+### T-203/BC-01-A 设备许可与签发（2026-12-05，开发完成待验收，未合入、未推送）
+
+- 分支 `task/T-203-bc01a`（基线 main）。实现设备许可额度、按租户的设备 CA 与证书签发 / 吊销、握手校验及审计；新增权限 `devices:view/manage`，仅 `tenant_admin`，**待产品确认**。迁移 `0103_devices`（原 0100_devices，接在 0102_workbench_release 之后）。
+- 验证：`tests/test_devices.py` 12 项通过；一次性 PostgreSQL 17 上迁移升级 → `alembic check` → 降级 → 再升级通过；`ruff check .` 通过。受影响的 13 个测试模块在一次性 PostgreSQL 17 容器里共 264 项通过、0 失败（含 `test_devices` 12 项）。
+- 未连真实第三方引擎。遗留：吊销只在握手生效，任务令牌 401 与 P-01a/b 测量归 BC-01-B / WB-01；无 CRL / OCSP 与证书续期；真正的 mTLS 终止需部署侧配合；无前端界面（BC-01-C）；全量 `test-postgres.sh` 未跑。
+
+### T-203/BC-01-E-MVP 返修（2026-12-05，待复验，对应 052 验收 F05/F06）
+
+- F05：`/api/v1/workbench/version-check` 属员工 Workbench 启动调用，登记到员工可访问前缀（平台发布管理接口仍只对平台管理员开放），并补员工访问回归。F06：迁移改为 `0102_workbench_release`，接在 `0101_cross_end_session` 之后；三个分支合入后的预期链为 `0099_mcp_stdio → 0100_device_tasks → 0101_cross_end_session → 0102_workbench_release`，单头 `0102_workbench_release`。
+- 验证：ruff 通过；`test_workbench_release` 8、`test_employee_role` 14、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_cross_end` 24 项通过；PostgreSQL 上 `alembic check` 无差异。本分支已并入返修后的 SV-01 与 SV-02，合入顺序必须是 SV-01 → SV-02 → BC-01-E。
+
+### T-203/BC-01-E-MVP 发布首包与最低版本配置（2026-12-04，开发完成，待验收）
+
+- 新增平台管理员接口：登记 Workbench 发布版本、设置最低版本（须为已登记版本，row_version 乐观锁）、查询握手记录；新增已登录租户成员的版本检查接口 `POST /api/v1/workbench/version-check`，低于最低版本返回 `upgrade_required` 及下载地址，等于或高于放行，未配置最低版本不拦截。
+- 版本号仅接受 x.y.z，按数值比较（1.10.0 大于 1.9.0）。每次检查写一条握手记录；登记版本与修改最低版本写平台审计，最低版本审计含新旧值。
+- 迁移 `0102_workbench_release`（3 张表）；SQLite 上升级、降级、再升级通过，与模型比对无差异。
+- 验证：`tests/test_workbench_release.py` 8 项通过（AC-BC01E-1、校验失败、401/403、无 CSRF、乐观锁冲突、跨租户）。ruff 0.14.0 首次发现 2 处 I001 导入排序，已修复；复跑 `ruff check .` 通过，8 项定向测试重跑通过。ruff 与测试均在一次性容器（beework-api 镜像，只读挂载 backend）内运行，未碰主栈。
+- 未验证：PostgreSQL 全量套件与 `test-postgres.sh` 未跑（由批量验收统一跑）；未连真实第三方引擎。
+- 遗留：握手接口尚未绑定设备证书，`device_ref` 为客户端自报的不透明字段，BC-01-A 落地后由其握手调用 `evaluate_client_version`；BC-01-E-V1 灰度范围、WB-01 强制升级页、REL-01 发布流程不在本单。
+
+### T-187/SV-02 返修（2026-12-05，待复验，对应 052 验收 F02/F03/F04/F06）
+
+- F02：任务归属与动作绑定以 `device_tasks` 为唯一权威，无记录不再放行，确认与凭证核对设备、尝试、动作摘要、确认级别和任务状态。F03：SV-01 的状态审计同事务关联到任务，客户端只能补报 `task_executed`。F04：幂等键在运行时同事务置 accepted，中断后可补全回复，不再十分钟后重发。F06：迁移改为 `0101_cross_end_session`，接在 `0100_device_tasks` 之后，PostgreSQL 上单头、`alembic check` 无差异。
+- 验证：ruff 通过；`test_cross_end` 24、`test_employee_role` 13、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_worker` 18 项通过；`test_portal_chat` 仅既有失败 `test_streaming_relays_start_delta_and_done`。本分支已并入返修后的 SV-01，合入顺序必须是 SV-01 → SV-02。详见 [T-187 完成情况第 3 轮](./tasks/T-187-wb-assistant-conversation.md#完成情况)。`docs/tasks/README.md` 在本分支无 T-187 行，状态只记在此处。
+
+### T-187/SV-02 服务端会话、确认与审计关联（2026-12-04，开发完成待验收）
+
+- 新增跨端会话、确认与任务审计关联：`/api/v1/cross-end` 复用 T-143 的门户会话（session_id 即会话 id、按 seq 定序，`client_message_id` 幂等发送）；确认状态单一来源（同一 confirmation_id 只接受第一个终态决策，批准后的记录即确认凭证，绑定租户、用户、设备、task_id、attempt、动作摘要与有效期）；撤权（成员停用、移除）同事务撤销确认；按 task_id 合并任务审计。他人会话 403、跨租户 404。
+- 迁移 `0101_cross_end_session`(原 0100,已按 052 F06 改号接在 0100_device_tasks 之后)可升降级，`alembic check` 无差异（独立一次性 PostgreSQL 容器）。Ruff 通过；`test_cross_end` 20 项，回归 `test_employee_role`、`test_open_api`、`test_tenant_auth` 76 项通过。未跑后端全量与前端检查。main 上 `test_portal_chat` 的 `test_streaming_relays_start_delta_and_done` 为既有失败（修复在计划分支 `2861118`）。
+- 未完成：与 SV-01 迁移编号同为 0100，合并需 merge 迁移；SV-01 任务归属查询与设备校验待接入；离线可验签凭证属 BC-01-B / WB-04-A；JA-02 联验未做。详见 [T-187 完成情况第 2 轮](./tasks/T-187-wb-assistant-conversation.md#完成情况)。
+- 提交在分支 `task/T-187-sv02`，未合入、未推送。以下为此前阶段记录。
+
+### T-188/SV-01 服务端跨端任务协议（2026-12-04，开发完成待验收）
+
+- 新增跨端任务协议服务端：任务提交（幂等、指定唯一目标设备）、11 态状态机（版本 1）、WebSocket / HTTP 下发、设备结果协议（按任务 + 尝试 + seq 去重、冲突终态只留一个、事务提交后才 ACK）、离线排队与 72 小时过期（定时作业 `device_tasks.expire`）、设备撤销与令牌轮换。每次状态变化同事务写审计；门户接口走租户成员权限与 CSRF，他人与跨租户返回 404，设备令牌失效返回 401。
+- 迁移 `0100_device_tasks` 可升降级，`alembic check` 无差异。Ruff 通过；`test_device_tasks` 21 项、`test_worker` 18 项、PostgreSQL `test_device_tasks_postgres` 4 项通过。未跑后端全量与前端检查。
+- 未完成：未连真实设备端；JA-01 / JA-03 联验、SV-02 确认凭据、BC-01-A 设备证书（当前用设备令牌替身）、BC-01-B 策略与执行前检查均未做；队列有效期 72 小时待产品确认（P-04）。详见 [T-188 完成情况第 2 轮](./tasks/T-188-wb-task-center-dispatch.md#完成情况)。
+- 2026-12-05 返修（052 验收 F01、F05、F06，待复验）：已打开的设备 WebSocket 在设备主人成员停用后，下发与回传入口重新核对授权并断开（F01）；员工端路由登记 `/api/v1/device-tasks` 并补员工访问用例，权限扫描器跳过 WebSocket 路由（F05）；迁移保持 `0100_device_tasks` 继承 `0099_mcp_stdio`，单头（F06）。四个定向模块共 59 项通过，Ruff 通过。详见任务文件第 3 轮。
+- 提交在分支 `task/T-188-sv01`，未合入、未推送。以下为此前阶段记录。
 
 ### 默认企业 AI / 门户体验职责整合（2026-11-30，已实现待验收）
 

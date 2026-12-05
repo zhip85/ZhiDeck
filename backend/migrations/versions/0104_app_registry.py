@@ -1,13 +1,13 @@
 """Application registry: app entries and credentials (T-204/BC-02-A)
 
-Revision ID: 0101_app_registry
-Revises: 0099_mcp_stdio
+Revision ID: 0104_app_registry
+Revises: 0103_devices
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = '0101_app_registry'
-down_revision = '0099_mcp_stdio'
+revision = '0104_app_registry'
+down_revision = '0103_devices'
 branch_labels = None
 depends_on = None
 

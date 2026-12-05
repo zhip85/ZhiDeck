@@ -379,7 +379,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-201](./T-201-wp-devices-dispatch.md) | WP-05 我的设备与跨端派活 | T-188/SV-01 | — | 待开发 | | MVP |
 | [T-202](./T-202-wp-messages-settings.md) | WP-06 消息中心与设置 | — | 原型 v6 的 WP-06 页面 ID 待产品确认 | 待开发 | | V1 |
 | [T-203](./T-203-bc-three-tier-management.md) | BC-01 三层管理补全 | — | 见子项 | 待开发 | | MVP 基线；V1 完善 |
-| [T-203/BC-01-A](./T-203-bc-three-tier-management.md#子交付物登记) | 设备许可与签发 | — | — | 待开发 | | MVP |
+| [T-203/BC-01-A](./T-203-bc-three-tier-management.md#子交付物登记) | 设备许可与签发 | — | devices:view/manage 授权范围待产品确认 | 待验收 | AWS Quick（Balanced 模式） | MVP |
 | [T-203/BC-01-B](./T-203-bc-three-tier-management.md#子交付物登记) | 有效策略与吊销 | — | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 | | MVP |
 | [T-203/BC-01-C](./T-203-bc-three-tier-management.md#子交付物登记) | 管理界面与审计隔离 | — | MVP 拆分范围待产品确认 | 待开发 | | MVP 基线；V1 完善 |
 | [T-203/BC-01-D](./T-203-bc-three-tier-management.md#子交付物登记) | 套餐与市场审核 | — | — | 待开发 | | V1 |

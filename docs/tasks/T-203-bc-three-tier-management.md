@@ -128,3 +128,20 @@
     5. 没有前端界面。设备许可的管理界面归 BC-01-C。
     6. 没有跑完整的 `./scripts/test-postgres.sh` 全量套件，也没有跑前端检查，因为本轮没有前端改动。全量由开发负责人验收时统一跑。
     7. 本轮没有 push，没有合入 main。
+
+
+### BC-01-A 第 2 轮（返修，对应 055 复验 A01、A02、A05）
+
+- 阶段：返修（055 复验 findings 逐条处理）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：A01、A02、A05 代码与定向测试已完成，状态改为待复验；mTLS 的部署侧配置未在真实 Caddy 上验证（见遗留）。
+- 记录：
+  - 分支做法：本分支 `git merge --no-ff` 并入 `task/T-203-bc01e`（含 SV-01、SV-02、BC-01-E 的返修提交），提交 `9a7dd94`；因此本分支含它们的代码，合入顺序必须是 SV-01 → SV-02 → BC-01-E → BC-01-A → BC-02-A。冲突 5 处（api 注册、员工前缀、状态文档、PLAN、本文件），均保留双方内容；PLAN 取本分支一侧。
+  - **A05（BC-01-A 部分，已修复）**：迁移 `0100_devices` 改名为 `0103_devices`，down_revision 改为 `0102_workbench_release`。本分支上 `alembic heads` 为单头 `0103_devices`。
+  - **A01（已修复）**：握手不再接收请求体里的证书 PEM（`DeviceHandshakeRequest` 已删除）。设备身份只取自反向代理转发的、已通过双向 TLS 的客户端证书：请求头 `X-Device-Cert`（DER 的 base64）加 `X-Device-Proxy-Token`，令牌用常量时间比较，缺失或不符 401 `device.proxy_untrusted`，无证书 401 `device.client_cert_missing`，均留拒绝审计；未配置令牌（`DEVICE_PROXY_TOKEN` 为空）时握手整体 503 `device.mtls_not_configured`。服务端继续校验证书链属本租户 CA、有效期、吊销与证书属主。持有私钥的证明来自 TLS 握手本身（设备须对握手签名），Caddy 的设备域名配置 `client_auth mode require`，并剥掉外部请求自带的这两个头。生产环境设置令牌时要求至少 32 字符。
+  - **A02（已修复）**：签发证书时同事务在任务通道登记同 id 的设备（`WorkbenchDevice`，无令牌）；握手成功才发放通道令牌（响应新增 `channel_token`，再次握手会使旧令牌失效）。吊销证书同事务调用 SV-01 的 `revoke_device`（令牌清除、排队任务取消、执行中任务转待复核）并撤销该设备的待确认与已批准确认；吊销审计记录关闭的任务数与撤销的确认数。吊销后旧令牌访问任务通道得 401（M3），且已吊销设备不再能取得通道令牌。
+  - 新增回归：握手忽略请求体、代理令牌缺失或错误、未配置令牌 503；吊销后旧通道令牌 401、排队任务取消、确认撤销、审计；再次握手换令牌；已吊销设备拿不到令牌。既有握手用例改为走请求头。
+  - 改动文件：`backend/src/beework/{config,device_service}.py`、`api/devices.py`、`schemas/devices.py`、`backend/tests/test_devices.py`、`backend/tests/test_employee_role.py`（合并）、`backend/migrations/versions/0103_devices.py`（由 0100 改名）、`config/caddy/Caddyfile.{local,prod}`、`compose.prod.yaml`、`.env.example`、本文件与 `docs/development-status.md`。
+  - 验证（一次性容器 `bw-sv01-tools:latest`，Python 3.12，SQLite，未碰主栈容器）：`ruff 0.14.0 check .` 通过；`test_devices` 运行 34 项通过（返修前 29 项，新增 5 项）；`test_employee_role` 14、`test_device_tasks` 24、`test_workbench_release` 8、`test_cross_end` 24、`test_tenant_auth` 37 项通过。
+  - 遗留：① Caddy 配置未在真实 Caddy 上启动验证，也未做真实客户端证书的端到端联调。② 握手接口要求登录会话，而设备域名与门户域名不同，浏览器会话 cookie 不会随设备域名请求发送；设备域名如何携带用户会话（同父域 cookie、或设备侧换取一次性票据）需要部署与 WB-01 对齐，本轮没有改。③ M6 的 P-01a / P-01b 计时没有测量：吊销与通道令牌失效是同一事务，没有计时用例；客户端停用页归 WB-01。④ 通道的撤权钩子对「角色收窄」仍未接线，归 BC-01-B。⑤ 未跑 PostgreSQL 迁移升降级，见回执中 A05 的链验证。

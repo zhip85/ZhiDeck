@@ -1,6 +1,9 @@
 https://{$BEEWORK_DOMAIN:localhost} {
     tls internal
     encode zstd gzip
+    # A caller can never supply the device certificate or proxy token itself (T-203/BC-01-A, 055 A01).
+    request_header -X-Device-Cert
+    request_header -X-Device-Proxy-Token
     header {
         X-Content-Type-Options "nosniff"
         Referrer-Policy "no-referrer"

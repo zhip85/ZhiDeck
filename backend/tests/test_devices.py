@@ -1,7 +1,9 @@
 """T-203/BC-01-A: device licence quota, certificate issuing / revoking, handshake — success, validation, 403, cross-tenant 404."""
 
+import base64
 import unittest
 from datetime import UTC, datetime, timedelta
+from unittest import mock
 from uuid import UUID, uuid4
 
 from cryptography import x509
@@ -11,9 +13,13 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from sqlalchemy import select
 
 import test_assistants
-from beework import rbac
+from beework import device_task_service, rbac
+from beework.config import settings
 from beework.models import AuditEvent, Membership, User
+from beework.models.cross_end import CrossEndConfirmation
+from beework.models.device_tasks import DeviceTask, WorkbenchDevice
 from beework.models.devices import DeviceCA
+from beework.schemas.device_tasks import TaskAction, TaskSubmitRequest
 from beework.security import hash_password
 
 PASSWORD = test_assistants.PASSWORD
@@ -23,6 +29,7 @@ VIEWER = "viewer@example.com"
 OTHER_ADMIN = "other@example.com"
 PLATFORM = "platform@example.com"
 EMPLOYEE = "emp@example.com"
+PROXY_TOKEN = "proxy-token-0123456789abcdef0123456789"  # what the TLS-terminating proxy shares with the API
 
 
 def make_csr(key=None) -> str:
@@ -33,6 +40,13 @@ def make_csr(key=None) -> str:
         .sign(key, hashes.SHA256())
     )
     return csr.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def der_header(certificate: str) -> str:
+    """What the proxy forwards for a client certificate: its DER, base64. Text that is no certificate is forwarded as it is."""
+    if certificate.lstrip().startswith("-----BEGIN"):
+        return base64.b64encode(x509.load_pem_x509_certificate(certificate.encode()).public_bytes(serialization.Encoding.DER)).decode()
+    return base64.b64encode(certificate.encode()).decode()
 
 
 def make_self_signed() -> str:
@@ -51,6 +65,9 @@ def make_self_signed() -> str:
 class DeviceTests(test_assistants.AssistantTests):
     def setUp(self) -> None:
         super().setUp()
+        patcher = mock.patch.object(settings, "device_proxy_token", PROXY_TOKEN)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.tenant = UUID(self.ids["tenant"])
         self.other = UUID(self.ids["other"])
         with self.session_factory.begin() as db:
@@ -78,8 +95,26 @@ class DeviceTests(test_assistants.AssistantTests):
         body = {"name": name, "user_id": str(self.uid(for_email)), "csr_pem": make_csr(), **extra}
         return self.call("POST", "/devices", by, body, tenant)
 
-    def handshake(self, certificate_pem: str, email: str = ADMIN, tenant: str | None = None):
-        return self.call("POST", "/devices/handshake", email, {"certificate_pem": certificate_pem}, tenant)
+    def handshake(self, certificate_pem: str | None, email: str = ADMIN, tenant: str | None = None, proxy_token: str | None = PROXY_TOKEN, body=None):
+        """The handshake as the proxy forwards it after the mutual-TLS handshake (055 A01): the certificate is in a header, together
+        with the proxy token; ``body`` is whatever the caller adds on its own, which must not count."""
+        headers = self.login(email, tenant)
+        if proxy_token is not None:
+            headers["X-Device-Proxy-Token"] = proxy_token
+        if certificate_pem is not None:
+            headers["X-Device-Cert"] = der_header(certificate_pem)
+        return self.client.post("/api/v1/devices/handshake", json=body, headers=headers)
+
+    def membership(self, email: str = ADMIN) -> Membership:
+        with self.session_factory() as db:
+            return db.scalar(select(Membership).where(Membership.tenant_id == self.tenant, Membership.user_id == self.uid(email)))
+
+    def channel_headers(self, token: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {token}"}
+
+    def heartbeat(self, token: str):
+        self.client.cookies.clear()
+        return self.client.post("/api/v1/device/heartbeat", headers=self.channel_headers(token))
 
     def audits(self, action: str, **where) -> list[AuditEvent]:
         with self.session_factory() as db:
@@ -304,6 +339,103 @@ class DeviceTests(test_assistants.AssistantTests):
         self.assertEqual(len(self.audits("device_license.updated", tenant_id=self.tenant)), 2)
         self.assertEqual(len(self.audits("device_license.updated", tenant_id=None)), 2)
         self.assertEqual(self.audits("device_license.updated", tenant_id=self.tenant)[0].details["previous_limit"], "0")
+
+    # -- 055 A01: the device proves it holds the private key (mutual TLS), a PEM in the body proves nothing ----------
+
+    def test_handshake_takes_no_certificate_from_the_request_body(self) -> None:
+        self.set_license(self.tenant, 1)
+        body = self.issue().json()
+        pem = body["certificate_pem"]  # a certificate is public: whoever has seen it can paste it
+        pasted = self.handshake(None, body={"certificate_pem": pem})
+        self.assertEqual((pasted.status_code, pasted.json()["code"]), (401, "device.client_cert_missing"))
+        no_proxy = self.handshake(None, proxy_token=None, body={"certificate_pem": pem})
+        self.assertEqual((no_proxy.status_code, no_proxy.json()["code"]), (401, "device.proxy_untrusted"))
+        direct = self.handshake(pem, proxy_token=None)  # a client that sets the certificate header itself, without the proxy token
+        self.assertEqual((direct.status_code, direct.json()["code"]), (401, "device.proxy_untrusted"))
+        wrong = self.handshake(pem, proxy_token="x" * 40)
+        self.assertEqual((wrong.status_code, wrong.json()["code"]), (401, "device.proxy_untrusted"))
+        self.assertEqual(self.audits("device.activated"), [])
+        self.assertIsNone(self.call("GET", f"/devices/{body['id']}").json()["last_handshake_at"])
+        self.assertEqual(
+            {e.details["code"] for e in self.audits("device.handshake_rejected")}, {"device.client_cert_missing", "device.proxy_untrusted"},
+        )
+        with self.session_factory() as db:  # no channel token was handed out
+            self.assertIsNone(db.get(WorkbenchDevice, UUID(body["id"])).token_hash)
+        ok = self.handshake(pem)
+        self.assertEqual(ok.status_code, 200, ok.text)
+
+    def test_handshake_is_off_until_the_proxy_token_is_configured(self) -> None:
+        self.set_license(self.tenant, 1)
+        pem = self.issue().json()["certificate_pem"]
+        with mock.patch.object(settings, "device_proxy_token", ""):
+            off = self.handshake(pem, proxy_token="")
+            self.assertEqual((off.status_code, off.json()["code"]), (503, "device.mtls_not_configured"))
+            self.assertEqual(self.handshake(pem).status_code, 503)  # not even with the old token
+        self.assertEqual(self.audits("device.activated"), [])
+
+    # -- 055 A02: revoking the certificate revokes the task channel (3.3 M3) -----------------------------------------
+
+    def submit_task_for(self, device_id: UUID, key: str = "revoke-task-0001") -> UUID:
+        with self.session_factory.begin() as db:
+            membership = db.scalar(select(Membership).where(Membership.tenant_id == self.tenant, Membership.user_id == self.uid(ADMIN)))
+            task, _ = device_task_service.submit_task(db, membership, TaskSubmitRequest(
+                device_id=device_id, action=TaskAction(kind="file.delete", params={"path": "work/sample.txt"}), confirm_level="L2",
+                idempotency_key=key,
+            ))
+            return task.id
+
+    def test_device_revoke_cuts_the_device_off_the_task_channel(self) -> None:
+        self.set_license(self.tenant, 2)
+        body = self.issue().json()
+        device_id = UUID(body["id"])
+        with self.session_factory() as db:  # issuing registered the device on the task channel, without a token
+            channel = db.get(WorkbenchDevice, device_id)
+            self.assertEqual((channel.status, channel.token_hash, channel.user_id), ("active", None, self.uid(ADMIN)))
+        self.assertEqual(self.heartbeat("bwd_not-a-token").status_code, 401)
+        shake = self.handshake(body["certificate_pem"])
+        self.assertEqual(shake.status_code, 200, shake.text)
+        token = shake.json()["channel_token"]
+        self.assertEqual(self.heartbeat(token).status_code, 200)
+        task_id = self.submit_task_for(device_id)
+        confirmation = CrossEndConfirmation(
+            id=uuid4(), tenant_id=self.tenant, user_id=self.uid(ADMIN), device_id=device_id, task_id=task_id, attempt=1,
+            action_kind="file.delete", action_digest="0" * 64, summary="delete", confirm_level="L2", status="pending",
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+        with self.session_factory.begin() as db:
+            db.add(confirmation)
+
+        self.assertEqual(self.call("POST", f"/devices/{body['id']}/revoke", body={"reason": "lost"}).status_code, 200)
+
+        refused = self.heartbeat(token)  # M3: the old channel token is refused at once
+        self.assertEqual((refused.status_code, refused.json()["code"]), (401, "device.unauthorized"))
+        self.assertEqual(self.handshake(body["certificate_pem"]).status_code, 401)
+        with self.session_factory() as db:
+            channel = db.get(WorkbenchDevice, device_id)
+            self.assertEqual((channel.status, channel.token_hash), ("revoked", None))
+            self.assertEqual(db.get(DeviceTask, task_id).status, "cancelled")  # the queued task is never delivered
+            self.assertEqual(db.get(CrossEndConfirmation, confirmation.id).status, "revoked")
+        details = self.audits("device.revoked")[0].details
+        self.assertEqual((details["tasks_closed"], details["confirmations_revoked"]), ("1", "1"))
+        self.assertEqual(len(self.audits("device_task.device_revoked")), 1)
+        self.assertTrue(self.audits("device_task.cancelled"))
+
+    def test_a_new_handshake_replaces_the_channel_token(self) -> None:
+        self.set_license(self.tenant, 1)
+        pem = self.issue().json()["certificate_pem"]
+        first = self.handshake(pem).json()["channel_token"]
+        second = self.handshake(pem).json()["channel_token"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.heartbeat(first).status_code, 401)
+        self.assertEqual(self.heartbeat(second).status_code, 200)
+
+    def test_a_revoked_device_never_gets_a_channel_token_even_with_a_valid_certificate_header(self) -> None:
+        self.set_license(self.tenant, 1)
+        body = self.issue().json()
+        self.call("POST", f"/devices/{body['id']}/revoke", body={})
+        refused = self.handshake(body["certificate_pem"])
+        self.assertEqual((refused.status_code, refused.json()["code"]), (401, "device.revoked"))
+        self.assertNotIn("channel_token", refused.text)
 
 
 if __name__ == "__main__":

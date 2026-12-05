@@ -6,6 +6,9 @@ leaves the service. A device sends a certificate signing request, so the device'
 either. The subject of an issued certificate is chosen here; the subject in the request is ignored.
 """
 
+import base64
+import binascii
+import hmac
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -17,9 +20,11 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from beework import model_secrets
+from beework import device_task_service, model_secrets
 from beework.api.conventions import ApiError
+from beework.config import settings
 from beework.models import AuditEvent
+from beework.models.device_tasks import WorkbenchDevice
 from beework.models.devices import DeviceCA, DeviceCertificate, DeviceLicense
 
 CA_VALID_DAYS = 3650
@@ -162,6 +167,9 @@ def issue(
         not_before=cert.not_valid_before_utc, not_after=cert.not_valid_after_utc, status='active', issued_by=actor_id,
     )
     db.add(device)
+    # The task channel knows the device under the same id (055 A02): revoking the certificate revokes the channel with it. It has
+    # no token until a handshake with the certificate succeeds.
+    db.add(WorkbenchDevice(id=device_id, tenant_id=tenant_id, user_id=user_id, name=name, status="active", token_hash=None))
     db.flush()
     return device, pem, ensure_ca(db, tenant_id).cert_pem
 
@@ -177,13 +185,27 @@ def _reject(db: Session, tenant_id: UUID, user_id: UUID, status_code: int, code:
     raise ApiError(status_code, code, detail)
 
 
-def handshake(db: Session, tenant_id: UUID, user_id: UUID, certificate_pem: str) -> DeviceCertificate:
-    """Second factor of the double authentication (AC-WB01-2): the signed-in user must present a valid, unrevoked
-    certificate of this tenant that was issued to that same user. Every refusal is audited."""
+def client_certificate(db: Session, tenant_id: UUID, user_id: UUID, proxy_token: str | None, certificate_header: str | None):
+    """The certificate the device proved it holds (055 A01). The TLS-terminating proxy asks the device for a client certificate, which
+    makes the device sign the TLS handshake with its private key, and forwards the certificate with a shared secret. Nothing the
+    caller puts in a request body counts: a certificate is public, so presenting its PEM proves nothing."""
+    expected = settings.device_proxy_token
+    if not expected:
+        raise ApiError(503, 'device.mtls_not_configured', '设备双向认证未配置，握手不可用')
+    if not proxy_token or not hmac.compare_digest(proxy_token.encode('utf-8'), expected.encode('utf-8')):
+        _reject(db, tenant_id, user_id, 401, 'device.proxy_untrusted', '设备证书来源不可信')
+    if not certificate_header:
+        _reject(db, tenant_id, user_id, 401, 'device.client_cert_missing', '未出示设备证书（需要双向认证）')
     try:
-        cert = x509.load_pem_x509_certificate(certificate_pem.encode('utf-8'))
-    except (ValueError, TypeError):
+        return x509.load_der_x509_certificate(base64.b64decode(certificate_header.strip(), validate=True))
+    except (ValueError, TypeError, binascii.Error):
         _reject(db, tenant_id, user_id, 401, 'device.cert_invalid', '设备证书格式无效')
+
+
+def handshake(db: Session, tenant_id: UUID, user_id: UUID, cert: x509.Certificate) -> tuple[DeviceCertificate, str]:
+    """Second factor of the double authentication (AC-WB01-2): the signed-in user must present, over mutual TLS, a valid, unrevoked
+    certificate of this tenant that was issued to that same user. Every refusal is audited. Returns the device and the token of its
+    task channel; a revoked device never gets one."""
     fingerprint = cert.fingerprint(hashes.SHA256()).hex()
     device = db.scalar(select(DeviceCertificate).where(DeviceCertificate.fingerprint == fingerprint))
     if device is None:
@@ -213,5 +235,9 @@ def handshake(db: Session, tenant_id: UUID, user_id: UUID, certificate_pem: str)
             tenant_id=tenant_id, actor_user_id=user_id, action='device.activated',
             details={'device_id': str(device.id), 'device_name': device.name},
         ))
+    channel = db.get(WorkbenchDevice, device.id)
+    if channel is None or channel.tenant_id != tenant_id or channel.status != 'active':
+        _reject(db, tenant_id, user_id, 401, 'device.revoked', '设备通道已停用', device)
+    token = device_task_service.rotate_device_token(db, channel, user_id)
     db.commit()
-    return device
+    return device, token

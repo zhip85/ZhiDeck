@@ -3,11 +3,12 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from beework import device_service as devices
+from beework import device_task_service
 from beework.api.common import lock_tenant
 from beework.api.conventions import (
     ApiError,
@@ -21,12 +22,13 @@ from beework.api.conventions import (
     require_platform_admin,
 )
 from beework.auth import get_tenant_membership, require_csrf
+from beework.cross_end_service import revoke_confirmations
 from beework.db import get_db
 from beework.models import AuditEvent, Membership, Tenant, User
+from beework.models.device_tasks import WorkbenchDevice
 from beework.models.devices import DeviceCertificate, DeviceLicense
 from beework.rbac import require_tenant_permission
 from beework.schemas.devices import (
-    DeviceHandshakeRequest,
     DeviceHandshakeResponse,
     DeviceIssueRequest,
     DeviceIssueResponse,
@@ -143,11 +145,21 @@ def revoke_device(
     now = datetime.now(UTC)
     device.status, device.revoked_at, device.revoked_by = 'revoked', now, membership.user_id
     device.revoke_reason = (payload.reason or '').strip() or None
+    # The same transaction cuts the device off the task channel (055 A02): token gone, waiting tasks cancelled, started ones sent to
+    # review, pending and approved confirmations of the device revoked. Nothing is left that the old certificate or token can use.
+    channel = db.get(WorkbenchDevice, device.id)
+    tasks_closed = 0
+    if channel is not None and channel.tenant_id == device.tenant_id:
+        tasks_closed = device_task_service.revoke_device(db, channel, membership.user_id, now)
+    confirmations_revoked = revoke_confirmations(
+        db, tenant_id=device.tenant_id, reason='device_revoked', actor_user_id=membership.user_id, device_id=device.id,
+    )
     db.add(AuditEvent(
         tenant_id=membership.tenant_id, actor_user_id=membership.user_id, target_user_id=device.user_id,
         action='device.revoked',
         details={
             'device_id': str(device.id), 'device_name': device.name, 'revoked_at': now.isoformat(),
+            'tasks_closed': str(tasks_closed), 'confirmations_revoked': str(confirmations_revoked),
             **({'reason': device.revoke_reason} if device.revoke_reason else {}),
         },
     ))
@@ -157,15 +169,18 @@ def revoke_device(
 
 @router.post('/devices/handshake', response_model=DeviceHandshakeResponse)
 def device_handshake(
-    payload: DeviceHandshakeRequest,
     membership: Membership = Depends(get_tenant_membership),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
+    x_device_proxy_token: str | None = Header(default=None),
+    x_device_cert: str | None = Header(default=None),
 ) -> DeviceHandshakeResponse:
-    device = devices.handshake(db, membership.tenant_id, membership.user_id, payload.certificate_pem)
+    """The device identity is the client certificate of the mutual-TLS connection (forwarded by the trusted proxy), never a body."""
+    cert = devices.client_certificate(db, membership.tenant_id, membership.user_id, x_device_proxy_token, x_device_cert)
+    device, token = devices.handshake(db, membership.tenant_id, membership.user_id, cert)
     return DeviceHandshakeResponse(
         device_id=device.id, tenant_id=device.tenant_id, user_id=device.user_id, name=device.name,
-        not_after=device.not_after,
+        not_after=device.not_after, channel_token=token,
     )
 
 

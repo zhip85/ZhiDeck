@@ -15,10 +15,6 @@ class DeviceRevokeRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=200)
 
 
-class DeviceHandshakeRequest(BaseModel):
-    certificate_pem: str = Field(min_length=1, max_length=16384)
-
-
 class DeviceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -51,6 +47,7 @@ class DeviceHandshakeResponse(BaseModel):
     user_id: UUID
     name: str
     not_after: datetime
+    channel_token: str  # for the task channel (Authorization: Bearer); a new handshake replaces the previous one
 
 
 class DeviceLicenseUpdate(BaseModel):

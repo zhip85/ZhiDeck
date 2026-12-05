@@ -24,6 +24,9 @@ from beework import (
     conversation_quality as _conversation_quality,  # noqa: F401  (registers conversations.score and its conversation-ended hook)
 )
 from beework import (
+    device_task_service as _device_task_service,  # noqa: F401  (registers device_tasks.expire)
+)
+from beework import (
     documents as _documents,  # noqa: F401  (registers knowledge.*_document jobs and hooks)
 )
 from beework import evaluations as _evaluations  # noqa: F401  (registers the evaluations.run job)

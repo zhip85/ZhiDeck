@@ -3,8 +3,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0100_workbench_release"
-down_revision = "0099_mcp_stdio"
+revision = "0102_workbench_release"
+down_revision = "0101_cross_end_session"
 branch_labels = None
 depends_on = None
 

@@ -85,10 +85,13 @@
 
 - 严重度：未定级
 - 来源：QA-06（页面报告）
-- 状态：确认待修复（042 修复不完整，复验不通过，2026-12-05）
+- 状态：已修复（真页面 390px 复验通过，2026-12-05）
 - 修复说明：frontend/src/App.css 移动端媒体查询内，企业名加 min-width:0 + text-overflow:ellipsis，分隔符与当前页名 flex:none（当前页名 max-width:60% 并加省略号），当前页名不再被 overflow:hidden 截掉。同一条规则同时覆盖 App.tsx 与 PlatformConsole.tsx 的面包屑。验证：无头 Chrome 在 390px 宽 iframe 内对改前/改后构建各渲染一次，改前当前页名被裁（pageFullyVisible=false），改后完整可见（true）；该验证用的是估算宽度的模拟顶栏，非真实页面。待环境复验：QA 栈起来后在真实 390px 页面复看 admin_home / assistants / channels / settings 四页（BUG-003～005 此前也未单独看过截图）。
 - 复核依据（039，2026-12-04）：同一根因：frontend/src/App.css 移动端媒体查询内 `.breadcrumbs { min-width: 0; overflow: hidden; white-space: nowrap }`，没有 text-overflow: ellipsis，390px 下当前页名被直接截掉。App.css 自基线 117c912 起无改动。面包屑是同一组件（App.tsx:549）。本页只按同一组件同一规则推断，未单独看 admin_settings_390.png。
 - 复验（QA 栈重启后复核，2026-12-05）：真页面 390×844、admin 账号、/settings：当前页名「模型与环境」需 55px，实得 44px，被省略号截断（scrollWidth 55 > clientWidth 44），企业名只剩 5px。顶栏实测：.topbar-actions 占 285px，.breadcrumbs 容器只剩 73px，8d7feef 的 .breadcrumbs strong { max-width: 60% } 按 73px 取 44px，当前页名超过约 4 个汉字就装不下；042 当时用估算宽度的模拟顶栏验证，没覆盖这种情形。证据：results/recheck-0512.log、results/measure-0512.log、results/recheck-0512/crumb_settings_390.png。本单不修，修复另派单。注意：walkthrough.mjs:65 的截断检测排除了 text-overflow: ellipsis，整轮复跑 0 发现不能作为本条通过的证据。
+- 修复（task/fix-bug-005，2026-12-05）：根因是 042 的 `.breadcrumbs strong { max-width: 60% }` 按容器 73px 取 44px，而「模型与环境」需 55px；加上分隔符 4px 和两处 10px 间距，页名自身就要 79px，比容器 73px 还大，单改 max-width 不够。frontend/src/App.css 移动端媒体查询内：`.breadcrumbs strong` 的 max-width 60% 改为 100%，`.breadcrumbs` 加 gap: 6px，`.topbar-actions` 的 gap 8px 改为 6px。页名仍优先保留，企业名先让出宽度。同一规则也覆盖 PlatformConsole.tsx 的面包屑。
+- 复验（task/fix-bug-005，2026-12-05）：QA 栈 API（快照 117c912）加本分支前端代码（主机临时 vite，端口 15174，已停），390×844、admin 账号、真页面。/settings：当前页名「模型与环境」scrollWidth/clientWidth 55/55，完整显示（修前 55/44）；.breadcrumbs 77px（修前 73px），.topbar-actions 281px（修前 285px）；无页面横向溢出，顶栏无内部溢出。/：工作台 33/33；/assistants：智能体 33/33；/channels：渠道 22/22，均完整。企业名「质检演示企业」完整需 66px，四页可见宽度 28/28/39/6px，/settings 上仍只剩约 6px 省略号（修前 5px）。这是 BUG-002～004 记的同一残留：顶栏右侧操作区过宽，本单不处理。测量脚本沿用 070 的 measure-0512.cjs 指标，证据 /tmp/bug005-shots/crumb_*_390.png（不入库）。walkthrough.mjs 的截断检测仍排除 text-overflow: ellipsis，没有重跑整轮走查。
+
 - 现象原文：
 
 ```

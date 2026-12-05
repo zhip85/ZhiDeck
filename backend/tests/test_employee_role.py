@@ -13,7 +13,7 @@ from beework.models import Membership, User
 
 TENANT_DEPENDENCIES = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
 # What an employee may reach: the portal's own surface and their own session / notifications.
-EMPLOYEE_PREFIXES = ("/api/v1/portal/me/", "/api/v1/notifications", "/api/v1/_probe")  # _probe: routes other test modules add
+EMPLOYEE_PREFIXES = ("/api/v1/portal/me/", "/api/v1/notifications", "/api/v1/_probe", "/api/v1/devices/handshake")  # _probe: routes other test modules add; devices/handshake (T-203/BC-01-A): a Workbench user is usually a portal employee, who must pass the certificate handshake (device management stays 403)
 
 
 def depends_on_tenant(dependant) -> bool:

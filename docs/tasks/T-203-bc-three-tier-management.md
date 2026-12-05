@@ -36,7 +36,7 @@
 
 | 编号 | 交付物 | 期次 | 本仓前置 | 外部条件 | 状态 |
 |---|---|---|---|---|---|
-| T-203/BC-01-A | 设备许可与签发 | MVP | — | — | 待开发 |
+| T-203/BC-01-A | 设备许可与签发 | MVP | — | devices:view/manage 授权范围待产品确认 | 待验收 |
 | T-203/BC-01-B | 有效策略与吊销 | MVP | — | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 |
 | T-203/BC-01-C | 管理界面与审计隔离 | MVP 基线；V1 完善 | — | MVP 拆分范围待产品确认 | 待开发 |
 | T-203/BC-01-D | 套餐与市场审核 | V1 | — | — | 待开发 |
@@ -65,3 +65,38 @@
 - 日期：2026-12-04
 - 结论：规格与看板已按新版 PLAN 同步，待文档复验；业务任务状态保持待开发。
 - 记录：更新本页范围、依赖、分期和验收要求。仅文档，无迁移或接口实现，无真实第三方引擎实跑。
+
+### BC-01-A 第 1 轮（开发）
+
+- 阶段：BC-01-A 设备许可与签发，开发
+- 执行者：AWS Quick（Balanced 模式）
+- 日期：2026-12-05
+- 结论：开发完成，状态改为待验收。其余子交付物（BC-01-B～E、JA-04）不在本轮范围，状态不变。
+- 分支与基线：`task/T-203-bc01a`，代码基线为 main（755dfa8）。第一个提交 ab8b34e 是纯文档，取自 `task/T-186-208-plan-register` 的 PLAN、本任务文件和看板，不含该分支上的 CI 与测试改动。
+- 记录：
+  - **接口**（均在 `/api/v1` 下）：
+    - 租户侧：`GET /devices/license`、`GET /devices`（`status`、`user_id` 筛选，分页）、`GET /devices/{id}`、`POST /devices`（签发，提交 CSR）、`POST /devices/{id}/revoke`、`POST /devices/handshake`（握手校验）。
+    - 平台侧：`GET`、`PUT /platform/tenants/{tenant_id}/device-license`（设置额度，`row_version` 乐观锁，只有平台管理员可调）。
+  - **设备许可额度**：每租户一行，没有记录视为 0 台。额度只统计未吊销且未过期的证书。下调额度不会吊销已有设备，但之后不能再签发。签发在 `lock_tenant` 下做额度检查，避免并发超发。
+  - **证书签发**：每个租户有自己的设备 CA（ECDSA P-256），首次签发时创建，私钥经 `model_secrets` 按租户数据密钥加密存储。设备只提交 CSR，设备私钥不出设备，响应里没有任何私钥。证书主体由服务端决定，CSR 中的主体被忽略。扩展为 clientAuth、非 CA、SAN 带租户与设备标识，有效期 1～825 天。CSR 校验：PEM、签名有效、RSA 2048 位以上或 P-256 / P-384。
+  - **吊销**：写入吊销时间、操作者和原因，同事务写审计。重复吊销 409。吊销后用该证书握手返回 401，并记录首次被拒的时间（`disabled_reported_at`），作为 AC-WB01-3 里"停用上报时间"的服务端依据。
+  - **握手校验**：校验证书格式、是否登记、是否由本租户 CA 签发、是否在有效期内、是否已吊销、证书是否签发给当前登录用户。每次拒绝都写 `device.handshake_rejected` 审计（result=failure）。首次成功握手写 `device.activated`。
+  - **权限**：`rbac.PERMISSION_CATALOG` 新增 `devices:view`、`devices:manage`，只授予 `tenant_admin`（5 个内置角色里只有它）。**待产品确认**：是否要给其他角色或自定义角色开放。握手接口只要求有效租户成员身份，不要求 `devices:*`，因为 Workbench 用户通常是门户员工。
+  - **审计**：新增 `device.issued`、`device.revoked`、`device.activated`、`device.handshake_rejected`、`device_license.updated`。平台调整额度时同时写租户审计和平台审计（`tenant_id=None`）。`details` 只含标识、序列号、指纹，不含证书私钥或 PEM 正文。
+  - **迁移**：`0100_devices`（接在 `0099_mcp_stdio` 之后），新增 `device_licenses`、`device_cas`、`device_certificates`，可降级。
+  - **新增文件**：`models/devices.py`、`schemas/devices.py`、`device_service.py`、`api/devices.py`、`migrations/versions/0100_devices.py`、`tests/test_devices.py`。共享文件只各加一行注册：`rbac.py`、`models/__init__.py`、`api/__init__.py`。
+  - **改动既有测试**：`tests/test_employee_role.py` 的员工可达前缀名单加入 `/api/v1/devices/handshake`。原因：该测试要求所有租户接口都拒绝员工，而握手要给员工用。设备管理类接口仍然拒绝员工，由 `test_device_management_without_permission_is_403` 覆盖。
+  - **验证**：
+    - `tests/test_devices.py` 共 12 项，全部通过。覆盖 AC-BC01A-1（签发后握手通过、超额度拒绝）、AC-BC01A-2 的服务端部分（吊销后旧证书握手 401）、AC-BC01A-3（跨租户 404、无权限 403、签发与吊销均有审计），另有校验失败（CSR 无效、RSA 1024、空名称、有效期越界、非本租户成员）、乐观锁 409、列表分页（`limit=101` → 422）、平台额度的 403 / 404 / 422。
+    - 在一次性 PostgreSQL 17 上跑迁移：升级到 head、`alembic check`（无差异）、降级到 base、再升级到 head，均通过。
+    - `ruff check .`（0.14.0）通过。
+    - 受影响模块回归：`test_devices`（12 项）、`test_employee_role`、`test_portal_apps`、`test_conventions`、`test_portal_seats`、`test_tenant_auth`、`test_api_spec`、`test_entitlements`、`test_tenant_lifecycle`、`test_open_api`、`test_notifications`、`test_approvals`、`test_assistants`，在一次性 PostgreSQL 17 容器里共 **264 项通过，0 失败，0 错误**（160 秒），随后 ruff 再次通过。过程中 `test_employee_role` 先失败一次（握手接口被判为员工可达），按上面"改动既有测试"处理后通过。
+  - **是否连过真实第三方引擎**：没有。本交付物不依赖 Dify、LiteLLM、Langfuse。证书由 `cryptography` 库在服务内签发，不接外部 CA。
+  - **遗留与存疑**：
+    1. `devices:view/manage` 的授权范围**待产品确认**，目前仅 `tenant_admin`。
+    2. 吊销只在握手时生效。M3 里的"旧令牌调用任务 API 与配置拉取返回 401"、M6 里的 P-01a / P-01b 测量，依赖任务令牌和下发链路，属于 BC-01-B / WB-01，本轮未覆盖，也没有测量 P-01a / P-01b。
+    3. 没有 CRL / OCSP，也没有证书续期或轮换接口。证书到期后需要重新签发。
+    4. 握手目前是应用层校验：客户端把证书 PEM 交给接口。真正的 mTLS 终止（反向代理校验客户端证书并传给后端）需要部署侧配合，本轮没有做。
+    5. 没有前端界面。设备许可的管理界面归 BC-01-C。
+    6. 没有跑完整的 `./scripts/test-postgres.sh` 全量套件，也没有跑前端检查，因为本轮没有前端改动。全量由开发负责人验收时统一跑。
+    7. 本轮没有 push，没有合入 main。

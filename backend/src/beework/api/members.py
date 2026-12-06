@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from beework import login_policy
+from beework import login_policy, workbench_policy
 from beework.api.common import (
     create_login_session,
     lock_tenant,
@@ -20,7 +20,6 @@ from beework.auth import (
     require_tenant_roles,
 )
 from beework.config import settings
-from beework.cross_end_service import revoke_confirmations
 from beework.custom_domain_service import origin_is_allowed
 from beework.db import get_db
 from beework.entitlements import CONSOLE_FREE_ROLES, quota_limit, seat_usage
@@ -635,9 +634,15 @@ def change_member_status(
         ).update({"revoked_at": now}, synchronize_session=False)
         # SET-013: a suspended member's personal API keys stop working at once.
         revoke_keys_of_user(db, membership.tenant_id, target_user.id, "member_suspended")
-        # T-187/SV-02: a suspended member's pending and approved device confirmations are revoked in the same transaction.
-        revoke_confirmations(
-            db, tenant_id=membership.tenant_id, reason="member_suspended", actor_user_id=membership.user_id, user_id=target_user.id,
+        # T-203/BC-01-B: authority withdrawn from above reaches everything below, in this one transaction. A suspended member
+        # loses the Workbench devices (certificate, channel, tasks), the offline grants and the pending / approved confirmations
+        # (T-187/SV-02). The change is logged before the cascade so the devices are re-checked against the policy as it is now.
+        before, version = workbench_policy.log_member_revocation(
+            db, membership.tenant_id, user_id=target_user.id, reason="member_suspended",
+        )
+        workbench_policy.cascade_member(
+            db, tenant_id=membership.tenant_id, user_id=target_user.id, reason="member_suspended", actor_user_id=membership.user_id,
+            revoke_devices=True, before=before, version=version,
         )
     db.add(
         AuditEvent(
@@ -699,8 +704,13 @@ def remove_member(
         AuthSession.revoked_at.is_(None),
     ).update({"revoked_at": datetime.now(UTC)}, synchronize_session=False)
     revoke_keys_of_user(db, membership.tenant_id, target_user.id, "member_removed")
-    revoke_confirmations(
-        db, tenant_id=membership.tenant_id, reason="member_removed", actor_user_id=membership.user_id, user_id=target_user.id,
+    # Revoke Workbench access in the same transaction as membership removal.
+    before, version = workbench_policy.log_member_revocation(
+        db, membership.tenant_id, user_id=target_user.id, reason="member_removed",
+    )
+    workbench_policy.cascade_member(
+        db, tenant_id=membership.tenant_id, user_id=target_user.id, reason="member_removed", actor_user_id=membership.user_id,
+        revoke_devices=True, before=before, version=version,
     )
     db.add(
         AuditEvent(
@@ -724,13 +734,7 @@ def change_member_role(
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> MemberResponse:
-    tenant = db.scalar(
-        select(Tenant)
-        .where(Tenant.id == membership.tenant_id)
-        .with_for_update(key_share=True)
-    )
-    if tenant is None:
-        raise HTTPException(status_code=404, detail="未找到企业工作区")
+    lock_tenant(db, membership.tenant_id)
     target_membership = db.scalar(
         select(Membership).where(
             Membership.tenant_id == membership.tenant_id,
@@ -797,6 +801,10 @@ def change_member_role(
     previous_custom_role_id = target_membership.custom_role_id
     target_membership.role = payload.role
     target_membership.custom_role_id = custom_role.id if custom_role else None
+    if (previous_role, previous_custom_role_id) != (target_membership.role, target_membership.custom_role_id):
+        workbench_policy.invalidate_member_role(
+            db, tenant_id=membership.tenant_id, user_id=target_user.id, actor_user_id=membership.user_id,
+        )
     db.add(
         AuditEvent(
             tenant_id=membership.tenant_id,

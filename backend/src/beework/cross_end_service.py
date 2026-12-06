@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from beework.api.common import lock_tenant
 from beework.errors import ApiError
 from beework.models import AuditEvent, utc_now
 from beework.models.cross_end import CrossEndConfirmation, TaskAuditLink
@@ -268,6 +269,7 @@ def create_confirmation(
     kind: str, params: dict[str, Any], target: str | None, summary: str, confirm_level: str, ttl_seconds: int, source: str,
 ) -> tuple[CrossEndConfirmation, bool]:
     '''Create the confirmation of one (task, attempt) or return the one that exists for the same device and action.'''
+    lock_tenant(db, tenant_id)
     digest = action_digest(kind, params, target)
     task = ensure_task_owner(db, tenant_id, task_id, user_id)
     wrong = _task_mismatches(task, device_id, attempt, kind, params, target, confirm_level)
@@ -409,7 +411,7 @@ def verify_voucher(
 
 def revoke_confirmations(
     db: Session, *, tenant_id: UUID, reason: str, actor_user_id: UUID | None = None,
-    user_id: UUID | None = None, device_id: UUID | None = None,
+    user_id: UUID | None = None, device_id: UUID | None = None, task_id: UUID | None = None,
 ) -> int:
     '''Withdraw authority (PLAN 3.3): every pending or approved confirmation of the user or device becomes revoked, so a later approval
     or a voucher check is refused. The caller commits with the change that revoked the authority.'''
@@ -420,6 +422,8 @@ def revoke_confirmations(
         statement = statement.where(CrossEndConfirmation.user_id == user_id)
     if device_id is not None:
         statement = statement.where(CrossEndConfirmation.device_id == device_id)
+    if task_id is not None:
+        statement = statement.where(CrossEndConfirmation.task_id == task_id)
     rows = list(db.scalars(statement))
     for confirmation in rows:
         previous = confirmation.status

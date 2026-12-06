@@ -88,3 +88,55 @@
 - 日期：2026-12-05
 - 结论：053-01 的 BeeWork 侧已改，待复验；业务任务状态保持待开发。
 - 记录：JA-05 对 T-208/BC-06-D 的前置收窄为 AC-BC06-4（按操作 ID 查询）验收通过，B9-3 导出审批（AC-BC06-5）不进前置，并写明这是对子编号依赖通则的例外；同步 T-208、看板、PLAN。仅文档，无迁移或接口实现，无真实第三方引擎实跑。遗留：B9-3 审批对象与审批人待产品确认；REL-04/05 正文仍待 合作应用 补丁 046-07 落库。
+
+### BC-02-A 第 1 轮（开发）
+
+- 阶段：BC-02-A 应用条目与凭证，开发
+- 执行者：AWS Quick（Balanced 模式，经本地 CLI）
+- 日期：2026-12-05
+- 结论：开发完成，状态改为待验收。BC-02-B、BC-02-C、REL-02、JA-05、REL-03 不在本轮，状态不变。
+- 分支与基线：`task/T-204-bc02a`，代码基线为 main（755dfa8）。第一个提交 a191fe6 是纯文档（基线文档），取自 `task/T-186-208-plan-register` 的 PLAN、本任务文件和看板，不含该分支上的 CI 与测试改动。
+- 记录：
+  - **范围**：只做平台侧（管理层级 L1）。租户侧权限点、模块挂载、租户可见性属于 BC-02-C，本轮没有新增 rbac 权限，也没有前端。命名空间、计量审计账户、数据边界声明属于 BC-02-B，未做。
+  - **接口**（`/api/v1` 下，均需平台管理员；写操作需 CSRF）：`GET`、`POST /platform/apps`；`GET`、`PUT /platform/apps/{id}`（`row_version` 乐观锁）；`POST /platform/apps/{id}/offline`；`GET`、`POST /platform/apps/{id}/credentials`（签发）；`POST .../credentials/{cid}/rotate`；`POST .../credentials/{cid}/revoke`。调用校验：`POST /app-calls/verify`，只用应用凭证认证，不走会话。
+  - **应用条目**：`app_key`（小写短标识，唯一）、名称（不区分大小写唯一）、描述、状态 active / offline。不删除，只下线。下线后不可再编辑、不可再签发。
+  - **凭证**：`bwa_` 加 32 位随机字符，只存 SHA-256 哈希和掩码，明文仅在签发或轮换响应里出现一次。绑定（应用、租户、渠道），同一绑定同时只允许一个未吊销且未被轮换替代的凭证（部分唯一索引，另有应用层检查）。可选有效期。签发在 `lock_tenant` 下进行，租户必须处于可服务状态。
+  - **轮换**：签发同绑定的新凭证并关联 `rotated_from_id`。`grace_minutes=0` 时旧凭证立即吊销；大于 0 时旧凭证在宽限期内继续有效，到期失效，被替代的凭证不能再次轮换。
+  - **吊销与下线**：吊销记录时间、操作者和原因，重复吊销 409。应用下线时把该应用所有未吊销凭证一并吊销（原因 `app_offline`），对应 AC-BC02-3 的凭证部分；命名空间冻结、模块卸载、计量账户封存属 BC-02-B / C。
+  - **逐调用绑定校验（PLAN 3.5）**：请求头 `X-App-ID`、`X-App-Tenant-ID`、`X-App-Channel-ID` 必须齐全且与凭证绑定一致，否则 403 `app_credential.binding_mismatch`。凭证无效、已吊销 → 401，已过期 → 401，应用已下线 → 403，租户不可用 → 403。能定位到凭证的拒绝写租户审计（result=failure），未知令牌无租户可记。接口路径、请求头名称和凭证格式是本轮自行定的，合作应用 接入前需与 TA-BE-04 对齐。
+  - **审计**：`app.created/updated/offline`（平台审计）、`app_credential.issued/rotated/revoked`（租户审计加平台审计各一条）、`app_credential.rejected`。`details` 不含明文凭证和哈希，测试断言覆盖。
+  - **迁移**：`0101_app_registry`，新增 `registered_apps`、`app_credentials`，可降级。**编号说明**：`task/T-203-bc01a` 已占用 0100（`0100_devices`，上游同为 `0099_mcp_stdio`）。本分支以 main 为基线，故跳过 0100、直接用 0101 避免重名；两个分支都合入后会出现两个迁移 head，合入者需要补一个合并迁移。
+  - **新增文件**：`models/app_registry.py`、`schemas/app_registry.py`、`app_service.py`、`api/app_registry.py`、`migrations/versions/0101_app_registry.py`、`tests/test_app_registry.py`。共享文件只各加一行注册：`models/__init__.py`、`api/__init__.py`。
+  - **验证**（均在一次性容器内完成，没有触碰主栈容器）：
+    - `tests/test_app_registry.py` 共 36 项通过：新增 19 项，另有 17 项是继承 `AssistantTests` 夹具的基类用例。覆盖成功并写审计、校验失败（key 格式、空名称、超长、重名重 key、有效期越界）、无平台管理员 403、未知应用 / 凭证 / 租户 404、跨应用访问凭证 404、过期 `row_version` 409、分页（`limit=101` → 422）、应用 / 租户 / 渠道不一致的越权用例、凭证过期、轮换（含宽限期）、吊销、应用下线级联、敏感值扫描（明文和哈希不出现在响应与审计里）。
+    - 受影响的 14 个模块（`test_app_registry`、`test_employee_role`、`test_security_hardening`、`test_entitlements`、`test_tenant_profiles`、`test_prompt_suggestions`、`test_portal_seat_check`、`test_portal_resources_postgres`、`test_portal_agent_postgres`、`test_retire_flow_canvas_migration`、`test_conventions`、`test_tenant_auth`、`test_usage`、`test_webhooks`）在一次性 PostgreSQL 17 上共 **232 项通过，0 失败，0 错误**（约 72 秒）。
+    - 迁移在一次性 PostgreSQL 17 上升级到 head、`alembic check`（无新增操作）、降级到 base、再升级到 head，均通过。
+    - `ruff check .`（0.14.0）通过。
+  - **是否连过真实第三方引擎**：没有。本交付物不依赖 Dify、LiteLLM、Langfuse。
+  - **遗留与存疑**：
+    1. 按 BC-02-C 的权限点定义租户侧可见与操作者权限；本轮的应用与凭证接口只有平台管理员能访问。
+    2. 校验接口只负责「凭证加三项 ID 是否一致」，还没有被 Runtime 调用链接入（AC-BC02-1 的调用 Runtime、计量出账属 BC-02-B 与 TA-BE-04 联调）。
+    3. 凭证格式、请求头名称、校验接口路径待与 合作应用 仓（TA-BE-04）确认；渠道 ID 目前是应用自定义的字符串，没有渠道注册表。
+    4. 迁移编号与 T-203 的 0100 并行，合入后需补合并迁移（见上）。
+    5. 单独运行 `test_webhooks` 会因 `test_channels` 触发循环导入而失败，在 main 上同样出现，与本任务无关；和其他模块一起加载时通过。
+    6. 没有跑完整 `./scripts/test-postgres.sh` 全量套件，也没有跑前端检查（本轮无前端改动），由验收时统一执行。
+    7. 本轮没有 push，没有合入 main。
+
+
+### BC-02-A 第 2 轮（返修，对应 055 复验 A03、A04、A05）
+
+- 阶段：返修（055 复验 findings 逐条处理）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：A03、A04、A05 已修复，定向测试、ruff 与 PostgreSQL 迁移升降级通过；状态改为待复验。
+- 记录：
+  - 分支做法：本分支 `git merge --no-ff` 并入 `task/T-203-bc01a`（含 SV-01、SV-02、BC-01-E、BC-01-A 的返修提交），提交 `cffcfb7`；合入顺序必须是 SV-01 → SV-02 → BC-01-E → BC-01-A → BC-02-A。冲突仅两处文档（看板、状态文档），BC-01-A 行取待验收，BC-02-A 行保留待验收。
+  - **A05（已修复）**：迁移 `0101_app_registry` 改名为 `0104_app_registry`，down_revision 改为 `0103_devices`。本分支 `alembic heads` 为单头 `0104_app_registry`。
+  - **A03（已修复）**：按 PLAN 3.5，轮换后旧凭证立即被拒，去掉宽限期。轮换一律在同事务内吊销旧凭证（`revoke_reason=rotated`），新凭证沿用同一绑定。`CredentialRotateRequest` 禁止多余字段，带 `grace_minutes` 的请求得 422，不会被静默忽略；审计不再记录 `grace_minutes`。原“宽限期内旧凭证返回 200”的用例改为：旧凭证 401、新凭证 200、再次轮换得 409 `app_credential.revoked`、绑定仍然唯一。
+  - **A04（已修复）**：在数据库层加大小写不敏感的唯一索引 `uq_registered_apps_name_lower`（`lower(name)`，迁移与模型同步）。创建与改名在写入时捕获 `IntegrityError` 并返回 409，创建时重查区分标识冲突与名称冲突，改名返回 `app.name_taken`；回滚后没有重复记录，也没有多余审计。
+  - 新增回归 4 条（均在未修复代码上失败）：轮换无宽限期；数据库拒绝大小写不同的重名；并发创建同名得 409；并发改名为已用名称得 409，原名称与 row_version 不变。并发由测试在预检之后让另一写入者先提交来确定性复现。
+  - 改动文件：`backend/migrations/versions/0104_app_registry.py`（由 0101 改名并加索引）、`backend/src/beework/api/app_registry.py`、`models/app_registry.py`、`schemas/app_registry.py`、`backend/tests/test_app_registry.py`、`docs/tasks/README.md`、`docs/development-status.md`、本文件。
+  - 验证：一次性容器 `bw-sv01-tools:latest`（Python 3.12，SQLite）：`ruff 0.14.0 check .` 通过；`test_app_registry` 39 项通过（返修前 36 项，新增 4 项、删除 1 项旧宽限用例）。一次性 PostgreSQL 17 容器（已清理）：`alembic upgrade head`、`alembic check`（无差异）、降到 base、再升到 head 通过；在 PostgreSQL 上直接插入大小写不同的重名被唯一索引拒绝。未碰主栈容器。
+  - 遗留：完整 Runtime 调用、计量、模块卸载（AC-BC02-3、AC-BC02-4 的其余部分）仍待对应交付物联验；本轮未做 PostgreSQL 真并发（两条连接同时写）用例，并发只由唯一索引的数据库语义加测试内的确定性复现覆盖。
+
+> 合并说明（2026-12-06，合入 main）：本文件由 main 与 `task/T-204-bc02a` 两版合并而成。子交付物登记表中 BC-02-A 行取 bc02a 侧状态（待验收，负责人 AWS Quick（Balanced）），JA-05 行与「前置范围」段保留 main 的 056 返修版本（3d00eed；bc02a 侧为未返修的 PLAN 注册基线）；完成情况两边全部保留，按时间顺序排列（第 1～3 轮在前，BC-02-A 第 1、2 轮在后）。

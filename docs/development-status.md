@@ -8,6 +8,17 @@
 - 合入检查：PostgreSQL 迁移升级、`alembic check`、降级至 base、重新升级及后端全量 2198 项通过。Ruff 0.14.0、前端 TypeScript / Lint / 构建、LiteLLM 网关端到端访问检查通过；前端 Lint 有 12 条警告。网关使用隔离环境和真实本地 LiteLLM，未调用模型供应商。
 - 遗留：真实设备、WB-02 / WB-03 客户端及 JA-01 / JA-02 / JA-03 联验由各自交付物跟进。
 
+### T-204/BC-02-A 返修（2026-12-05，待复验，对应 055 复验 A03/A04/A05）
+
+- A03：轮换后旧凭证立即被拒，去掉宽限期，带 `grace_minutes` 的请求 422；A04：`lower(name)` 数据库唯一索引，并发创建与改名得 409；A05：迁移改 `0104_app_registry` 接在 `0103_devices` 之后。详见 [T-204 第 2 轮](./tasks/T-204-bc-app-registration.md)。
+- 验证：ruff 通过；`test_app_registry` 39 项通过；PostgreSQL 17 上升降级与 `alembic check` 通过。
+
+### T-204/BC-02-A 应用条目与凭证（2026-12-05，开发完成待验收，未合入、未推送）
+
+- 分支 `task/T-204-bc02a`（基线 main）。实现平台侧应用条目（注册、编辑、下线）与应用凭证（签发、轮换含宽限期、吊销，绑定应用 / 租户 / 渠道，只存哈希），以及按 PLAN 3.5 的逐调用绑定校验接口 `POST /app-calls/verify`；应用下线级联吊销凭证；全部写操作有审计。迁移 `0101_app_registry`（与 T-203 的 `0100_devices` 并行，合入后需补合并迁移）。
+- 验证：`tests/test_app_registry.py` 36 项通过（新增 19 项）；受影响的 14 个模块在一次性 PostgreSQL 17 上共 232 项通过、0 失败；迁移升级 → `alembic check` → 降级 → 再升级通过；`ruff check .` 通过。
+- 未连真实第三方引擎。遗留：无租户侧权限点与前端（BC-02-C）；命名空间、计量审计账户、数据边界声明未做（BC-02-B）；接口路径与请求头待与 合作应用 仓对齐；全量 `test-postgres.sh` 未跑。
+
 ### T-203/BC-01-A 返修（2026-12-05，待复验，对应 055 复验 A01/A02/A05）
 
 - A01：握手只认反向代理转发的双向 TLS 客户端证书（请求头 + 代理令牌），不再接收请求体里的证书；A02：签发同事务登记任务通道设备，握手后才发通道令牌，吊销同事务吊销通道、取消排队任务、撤销确认；A05：迁移改 `0103_devices` 接在 `0102_workbench_release` 之后。详见 [T-203 BC-01-A 第 2 轮](./tasks/T-203-bc-three-tier-management.md)。

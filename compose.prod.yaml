@@ -57,6 +57,7 @@ x-app-environment: &app-environment
   LOG_FORMAT: json
   METRICS_ENABLED: "true"
   METRICS_TOKEN: ${METRICS_TOKEN:?set METRICS_TOKEN}
+  DEVICE_PROXY_TOKEN: ${DEVICE_PROXY_TOKEN:-}
   REGION: ${REGION:-cn-beijing}
 
 services:
@@ -64,6 +65,8 @@ services:
     image: caddy:2.8.4-alpine
     environment:
       BEEWORK_DOMAIN: ${BEEWORK_DOMAIN}
+      BEEWORK_DEVICE_DOMAIN: ${BEEWORK_DEVICE_DOMAIN:-device.invalid}
+      DEVICE_PROXY_TOKEN: ${DEVICE_PROXY_TOKEN:-}
     ports:
       - "80:80"
       - "443:443"

@@ -36,7 +36,7 @@
 
 | 编号 | 交付物 | 期次 | 本仓前置 | 外部条件 | 状态 |
 |---|---|---|---|---|---|
-| T-203/BC-01-A | 设备许可与签发 | MVP | — | — | 待开发 |
+| T-203/BC-01-A | 设备许可与签发 | MVP | — | devices:view/manage 授权范围待产品确认 | 已关闭（服务端收口） |
 | T-203/BC-01-B | 有效策略与吊销 | MVP | — | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 |
 | T-203/BC-01-C | 管理界面与审计隔离 | MVP 基线；V1 完善 | — | MVP 拆分范围待产品确认 | 待开发 |
 | T-203/BC-01-D | 套餐与市场审核 | V1 | — | — | 待开发 |
@@ -93,3 +93,125 @@
   - 改动文件：`backend/migrations/versions/0102_workbench_release.py`（由 0100 改名）、`backend/tests/test_employee_role.py`、`docs/development-status.md`、本文件；其余为并入的 SV-01 / SV-02 提交。
   - 验证（一次性 PostgreSQL 17 容器 + Python 3.12 镜像，临时库，未碰主栈容器）：`ruff 0.14.0 check .` 通过；`test_workbench_release` 8、`test_employee_role` 14、`test_device_tasks` 24、`test_device_tasks_postgres` 4、`test_cross_end` 24 项通过。
   - 未连真实第三方引擎。遗留：AC-BC01E-1 联验缺口（握手尚未绑定设备证书，`device_ref` 为客户端自报字段）不计入本轮；`test_worker`、`test_portal_chat` 未在本分支重跑（分别已在 SV-01、SV-02 分支跑过）。
+
+### BC-01-A 第 1 轮（开发）
+
+- 阶段：BC-01-A 设备许可与签发，开发
+- 执行者：AWS Quick（Balanced 模式）
+- 日期：2026-12-05
+- 结论：开发完成，状态改为待验收。其余子交付物（BC-01-B～E、JA-04）不在本轮范围，状态不变。
+- 分支与基线：`task/T-203-bc01a`，代码基线为 main（755dfa8）。第一个提交 ab8b34e 是纯文档，取自 `task/T-186-208-plan-register` 的 PLAN、本任务文件和看板，不含该分支上的 CI 与测试改动。
+- 记录：
+  - **接口**（均在 `/api/v1` 下）：
+    - 租户侧：`GET /devices/license`、`GET /devices`（`status`、`user_id` 筛选，分页）、`GET /devices/{id}`、`POST /devices`（签发，提交 CSR）、`POST /devices/{id}/revoke`、`POST /devices/handshake`（握手校验）。
+    - 平台侧：`GET`、`PUT /platform/tenants/{tenant_id}/device-license`（设置额度，`row_version` 乐观锁，只有平台管理员可调）。
+  - **设备许可额度**：每租户一行，没有记录视为 0 台。额度只统计未吊销且未过期的证书。下调额度不会吊销已有设备，但之后不能再签发。签发在 `lock_tenant` 下做额度检查，避免并发超发。
+  - **证书签发**：每个租户有自己的设备 CA（ECDSA P-256），首次签发时创建，私钥经 `model_secrets` 按租户数据密钥加密存储。设备只提交 CSR，设备私钥不出设备，响应里没有任何私钥。证书主体由服务端决定，CSR 中的主体被忽略。扩展为 clientAuth、非 CA、SAN 带租户与设备标识，有效期 1～825 天。CSR 校验：PEM、签名有效、RSA 2048 位以上或 P-256 / P-384。
+  - **吊销**：写入吊销时间、操作者和原因，同事务写审计。重复吊销 409。吊销后用该证书握手返回 401，并记录首次被拒的时间（`disabled_reported_at`），作为 AC-WB01-3 里"停用上报时间"的服务端依据。
+  - **握手校验**：校验证书格式、是否登记、是否由本租户 CA 签发、是否在有效期内、是否已吊销、证书是否签发给当前登录用户。每次拒绝都写 `device.handshake_rejected` 审计（result=failure）。首次成功握手写 `device.activated`。
+  - **权限**：`rbac.PERMISSION_CATALOG` 新增 `devices:view`、`devices:manage`，只授予 `tenant_admin`（5 个内置角色里只有它）。**待产品确认**：是否要给其他角色或自定义角色开放。握手接口只要求有效租户成员身份，不要求 `devices:*`，因为 Workbench 用户通常是门户员工。
+  - **审计**：新增 `device.issued`、`device.revoked`、`device.activated`、`device.handshake_rejected`、`device_license.updated`。平台调整额度时同时写租户审计和平台审计（`tenant_id=None`）。`details` 只含标识、序列号、指纹，不含证书私钥或 PEM 正文。
+  - **迁移**：`0103_devices`（原 `0100_devices`，已改接在 `0102_workbench_release` 之后），新增 `device_licenses`、`device_cas`、`device_certificates`，可降级。
+  - **新增文件**：`models/devices.py`、`schemas/devices.py`、`device_service.py`、`api/devices.py`、`migrations/versions/0103_devices.py`、`tests/test_devices.py`。共享文件只各加一行注册：`rbac.py`、`models/__init__.py`、`api/__init__.py`。
+  - **改动既有测试**：`tests/test_employee_role.py` 的员工可达前缀名单加入 `/api/v1/devices/handshake`。原因：该测试要求所有租户接口都拒绝员工，而握手要给员工用。设备管理类接口仍然拒绝员工，由 `test_device_management_without_permission_is_403` 覆盖。
+  - **验证**：
+    - `tests/test_devices.py` 共 12 项，全部通过。覆盖 AC-BC01A-1（签发后握手通过、超额度拒绝）、AC-BC01A-2 的服务端部分（吊销后旧证书握手 401）、AC-BC01A-3（跨租户 404、无权限 403、签发与吊销均有审计），另有校验失败（CSR 无效、RSA 1024、空名称、有效期越界、非本租户成员）、乐观锁 409、列表分页（`limit=101` → 422）、平台额度的 403 / 404 / 422。
+    - 在一次性 PostgreSQL 17 上跑迁移：升级到 head、`alembic check`（无差异）、降级到 base、再升级到 head，均通过。
+    - `ruff check .`（0.14.0）通过。
+    - 受影响模块回归：`test_devices`（12 项）、`test_employee_role`、`test_portal_apps`、`test_conventions`、`test_portal_seats`、`test_tenant_auth`、`test_api_spec`、`test_entitlements`、`test_tenant_lifecycle`、`test_open_api`、`test_notifications`、`test_approvals`、`test_assistants`，在一次性 PostgreSQL 17 容器里共 **264 项通过，0 失败，0 错误**（160 秒），随后 ruff 再次通过。过程中 `test_employee_role` 先失败一次（握手接口被判为员工可达），按上面"改动既有测试"处理后通过。
+  - **是否连过真实第三方引擎**：没有。本交付物不依赖 Dify、LiteLLM、Langfuse。证书由 `cryptography` 库在服务内签发，不接外部 CA。
+  - **遗留与存疑**：
+    1. `devices:view/manage` 的授权范围**待产品确认**，目前仅 `tenant_admin`。
+    2. 吊销只在握手时生效。M3 里的"旧令牌调用任务 API 与配置拉取返回 401"、M6 里的 P-01a / P-01b 测量，依赖任务令牌和下发链路，属于 BC-01-B / WB-01，本轮未覆盖，也没有测量 P-01a / P-01b。
+    3. 没有 CRL / OCSP，也没有证书续期或轮换接口。证书到期后需要重新签发。
+    4. 握手目前是应用层校验：客户端把证书 PEM 交给接口。真正的 mTLS 终止（反向代理校验客户端证书并传给后端）需要部署侧配合，本轮没有做。
+    5. 没有前端界面。设备许可的管理界面归 BC-01-C。
+    6. 没有跑完整的 `./scripts/test-postgres.sh` 全量套件，也没有跑前端检查，因为本轮没有前端改动。全量由开发负责人验收时统一跑。
+    7. 本轮没有 push，没有合入 main。
+
+
+### BC-01-A 第 2 轮（返修，对应 055 复验 A01、A02、A05）
+
+- 阶段：返修（055 复验 findings 逐条处理）
+- 执行者：开发 Agent（本地 CLI 驱动）
+- 日期：2026-12-05
+- 结论：A01、A02、A05 代码与定向测试已完成，状态改为待复验；mTLS 的部署侧配置未在真实 Caddy 上验证（见遗留）。
+- 记录：
+  - 分支做法：本分支 `git merge --no-ff` 并入 `task/T-203-bc01e`（含 SV-01、SV-02、BC-01-E 的返修提交），提交 `9a7dd94`；因此本分支含它们的代码，合入顺序必须是 SV-01 → SV-02 → BC-01-E → BC-01-A → BC-02-A。冲突 5 处（api 注册、员工前缀、状态文档、PLAN、本文件），均保留双方内容；PLAN 取本分支一侧。
+  - **A05（BC-01-A 部分，已修复）**：迁移 `0100_devices` 改名为 `0103_devices`，down_revision 改为 `0102_workbench_release`。本分支上 `alembic heads` 为单头 `0103_devices`。
+  - **A01（已修复）**：握手不再接收请求体里的证书 PEM（`DeviceHandshakeRequest` 已删除）。设备身份只取自反向代理转发的、已通过双向 TLS 的客户端证书：请求头 `X-Device-Cert`（DER 的 base64）加 `X-Device-Proxy-Token`，令牌用常量时间比较，缺失或不符 401 `device.proxy_untrusted`，无证书 401 `device.client_cert_missing`，均留拒绝审计；未配置令牌（`DEVICE_PROXY_TOKEN` 为空）时握手整体 503 `device.mtls_not_configured`。服务端继续校验证书链属本租户 CA、有效期、吊销与证书属主。持有私钥的证明来自 TLS 握手本身（设备须对握手签名），Caddy 的设备域名配置 `client_auth mode require`，并剥掉外部请求自带的这两个头。生产环境设置令牌时要求至少 32 字符。
+  - **A02（已修复）**：签发证书时同事务在任务通道登记同 id 的设备（`WorkbenchDevice`，无令牌）；握手成功才发放通道令牌（响应新增 `channel_token`，再次握手会使旧令牌失效）。吊销证书同事务调用 SV-01 的 `revoke_device`（令牌清除、排队任务取消、执行中任务转待复核）并撤销该设备的待确认与已批准确认；吊销审计记录关闭的任务数与撤销的确认数。吊销后旧令牌访问任务通道得 401（M3），且已吊销设备不再能取得通道令牌。
+  - 新增回归：握手忽略请求体、代理令牌缺失或错误、未配置令牌 503；吊销后旧通道令牌 401、排队任务取消、确认撤销、审计；再次握手换令牌；已吊销设备拿不到令牌。既有握手用例改为走请求头。
+  - 改动文件：`backend/src/beework/{config,device_service}.py`、`api/devices.py`、`schemas/devices.py`、`backend/tests/test_devices.py`、`backend/tests/test_employee_role.py`（合并）、`backend/migrations/versions/0103_devices.py`（由 0100 改名）、`config/caddy/Caddyfile.{local,prod}`、`compose.prod.yaml`、`.env.example`、本文件与 `docs/development-status.md`。
+  - 验证（一次性容器 `bw-sv01-tools:latest`，Python 3.12，SQLite，未碰主栈容器）：`ruff 0.14.0 check .` 通过；`test_devices` 运行 34 项通过（返修前 29 项，新增 5 项）；`test_employee_role` 14、`test_device_tasks` 24、`test_workbench_release` 8、`test_cross_end` 24、`test_tenant_auth` 37 项通过。
+  - 遗留：① Caddy 配置未在真实 Caddy 上启动验证，也未做真实客户端证书的端到端联调。② 握手接口要求登录会话，而设备域名与门户域名不同，浏览器会话 cookie 不会随设备域名请求发送；设备域名如何携带用户会话（同父域 cookie、或设备侧换取一次性票据）需要部署与 WB-01 对齐，本轮没有改。③ M6 的 P-01a / P-01b 计时没有测量：吊销与通道令牌失效是同一事务，没有计时用例；客户端停用页归 WB-01。④ 通道的撤权钩子对「角色收窄」仍未接线，归 BC-01-B。⑤ 未跑 PostgreSQL 迁移升降级，见回执中 A05 的链验证。
+
+
+### BC-01-A 第 3 轮（返修，对应 059 复验 A01、A02）
+
+- 阶段：返修（059 复验 findings 逐条处理，仅 A01、A02）
+- 执行者：开发 Agent（本地 CLI 驱动，AWS Quick Balanced 模式）
+- 日期：2026-12-05
+- 结论：A01、A02 代码与定向测试已完成，状态改为待复验。真实 Caddy 与真实客户端证书的端到端联调仍未做（见遗留）。
+- 记录：
+  - **A01（已修复）**：设备域名原先只放行握手和任务通道，握手却依赖门户会话与 CSRF Cookie，而这两个 Cookie 只绑定门户主机。现在设备域有自己的登录身份入口：
+    - 新增 `POST /api/v1/devices/login`（邮箱、密码、可选两步验证码、可选 `tenant_id`）。校验与门户登录一致：IP 限流与账号锁定、密码（未知邮箱同耗时）、强制 SSO、两步验证码（防重放）、受限账号。通过后只返回 2 分钟有效、绑定用户与租户的登录票据（JWT，`typ=device_login`，密钥由 `auth_secret` 派生）。不建立门户会话，不设置任何 Cookie。写 `device.login` 审计，失败写 `auth.login_failed` / `auth.mfa_failed`。
+    - `POST /devices/handshake` 改为只认 `Authorization: Bearer <login_ticket>`，不再依赖 `get_tenant_membership` 与 `require_csrf`，也就不读门户会话和 CSRF Cookie。票据复用 `_resolve_tenant_membership`，因此成员状态、租户停用与只读、IP 白名单、白标域名仍然生效。设备由 mTLS 客户端证书（`X-Device-Cert` + `X-Device-Proxy-Token`）决定，这一段未改。
+    - `config/caddy/Caddyfile.prod` 设备域放行路径加入 `/api/v1/devices/login`。
+  - **A02（已修复）**：竞态原因是握手读到 `active` 后，吊销先提交，握手随后仍写回 `token_hash`。修法：
+    - 握手先 `lock_tenant`，再对证书行和通道行加 `FOR UPDATE` 并 `populate_existing` 重读，之后才检查状态和写令牌。
+    - 吊销接口先 `lock_tenant`，再对证书行 `FOR UPDATE` 重读，并在同一事务内吊销通道、清令牌、取消任务、撤销确认，持锁到提交。逻辑抽成 `device_service.revoke`。
+    - 因此握手要么在吊销事务之前完成（令牌随即被吊销事务清除），要么在吊销提交之后开始并读到 `revoked`，必被拒。不存在吊销提交后仍写令牌的窗口。
+  - **M3/M6 计时证据**：
+    - `test_after_the_revocation_commit_the_handshake_is_refused_and_timed`（SQLite，全链路）：吊销提交后握手 401 `device.revoked`；旧令牌访问 `heartbeat` 与 `tasks/pending` 均 401（M3）；通道状态 `revoked` 且无令牌；记录 `revoked_at` 与首次被拒时间 `disabled_reported_at`，间隔 0.039 秒，断言 ≤ P-01a 的 5 秒。
+    - `test_devices_postgres.py`（真实 PostgreSQL 17，两个用例）：
+      1. 吊销事务未提交时启动握手，握手必须阻塞等待（1.5 秒后线程仍存活），提交后被拒，401 `device.revoked`，提交到拒绝耗时 0.015 秒，断言 ≤ 5 秒，且通道无令牌。
+      2. 8 路并行（1 个吊销加 7 个握手），无论顺序，最终通道为 `revoked` 且无令牌，之后再握手 401。
+  - 新增/改写测试：握手辅助函数改为「设备域登录 → 票据 → 握手」，全程不带门户 Cookie，并断言握手不设置任何 Cookie。新增：门户会话和 CSRF 不能当作握手身份（含把会话令牌当票据）、登录失败 / 限定租户 / 两步验证码缺失 / 票据过期 / 账号停用后票据失效。既有握手用例全部改走设备域登录。
+  - 改动文件：`backend/src/beework/{device_service.py,api/devices.py,schemas/devices.py}`、`backend/tests/{test_devices.py,test_devices_postgres.py}`、`config/caddy/Caddyfile.prod`、本文件、`docs/development-status.md`。无迁移变更。
+  - 验证（一次性 PostgreSQL 17 容器 + `bw-sv01-tools`，Python 3.12，未碰主栈容器）：`ruff 0.14.0 check .` 通过。`test_devices` 与 `test_devices_postgres` 共 39 项通过（`test_devices` 37 项，原 34 项，新增 3 项；PostgreSQL 并发 2 项）。受影响模块 `test_devices`、`test_devices_postgres`、`test_device_tasks`、`test_device_tasks_postgres`、`test_employee_role`、`test_cross_end`、`test_workbench_release`、`test_tenant_auth`、`test_api_spec`、`test_conventions` 共 184 项，183 通过，1 项错误，为不稳定的 WebSocket 用例（见遗留 ①）。
+  - 是否连过真实第三方引擎：没有。
+  - 遗留：
+    1. `test_device_tasks.DeviceTaskTests.test_the_channel_syncs_acknowledges_and_deduplicates`（WebSocket，`CancelledError`）不稳定。单独运行在基线 `e6dd480` 上 6 次失败 4 次，本轮代码上 3 次失败 2 次，该用例走通道令牌，不经过握手或登录。整模块在本轮代码上 6 次失败 2 次，基线上 5 次失败 0 次，样本小，不能排除本轮改动的影响，需开发负责人复核。
+    2. Caddy 配置未在真实 Caddy 上启动验证，也没有用真实客户端证书做端到端联调。登录路径放行只靠配置检查与测试。
+    3. 登录票据 2 分钟内可重复使用，不是一次性。它只能打开握手，仍需客户端证书与代理令牌。需要一次性票据的话，要另加存储。
+    4. M6 的 P-01b（客户端停用页）归 WB-01，本轮只覆盖服务端 P-01a。
+    5. 设备域登录对启用 SSO 的账号返回 403，设备端暂不支持 SSO 登录。
+    6. `api/devices.py` 引用了 `auth._resolve_tenant_membership`（私有函数），建议后续在 `auth.py` 暴露公开包装。
+    7. 未跑完整 `./scripts/test-postgres.sh`、迁移升降级（本轮无迁移改动）与前端检查。
+
+### BC-01-A 第 4 轮（返修，对应 064 复验 A02）
+
+- 阶段：返修（064 复验 findings，仅 A02）
+- 执行者：开发 Agent（本地 CLI 驱动，AWS Quick Balanced 模式）
+- 日期：2026-12-05
+- 结论：A02 在服务端范围内的证据缺口已补齐，状态改为待复验。客户端停用页与在途任务终止（P-01b）归 WB-01，本仓库没有客户端，仍未测量，见遗留。
+- 记录：
+  - **A02（服务端证据已补，P-01b 未覆盖）**：
+    - M3 配置拉取 401：后端没有名为「配置」的独立设备接口。设备令牌可访问的路由只有 `heartbeat`、`tasks/pending`、`tasks/{id}/events` 和 WebSocket `/channel`。新增 `test_m3_every_device_route_refuses_the_old_token_after_the_revocation_commit`：吊销提交后，用旧令牌访问这四处全部返回 401 `device.unauthorized`（`tasks/pending` 带 `after_seq` 与 `limit` 参数再测一次），响应不含任务信息，`/channel` 在握手阶段即被拒绝。若 064 所称的「配置拉取」另有指向，请复验时指明，现有代码里没有对应路由。
+    - M6 服务端停发计时与关联审计：通道此前被吊销关闭时不写审计。现在 `device_channel` 在授权结束关闭通道前调用新增的 `device_task_service.record_channel_closed`，写 `device_task.channel_closed` 审计，字段含 `device_id`、`cause`、`revoked_at`、`closed_at`、`stop_seconds`，同一次关闭只写一条，与 `device.revoked`、`device_task.device_revoked` 同属一次吊销。新增 `test_m6_an_open_channel_is_closed_and_audited_with_the_revocation_and_close_times`：通道在线时吊销，通道以 4401 关闭，断言审计里的吊销时间等于 `revoked_at`，`stop_seconds` ≤ 5 秒（P-01a），并核对 `device.revoked` 与 `device_task.device_revoked` 的设备与吊销时间一致；随后首次握手被拒，`disabled_reported_at` 与 `device.handshake_rejected` 审计均已记录。
+    - 实测：SQLite 下吊销到通道关闭 0.011 至 0.015 秒，吊销到握手被拒 0.036 秒；PostgreSQL 下吊销提交到等待中的握手被拒 0.011 秒。
+  - 改动文件：`backend/src/beework/device_task_service.py`、`backend/src/beework/api/device_channel.py`、`backend/tests/test_devices.py`、本文件、`docs/development-status.md`。无迁移变更，无新接口。
+  - 验证（一次性容器 `bw-sv01-tools`，Python 3.12，连 `bw-sv01-pg` 里新建后已删除的临时库，未碰主栈容器）：`ruff 0.14.0 check .` 通过。`test_devices` 39 项通过（原 37 项，新增 2 项）。受影响模块 `test_devices`、`test_devices_postgres`、`test_device_tasks`、`test_device_tasks_postgres`、`test_employee_role`、`test_cross_end`、`test_workbench_release`、`test_tenant_auth`、`test_api_spec`、`test_conventions` 共 186 项全部通过，含 PostgreSQL 并发用例。
+  - 是否连过真实第三方引擎：没有。
+  - 遗留：
+    1. P-01b（客户端进入停用页并终止在途任务）的计时与客户端侧关联审计没有补，因为客户端属于 WB-01，本仓库没有。服务端已提供两个可核对的信号：通道以 4401 关闭，且 `device_task.channel_closed` 审计带时间；重连后的首次握手返回 401 `device.revoked`。WB-01 需要在客户端侧上报停用时间并与上述审计关联，联验归 JA-04。
+    2. 第 3 轮遗留 ①（`test_the_channel_syncs_acknowledges_and_deduplicates` 不稳定）本轮整批 186 项跑一次均通过，不代表已排除，仍需开发负责人复核。
+    3. 第 3 轮遗留 ②、③、⑤、⑥、⑦ 未变。
+
+
+### BC-01-A 第 5 轮（关闭：服务端收口）
+
+- 阶段：关闭，按 Leo 的决定收口
+- 执行者：开发 Agent（本地 CLI 驱动，AWS Quick Balanced 模式）
+- 日期：2026-12-05
+- 结论：BC-01-A 状态由待复验改为「已关闭（服务端收口）」。这是熔断后的关闭决定，不是验收通过。本轮只改文档，未改代码，未跑测试。
+- 记录：
+  - **决定**：Leo 于 2026-12-05 决定，BC-01-A 按服务端收口关闭，客户端侧的证据项转到 WB-01（T-186）。
+  - **背景**：A02 连续两轮验收未过（064、067），触发熔断。
+  - **依据**：
+    1. 066 服务端已修。M3：吊销后旧令牌访问设备令牌可达的 4 处（`heartbeat`、`tasks/pending`、`tasks/{id}/events`、`/channel`）均被拒（401）。M6：通道以 4401 关闭并写 `device_task.channel_closed` 审计。`stop_seconds` ≤ 5 秒（P-01a）。细节见第 4 轮记录。
+    2. 067 剩 A02-1、A02-2、A02-3 三项，均为客户端侧证据项，本仓库没有客户端，已转 WB-01。
+  - **转出项**：A02-1 配置拉取 401 证据；A02-2 默认轮询停发计时；A02-3 客户端停用计时与关联审计；另有 P-01b 客户端侧。已登记到 `T-186-wb-client-activation.md` 的「转入待办」，只登记，未实现。
+  - **未因关闭而消除的遗留**：第 3 轮遗留 ①（`test_the_channel_syncs_acknowledges_and_deduplicates` 不稳定，待开发负责人复核）、②（Caddy 与真实客户端证书未联调）、③（登录票据 2 分钟内可重复使用）、⑤（设备域登录不支持 SSO）、⑥（引用 `auth` 私有函数）、⑦（未跑完整 `test-postgres.sh`）。
+  - **与 JA-04 的关系**：M6 的 P-01b 测量仍需 WB-01 补证，JA-04 的前置不变。

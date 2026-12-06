@@ -14,10 +14,10 @@ from beework.models import Membership, User
 TENANT_DEPENDENCIES = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
 # What an employee may reach: the portal's own surface and their own session / notifications. The cross-end session API (T-187/SV-02) and
 # the cross-device task center (T-188/SV-01) are the employee's own too. The Workbench version check (T-203/BC-01-E) is called by every
-# employee's Workbench at startup; the platform administrator's release endpoints live under /api/v1/platform/ and are not in this list.
+# employee's Workbench at startup; /api/v1/devices/handshake (T-203/BC-01-A) is the certificate handshake of a portal employee's device (device management stays 403); the platform administrator's release endpoints live under /api/v1/platform/ and are not in this list.
 EMPLOYEE_PREFIXES = (
     "/api/v1/portal/me/", "/api/v1/cross-end/", "/api/v1/notifications", "/api/v1/_probe", "/api/v1/device-tasks",
-    "/api/v1/workbench/",
+    "/api/v1/workbench/", "/api/v1/devices/handshake",
 )  # _probe: routes other test modules add
 
 

@@ -1,6 +1,6 @@
 # T-186 客户端骨架与激活身份（PLAN WB-01）
 
-**版本**：MVP　**状态**：待开发
+**版本**：MVP　**状态**：开发中（未完成）
 
 由派单 032 注册，038c 第 2 轮按[新版 PLAN](./PLAN-beework-workbench-portal-console.md)同步。PRD 口径以 PLAN 第一节为准。
 
@@ -66,3 +66,38 @@
 - 日期：2026-12-05
 - 结论：已登记 WB01-T1～T4，来源为 T-203/BC-01-A 服务端收口关闭（Leo 2026-12-05 决定）。业务任务状态保持待开发。
 - 记录：只改文档，未实现、未改代码、未跑测试。本文件原样取自 `task/T-186-208-plan-register`，该分支合入后两边会在本文件有冲突，保留双方内容即可。
+
+### 第 3 轮
+
+- 阶段：开发（未完成，中途如实收口）
+- 执行者：Claude（Agent，模型 workbuddy/glm-5.4）
+- 日期：2026-12-06
+- 结论：**开发中，未达到待验收。** 本轮只完成 Tauri 工程骨架与 Rust 核心模块（23 项单测通过），MVP 闭环未打通，WB01-T1~T4 均未产出客户端证据。下一状态：开发中。
+- 记录：
+  - 分支 `task/T-186-wb01`。基线：`task/T-203-bc01b-final` 不存在，按指示从 `main`（`c4df2de`）切出；随后 `git merge --no-ff` 并入 `task/T-203-bc01a`（BC-01-A 服务端：设备许可、证书签发、握手，迁移 `0103_devices`），提交 `e55f177`。文档冲突处理：`development-status.md` 两边保留；`README.md` 看板取 main 的已合入状态、BC-01-A 行取其分支的「已关闭（服务端收口）」、JA-05 / BC-06-D 行取 BC-01-A 分支的较新表述；PLAN 的 3 处 合作应用 措辞取 main。**这 3 处 PLAN 冲突的取舍需要开发负责人复核**，它们与 WB-01 无关，我不确定哪一版更新。
+  - Rust / Tauri 工具链：mini 上原本没有。已装到 `~/.local`（无 sudo）：rustup stable → rustc 1.100.1、cargo 1.100.1，`cargo-tauri` 2.13.0。需要 `RUSTUP_HOME=~/.local/rustup CARGO_HOME=~/.local/cargo PATH=~/.local/cargo/bin:$PATH`。系统具备 Xcode Command Line Tools。
+  - 新增目录 `workbench/`：`src-tauri/`（Rust core + Tauri 2 配置）、`ui/`（仅占位 `dist/index.html`，React UI 尚未开始）。`.gitignore` 增加其构建产物。
+  - 已完成并提交的 Rust core（`0dfed09`，文件在 `workbench/src-tauri/src/`）：
+    - `identity.rs`：设备身份存储与激活状态机（未激活 / 待签发 / 已激活），状态只由磁盘上的内容判定。P-256 私钥不出本机，生成 PKCS#10 证书请求供控制台签发。
+    - `csr.rs`：用 rcgen 生成证书请求；对控制台返回的证书做三项校验——携带本机公钥、链到服务端下发的 CA 且用途为客户端认证（webpki）、在有效期内。
+    - `keyring.rs`：私钥用 AES-GCM 封存，封存密钥与身份同目录、权限 0600；`inside()` 路径包含判断（解析真实路径，拒绝 `..` 翻出）。
+    - `policy.rs`：本地策略引擎。确认级别 L3 恒拒；L2 须有服务端已验证的凭证；动作类型限于 `file.read/write/delete` 与 `command.exec`；目标须在白名单目录内。
+    - `executor.rs`：文件与命令执行。顺序为「持久化认领 → 动作 → 持久化结果 → 上报」；只有认领没有结果的记录不重复执行，转 `needs_review`。命令不经 shell。
+  - 验证：`cargo test --lib` **23 通过 / 0 失败**（策略 4、执行器 6、CSR 与证书校验 5、身份 6、封存与路径 2）。其中执行器的命令用例发现并修复了一个真实缺陷（未带 `cwd` 的命令因工作目录为空路径而无法启动）。后端定向测试（一次性容器，PostgreSQL 临时库 `beework_test`，未碰主栈数据库）：`test_devices` 41、`test_device_tasks*` 28、`test_cross_end` 26、`test_workbench_release` 8、`test_employee_role` 14，合计 **117 通过 / 0 失败**；`alembic heads` 为单头 `0103_devices`。门户前端：`tsc -b` 通过，lint 0 error（12 条既有警告），build 通过。未跑 `scripts/test-postgres.sh` 全量、未跑 `check_gateway_e2e.py`。
+  - **未完成**（均未开始，不能计入交付）：
+    1. 服务端客户端层：`/devices/login` 登录票据、`/devices/handshake` 握手、mTLS 客户端、跨端会话 `/cross-end/*`、确认创建与凭证校验、审计回传。
+    2. WebSocket 任务通道 `/device/channel`（接收下发、回传 `started` / `confirmation_required` / `result`）。
+    3. Tauri 命令层与 React UI：登录、激活向导、授权范围页、吊销停用页、强制升级页、任务列表。`main.rs` 目前是空壳，**应用还不能运行**。
+    4. 本地 mTLS 环境：握手要求 TLS 终止代理转发客户端证书并携带 `DEVICE_PROXY_TOKEN`，本地 compose 没有 Caddy 和设备域名，这一步没有搭建。未用 Web 壳替代桌面端。
+    5. 与真实后端的端到端联调；WB01-T1~T4 的客户端证据（见下）。
+  - **WB01-T1~T4 状态**：
+    - T1 配置拉取 401 证据：**未做**。客户端尚无任何网络请求。
+    - T2 默认轮询停发计时：**未做**。
+    - T3 客户端停用计时与关联审计：**未做**。服务端已有 `device_task.channel_closed` 审计（BC-01-A），客户端停用时间戳尚无来源。
+    - T4 在线客户端 ≤ P-01b 进入停用页并终止进行中任务：**未做**，未测量。
+  - **问题**（规格与现状不符，需开发负责人确认，未自行猜测产品规则）：
+    1. **登录方式**：WB-01 写「登录（OIDC）」，但 BeeWork 服务端没有 OIDC / SSO 登录接口（仓库内检索不到）；BC-01-A 的握手配套的是 `/devices/login`（邮箱 + 密码 + 两步验证码，返回 2 分钟登录票据）。客户端应按哪种方式实现？本轮未实现任何一种。
+    2. **有效策略的数据来源**：AC-WB01-5 要求授权范围页与 `policy_version` 逐项一致，但前置 T-203/BC-01-B 仍为待开发，服务端没有下发有效策略的接口，WB01-T1 所指的「配置拉取」接口也因此不存在。AC-WB01-5 在 BC-01-B 交付前无法验收。
+    3. **mTLS 的本地验证条件**：握手依赖反向代理的客户端证书转发，本地 compose 栈不具备。需要在本地增加 Caddy 设备域名（`device.localhost` + 内部 CA）才能做真机联调，这属于新增本地基础设施，请确认是否纳入本任务。
+    4. **看板前置状态**：T-186 的前置 T-203/BC-01-A 在其分支上已按服务端收口关闭，但尚未合入 main；BC-01-B、BC-01-E-MVP 也未合入 main。本任务分支已并入 BC-01-A 的代码以便联调，合入 main 时需注意顺序。
+  - 遗留问题（开发过程中发现，未改）：无。本轮未连任何真实第三方引擎。

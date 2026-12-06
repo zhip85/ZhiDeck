@@ -994,3 +994,10 @@
 - 验证：Ruff 通过；PostgreSQL 全量 2128 项通过（含新增部署、路由 404、单租户 bootstrap、自定义域名、stdio、内网白名单测试）；`helm lint` 与 `helm template` 通过；Caddyfile.prod 由 Caddy 2.8.4 `validate` 通过；前端 `tsc`、oxlint、build、i18n:check、test:renderer 通过。`style:check` 仍报 `App.css` 5 处既有 px 字号；未在本次改动范围。
 - 未完成 / 阻塞：本机 Docker 凭据助手无法拉取基础镜像（keychain 不可访问），本轮 `compose.prod` 冒烟未重新执行；本机无 kind / k3d，Helm 安装冒烟未执行；真实集群、正式域名和真实证书未验收。Helm chart 已通过模板渲染，但集群验收需在有镜像仓库凭据的环境补做。
 - 收尾（2026-12-04）：第 8 轮验收（026）通过，高危清零；任务状态为已完成（代码与本地验证完成，环境验收转新任务）。上一条所列环境验收项（kind / k3d `helm install` 冒烟、`Caddyfile.prod` 正式域名与真实证书、amd64 镜像、`check_prod_compose.sh` 干净环境复跑、单租户真实部署冒烟、真实 DNS 的 CNAME + TXT 全流程、Leo 浏览器人工验收）已转入 **T-185**（`docs/tasks/T-185-deployment-verification.md`），状态：待环境。这些项目未验证，不宣称通过。
+
+### T-186 / WB-01 Workbench 客户端（2026-12-06，开发中，未完成）
+
+- 分支 `task/T-186-wb01`（基线 main `c4df2de`，并入 `task/T-203-bc01a` 的服务端代码）。新增 `workbench/`：Tauri 2 工程骨架与 Rust core（身份存储、证书请求与校验、私钥封存、本地策略引擎、文件与命令执行器）。
+- 验证：`cargo test --lib` 23 项通过；后端定向 `test_devices`、`test_device_tasks*`、`test_cross_end`、`test_workbench_release`、`test_employee_role` 共 117 项通过（PostgreSQL 临时库）；门户前端 tsc / lint / build 通过。
+- **未完成**：服务端客户端层、WebSocket 任务通道、Tauri 命令层、React UI、本地 mTLS 环境、端到端联调；`main.rs` 为空壳，桌面应用尚不能运行。激活 → 会话 → 下发 → 执行 → 确认 → 审计的闭环**未打通**，WB01-T1~T4 无客户端证据。
+- 待确认：登录方式（规格写 OIDC，服务端只有设备域邮箱密码登录）；有效策略接口待 BC-01-B；本地联调所需的 Caddy 设备域名尚未搭建。详见 `docs/tasks/T-186-wb-client-activation.md` 第 3 轮。

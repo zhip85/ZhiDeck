@@ -849,6 +849,7 @@ from beework.models import (  # noqa: E402,F401
     cross_end,
     custom_domains,
     dashboard,
+    devices,
     evaluations,
     faq,
     flow_connections,

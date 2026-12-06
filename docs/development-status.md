@@ -8,6 +8,21 @@
 - 合入检查：PostgreSQL 迁移升级、`alembic check`、降级至 base、重新升级及后端全量 2198 项通过。Ruff 0.14.0、前端 TypeScript / Lint / 构建、LiteLLM 网关端到端访问检查通过；前端 Lint 有 12 条警告。网关使用隔离环境和真实本地 LiteLLM，未调用模型供应商。
 - 遗留：真实设备、WB-02 / WB-03 客户端及 JA-01 / JA-02 / JA-03 联验由各自交付物跟进。
 
+
+### T-203/BC-01-A 返修（2026-12-05，待复验，对应 055 复验 A01/A02/A05）
+
+- A01：握手只认反向代理转发的双向 TLS 客户端证书（请求头 + 代理令牌），不再接收请求体里的证书；A02：签发同事务登记任务通道设备，握手后才发通道令牌，吊销同事务吊销通道、取消排队任务、撤销确认；A05：迁移改 `0103_devices` 接在 `0102_workbench_release` 之后。详见 [T-203 BC-01-A 第 2 轮](./tasks/T-203-bc-three-tier-management.md)。
+- 验证：ruff 通过；`test_devices` 34 项通过；相邻五个模块通过。Caddy 双向 TLS 配置未在真实 Caddy 上验证。
+
+### T-203/BC-01-A 设备许可与签发（2026-12-05，开发完成待验收，未合入、未推送）
+
+- 分支 `task/T-203-bc01a`（基线 main）。实现设备许可额度、按租户的设备 CA 与证书签发 / 吊销、握手校验及审计；新增权限 `devices:view/manage`，仅 `tenant_admin`，**待产品确认**。迁移 `0103_devices`（原 0100_devices，接在 0102_workbench_release 之后）。
+- 验证：`tests/test_devices.py` 12 项通过；一次性 PostgreSQL 17 上迁移升级 → `alembic check` → 降级 → 再升级通过；`ruff check .` 通过。受影响的 13 个测试模块在一次性 PostgreSQL 17 容器里共 264 项通过、0 失败（含 `test_devices` 12 项）。
+- 未连真实第三方引擎。遗留：吊销只在握手生效，任务令牌 401 与 P-01a/b 测量归 BC-01-B / WB-01；无 CRL / OCSP 与证书续期；真正的 mTLS 终止需部署侧配合；无前端界面（BC-01-C）；全量 `test-postgres.sh` 未跑。
+- BC-01-A 第 3 轮返修（059 A01/A02，待复验）：设备域新增 `POST /devices/login`，握手改认登录票据，不再依赖门户会话与 CSRF Cookie；握手与吊销共用租户锁并对证书行、通道行加行锁，吊销提交后握手必被拒。PostgreSQL 并发用例与 M3/M6 服务端计时证据（P-01a ≤ 5 秒，实测 0.015～0.039 秒）已补；真实 Caddy 联调、P-01b 客户端停用仍未做。
+- BC-01-A 第 4 轮返修（064 A02，待复验）：新增 M3 用例，吊销提交后旧令牌访问设备令牌可达的全部路由（heartbeat、tasks/pending、events、/channel）均 401；在线通道被吊销关闭时写 `device_task.channel_closed` 审计，含吊销时间、关闭时间与 `stop_seconds`（SQLite 约 0.011 至 0.015 秒，P-01a ≤ 5 秒）。P-01b 客户端停用计时归 WB-01，未覆盖；后端无独立「配置拉取」接口。受影响模块 186 项通过（含 PostgreSQL 并发），ruff 通过。
+- BC-01-A 第 5 轮（2026-12-05，已关闭（服务端收口））：A02 连续两轮验收未过（064、067）触发熔断，Leo 决定 BC-01-A 按服务端收口关闭，不是验收通过。066 服务端已修（M3 旧令牌 4 处被拒；M6 通道 4401 关闭并写审计，stop_seconds ≤ 5 秒）；067 剩 A02-1/2/3 为客户端侧证据项，连同 P-01b 客户端侧一并转入 WB-01（T-186「转入待办」），只登记未实现。看板同步：T-187/SV-02、T-188/SV-01 按 055/059 验收结论改为「已通过（待合入 main）」。仅文档变更，未改代码，未跑测试。
+
 ### T-203/BC-01-E-MVP 返修（2026-12-05，待复验，对应 052 验收 F05/F06）
 
 - F05：`/api/v1/workbench/version-check` 属员工 Workbench 启动调用，登记到员工可访问前缀（平台发布管理接口仍只对平台管理员开放），并补员工访问回归。F06：迁移改为 `0102_workbench_release`，接在 `0101_cross_end_session` 之后；三个分支合入后的预期链为 `0099_mcp_stdio → 0100_device_tasks → 0101_cross_end_session → 0102_workbench_release`，单头 `0102_workbench_release`。

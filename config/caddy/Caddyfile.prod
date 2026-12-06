@@ -6,6 +6,9 @@
 
 {$BEEWORK_DOMAIN} {
 	encode zstd gzip
+	# A caller can never supply the device certificate or proxy token itself (T-203/BC-01-A, 055 A01).
+	request_header -X-Device-Cert
+	request_header -X-Device-Proxy-Token
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -25,6 +28,9 @@ https:// {
 		on_demand
 	}
 	encode zstd gzip
+	# A caller can never supply the device certificate or proxy token itself (T-203/BC-01-A, 055 A01).
+	request_header -X-Device-Cert
+	request_header -X-Device-Proxy-Token
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -36,4 +42,29 @@ https:// {
 	@backend path /api/* /v1/* /h5/* /health/*
 	reverse_proxy @backend api:8000
 	reverse_proxy web:8080
+}
+
+# Workbench device host (T-203/BC-01-A, 055 A01): the device must present a client certificate. The TLS handshake makes it sign with its
+# private key, so holding the certificate alone is not enough. Caddy does not judge the certificate: the API checks the chain against the
+# tenant's own CA, validity, revocation and owner, and trusts the forwarded certificate only together with DEVICE_PROXY_TOKEN.
+{$BEEWORK_DEVICE_DOMAIN:device.invalid} {
+	tls {
+		client_auth {
+			mode require
+		}
+	}
+	# /devices/login is the sign-in identity of the device domain (059 A01): the portal session and CSRF cookies belong to the portal host,
+	# so the handshake cannot use them. Login gives a short-lived ticket; the client certificate still decides which device it is.
+	@device path /api/v1/devices/login /api/v1/devices/handshake /api/v1/device/*
+	handle @device {
+		reverse_proxy api:8000 {
+			header_up -X-Device-Cert
+			header_up -X-Device-Proxy-Token
+			header_up X-Device-Cert {http.request.tls.client.certificate_der_base64}
+			header_up X-Device-Proxy-Token {$DEVICE_PROXY_TOKEN}
+		}
+	}
+	handle {
+		respond 404
+	}
 }

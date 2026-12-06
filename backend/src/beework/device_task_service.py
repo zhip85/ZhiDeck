@@ -310,6 +310,22 @@ def authenticate_device(db: Session, token: str | None) -> WorkbenchDevice:
     return device
 
 
+def record_channel_closed(db: Session, device_id: UUID) -> None:
+    """Audit the end of an open channel whose grant ended (revoked device, rotated token, suspended owner), with the times that M6 asks to
+    archive: the revocation time, the close time and the seconds between them (server side of P-01a / the signal the client acts on)."""
+    row = db.scalar(select(WorkbenchDevice).where(WorkbenchDevice.id == device_id).execution_options(populate_existing=True))
+    if row is None:
+        db.rollback()
+        return
+    closed_at = utc_now()
+    details: dict[str, object] = {"device_id": row.id, "closed_at": closed_at.isoformat(), "cause": "grant_ended"}
+    revoked_at = _aware(row.revoked_at)
+    if row.status == "revoked" and revoked_at is not None:
+        details.update(cause="device_revoked", revoked_at=revoked_at.isoformat(), stop_seconds=f"{(closed_at - revoked_at).total_seconds():.3f}")
+    _audit(db, row.tenant_id, None, "device_task.channel_closed", **details)
+    db.commit()
+
+
 def channel_valid(db: Session, device_id: UUID, token_hash: str | None) -> bool:
     """Whether a device that opened a channel may keep it: still active, token not rotated and its owner still an active member."""
     # Read the columns from the database every time. ``Session.get`` would answer from the identity map, and after a

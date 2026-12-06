@@ -9,3 +9,9 @@ __pycache__/
 
 # Local-only files (QA test accounts etc.)
 .local/
+
+# Workbench desktop client (T-186): Rust/Tauri build output, node modules, local data
+workbench/src-tauri/target/
+workbench/src-tauri/gen/
+workbench/ui/node_modules/
+workbench/ui/dist/

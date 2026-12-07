@@ -13,10 +13,12 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import delete, false, func, select
 from sqlalchemy.orm import Session
 
@@ -254,7 +256,10 @@ def _existing_for_reconcile(
 
 
 def _parse_ops(raw: str) -> list[dict[str, Any]]:
-    parsed = _parse_extraction(raw)
+    start, end = raw.find("{"), raw.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("记忆整理结果不是 JSON")
+    parsed = json.loads(raw[start : end + 1])
     ops = parsed.get("ops")
     if not isinstance(ops, list):
         raise ValueError("记忆整理结果缺少 ops")
@@ -354,18 +359,149 @@ EXTRACTION_PROMPT = (
     ' "session_summary": "..."}\n'
     "user_memory：关于用户的稳定偏好(preference)、场景行为历史(history)或临时事实(fact)；"
     "profile：用户的身份画像（称呼、角色、所在行业等，不要写入联系方式）；"
-    "session_summary：本次会话的一两句摘要。没有内容的字段给空数组或空字符串。"
+    "user_memory 和 profile 各最多 4 条，每条不超过 80 字。"
+    "session_summary：本次会话的一两句摘要，不超过 160 字。没有内容的字段给空数组或空字符串。"
 )
+EXTRACTION_MAX_TOKENS = 1536
+_FORMAT_CORRECTION = "请重新抽取，只返回符合上述字段和类型的单个完整 JSON 对象。"
+_LENGTH_CORRECTION = "请重新抽取，只返回一个完整 JSON 对象。两组各最多 2 条，每条不超过 50 字，摘要不超过 80 字。"
 
 
-def _parse_extraction(raw: str) -> dict[str, Any]:
-    start, end = raw.find("{"), raw.rfind("}")
-    if start < 0 or end <= start:
-        raise ValueError("记忆抽取结果不是 JSON")
-    parsed = json.loads(raw[start : end + 1])
-    if not isinstance(parsed, dict):
-        raise ValueError("记忆抽取结果不是 JSON 对象")
-    return parsed
+class _ProfileEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    text: str
+
+
+class _MemoryEntry(_ProfileEntry):
+    type: Literal["preference", "history", "fact"]
+
+
+class _Extraction(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    user_memory: list[_MemoryEntry] = Field(default_factory=list)
+    profile: list[_ProfileEntry] = Field(default_factory=list)
+    session_summary: str = ""
+
+
+class _ExtractionFailure(ValueError):
+    def __init__(self, category: str) -> None:
+        self.category = category
+        super().__init__(f"记忆抽取 JSON 失败（{category}）")
+
+
+def _extraction_text(content: str | list[str | dict]) -> str:
+    if isinstance(content, str):
+        return content
+    parts = []
+    for block in content:
+        if isinstance(block, str):
+            parts.append(block)
+        elif block.get("type") in ("text", "output_text") and isinstance(block.get("text"), str):
+            parts.append(block["text"])
+    return "".join(parts)
+
+
+def _extraction_object(raw: str) -> dict[str, Any]:
+    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw.strip(), flags=re.IGNORECASE | re.DOTALL)
+    for candidate in (raw, fence[1]) if fence else (raw,):
+        try:
+            value = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+        raise _ExtractionFailure("invalid_json")
+
+    # Skip complete JSON values as a unit, so nested objects cannot be mistaken for separate replies.
+    decoder = json.JSONDecoder()
+    found = None
+    pos = 0
+    opening = re.compile(r"[\[{]")
+    while match := opening.search(raw, pos):
+        pos = match.start() + 1
+        try:
+            value, pos = decoder.raw_decode(raw, match.start())
+        except json.JSONDecodeError as exc:
+            # A malformed JSON container may contain complete child objects. Never recover those.
+            rest = raw[pos:].lstrip()
+            starts_like_json = rest.startswith('"') if match[0] == "{" else rest.startswith(('"', "{", "["))
+            if not rest or starts_like_json:
+                truncated = not raw[exc.pos:].strip() or exc.msg == "Unterminated string starting at"
+                raise _ExtractionFailure("truncated" if truncated else "invalid_json") from None
+            continue
+        if isinstance(value, dict):
+            if found is not None:
+                raise _ExtractionFailure("multiple_objects")
+            found = value
+    if found is None:
+        raise _ExtractionFailure("invalid_json")
+    return found
+
+
+def _validate_extraction(answer: AIMessage, text: str) -> _Extraction:
+    reason = answer.response_metadata.get("finish_reason")
+    if reason in ("content_filter", "refusal") or answer.additional_kwargs.get("refusal") or (
+        isinstance(answer.content, list)
+        and any(isinstance(block, dict) and block.get("type") == "refusal" for block in answer.content)
+    ):
+        raise _ExtractionFailure("refusal")
+    if reason == "length":
+        raise _ExtractionFailure("truncated")
+    try:
+        data = _extraction_object(text)
+    except _ExtractionFailure:
+        raise
+    except (ValueError, RecursionError):
+        raise _ExtractionFailure("invalid_json") from None
+    if not data:
+        raise _ExtractionFailure("invalid_schema")
+    try:
+        return _Extraction.model_validate(data)
+    except ValidationError:
+        # The Pydantic exception contains input values, including the extracted memories.
+        raise _ExtractionFailure("invalid_schema") from None
+
+
+def _extract_with_retry(llm: BaseChatModel, run: Run, conversation_id: UUID, transcript: str) -> _Extraction:
+    model_alias = getattr(llm, "model_name", None) or (run.config or {}).get("model_alias")
+    # Put JSON mode on the LiteLLM request while keeping the plain Chat Completions response.
+    # The SDK's structured parsing would raise on length/content_filter before we read the metadata.
+    # LiteLLM's drop_params remains in charge of unsupported options on each routed model.
+    extra_body = {**(getattr(llm, "extra_body", None) or {}), "response_format": {"type": "json_object"}}
+    prompt = EXTRACTION_PROMPT
+    for attempt in range(2):
+        answer = None
+        text = ""
+        try:
+            answer = llm.invoke(
+                [("system", prompt), ("human", transcript)],
+                extra_body=extra_body, stream=False, temperature=0, max_tokens=EXTRACTION_MAX_TOKENS,
+            )
+        except Exception:
+            # An upstream exception can include the provider response or echoed request.
+            failure = _ExtractionFailure("gateway_error")
+        else:
+            text = _extraction_text(answer.content)
+            try:
+                return _validate_extraction(answer, text)
+            except _ExtractionFailure as exc:
+                failure = exc
+        metadata = answer.response_metadata if answer is not None else {}
+        usage = (answer.usage_metadata or {}) if answer is not None else {}
+        logger.warning(
+            "Memory extraction failed conversation_id=%s run_id=%s requested_model=%s response_model=%s "
+            "content_type=%s content_length=%s finish_reason=%s output_tokens=%s category=%s",
+            conversation_id, run.id, model_alias, metadata.get("model_name") or metadata.get("model"),
+            type(answer.content).__name__ if answer is not None else None, len(text),
+            metadata.get("finish_reason"), usage.get("output_tokens"), failure.category,
+        )
+        if attempt or failure.category in ("gateway_error", "refusal"):
+            raise failure from None
+        correction = _LENGTH_CORRECTION if failure.category == "truncated" else _FORMAT_CORRECTION
+        prompt = f"{EXTRACTION_PROMPT}\n{correction}"
+    raise AssertionError("extraction attempt loop exhausted")
 
 
 def _transcript(db: Session, conversation: Conversation) -> str:
@@ -416,27 +552,21 @@ def extract_conversation_memory(
         return {}
 
     llm = llm_factory(db, conversation, run)
-    answer = llm.invoke([("system", EXTRACTION_PROMPT), ("human", transcript)])
-    content = answer.content if isinstance(answer.content, str) else ""
-    parsed = _parse_extraction(content)
+    parsed = _extract_with_retry(llm, run, conversation.id, transcript)
 
     written: dict[str, int] = {}
     if short_term.enabled and long_term.user_memory.enabled:
         entries = [
-            (str(item.get("type")), _clean(item.get("text", "")))
-            for item in parsed.get("user_memory") or []
-            if isinstance(item, dict) and item.get("type") in short_term.type_whitelist
+            (item.type, _clean(item.text))
+            for item in parsed.user_memory
+            if item.type in short_term.type_whitelist
         ]
         written["memory"] = _write_with_reconcile(
             db, conversation, "memory", entries, llm=llm,
             assistant_id=conversation.assistant_id, retention_days=long_term.user_memory.retention_days, now=current,
         )
     if long_term.user_profile.enabled and long_term.user_profile.write_enabled:
-        entries = [
-            (None, _clean(item.get("text", "")))
-            for item in parsed.get("profile") or []
-            if isinstance(item, dict)
-        ]
+        entries = [(None, _clean(item.text)) for item in parsed.profile]
         written["profile"] = _write_with_reconcile(
             db, conversation, "profile", entries, llm=llm,
             # one profile for every assistant of the tenant only where the plan allows it; otherwise it belongs to this assistant
@@ -446,7 +576,7 @@ def extract_conversation_memory(
     if long_term.tools.enabled:
         written["tools"] = _write_tool_memory(db, conversation, assistant_id=conversation.assistant_id, retention_days=long_term.tools.retention_days, now=current)
     if long_term.session.enabled:
-        summary = _clean(parsed.get("session_summary") or "")
+        summary = _clean(parsed.session_summary)
         written["session"] = _replace_entries(
             db, conversation, "session", [(None, summary)] if summary else [],
             assistant_id=conversation.assistant_id, retention_days=long_term.session.retention_days, now=current,

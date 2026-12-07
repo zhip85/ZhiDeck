@@ -6,15 +6,18 @@ from datetime import UTC, datetime, timedelta
 from unittest import mock
 from uuid import UUID, uuid4
 
+import httpx
 from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from langchain_openai import ChatOpenAI
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
 from beework import conversations as conv
+from beework import main as beework_main
 from beework import memory as mem
 from beework import memory_jobs
 from beework.db import get_db
-from beework.main import app
 from beework.models import (
     AuditEvent,
     Base,
@@ -30,6 +33,8 @@ from beework.models.conversations import Conversation, EndUser
 from beework.models.jobs import Job
 from beework.models.memory import EndUserMemory
 from beework.models.runtime import Run
+from beework.runtime.dsl import AssistantDSLv1
+from beework.runtime.llm import build_chat_model
 from beework.runtime.oc import OCConfig
 from beework.security import hash_password
 from beework.worker.queue import claim_jobs, execute_job
@@ -47,13 +52,14 @@ def reply(**payload) -> ScriptedChat:
 class _Sequence:
     """A model that answers one scripted reply per call (the extraction, then the comparison)."""
 
-    def __init__(self, answers: list[str]) -> None:
-        self.answers, self.calls = list(answers), 0
+    def __init__(self, answers: list[str | AIMessage]) -> None:
+        self.answers = list(answers)
+        self.requests = []
 
-    def invoke(self, messages, config=None):
-        answer = self.answers[min(self.calls, len(self.answers) - 1)]
-        self.calls += 1
-        return type("Answer", (), {"content": answer})()
+    def invoke(self, messages, **kwargs):
+        answer = self.answers[min(len(self.requests), len(self.answers) - 1)]
+        self.requests.append((messages, kwargs))
+        return AIMessage(content=answer) if isinstance(answer, str) else answer
 
 
 class MemoryTests(unittest.TestCase):
@@ -81,11 +87,11 @@ class MemoryTests(unittest.TestCase):
             with cls.session_factory() as session:
                 yield session
 
-        app.dependency_overrides[get_db] = override_get_db
+        beework_main.app.dependency_overrides[get_db] = override_get_db
 
     @classmethod
     def tearDownClass(cls) -> None:
-        app.dependency_overrides.clear()
+        beework_main.app.dependency_overrides.clear()
         cls.engine.dispose()
         shutil.rmtree(cls._db_dir, ignore_errors=True)
 
@@ -95,7 +101,7 @@ class MemoryTests(unittest.TestCase):
         raw.close()
         Base.metadata.drop_all(self.engine)
         Base.metadata.create_all(self.engine)
-        self.client = TestClient(app)
+        self.client = TestClient(beework_main.app)
         with self.session_factory.begin() as db:
             tenant = Tenant(name="Acme", slug="acme", plan="enterprise", seat_limit=20)
             other = Tenant(name="Other", slug="other", plan="enterprise", seat_limit=20)
@@ -472,6 +478,165 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(self.rows(), [])
         tolerant = ScriptedChat(chunks=['Sure! ```json\n{"session_summary": "fine"}\n```'])
         self.assertEqual(self.extract(conversation_id, tolerant)["session"], 1)
+
+    def test_extraction_reads_only_text_from_response_blocks(self) -> None:
+        llm = _Sequence([AIMessage(content=[
+            {"type": "reasoning", "text": "Ignored reasoning {\"profile\": []}"},
+            '{"session_',
+            {"type": "text", "text": 'summary": "tea chat"}'},
+        ])])
+        self.assertEqual(self.extract(self.ended_conversation(), llm)["session"], 1)
+        self.assertEqual([r.content for r in self.rows()], ["tea chat"])
+        self.assertEqual(len(llm.requests), 1)
+
+    def test_extraction_recovers_a_unique_object_from_prose(self) -> None:
+        llm = _Sequence(['Result: {"profile":[{"text":"uses {braces}"}]}. Done.'])
+        self.assertEqual(self.extract(self.ended_conversation(), llm)["profile"], 1)
+        self.assertEqual([r.content for r in self.rows()], ["uses {braces}"])
+
+    def test_multiple_extraction_objects_are_rejected(self) -> None:
+        for response in (
+            '{"profile": []}{"session_summary": "extra"}',
+            '```json\n{"profile": []}\n```\n{"session_summary":"extra"}',
+        ):
+            with self.subTest(response=response), self.assertRaisesRegex(ValueError, "multiple_objects"):
+                self.extract(self.ended_conversation(), _Sequence([response]))
+        self.assertEqual(self.rows(), [])
+
+    def test_a_truncated_outer_object_cannot_be_recovered_from_a_complete_child(self) -> None:
+        llm = _Sequence(['{"user_memory": [{"type":"history", "text":"one complete entry"}]'])
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            self.extract(self.ended_conversation(), llm)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(len(llm.requests), 2)
+        self.assertIn("摘要不超过 80 字", llm.requests[1][0][0][1])
+
+    def test_extraction_rejects_invalid_schemas_without_writing(self) -> None:
+        conversation_id = self.ended_conversation()
+        for payload in (
+            {}, {"other": []}, {"user_memory": "wrong"}, {"user_memory": [{"type": "preference"}]},
+            {"user_memory": [{"type": "unknown", "text": "entry"}]}, {"profile": [{"text": 7}]},
+            {"profile": [], "session_summary": None},
+        ):
+            with self.subTest(payload=payload), self.assertRaisesRegex(ValueError, "invalid_schema"):
+                self.extract(conversation_id, _Sequence([json.dumps(payload)]))
+        self.assertEqual(self.rows(), [])
+
+    def test_schema_correction_reuses_original_transcript_and_writes_only_valid_result(self) -> None:
+        llm = _Sequence(['{"profile": "invalid"}', '{"session_summary": "corrected"}'])
+        self.assertEqual(self.extract(self.ended_conversation(), llm)["session"], 1)
+        self.assertEqual([r.content for r in self.rows()], ["corrected"])
+        first, correction = (request[0] for request in llm.requests)
+        self.assertEqual(first[1], correction[1])
+        self.assertIn("字段和类型", correction[0][1])
+        self.assertNotIn("invalid", correction[0][1])
+
+    def test_extraction_logs_only_metadata_and_correction_failure_preserves_existing_rows(self) -> None:
+        conversation_id = self.ended_conversation()
+        self.extract(conversation_id, reply(session_summary="existing"))
+        row_id = self.rows()[0].id
+        with self.session_factory() as db:
+            run_id = db.scalar(select(Run.id).where(Run.conversation_id == conversation_id))
+        response = '{"session_summary":{"private":"sensitive output"}}'
+        llm = _Sequence([AIMessage(
+            content=response,
+            response_metadata={"model_name": "provider-model", "finish_reason": "stop"},
+            usage_metadata={"input_tokens": 10, "output_tokens": 23, "total_tokens": 33},
+        )])
+        with self.assertLogs(mem.logger, "WARNING") as logs, self.assertRaisesRegex(ValueError, "invalid_schema") as failure:
+            self.extract(conversation_id, llm)
+        self.assertEqual(len(llm.requests), 2)
+        self.assertEqual([(r.id, r.content) for r in self.rows()], [(row_id, "existing")])
+        self.assertEqual(len(logs.output), 2)
+        for log in logs.output:
+            for field in (
+                f"conversation_id={conversation_id}", f"run_id={run_id}", "requested_model=bw-x",
+                "response_model=provider-model", f"content_type=str content_length={len(response)}",
+                "finish_reason=stop", "output_tokens=23", "category=invalid_schema",
+            ):
+                self.assertIn(field, log)
+            self.assertNotIn("sensitive output", log)
+            self.assertNotIn("13812345678", log)
+        self.assertNotIn("sensitive output", str(failure.exception))
+
+    def test_explicit_extraction_refusal_is_classified_without_reprompting(self) -> None:
+        conversation_id = self.ended_conversation()
+        for answer in (
+            AIMessage(content="", additional_kwargs={"refusal": "private refusal"}),
+            AIMessage(content=[{"type": "refusal", "refusal": "private refusal"}]),
+            AIMessage(content="", response_metadata={"finish_reason": "content_filter"}),
+        ):
+            llm = _Sequence([answer])
+            with self.assertLogs(mem.logger, "WARNING") as logs, self.assertRaisesRegex(ValueError, "refusal"):
+                self.extract(conversation_id, llm)
+            self.assertIn("category=refusal", logs.output[0])
+            self.assertNotIn("private refusal", logs.output[0])
+            self.assertEqual(len(llm.requests), 1)
+        self.assertEqual(self.rows(), [])
+
+    def test_gateway_exception_is_safe_for_the_worker_to_log(self) -> None:
+        conversation_id = self.ended_conversation()
+        llm = mock.Mock(spec=ScriptedChat)
+        llm.invoke.side_effect = RuntimeError("upstream echoed private conversation")
+        with self.assertLogs(mem.logger, "WARNING") as logs, self.assertRaisesRegex(ValueError, "gateway_error") as failure:
+            self.extract(conversation_id, llm)
+        llm.invoke.assert_called_once()
+        self.assertIn("category=gateway_error", logs.output[0])
+        self.assertNotIn("private conversation", logs.output[0])
+        self.assertNotIn("private conversation", str(failure.exception))
+        self.assertEqual(self.rows(), [])
+
+    def test_only_extraction_requests_send_json_mode_to_the_gateway(self) -> None:
+        conversation_id = self.ended_conversation()
+        self.add_memory(text="existing memory")
+        requests = []
+        responses = [
+            ('{"user_memory": [', "length"),
+            ('{"user_memory": [{"type":"preference", "text":"new memory"}]}', "stop"),
+            ('{"ops": [{"op":"add", "candidate":1}]}', "stop"),
+        ]
+
+        def gateway(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.url.path, "/v1/chat/completions")
+            requests.append(json.loads(request.content))
+            content, finish_reason = responses[len(requests) - 1]
+            completion = {"id": "mock", "model": "reported-model", "created": 0}
+            if requests[-1]["stream"]:
+                chunk = {
+                    **completion, "object": "chat.completion.chunk",
+                    "choices": [{"index": 0, "delta": {"role": "assistant", "content": content}, "finish_reason": finish_reason}],
+                }
+                return httpx.Response(200, text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n",
+                                      headers={"content-type": "text/event-stream"})
+            return httpx.Response(200, json={
+                **completion, "object": "chat.completion",
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": finish_reason}],
+                "usage": {"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30},
+            })
+
+        dsl = AssistantDSLv1(prompt="p", model_alias="bw-primary", temperature=0.7, limits={"max_tokens": 32})
+        with httpx.Client(transport=httpx.MockTransport(gateway)) as client:
+            with (
+                mock.patch("beework.runtime.llm.settings.litellm_base_url", "https://litellm.invalid"),
+                mock.patch("beework.runtime.llm.ChatOpenAI", side_effect=lambda **kw: ChatOpenAI(http_client=client, **kw)),
+            ):
+                llm = build_chat_model(dsl, api_key="test", metadata={"source": "memory.extract"}, fallbacks=["bw-backup"])
+            with self.assertLogs(mem.logger, "WARNING") as logs:
+                self.assertEqual(self.extract(conversation_id, llm)["memory"], 1)
+        self.assertEqual(len(requests), 3)
+        for request in requests[:2]:
+            self.assertEqual(request["response_format"], {"type": "json_object"})
+            self.assertEqual((request["temperature"], request["max_completion_tokens"], request["stream"]),
+                             (0, mem.EXTRACTION_MAX_TOKENS, False))
+            self.assertEqual(request["fallbacks"], ["bw-backup"])
+            self.assertEqual(request["metadata"]["spend_logs_metadata"]["source"], "memory.extract")
+        self.assertEqual(requests[0]["messages"][1], requests[1]["messages"][1])
+        self.assertIn("两组各最多 2 条", requests[1]["messages"][0]["content"])
+        self.assertNotIn("response_format", requests[2])
+        self.assertEqual((requests[2]["temperature"], requests[2]["max_completion_tokens"], requests[2]["stream"]),
+                         (0.7, 32, True))
+        self.assertIn("requested_model=bw-primary response_model=reported-model", logs.output[0])
+        self.assertIn("finish_reason=length output_tokens=10 category=truncated", logs.output[0])
 
     # -- hook, job, retention -------------------------------------------------------
 

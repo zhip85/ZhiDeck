@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { AlertTriangle, ArrowUp, ChevronRight, Mic, Paperclip, Sparkles, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -17,7 +17,7 @@ const ACCEPTED_ATTACHMENT_EXTENSIONS = /\.(pdf|docx|txt|md)$/i
 
 /** One conversation: the history, a streaming answer and the composer. With no `conversationId` it is the “new chat”
  * screen (greeting + centred input). Answers come from the real runtime over SSE — nothing here invents a reply. */
-export default function PortalChat({ conversationId, projectId }: { conversationId?: string; projectId?: string }) {
+export default function PortalChat({ conversationId, projectId, mainConversation, children, onConversationStarted }: { conversationId?: string; projectId?: string; mainConversation?: boolean; children?: ReactNode; onConversationStarted?: (id: string) => void }) {
   const { t } = useTranslation('portalApp')
   const portal = usePortal()
   const navigate = useNavigate()
@@ -123,7 +123,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   useEffect(() => { setShown([]); setConversation(null); setError(null); load() }, [load])
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [shown])
   // `?app=` comes from the library; only an app the employee can actually use is accepted.
-  const requestedApp = searchParams.get('app')
+  const requestedApp = onConversationStarted ? null : searchParams.get('app')
   useEffect(() => {
     if (appId || portal.apps.length === 0) return
     const preferred = [requestedApp, portal.config.has_default_agent ? null : portal.defaultAppId].map((id) => portal.apps.find((app) => app.id === id)?.id).find(Boolean)
@@ -200,6 +200,11 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     }
   }
 
+  function openConversation(id: string) {
+    if (onConversationStarted) onConversationStarted(id)
+    else navigate(`/portal/c/${id}`, { replace: true })
+  }
+
   async function send(message: string) {
     const content = message.trim()
     if (!content || sending || uploading || awaitingConfirmation || !canAsk) return
@@ -247,7 +252,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
                 state: 'pending',
               },
             } : m)))
-            if (!conversationId && newConversation) navigate(`/portal/c/${newConversation}`, { replace: true })
+            if (!conversationId && newConversation) openConversation(newConversation)
           } else if (name === 'confirmation_accepted') {
             setShown((current) => current.map((m) => (m.confirmation ? { ...m, confirmation: { ...m.confirmation, state: 'sending' } } : m)))
           } else if (name === 'cancelled') {
@@ -270,7 +275,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
     if (accepted) {
       setAttachments([])
       if (failed) setShown((current) => current.filter((m) => !(m.key === `${pending}-a` && m.content === '')))
-      if (!conversationId && newConversation) navigate(`/portal/c/${newConversation}`, { replace: true })
+      if (!conversationId && newConversation) openConversation(newConversation)
       else if (conversationId) load()
       return
     }
@@ -278,7 +283,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
       setShown((current) => current.filter((m) => !(m.key === `${pending}-a` && m.content === '')))
       return
     }
-    if (!conversationId && newConversation) navigate(`/portal/c/${newConversation}`, { replace: true })
+    if (!conversationId && newConversation) openConversation(newConversation)
     else if (conversationId) load() // fetch the stored messages so the new answer can be rated
   }
 
@@ -434,7 +439,7 @@ export default function PortalChat({ conversationId, projectId }: { conversation
   if (empty) {
     return (
       <section className="portal-home">
-        <h1>{t(`greeting.${part}`, { name: portal.userName })}</h1>
+        {!onConversationStarted && <h1>{mainConversation ? t('main.title') : t(`greeting.${part}`, { name: portal.userName })}</h1>}
         <p className="portal-home-sub">{!activeAppId && portal.config.default_agent_welcome ? portal.config.default_agent_welcome : t('home.subtitle')}</p>
         {defaultAgentNotReady && (
           <div className="portal-notice" role="status">
@@ -454,7 +459,8 @@ export default function PortalChat({ conversationId, projectId }: { conversation
           </div>
         )}
         {!canAsk && !defaultAgentNotReady && <p className="portal-hint" role="status">{t('noAppsHint')}</p>}
-        {portal.config.nav_app_library && commonApps.length > 0 && (
+        {children}
+        {!mainConversation && !onConversationStarted && portal.config.nav_app_library && commonApps.length > 0 && (
           <section className="portal-home-apps">
             <header>
               <h2>{t('home.commonApps')}</h2>

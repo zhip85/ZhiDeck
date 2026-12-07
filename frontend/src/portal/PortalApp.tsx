@@ -6,7 +6,7 @@ import { apiRequest } from '../api'
 import PortalNoSeat from './PortalNoSeat'
 import { LanguageSwitch } from '../i18n/LanguageSwitch'
 import type { CurrentUser, TenantMembership } from '../types'
-import PortalChat from './PortalChat'
+import PortalMainConversation from '../pages/portal/PortalMainConversation'
 import PortalConversationItem from './PortalConversationItem'
 import { PortalProjectDetail, PortalProjects } from './PortalProjects'
 import { PortalLibrary } from './PortalLibrary'
@@ -18,7 +18,7 @@ import './portal.css'
 
 function ConversationRoute() {
   const { conversationId = '' } = useParams()
-  return <PortalChat conversationId={conversationId} key={conversationId} />
+  return <PortalMainConversation conversationId={conversationId} key={conversationId} />
 }
 
 /** Sidebar history is grouped by when it was last used: today / last 7 days / earlier. */
@@ -185,7 +185,7 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
           </p>
         )}
         <Routes>
-          <Route path="/portal" element={<PortalChat key={location.key} />} />
+          <Route path="/portal" element={<PortalMainConversation key={location.key} />} />
           <Route path="/portal/c/:conversationId" element={<ConversationRoute />} />
           <Route path="/portal/search" element={<Navigate replace to="/portal" />} />
           {config.nav_projects && <Route path="/portal/projects" element={<PortalProjects />} />}

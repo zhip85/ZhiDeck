@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronsUpDown, LayoutGrid, LogOut, Menu, MessageSquarePlus, Search, SquareArrowLeft, User, FolderKanban, Sun, X } from 'lucide-react'
-import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useParams, useRoutes } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../api'
+import PortalMainConversation from '../pages/portal/PortalMainConversation'
 import PortalNoSeat from './PortalNoSeat'
 import { LanguageSwitch } from '../i18n/LanguageSwitch'
 import type { CurrentUser, TenantMembership } from '../types'
-import PortalMainConversation from '../pages/portal/PortalMainConversation'
 import PortalConversationItem from './PortalConversationItem'
-import { PortalProjectDetail, PortalProjects } from './PortalProjects'
-import { PortalLibrary } from './PortalLibrary'
-import { PortalProfile } from './PortalProfile'
 import { PortalSearch } from './PortalSearch'
 import { PortalProvider } from './portalContext'
+import { portalRouteObjects } from './portalRoutes'
 import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject, PortalResourceEntry, PortalSeat } from './portalTypes'
 import './portal.css'
+
+function PortalContent({ config, onLogout }: { config: PortalConfig; onLogout: () => void }) {
+  const location = useLocation()
+  return useRoutes(portalRouteObjects(config, onLogout, <PortalMainConversation key={location.key} />, <ConversationRoute />))
+}
 
 function ConversationRoute() {
   const { conversationId = '' } = useParams()
@@ -184,16 +187,7 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
             <button aria-label={t('noSeat.dismiss')} onClick={() => setSeatNotice(false)} type="button"><X size={14} /></button>
           </p>
         )}
-        <Routes>
-          <Route path="/portal" element={<PortalMainConversation key={location.key} />} />
-          <Route path="/portal/c/:conversationId" element={<ConversationRoute />} />
-          <Route path="/portal/search" element={<Navigate replace to="/portal" />} />
-          {config.nav_projects && <Route path="/portal/projects" element={<PortalProjects />} />}
-          {config.nav_projects && <Route path="/portal/projects/:projectId" element={<PortalProjectDetail />} />}
-          {config.nav_app_library && <Route path="/portal/apps" element={<PortalLibrary />} />}
-          <Route path="/portal/profile" element={<PortalProfile onLogout={onLogout} />} />
-          <Route path="/portal/*" element={<Navigate replace to="/portal" />} />
-        </Routes>
+        <PortalContent config={config} onLogout={onLogout} />
       </main>
     </div>
     </PortalProvider>

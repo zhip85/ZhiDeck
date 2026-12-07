@@ -272,3 +272,18 @@
   - 未连接真实第三方引擎；未做真实设备、Caddy mTLS 与客户端侧联验（归 WB-01 / WB-04-A / JA-04）。
   - 浏览器页面验收未做（本单为服务端部分）。
   - 第 1 轮“问题”一节所列环境限制（Python 3.12、Docker、5173）在本轮执行环境中不存在，已不构成阻塞；该节按只追加规则保留原文，不作改写。
+
+### BC-01-B 合入 main（派单 097a）
+
+- 阶段：验收后合入（按 Leo 的自动合入规则，096b Copilot 验收通过、高危 0）
+- 执行者：Claude Code（workbuddy/glm-5.4）
+- 日期：2026-12-07
+- 结论：`task/T-203-bc01b-final`（HEAD `66afd33`）已 `--no-ff` 合入 main，合并提交 `3384585`，并已推送 origin/main。看板 BC-01-B 行改为「已合入 main」。中危 3 项（B-01/B-02/B-03）与低危 5 项为后续事项，不挡合入。
+- 合并过程：合并前 `git fetch origin` 核对，本地 main 领先 origin/main 3 个未推送 docs 提交（9ced803、438e872、2b78737），快进关系成立。合并冲突仅 1 处：`docs/development-status.md` 中 BC-01-B 小节（分支新增）与 main 侧 BC-01-A 返修标题改写（9ced803 改的）相邻，解法为两边保留——BC-01-B 小节置于前，标题更新为「096b Copilot 验收通过高危 0，097a 已合入 main」，BC-01-A 返修记录保留 main 侧措辞。工作区原有 7 个文件的他人 WIP 改动经 stash 暂存、合并后恢复，逐文件核对无丢失。
+- 合并后验证（2026-12-07）：
+  - `alembic heads`：单头 `0105_workbench_policy`（heads 与 current 一致）。
+  - 定向回归（一次性 PostgreSQL 库 `beework_test_merge`，未触碰开发库）：`test_workbench_policy` 56 项、`test_device_tasks_postgres` 5 项、`test_devices_postgres` 2 项，全部 OK、0 失败。
+  - Ruff 0.14.0 `check .`：`All checks passed!`（宿主机无 uvx，用 `local-artifacts/beework-bc01c-venv` 安装 ruff 0.14.0 执行）。
+  - 前端 `npx tsc -b && npm run lint`：0 错误（12 条既有警告，非本次改动引入）。
+  - `curl 127.0.0.1:5173`：200。
+- 清理：本地分支 `task/T-203-bc01b-final` 已删除（该分支从未推送，无远端分支）。

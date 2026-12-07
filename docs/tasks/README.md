@@ -370,9 +370,9 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-194](./T-194-wb-audit-diagnostics.md) | WB-09 审计回传与诊断 | T-189/WB-04-A、T-187/SV-02 | — | 待开发 | | MVP 回传；V1 诊断 |
 | [T-195](./T-195-wb-team-view.md) | WB-10 团队视图（负责人） | T-203/BC-01-C | — | 待开发 | | V1 |
 | [T-196](./T-196-wb-settings-status.md) | WB-11 设置与状态页 | — | 原型 v6 的 WB-11 页面 ID 待产品确认 | 待开发 | | V1 |
-| [T-197](./T-197-wp-main-conversation.md) | WP-01 主会话改造 | T-197/WP-01-P、T-197/WP-01-M | 原型 v6 与推荐排序期望待产品确认 | 待开发 | | MVP |
-| [T-197/WP-01-P](./T-197-wp-main-conversation.md#子交付物登记) | 既有入口清单 | — | 旧路由逐项处置待产品确认 | 待开发 | | MVP |
-| [T-197/WP-01-M](./T-197-wp-main-conversation.md#子交付物登记) | 既有数据与兼容模式接续清单 | — | 既有门户接续基线 T-143、T-183 | 待开发 | | MVP |
+| [T-197](./T-197-wp-main-conversation.md) | WP-01 主会话改造 | T-197/WP-01-P、T-197/WP-01-M | 原型 v6 与推荐排序期望待产品确认 | 阻塞 | Codex（GPT-6） | 088-r5：前置盘点完成，待确认路由处置与主会话落点 |
+| [T-197/WP-01-P](./T-197-wp-main-conversation.md#wp-01-p-既有入口清单) | 既有入口清单 | — | 旧路由逐项处置待产品确认 | 阻塞 | Codex（GPT-6） | 已登记现有入口、候选处置及逐项用例 |
+| [T-197/WP-01-M](./T-197-wp-main-conversation.md#wp-01-m-既有数据与兼容模式接续清单) | 既有数据与兼容模式接续清单 | — | 既有门户接续基线 T-143、T-183 | 待验收 | Codex（GPT-6） | 清单待验收，升级样本实跑随 WP-01 |
 | [T-198](./T-198-wp-side-chat-tasks.md) | WP-02 旁聊与任务中心 Web 版 | T-187、T-188/SV-01、T-187/SV-02 | — | 待开发 | | MVP |
 | [T-199](./T-199-wp-confirmation-center.md) | WP-03 待确认中心（跨端确认） | T-187/SV-02 | — | 待开发 | | MVP |
 | [T-200](./T-200-wp-scene-execution-web.md) | WP-04 场景执行 Web 形态 | T-197、T-188/SV-01 | — | 待开发 | | MVP |

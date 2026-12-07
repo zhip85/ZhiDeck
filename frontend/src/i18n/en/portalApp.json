@@ -199,6 +199,11 @@
   },
   "main": {
     "title": "Main conversation",
+    "capabilities": "Capabilities",
+    "noCapabilities": "No capabilities available.",
+    "cloud": "Runs in the cloud",
+    "local": "Requires a device",
+    "readFile": "Read a local file",
     "brief": "Morning briefing",
     "briefConfirmations_one": "{{count}} task awaiting confirmation",
     "briefConfirmations_other": "{{count}} tasks awaiting confirmation",

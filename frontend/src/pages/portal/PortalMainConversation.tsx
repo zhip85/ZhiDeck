@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import PortalChat from '../../portal/PortalChat'
+import { PortalCapabilityCardList } from './PortalCapabilityCards'
+import type { CapabilityCard } from './PortalCapabilityCards'
 import { usePortal } from '../../portal/portalContext'
 import './mainConversation.css'
 
@@ -91,7 +93,7 @@ function DispatchForm({ onSubmitted }: { onSubmitted: (task: Task) => void }) {
   )
 }
 
-export default function PortalMainConversation({ conversationId, children }: { conversationId?: string; children?: (dispatch: () => void) => ReactNode }) {
+export default function PortalMainConversation({ conversationId }: { conversationId?: string }) {
   const { t, i18n } = useTranslation('portalApp')
   const { conversations } = usePortal()
   const [sideSessionId, setSideSessionId] = useState<string>()
@@ -99,6 +101,7 @@ export default function PortalMainConversation({ conversationId, children }: { c
   const [taskId, setTaskId] = useState('')
   const [revision, setRevision] = useState(0)
   const refresh = () => setRevision((value) => value + 1)
+  const cards = usePortalRead<{ items: CapabilityCard[] }>(conversationId ? null : '/api/v1/portal/me/capability-cards', revision)
   const tasks = usePortalRead<Page<Task>>(taskPath + '?limit=10', revision)
   const confirmations = usePortalRead<Confirmation[]>(crossEndPath + '/confirmations?status=pending', revision)
   const sessions = usePortalRead<Page<Session>>(panel === 'sideChat' ? crossEndPath + '/sessions' : null, revision)
@@ -127,7 +130,12 @@ export default function PortalMainConversation({ conversationId, children }: { c
             )}
           </ReadState>
         </section>
-        {children?.(() => setPanel('dispatch'))}
+        <section className="panel portal-work-section" aria-labelledby="portal-capability-title">
+          <h2 id="portal-capability-title">{t('main.capabilities')}</h2>
+          <ReadState response={cards} retry={refresh}>
+            {({ items }) => <PortalCapabilityCardList cards={items} onDispatch={() => setPanel('dispatch')} />}
+          </ReadState>
+        </section>
       </PortalChat>
       <aside aria-label={t('main.tools')} className="portal-work-tools">
         <div className="portal-work-actions">

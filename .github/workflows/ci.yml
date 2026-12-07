@@ -106,6 +106,7 @@ jobs:
       - name: Filesystem and license scan
         uses: aquasecurity/trivy-action@v0.33.1
         with:
+          version: v0.69.3
           scan-type: fs
           scan-ref: .
           scanners: secret,license
@@ -117,6 +118,7 @@ jobs:
       - name: Scan API production image
         uses: aquasecurity/trivy-action@v0.33.1
         with:
+          version: v0.69.3
           image-ref: beework-api:ci
           severity: HIGH,CRITICAL
           exit-code: "1"
@@ -124,6 +126,7 @@ jobs:
       - name: Scan Web production image
         uses: aquasecurity/trivy-action@v0.33.1
         with:
+          version: v0.69.3
           image-ref: beework-web:ci
           severity: HIGH,CRITICAL
           exit-code: "1"

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from beework import workbench_policy
 from beework.api.common import (
     lock_tenant,
 )
@@ -237,9 +238,9 @@ def update_role(
     )
     if duplicate:
         raise HTTPException(status_code=409, detail="角色名称已存在")
-    member_ids = list(
+    assigned_members = list(
         db.scalars(
-            select(Membership.organization_id).where(
+            select(Membership).where(
                 Membership.tenant_id == membership.tenant_id,
                 Membership.custom_role_id == role.id,
             )
@@ -249,18 +250,20 @@ def update_role(
         not organization_is_within_scope(
             db,
             membership.tenant_id,
-            organization_id,
+            member.organization_id,
             payload.scope_organization_id,
         )
-        for organization_id in member_ids
+        for member in assigned_members
     ):
         raise HTTPException(status_code=409, detail="角色范围不能排除已分配成员的所属部门")
-    if not payload.is_active and member_ids:
+    if not payload.is_active and assigned_members:
         raise HTTPException(status_code=409, detail="请先将成员改派到其他角色，再停用此角色")
 
     previous_name = role.name
     previous_scope = role.scope
     previous_permissions = role.permissions
+    previous_scope_details = (role.scope_organization_id, set(role.scope_assistant_ids or []))
+    previous_tags = set(role.approver_tags or [])
     previous_is_active = role.is_active
     role.name = payload.name
     role.description = payload.description.strip()
@@ -270,6 +273,18 @@ def update_role(
     role.approver_tags = list(payload.approver_tags)
     role.permissions = validate_permissions(payload.permissions)
     role.is_active = payload.is_active
+    authority_changed = (
+        previous_scope != role.scope
+        or previous_scope_details != (role.scope_organization_id, set(role.scope_assistant_ids))
+        or previous_permissions != role.permissions
+        or previous_tags != set(role.approver_tags)
+    )
+    if authority_changed:
+        for member in assigned_members:
+            if member.status == "active":
+                workbench_policy.invalidate_member_role(
+                    db, tenant_id=membership.tenant_id, user_id=member.user_id, actor_user_id=membership.user_id,
+                )
     db.add(
         AuditEvent(
             tenant_id=membership.tenant_id,

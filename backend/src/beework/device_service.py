@@ -23,7 +23,14 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from beework import device_task_service, login_policy, login_security, model_secrets, totp
+from beework import (
+    device_task_service,
+    login_policy,
+    login_security,
+    model_secrets,
+    totp,
+    workbench_policy,
+)
 from beework.api.conventions import ApiError
 from beework.config import settings
 from beework.cross_end_service import revoke_confirmations
@@ -281,11 +288,16 @@ def revoke(db: Session, device: DeviceCertificate, *, actor_user_id: UUID, reaso
     confirmations_revoked = revoke_confirmations(
         db, tenant_id=device.tenant_id, reason='device_revoked', actor_user_id=actor_user_id, device_id=device.id,
     )
+    # Record snapshot revocation for the next reconnect.
+    grants_withdrawn = workbench_policy.revoke_device_grants(
+        db, device.tenant_id, device.id, actor_user_id=actor_user_id, reason='device_revoked',
+    )
     db.add(AuditEvent(
         tenant_id=device.tenant_id, actor_user_id=actor_user_id, target_user_id=device.user_id, action='device.revoked',
         details={
             'device_id': str(device.id), 'device_name': device.name, 'revoked_at': now.isoformat(),
             'tasks_closed': str(tasks_closed), 'confirmations_revoked': str(confirmations_revoked),
+            'grants_withdrawn': str(grants_withdrawn),
             **({'reason': device.revoke_reason} if device.revoke_reason else {}),
         },
     ))

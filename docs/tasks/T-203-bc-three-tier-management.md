@@ -225,3 +225,50 @@
 - 记录：
   - 本轮只补记验收结论，未改代码，未改迁移；复验结论原文以派单 055 / 059 为准，本仓库内未检索到原文。
   - 与 BC-01-A 的关系：BC-01-A 按服务端收口关闭（Leo 2026-12-05），不是验收通过，措辞见本文子交付物登记表与 BC-01-A 第 5 轮；本条补记不涉及 BC-01-A。
+
+
+### BC-01-B 第 1 轮（服务端开发）
+
+- 阶段：开发及本地检查
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-06
+- 结论：服务端改动已落到工作区。后端集成测试及本地 Web 服务验证受环境限制，状态为阻塞，AC-BC01B-1/2/3 仍待验收。
+- 分支与基线：`task/T-203-bc01b-final` 已存在，初始 HEAD 和本地 main 同为 `ad516e2`，main 迁移图单头为 `0104_app_registry`。沿用该分支中可继续的未提交代码，不采用 r2 分支。未跟踪的 `workbench/` 不属于本轮。
+- 完成记录：
+  - 迁移 `0105_workbench_policy` 接 `0104_app_registry`，新增三个层级的策略、版本变更记录、离线快照与租户签名密钥表，包含 downgrade。
+  - 新增 `models/workbench_policy.py`、`schemas/workbench_policy.py`、`api/workbench_policy.py` 和 `workbench_policy.py`。L1 设置上限，L2 授权，L3 收窄本人设备；未配置 L2 授权时默认关闭。写入使用 `row_version` 并以租户为单位在同一事务推进 `policy_version`。
+  - 接口：`/api/v1/platform/workbench/policy-ceilings/{scope}`、`/api/v1/workbench/policy`、`/api/v1/workbench/policy/changes`、设备属主策略与自限接口、租户管理员快照撤销接口、`/api/v1/device/policy` 和 `/api/v1/device/offline-grants` 系列。
+  - 修改成员、角色、证书、任务通道及跨端确认服务。关闭不合规的任务并撤销相应确认；撤回设备或成员身份时关闭通道，角色授权变动时使旧令牌失效。快照使用租户密钥签名，绑定租户、用户、设备、版本、动作范围和有效期；配置拉取同步最新策略与尚未过期的撤销记录，重复拉取仍可获取撤销。
+  - 验证：改动 Python 文件编译检查、迁移图检查、8 条独立策略函数断言及 `git diff --check` 通过。新增 17 条定向用例和 1 条 PostgreSQL 并发用例，未能执行。系统 Python 3.9 导致定向及全量测试在导入期失败；Docker 套接字访问被拒，PostgreSQL 升降级、`alembic check`、Ruff、M6 计时证据未验证。前端源代码无改动，本机 TypeScript、Lint 和构建通过，Lint 与构建有警告。未连接第三方引擎。
+  - 遗留：P-01a/b、P-02、P-03 与离线动作及确认级别需要产品确认。离线执行默认关闭。独立任务令牌的签发与传输契约、命令白名单的匹配口径待与 WB-04-A 对齐；本轮复用现有通道鉴权，服务端按动作类型和路径边界复核。客户端可信时间、验签、重连同步与停用证据由 WB-01/WB-04-A 及 JA-04 联验补齐。
+
+## 问题
+
+- 后端验证需要 Python 3.12 或可访问的 Docker。当前环境同时限制了本机服务监听，无法完成 5173 HTTP 200 检查。
+- 产品待确认项按 PLAN 3.6 和第十一节保留，包含撤销时延、短期任务令牌 TTL、离线宽限及可离线执行的范围。
+- 本地提交受阻。`.git/index.lock` 无写权限，提升权限请求未获批准。改动保留在目标分支工作区，未推送。
+
+
+### BC-01-B 第 2 轮（收口落盘验证，派单 096a）
+
+- 阶段：开发收口（审查未提交改动、迁移与全量测试实测、本地提交）
+- 执行者：Claude Code（workbuddy/glm-5.4）
+- 日期：2026-12-06
+- 结论：第 1 轮遗留的服务端改动经实测可用，已本地提交到 `task/T-203-bc01b-final`（提交号见下），未推送。本轮只做验证与收口，**不是验收**，AC-BC01B-1/2/3 仍待验收；产品待确认项（P-01a/b、P-02、P-03、可离线动作范围）未变。
+- 审查结论：第 1 轮改动连贯——迁移、模型、服务、接口、吊销级联接线与测试相互对应，无半截实现。沿用，未重做。
+- 本轮修正（均为第 1 轮改动引入的问题，当时因测试入口不可用未被发现）：
+  1. `alembic check` 在 0105 处报差异：`policy_ceilings.scope` 已是主键，迁移与模型又各声明一次唯一约束 `uq_policy_ceilings_scope`。迁移尚未提交，故在迁移和模型两侧一并删除该冗余约束。改动文件：`migrations/versions/0105_workbench_policy.py`、`models/workbench_policy.py`。
+  2. `revoked_grants` 使用了不存在的 `OfflineGrant.revoked_at.is_not_none()`，设备拉取撤销列表（`GET /api/v1/device/offline-grants`）必然 500。改为 `is_not(None)`。改动文件：`workbench_policy.py`。
+  3. 用例 `test_a_task_that_was_already_outside_the_policy_is_not_closed_twice` 断言任务状态为 `submitted`，但该设备离线，提交后状态为 `queued`，属用例预期写错。改为断言状态属于未下发的 `WAITING`。改动文件：`tests/test_workbench_policy.py`。
+  4. Ruff 0.14.0 报 4 处导入排序（I001）与 1 处未使用导入（F401），已修正。
+- 迁移验证（一次性 PostgreSQL 数据库 `beework_mig_check_0105`，未触碰开发库）：`alembic heads` 单头 `0105_workbench_policy`，`down_revision = 0104_app_registry`；`0104 → 0105` 升级、`0105 → 0104` 降级、再升级到头、降级到 base、再升级到头均通过；在 0105 处 `alembic check` 输出 `No new upgrade operations detected.`
+- 验证命令与结果：
+  - `./scripts/test-postgres.sh`（迁移升降级 + 后端全量，含 PostgreSQL 专用用例）：**Ran 2345 tests — OK**，0 失败、0 错误、0 跳过，耗时 695 秒。
+  - Ruff 0.14.0 `check .`：`All checks passed!`（本机无 `uvx`，改用固定版本容器 `ghcr.io/astral-sh/ruff:0.14.0`）。
+  - `tests.test_workbench_policy`：56 项通过；相邻模块 `test_devices`、`test_device_tasks`、`test_cross_end`、`test_custom_domains`、`test_employee_role`、`test_tenant_auth`：161 项通过。
+  - 前端本轮无改动，未重跑 tsc / lint / build。
+  - `curl 127.0.0.1:5173`：200（常驻栈全程未重启、未切换分支，检查前后状态一致）。
+- 未做 / 遗留：
+  - 未连接真实第三方引擎；未做真实设备、Caddy mTLS 与客户端侧联验（归 WB-01 / WB-04-A / JA-04）。
+  - 浏览器页面验收未做（本单为服务端部分）。
+  - 第 1 轮“问题”一节所列环境限制（Python 3.12、Docker、5173）在本轮执行环境中不存在，已不构成阻塞；该节按只追加规则保留原文，不作改写。

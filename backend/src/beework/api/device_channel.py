@@ -114,7 +114,7 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
 
     async def push_from(cursor: int) -> int:
         while True:
-            batch = await call(service.deliver_pending, device, cursor, SYNC_BATCH)
+            batch = await call(service.deliver_pending, device, cursor, SYNC_BATCH, authenticated_token_hash=token_hash)
             for message in batch:
                 await send(message.model_dump(mode="json"))
                 cursor = max(cursor, message.device_seq)
@@ -143,7 +143,7 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
                 return
             try:
                 await call(service.touch, device)
-                ack = await call(service.record_event, device, task_id, body)
+                ack = await call(service.record_event, device, task_id, body, authenticated_token_hash=token_hash)
             except ApiError as error:
                 if error.status_code == 401:  # the grant ended while the channel was open: close, do not answer
                     raise

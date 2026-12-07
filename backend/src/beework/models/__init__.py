@@ -883,6 +883,7 @@ from beework.models import (  # noqa: E402,F401
     tools,
     usage,
     webhooks,
+    workbench_policy,  # noqa: E402, F401
     workbench_release,
 )
 from beework.models.custom_domains import TenantCustomDomain  # noqa: E402,F401

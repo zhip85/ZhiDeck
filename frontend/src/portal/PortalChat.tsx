@@ -298,10 +298,8 @@ export default function PortalChat({ conversationId, projectId, mainConversation
       return
     } finally {
       inFlight.current = null
-      if (!controller.signal.aborted) {
-        if (streamEpoch.current === streamId) setSending(false)
-        portal.reload()
-      }
+      if (!controller.signal.aborted && streamEpoch.current === streamId) setSending(false)
+      portal.reload()
     }
     if (!accepted || controller.signal.aborted) return
     setAttachments([])

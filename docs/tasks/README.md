@@ -383,11 +383,11 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-203/BC-01-B](./T-203-bc-three-tier-management.md#子交付物登记) | 有效策略与吊销 | — | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 | | MVP |
 | [T-203/BC-01-C](./T-203-bc-three-tier-management.md#子交付物登记) | 管理界面与审计隔离 | — | MVP 拆分范围待产品确认 | 待开发 | | MVP 基线；V1 完善 |
 | [T-203/BC-01-D](./T-203-bc-three-tier-management.md#子交付物登记) | 套餐与市场审核 | — | — | 待开发 | | V1 |
-| [T-203/BC-01-E-MVP](./T-203-bc-three-tier-management.md#子交付物登记) | 发布首包与最低版本配置 | — | — | 待开发 | | MVP |
+| [T-203/BC-01-E-MVP](./T-203-bc-three-tier-management.md#子交付物登记) | 发布首包与最低版本配置 | — | — | 已完成 | | MVP；055/059 复验通过，已合入 main |
 | [T-203/BC-01-E-V1](./T-203-bc-three-tier-management.md#子交付物登记) | 灰度范围配置 | T-203/BC-01-E-MVP | — | 待开发 | | V1 |
 | [T-203/JA-04](./T-203-bc-three-tier-management.md#子交付物登记) | 撤权与吊销联验 | T-186、T-189/WB-04-A、T-190、T-199、T-203/BC-01-A、T-203/BC-01-B | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 | | MVP |
 | [T-204](./T-204-bc-app-registration.md) | BC-02 应用注册框架 | — | 见子项 | 待开发 | | MVP |
-| [T-204/BC-02-A](./T-204-bc-app-registration.md#子交付物登记) | 应用条目与凭证 | — | — | 待验收 | AWS Quick（Balanced） | MVP |
+| [T-204/BC-02-A](./T-204-bc-app-registration.md#子交付物登记) | 应用条目与凭证 | — | — | 已完成 | AWS Quick（Balanced） | MVP；055/059 复验通过，已合入 main |
 | [T-204/BC-02-B](./T-204-bc-app-registration.md#子交付物登记) | 命名空间、计量、审计与数据边界 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/BC-02-C](./T-204-bc-app-registration.md#子交付物登记) | 控制台模块挂载 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/REL-02](./T-204-bc-app-registration.md#子交付物登记) | 控制台注册侧上线 | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 | | MVP |

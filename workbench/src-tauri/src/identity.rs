@@ -19,6 +19,7 @@ use p256::pkcs8::DecodePrivateKey;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use rustls_pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
 use uuid::Uuid;
 
 use crate::error::WbError;
@@ -159,15 +160,40 @@ impl IdentityStore {
 
     pub fn state(&self) -> Result<ActivationState, WbError> {
         let store = self.read()?;
-        Ok(match (&store.identity, &store.activation) {
-            (Some(identity), _) if !identity.certificate_pem.is_empty() => ActivationState::Activated,
-            (_, Some(_)) => ActivationState::Pending,
-            _ => ActivationState::NotActivated,
-        })
+        if self.validated_key(store.identity.as_ref())?.is_some() {
+            return Ok(ActivationState::Activated);
+        }
+        Ok(if store.activation.is_some() { ActivationState::Pending } else { ActivationState::NotActivated })
     }
 
     pub fn identity(&self) -> Result<Option<Identity>, WbError> {
         Ok(self.read()?.identity)
+    }
+
+    fn validated_key(&self, identity: Option<&Identity>) -> Result<Option<SigningKey>, WbError> {
+        let Some(identity) = identity else { return Ok(None) };
+        let Ok(cert) = CertificateDer::from_pem_slice(identity.certificate_pem.as_bytes()) else {
+            return Ok(None);
+        };
+        let fingerprint = hex(&Sha256::digest(cert.as_ref()));
+        let ca = match fs::read_to_string(self.root.join(format!("ca-{fingerprint}.pem"))) {
+            Ok(ca) => ca,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(WbError::storage("读取设备 CA", error)),
+        };
+        let Some(key) = self.load_key()? else { return Ok(None) };
+        Ok(crate::csr::verify_issued(&identity.certificate_pem, &ca, &key).is_ok().then_some(key))
+    }
+
+    pub(crate) fn tls_identity(&self) -> Result<(Identity, CertificateDer<'static>, PrivateKeyDer<'static>), WbError> {
+        let identity = self.identity()?;
+        let key = self.validated_key(identity.as_ref())?
+            .ok_or_else(|| WbError::validation("需要有效的设备证书"))?;
+        let identity = identity.ok_or_else(|| WbError::validation("需要有效的设备证书"))?;
+        let certificate = CertificateDer::from_pem_slice(identity.certificate_pem.as_bytes())
+            .map_err(|error| WbError::storage("读取设备证书", error))?;
+        let key = key.to_pkcs8_der().map_err(|error| WbError::storage("读取设备私钥", error))?;
+        Ok((identity, certificate, rustls_pki_types::PrivatePkcs8KeyDer::from(key.as_bytes().to_vec()).into()))
     }
 
     /// Produce (or reuse a fresh one of) the signing request for the console to sign.
@@ -178,6 +204,9 @@ impl IdentityStore {
         }
         let mut store = self.read()?;
         let now = unix_now();
+        if self.validated_key(store.identity.as_ref())?.is_some() {
+            return Err(WbError::validation("设备已安装有效证书"));
+        }
         if let Some(pending) = &store.activation {
             if pending.device_name == name && now.saturating_sub(pending.created_at) <= CSR_MAX_AGE_SECS {
                 return Ok(CsrInfo {
@@ -234,13 +263,10 @@ impl IdentityStore {
     /// The certificate and key as PEM, for the mutual-TLS client. ``None`` until activated.
     pub fn tls_material(&self) -> Result<Option<(String, Vec<u8>)>, WbError> {
         let identity = match self.identity()? {
-            Some(identity) if !identity.certificate_pem.is_empty() => identity,
+            Some(identity) => identity,
             _ => return Ok(None),
         };
-        let key = match self.load_key()? {
-            Some(key) => key,
-            None => return Ok(None),
-        };
+        let Some(key) = self.validated_key(Some(&identity))? else { return Ok(None) };
         let key_pem = key.to_pkcs8_pem(p256::pkcs8::LineEnding::LF).map_err(|e| WbError::storage("编码设备私钥", e))?;
         Ok(Some((identity.certificate_pem, key_pem.as_bytes().to_vec())))
     }
@@ -364,5 +390,38 @@ mod tests {
         let store = sealed(&directory("name"));
         assert!(store.create_csr("   ").is_err());
         assert_eq!(store.state().unwrap(), ActivationState::NotActivated);
+    }
+
+    #[test]
+    fn startup_does_not_accept_a_certificate_past_its_validity() {
+        let root = directory("expired");
+        let store = sealed(&root);
+        store.create_csr("mini").unwrap();
+        let key = store.load_key().unwrap().unwrap().to_pkcs8_der().unwrap();
+        let pair = rcgen::KeyPair::from_pkcs8_der_and_sign_algo(
+            &key.as_bytes().into(), &rcgen::PKCS_ECDSA_P256_SHA256,
+        ).unwrap();
+        let mut ca_params = rcgen::CertificateParams::default();
+        ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        let ca_key = rcgen::KeyPair::generate().unwrap();
+        let ca = ca_params.self_signed(&ca_key).unwrap();
+        let mut leaf = rcgen::CertificateParams::default();
+        leaf.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ClientAuth];
+        leaf.not_before = rcgen::date_time_ymd(2020, 1, 1);
+        leaf.not_after = rcgen::date_time_ymd(2020, 2, 1);
+        let expired = leaf.signed_by(&pair, &ca, &ca_key).unwrap();
+        let fingerprint = hex(&Sha256::digest(expired.der()));
+        store.write(&format!("ca-{fingerprint}.pem"), ca.pem().as_bytes()).unwrap();
+        store.save(&Store {
+            activation: None,
+            identity: Some(Identity {
+                device_id: "device".into(), user_id: "user".into(), tenant_id: "tenant".into(),
+                device_name: "mini".into(), certificate_pem: expired.pem(), not_after: "2099-01-01".into(),
+            }),
+        }).unwrap();
+        assert_eq!(store.state().unwrap(), ActivationState::NotActivated);
+        assert!(store.tls_material().unwrap().is_none());
+        assert!(store.tls_identity().is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

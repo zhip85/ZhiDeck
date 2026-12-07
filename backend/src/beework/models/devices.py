@@ -13,6 +13,7 @@ from beework.models.mixins import TenantOwnedMixin, TimestampMixin, VersionedMix
 AUDIT_ACTION_DESCRIPTIONS.update({
     'device.issued': '签发设备证书',
     'device.revoked': '吊销设备证书',
+    'device.disabled_reported': '设备上报进入停用页',
     'device.activated': '设备首次握手激活',
     'device.handshake_rejected': '设备握手被拒绝',
     'device_license.updated': '调整设备许可额度',

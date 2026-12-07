@@ -5,9 +5,11 @@
   "identifier": "dev.beework.workbench",
   "build": {
     "frontendDist": "../ui/dist",
-    "beforeDevCommand": "npm --prefix ../ui run dev",
-    "beforeBuildCommand": "npm --prefix ../ui run build",
-    "devUrl": "http://localhost:1420"
+    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": {
+      "script": "npm run build",
+      "wait": true
+    }
   },
   "app": {
     "security": {
@@ -18,13 +20,16 @@
         "title": "BeeWork Workbench",
         "width": 1120,
         "height": 760,
-        "minWidth": 720,
-        "minHeight": 560
+        "minWidth": 360,
+        "minHeight": 480
       }
     ]
   },
   "bundle": {
     "active": true,
-    "targets": "app"
+    "targets": "app",
+    "icon": [
+      "icons/icon.png"
+    ]
   }
 }

@@ -13,13 +13,12 @@
 //!
 //! Commands run without a shell (argv passed straight to the OS), so no quoting, expansion or injection applies.
 
-use std::collections::HashMap;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
-use std::time::Instant;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -62,15 +61,27 @@ pub struct Executed {
     pub policy: policy::Decision,
 }
 
+#[derive(Clone, Default)]
+pub struct Cancellation(Arc<AtomicBool>);
+
+impl Cancellation {
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
 pub struct Executor {
-    records: Mutex<HashMap<String, ExecutionRecord>>,
     /// Where execution records are kept; fixed when the executor is created, so tests can use a private directory.
     records_dir: PathBuf,
 }
 
 impl Default for Executor {
     fn default() -> Self {
-        Self { records: Mutex::new(HashMap::new()), records_dir: crate::keyring::data_dir().join("executions") }
+        Self { records_dir: crate::keyring::data_dir().join("executions") }
     }
 }
 
@@ -81,32 +92,52 @@ impl Executor {
 
     /// An executor whose execution records live in ``records_dir``.
     pub fn with_records_dir(records_dir: PathBuf) -> Self {
-        Self { records: Mutex::new(HashMap::new()), records_dir }
+        Self { records_dir }
     }
 
     fn record_path(&self, task_id: &str, attempt: u32) -> PathBuf {
         self.records_dir.join(format!("{}-{}.json", short_digest(task_id), attempt))
     }
 
-    fn load(path: &Path) -> Option<ExecutionRecord> {
-        serde_json::from_slice(&fs::read(path).ok()?).ok()
+    fn load(path: &Path) -> WbResult<Option<ExecutionRecord>> {
+        match fs::read(path) {
+            Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(WbError::storage("读取执行记录", error)),
+        }
     }
 
-    fn store(&self, path: &Path, record: &ExecutionRecord) -> WbResult<()> {
-        fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).map_err(|e| WbError::storage("创建执行记录目录", e))?;
-        let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
+    fn store(&self, path: &Path, record: &ExecutionRecord, claim: bool) -> WbResult<bool> {
+        fs::create_dir_all(&self.records_dir).map_err(|e| WbError::storage("创建执行记录目录", e))?;
+        let mut file = tempfile::NamedTempFile::new_in(&self.records_dir).map_err(|e| WbError::storage("写入执行记录", e))?;
+        serde_json::to_writer(file.as_file_mut(), record)?;
+        file.as_file().sync_all().map_err(|e| WbError::storage("写入执行记录", e))?;
+        let result = if claim { file.persist_noclobber(path) } else { file.persist(path) };
+        match result {
+            Ok(_) => Ok(true),
+            Err(error) if claim && error.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+            Err(error) => Err(WbError::storage("保存执行记录", error)),
         }
-        let mut file = options.open(&tmp).map_err(|e| WbError::storage("写入执行记录", e))?;
-        let bytes = serde_json::to_vec(record).map_err(|e| WbError::storage("序列化执行记录", e))?;
-        file.write_all(&bytes).and_then(|_| file.sync_all()).map_err(|e| WbError::storage("写入执行记录", e))?;
-        fs::rename(&tmp, path).map_err(|e| WbError::storage("保存执行记录", e))?;
-        Ok(())
+    }
+
+    pub(crate) fn recover(&self, task_id: &str, attempt: u32, digest: &str) -> WbResult<Option<ExecutionOutcome>> {
+        let path = self.record_path(task_id, attempt);
+        let record = match Self::load(&path) {
+            Ok(None) => return Ok(None),
+            Ok(Some(record)) if record.action_digest == digest => record,
+            _ => return Ok(Some(ExecutionOutcome {
+                outcome: "needs_review".into(),
+                payload: serde_json::json!({"evidence": "execution_record_invalid"}),
+                reason: Some("执行记录损坏或动作摘要不一致".into()),
+                finished_at: 0,
+            })),
+        };
+        Ok(Some(record.outcome.unwrap_or_else(|| ExecutionOutcome {
+            outcome: "needs_review".into(),
+            payload: serde_json::json!({"evidence": "execution_record_claimed_without_outcome", "claimed_at": record.claimed_at}),
+            reason: Some("上次执行被中断，无法确定动作是否已生效，未重复执行".into()),
+            finished_at: 0,
+        })))
     }
 
     /// Run one action, or answer from the record if this (task, attempt) was seen before.
@@ -122,32 +153,28 @@ impl Executor {
         voucher: Option<&Voucher>,
         now: u64,
     ) -> WbResult<Executed> {
+        self.execute_cancellable(task_id, attempt, action, confirm_level, action_digest, policy_scope, local_scope, voucher, now, &Cancellation::default())
+    }
+
+    pub fn execute_cancellable(
+        &self,
+        task_id: &str,
+        attempt: u32,
+        action: &Action,
+        confirm_level: &str,
+        action_digest: &str,
+        policy_scope: &EffectivePolicy,
+        local_scope: &[PathBuf],
+        voucher: Option<&Voucher>,
+        now: u64,
+        cancellation: &Cancellation,
+    ) -> WbResult<Executed> {
+        if cancellation.cancelled() {
+            return Err(WbError::policy("设备授权已失效，动作未启动"));
+        }
         let path = self.record_path(task_id, attempt);
-        let key = format!("{task_id}:{attempt}");
-        let mut records = self.lock()?;
-        if let Some(existing) = records.get(&key).cloned().or_else(|| Self::load(&path)) {
-            return Ok(match existing.outcome {
-                Some(outcome) => Executed {
-                    policy: policy::Decision {
-                        allowed: outcome.outcome == "success",
-                        reason: "reused_recorded_outcome".into(),
-                        policy_source: String::new(),
-                        policy_version: None,
-                    },
-                    outcome: outcome.outcome,
-                    payload: outcome.payload,
-                    reason: outcome.reason,
-                    ran: false,
-                },
-                // Claimed but never finished: the action may or may not have taken effect. Never run it again.
-                None => Executed {
-                    outcome: "needs_review".into(),
-                    payload: serde_json::json!({ "evidence": "execution_record_claimed_without_outcome", "claimed_at": existing.claimed_at }),
-                    reason: Some("上次执行被中断，无法确定动作是否已生效，未重复执行".into()),
-                    ran: false,
-                    policy: policy::Decision { allowed: false, reason: "interrupted_not_rerun".into(), policy_source: String::new(), policy_version: None },
-                },
-            });
+        if let Some(existing) = self.recover(task_id, attempt, action_digest)? {
+            return Ok(recovered(existing));
         }
 
         let decision = policy::check(action, confirm_level, policy_scope, local_scope, voucher);
@@ -170,13 +197,16 @@ impl Executor {
             outcome: None,
             claimed_at: now,
         };
-        self.store(&path, &record)?;
-        records.insert(key.clone(), record.clone());
-        drop(records);
+        if !self.store(&path, &record, true)? {
+            let existing = self.recover(task_id, attempt, action_digest)?
+                .ok_or_else(|| WbError::storage("认领任务", "任务已由另一个进程认领"))?;
+            return Ok(recovered(existing));
+        }
 
         // 2. Act.
         let started = Instant::now();
-        let (outcome, payload, reason) = run(action);
+        let (outcome, payload, reason) = run(action, cancellation);
+        let outcome = if outcome == "rejected" { "failed".to_string() } else { outcome };
         let elapsed = started.elapsed().as_millis();
 
         // 3. Record the outcome before anyone reports it.
@@ -189,14 +219,25 @@ impl Executor {
         let mut finished = record;
         finished.state = "done".into();
         finished.outcome = Some(outcome_record.clone());
-        self.store(&path, &finished)?;
-        self.lock()?.insert(key, finished);
+        self.store(&path, &finished, false)?;
 
         Ok(Executed { outcome, payload, reason, ran: true, policy: decision })
     }
 
-    fn lock(&self) -> WbResult<std::sync::MutexGuard<'_, HashMap<String, ExecutionRecord>>> {
-        self.records.lock().map_err(|_| WbError::storage("读取执行记录", "执行记录锁已损坏"))
+}
+
+fn recovered(outcome: ExecutionOutcome) -> Executed {
+    Executed {
+        policy: policy::Decision {
+            allowed: outcome.outcome == "success",
+            reason: if outcome.outcome == "needs_review" { "interrupted_not_rerun" } else { "reused_recorded_outcome" }.into(),
+            policy_source: String::new(),
+            policy_version: None,
+        },
+        outcome: outcome.outcome,
+        payload: outcome.payload,
+        reason: outcome.reason,
+        ran: false,
     }
 }
 
@@ -213,7 +254,10 @@ fn clip(bytes: &[u8]) -> String {
 }
 
 /// The action itself. Each arm returns ``(outcome, payload, reason)``.
-fn run(action: &Action) -> (String, serde_json::Value, Option<String>) {
+fn run(action: &Action, cancellation: &Cancellation) -> (String, serde_json::Value, Option<String>) {
+    if cancellation.cancelled() {
+        return ("rejected".into(), serde_json::json!({}), Some("设备授权已失效，动作未启动".into()));
+    }
     let params = &action.params;
     let text = |name: &str| params.get(name).and_then(|v| v.as_str());
     let cwd = text("cwd").map(PathBuf::from);
@@ -256,20 +300,61 @@ fn run(action: &Action) -> (String, serde_json::Value, Option<String>) {
             if let Some(directory) = &cwd {
                 command.current_dir(directory);
             }
-            match command.output() {
-                Ok(output) => {
-                    let success = output.status.success();
+            match run_command(command, cancellation) {
+                Ok(Some((status, stdout, stderr))) => {
+                    let success = status.success();
                     let payload = serde_json::json!({
-                        "argv": argv, "exit_code": output.status.code(),
-                        "stdout": clip(&output.stdout), "stderr": clip(&output.stderr),
+                        "argv": argv, "exit_code": status.code(), "stdout": stdout, "stderr": stderr,
                     });
-                    (if success { "success" } else { "failed" }.into(), payload, if success { None } else { Some(format!("命令以状态 {} 结束", output.status.code().map(|c| c.to_string()).unwrap_or_else(|| "信号".into()))) })
+                    let reason = (!success).then(|| format!("命令以状态 {status} 结束"));
+                    (if success { "success" } else { "failed" }.into(), payload, reason)
                 }
-                Err(error) => ("failed".into(), serde_json::json!({ "argv": argv }), Some(format!("无法启动命令：{error}"))),
+                Ok(None) => ("needs_review".into(), serde_json::json!({ "reason": "authorization_ended" }), Some("设备授权已失效，命令已中止".into())),
+                Err(error) => ("failed".into(), serde_json::json!({ "argv": argv }), Some(format!("无法运行命令：{error}"))),
             }
         }
         other => ("rejected".into(), serde_json::json!({ "kind": other }), Some("不支持的动作类型".into())),
     }
+}
+
+fn run_command(
+    mut command: Command,
+    cancellation: &Cancellation,
+) -> std::io::Result<Option<(std::process::ExitStatus, String, String)>> {
+    let mut stdout = tempfile::tempfile()?;
+    let mut stderr = tempfile::tempfile()?;
+    command.stdout(Stdio::from(stdout.try_clone()?)).stderr(Stdio::from(stderr.try_clone()?));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    if cancellation.cancelled() {
+        return Ok(None);
+    }
+    let mut child = command.spawn()?;
+    let status = loop {
+        if cancellation.cancelled() {
+            #[cfg(unix)]
+            // This child was started in its own process group. Signal it before reaping the leader.
+            unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL); }
+            #[cfg(not(unix))]
+            child.kill()?;
+            child.wait()?;
+            return Ok(None);
+        }
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    fn output(file: &mut fs::File) -> std::io::Result<String> {
+        file.rewind()?;
+        let mut bytes = Vec::new();
+        file.take((OUTPUT_LIMIT + 4) as u64).read_to_end(&mut bytes)?;
+        Ok(clip(&bytes))
+    }
+    Ok(Some((status, output(&mut stdout)?, output(&mut stderr)?)))
 }
 
 fn resolve(cwd: &Option<PathBuf>, path: &str) -> PathBuf {
@@ -412,7 +497,7 @@ mod tests {
             let record = ExecutionRecord {
                 task_id: "task-crash".into(), attempt: 1, action_digest: "d".into(), state: "claimed".into(), outcome: None, claimed_at: 1,
             };
-            executor.store(&executor.record_path("task-crash", 1), &record).unwrap();
+            executor.store(&executor.record_path("task-crash", 1), &record, true).unwrap();
             let result = executor.execute("task-crash", 1, &action, "L0", "d", &EffectivePolicy::default(), &scope, None, 2).unwrap();
             assert_eq!((result.outcome.as_str(), result.ran), ("needs_review", false));
             assert!(!path.exists(), "an interrupted action is never repeated");
@@ -430,5 +515,28 @@ mod tests {
             assert_eq!(result.outcome, "success", "{} {:?}", result.reason.as_deref().unwrap_or(""), result.payload);
             assert!(!dir.join("work").join("PWNED").exists(), "arguments must not be interpreted by a shell");
         });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cancelling_a_running_command_reaps_it_without_waiting_for_completion() {
+        let cancellation = Cancellation::default();
+        let running = cancellation.clone();
+        let dir = Sandbox::new("cancel");
+        let marker = dir.dir.join("started");
+        let marker_arg = marker.clone();
+        let worker = std::thread::spawn(move || {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", r#"touch "$1"; sleep 30"#, "test"]).arg(marker_arg);
+            run_command(cmd, &running).unwrap()
+        });
+        let started = Instant::now();
+        while !marker.exists() && started.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cancellation.cancel();
+        assert!(worker.join().unwrap().is_none());
+        assert!(marker.exists());
+        assert!(started.elapsed() < Duration::from_secs(3));
     }
 }

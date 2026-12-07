@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,8 @@ from beework.models import AuditEvent, Membership, Tenant, User
 from beework.models.devices import DeviceCertificate, DeviceLicense
 from beework.rbac import require_tenant_permission
 from beework.schemas.devices import (
+    DeviceDisabledReport,
+    DeviceHandshakeRequest,
     DeviceHandshakeResponse,
     DeviceIssueRequest,
     DeviceIssueResponse,
@@ -36,6 +38,7 @@ from beework.schemas.devices import (
     DeviceResponse,
     DeviceRevokeRequest,
 )
+from beework.schemas.workbench_release import VersionCheckResponse
 
 router = APIRouter()
 
@@ -183,21 +186,34 @@ def device_login_membership(
     return _resolve_tenant_membership(request, user, str(tenant_id), db, writable_when_read_only=False)
 
 
-@router.post('/devices/handshake', response_model=DeviceHandshakeResponse)
+@router.post('/devices/handshake', response_model=DeviceHandshakeResponse | VersionCheckResponse)
 def device_handshake(
+    payload: DeviceHandshakeRequest,
     membership: Membership = Depends(device_login_membership),
     db: Session = Depends(get_db),
     x_device_proxy_token: str | None = Header(default=None),
     x_device_cert: str | None = Header(default=None),
-) -> DeviceHandshakeResponse:
+) -> DeviceHandshakeResponse | VersionCheckResponse:
     """Who: the login ticket of the device domain. Which device: the client certificate of the mutual-TLS connection (forwarded by the
     trusted proxy), never a body."""
     cert = devices.client_certificate(db, membership.tenant_id, membership.user_id, x_device_proxy_token, x_device_cert)
-    device, token = devices.handshake(db, membership.tenant_id, membership.user_id, cert)
+    device, token, version = devices.handshake(db, membership.tenant_id, membership.user_id, cert, payload.client_version)
+    if token is None:
+        return VersionCheckResponse.model_validate(version, from_attributes=True)
     return DeviceHandshakeResponse(
         device_id=device.id, tenant_id=device.tenant_id, user_id=device.user_id, name=device.name,
         not_after=device.not_after, channel_token=token,
     )
+
+
+@router.post('/device/disabled', status_code=204)
+def device_report_disabled(
+    payload: DeviceDisabledReport, db: Session = Depends(get_db),
+    x_device_proxy_token: str | None = Header(default=None), x_device_cert: str | None = Header(default=None),
+) -> Response:
+    cert = devices.client_certificate(db, None, None, x_device_proxy_token, x_device_cert)
+    devices.report_disabled(db, cert, payload.device_id, payload.disabled_at)
+    return Response(status_code=204)
 
 
 # -- platform side (management tier L1) -------------------------------------------------------------

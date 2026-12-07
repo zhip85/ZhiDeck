@@ -13,6 +13,7 @@ use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, UnixTime};
 use sha2::{Digest, Sha256};
 use webpki::{EndEntityCert, KeyUsage, anchor_from_trusted_cert};
+#[cfg(test)]
 use x509_parser::certification_request::X509CertificationRequest;
 use x509_parser::parse_x509_certificate;
 

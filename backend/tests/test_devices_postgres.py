@@ -76,7 +76,7 @@ class DeviceHandshakeRevokePostgresTests(unittest.TestCase):
 
     def handshake_ok(self) -> str:
         with self.factory() as db:
-            return devices.handshake(db, self.tenant_id, self.user_id, self.cert())[1]
+            return devices.handshake(db, self.tenant_id, self.user_id, self.cert(), "0.1.0")[1]
 
     def revoke(self, db) -> None:
         """What the revoke endpoint does, up to (not including) the commit."""
@@ -101,7 +101,7 @@ class DeviceHandshakeRevokePostgresTests(unittest.TestCase):
         def handshaker():
             with self.factory() as db:
                 try:
-                    result["out"] = ("token", devices.handshake(db, self.tenant_id, self.user_id, self.cert())[1])
+                    result["out"] = ("token", devices.handshake(db, self.tenant_id, self.user_id, self.cert(), "0.1.0")[1])
                 except ApiError as error:
                     result["out"] = ("error", error.status_code, error.code)
                 result["done"] = time.monotonic()
@@ -134,7 +134,7 @@ class DeviceHandshakeRevokePostgresTests(unittest.TestCase):
                         self.revoke(db)
                         db.commit()
                         return ("revoked",)
-                    devices.handshake(db, self.tenant_id, self.user_id, self.cert())
+                    devices.handshake(db, self.tenant_id, self.user_id, self.cert(), "0.1.0")
                     return ("token",)
                 except ApiError as error:
                     db.rollback()
@@ -147,7 +147,7 @@ class DeviceHandshakeRevokePostgresTests(unittest.TestCase):
         self.assertEqual(self.channel(), ("revoked", None), results)  # whatever the order, the revocation wins
         with self.factory() as db:
             with self.assertRaises(ApiError) as refused:
-                devices.handshake(db, self.tenant_id, self.user_id, self.cert())
+                devices.handshake(db, self.tenant_id, self.user_id, self.cert(), "0.1.0")
         self.assertEqual((refused.exception.status_code, refused.exception.code), (401, "device.revoked"))
 
 

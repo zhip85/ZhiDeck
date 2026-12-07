@@ -35,7 +35,7 @@ impl EffectivePolicy {
     /// The scope this device enforces: the server's policy when one was delivered, otherwise the local fallback.
     pub fn enforce(&self, local_scope: &[PathBuf]) -> (Vec<PathBuf>, &'static str) {
         if let Some(version) = &self.policy_version {
-            if !version.trim().is_empty() && !self.allowed_directories.is_empty() {
+            if !version.trim().is_empty() {
                 return (self.allowed_directories.iter().map(PathBuf::from).collect(), POLICY_SOURCE_SERVER);
             }
         }
@@ -87,6 +87,14 @@ pub fn check(
     };
     if confirm_level == "L3" {
         return decision(false, "confirmation_level_L3_denied");
+    }
+    if !matches!(confirm_level, "L0" | "L1" | "L2") {
+        return decision(false, "confirmation_level_not_allowed");
+    }
+    if source == POLICY_SOURCE_SERVER && (directories.is_empty()
+        || (action.kind == "command.exec" && action.params.get("cwd").and_then(serde_json::Value::as_str).is_none()))
+    {
+        return decision(false, "server_directory_scope_required");
     }
     if !matches!(action.kind.as_str(), "file.read" | "file.write" | "file.delete" | "command.exec") {
         return decision(false, "action_kind_not_supported");
@@ -230,5 +238,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let decision = check(&action("file.read", "/etc/hosts".into()), "L0", &EffectivePolicy::default(), &scope(&dir), None);
         assert_eq!(decision.reason, "target_outside_allowlist:path");
+    }
+
+    #[test]
+    fn versioned_empty_server_allowlist_denies_even_with_local_directories() {
+        let root = std::env::temp_dir().canonicalize().unwrap();
+        let policy = EffectivePolicy { policy_version: Some("7".into()), ..Default::default() };
+        let action = Action {
+            kind: "file.read".into(),
+            params: serde_json::json!({ "path": root.join("wb-policy-example") }),
+        };
+        let decision = check(&action, "L0", &policy, &[root], None);
+        assert!(!decision.allowed);
+        assert_eq!(decision.policy_source, POLICY_SOURCE_SERVER);
     }
 }

@@ -21,6 +21,11 @@ from beework.models import AuditEvent, Membership, User
 from beework.models.cross_end import CrossEndConfirmation
 from beework.models.device_tasks import DeviceTask, WorkbenchDevice
 from beework.models.devices import DeviceCA, DeviceCertificate
+from beework.models.workbench_release import (
+    WorkbenchHandshake,
+    WorkbenchRelease,
+    WorkbenchVersionPolicy,
+)
 from beework.schemas.device_tasks import TaskAction, TaskSubmitRequest
 from beework.security import hash_password
 
@@ -119,9 +124,16 @@ class DeviceTests(test_assistants.AssistantTests):
             headers["X-Device-Proxy-Token"] = proxy_token
         if certificate_pem is not None:
             headers["X-Device-Cert"] = der_header(certificate_pem)
-        response = self.client.post("/api/v1/devices/handshake", json=body, headers=headers)
+        response = self.client.post("/api/v1/devices/handshake", json={"client_version": "0.1.0", **(body or {})}, headers=headers)
         self.assertFalse(self.client.cookies, "the device handshake must not set or need any cookie")
         return response
+
+    def report_disabled(self, certificate: dict, *, device_id: str | None = None, disabled_at: str | None = None, proxy_token=PROXY_TOKEN):
+        return self.client.post(
+            "/api/v1/device/disabled",
+            json={"device_id": device_id or certificate["id"], "disabled_at": disabled_at or datetime.now(UTC).isoformat()},
+            headers={"X-Device-Proxy-Token": proxy_token, "X-Device-Cert": der_header(certificate["certificate_pem"])},
+        )
 
     def membership(self, email: str = ADMIN) -> Membership:
         with self.session_factory() as db:
@@ -232,6 +244,41 @@ class DeviceTests(test_assistants.AssistantTests):
     def issue_with_csr(self, csr_pem: str):
         return self.call("POST", "/devices", ADMIN, {"name": "x", "user_id": str(self.uid(ADMIN)), "csr_pem": csr_pem})
 
+    def test_handshake_enforces_minimum_on_certified_device_before_issuing_token(self):
+        self.set_license(self.tenant, 1)
+        cert = self.issue().json()
+        with self.session_factory.begin() as db:
+            db.add(WorkbenchRelease(version="1.2.0", download_url="https://downloads.example.com/workbench.dmg"))
+            db.add(WorkbenchVersionPolicy(scope="global", min_version="1.2.0"))
+        bad = self.handshake(cert["certificate_pem"], body={"client_version": "not-semver"})
+        self.assertEqual(bad.status_code, 422)
+        old = self.handshake(cert["certificate_pem"])
+        self.assertEqual(old.status_code, 200, old.text)
+        self.assertEqual(old.json()["decision"], "upgrade_required")
+        self.assertEqual(old.json()["min_version"], "1.2.0")
+        self.assertNotIn("channel_token", old.json())
+        self.assertEqual(self.audits("device.activated"), [])
+        with self.session_factory() as db:
+            self.assertIsNone(db.get(WorkbenchDevice, UUID(cert["id"])).token_hash)
+        equal = self.handshake(cert["certificate_pem"], body={"client_version": "1.2.0"})
+        self.assertEqual(equal.status_code, 200, equal.text)
+        self.assertEqual(equal.json()["decision"], "allow")
+        self.assertTrue(equal.json()["channel_token"])
+        with self.session_factory() as db:
+            rows = db.scalars(select(WorkbenchHandshake).where(WorkbenchHandshake.device_ref == cert["id"])).all()
+            self.assertEqual({row.decision for row in rows}, {"upgrade_required", "allow"})
+
+    def test_only_revoked_device_may_submit_its_own_receipt(self):
+        self.set_license(self.tenant, 1)
+        cert = self.issue().json()
+        self.set_license(self.other, 1)
+        other_cert = self.issue(for_email=OTHER_ADMIN, by=OTHER_ADMIN, tenant=str(self.other)).json()
+        self.assertEqual(self.report_disabled(cert, disabled_at="invalid").status_code, 422)
+        self.assertEqual(self.report_disabled(cert, proxy_token="untrusted").status_code, 401)
+        self.assertEqual(self.report_disabled(cert).status_code, 403)
+        self.assertEqual(self.report_disabled(cert, device_id=other_cert["id"]).status_code, 404)
+        self.assertEqual(self.audits("device.disabled_reported"), [])
+
     # -- AC-BC01A-2 (3.3 M3/M6): revoke -> old certificate refused ----------------------------------
 
     def test_device_revoke_refuses_the_old_certificate(self) -> None:
@@ -249,8 +296,12 @@ class DeviceTests(test_assistants.AssistantTests):
 
         refused = self.handshake(body["certificate_pem"])
         self.assertEqual((refused.status_code, refused.json()["code"]), (401, "device.revoked"))
+        self.assertIsNone(self.call("GET", f"/devices/{body['id']}").json()["disabled_reported_at"])
+        self.assertEqual(self.report_disabled(body).status_code, 204)
         reported = self.call("GET", f"/devices/{body['id']}").json()["disabled_reported_at"]
-        self.assertIsNotNone(reported)  # the first refusal is the disable report time (AC-WB01-3)
+        self.assertIsNotNone(reported)
+        self.assertEqual(self.report_disabled(body).status_code, 204)
+        self.assertEqual(len(self.audits("device.disabled_reported")), 1)
         self.handshake(body["certificate_pem"])
         self.assertEqual(self.call("GET", f"/devices/{body['id']}").json()["disabled_reported_at"], reported)
         rejected = self.audits("device.handshake_rejected", result="failure")
@@ -402,6 +453,58 @@ class DeviceTests(test_assistants.AssistantTests):
             ))
             return task.id
 
+    def test_workbench_device_confirmation_is_bound_to_task_and_reaches_merged_audit(self):
+        self.set_license(self.tenant, 2)
+        cert = self.issue().json()
+        other_device = self.issue(name="second").json()
+        device_id = UUID(cert["id"])
+        token = self.handshake(cert["certificate_pem"]).json()["channel_token"]
+        foreign = self.handshake(other_device["certificate_pem"]).json()["channel_token"]
+        self.set_license(self.other, 1)
+        foreign_cert = self.issue(for_email=OTHER_ADMIN, by=OTHER_ADMIN, tenant=str(self.other)).json()
+        foreign_tenant = self.handshake(foreign_cert["certificate_pem"], email=OTHER_ADMIN, tenant=str(self.other)).json()["channel_token"]
+        headers = self.channel_headers(token)
+        task_id = self.submit_task_for(device_id)
+        path = f"/api/v1/device/tasks/{task_id}"
+        action = {"kind": "file.delete", "params": {"path": "work/sample.txt"}}
+        payload = {"attempt": 1, "action": action}
+
+        self.assertEqual(self.client.post(f"{path}/confirmation", json=payload).status_code, 401)
+        self.assertEqual(self.client.post(f"{path}/confirmation", headers=headers, json={**payload, "attempt": 0}).status_code, 422)
+        self.assertEqual(self.client.post(f"{path}/confirmation", headers=self.channel_headers(foreign), json=payload).status_code, 404)
+        self.assertEqual(self.client.post(f"{path}/confirmation", headers=self.channel_headers(foreign_tenant), json=payload).status_code, 404)
+        self.assertEqual(self.client.post(f"/api/v1/device/tasks/{uuid4()}/confirmation", headers=headers, json=payload).status_code, 404)
+        pull = self.client.get("/api/v1/device/tasks/pending", headers=headers)
+        self.assertEqual(pull.json()["items"][0]["task_id"], str(task_id))
+        pending = self.client.post(f"{path}/confirmation", headers=headers, json=payload)
+        self.assertEqual(pending.status_code, 200, pending.text)
+        self.assertEqual(pending.json()["status"], "pending")
+        confirmation_id = pending.json()["confirmation_id"]
+
+        def event(seq, kind, **extra):
+            return self.client.post(f"{path}/events", headers=headers, json={"attempt": 1, "seq": seq, "type": kind, **extra})
+
+        self.assertEqual(event(1, "confirmation_required", payload={"confirmation_id": confirmation_id}).status_code, 200)
+        approval = self.call("POST", f"/cross-end/confirmations/{confirmation_id}/decision", body={"decision": "approve", "source": "portal"})
+        self.assertEqual(approval.status_code, 200, approval.text)
+        self.client.cookies.clear()
+        changed = {**payload, "action": {**action, "params": {"path": "other.txt"}}}
+        self.assertEqual(self.client.post(f"{path}/confirmation", headers=headers, json=changed).status_code, 409)
+        approved = self.client.post(f"{path}/confirmation", headers=headers, json=payload)
+        self.assertEqual(approved.json(), {"status": "approved", "confirmation_id": confirmation_id})
+
+        self.assertEqual(event(2, "started").status_code, 200)
+        result = {"outcome": "success", "payload": {"evidence": "fixture"}}
+        ack = event(3, "result", **result)
+        self.assertEqual(ack.status_code, 200, ack.text)
+        self.assertEqual(event(3, "result", **result).json(), ack.json())
+        merged = self.call("GET", f"/cross-end/tasks/{task_id}/audit")
+        self.assertEqual(merged.status_code, 200, merged.text)
+        self.assertEqual(merged.json()["correlation_id"], str(task_id))
+        stages = [entry["stage"] for entry in merged.json()["items"]]
+        self.assertIn("confirmation_requested", stages)
+        self.assertEqual(sum(entry["action"] == "device_task.result_recorded" for entry in merged.json()["items"]), 1)
+
     def test_device_revoke_cuts_the_device_off_the_task_channel(self) -> None:
         self.set_license(self.tenant, 2)
         body = self.issue().json()
@@ -523,8 +626,10 @@ class DeviceTests(test_assistants.AssistantTests):
             channel = db.get(WorkbenchDevice, device_id)
             self.assertEqual((channel.status, channel.token_hash), ("revoked", None))
             cert = db.get(DeviceCertificate, device_id)
-            revoked_at, reported_at = device_service.aware(cert.revoked_at), device_service.aware(cert.disabled_reported_at)
-        # M6: revocation written, first refused handshake recorded (server stops issuing), both with times
+            self.assertIsNone(cert.disabled_reported_at)
+            revoked_at = device_service.aware(cert.revoked_at)
+        reported_at = device_service.aware(self.audits("device.handshake_rejected", result="failure")[-1].created_at)
+        # M6: measure server refusal independently of the desktop's receipt.
         stop_issuing = (reported_at - revoked_at).total_seconds()
         print(f"M6 evidence: revoked_at={revoked_at.isoformat()} first_refused_at={reported_at.isoformat()} stop_issuing={stop_issuing:.3f}s (P-01a <= 5s)")
         self.assertGreaterEqual(reported_at, revoked_at)
@@ -589,15 +694,18 @@ class DeviceTests(test_assistants.AssistantTests):
         # the associated audit records of the same revocation carry the same device and the same revocation time
         self.assertEqual(self.audits("device.revoked")[0].details["revoked_at"], revoked_at.isoformat())
         self.assertEqual(self.audits("device_task.device_revoked")[0].details["device_id"], str(device_id))
-        # the client-facing "disabled" signal: the first handshake after the revocation is refused and its time is recorded
         self.assertEqual(self.handshake(body["certificate_pem"]).status_code, 401)
-        with self.session_factory() as db:
-            reported_at = device_service.aware(db.get(DeviceCertificate, device_id).disabled_reported_at)
+        self.assertEqual(self.report_disabled(body, disabled_at=observed.isoformat()).status_code, 204)
+        receipt, = self.audits("device.disabled_reported")
+        self.assertEqual(receipt.details["device_id"], str(device_id))
+        self.assertEqual(receipt.details["revoked_at"], revoked_at.isoformat())
+        self.assertEqual(receipt.details["client_disabled_at"], observed.isoformat())
+        reported_at = datetime.fromisoformat(receipt.details["received_at"])
         rejected = [e for e in self.audits("device.handshake_rejected") if e.details.get("device_id") == str(device_id)]
         self.assertTrue(rejected and rejected[-1].details["code"] == "device.revoked")
         print(
             f"M6 evidence: revoked_at={revoked_at.isoformat()} channel_closed_at={closed_at.isoformat()} "
-            f"stop_seconds={details['stop_seconds']} (P-01a <= 5s) handshake_refused_at={reported_at.isoformat()}"
+            f"stop_seconds={details['stop_seconds']} (P-01a <= 5s) client_receipt_received_at={reported_at.isoformat()}"
         )
         self.assertGreaterEqual(reported_at, revoked_at)
 

@@ -4,6 +4,7 @@ from beework.api import (
     account,
     annotations,
     api_keys,
+    app_registry,
     approvals,
     assistant_checks,
     assistant_oc,
@@ -70,6 +71,7 @@ from beework.api import (
     traces,
     usage,
     webhooks,
+    workbench_policy,
     workbench_release,
 )
 from beework.deployment import require_billing, require_multi_tenant
@@ -81,6 +83,7 @@ for module in (
     account,
     annotations,
     api_keys,
+    app_registry,
     approvals,
     assistants,
     assistant_checks,
@@ -145,6 +148,7 @@ for module in (
     test_cases,
     usage,
     webhooks,
+    workbench_policy,
     workbench_release,
 ):
     if module in (platform_tenants, tenant_provisioning):

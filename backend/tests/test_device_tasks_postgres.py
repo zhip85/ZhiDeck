@@ -11,6 +11,8 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
 
 from beework import device_task_service as service
+from beework import workbench_policy
+from beework.api.common import lock_tenant
 from beework.errors import ApiError
 from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
 from beework.models.device_tasks import DeviceTask, DeviceTaskEvent, WorkbenchDevice
@@ -106,6 +108,38 @@ class DeviceTaskPostgresTests(unittest.TestCase):
         results = self.run_parallel(work, 6)
         self.assertTrue(all(r[0] == 'ok' for r in results), results)
         self.assertEqual(sorted(r[1] for r in results), [1, 2, 3, 4, 5, 6])
+
+    def test_concurrent_workbench_policy_writes_share_the_tenant_lock_and_version(self):
+        document = {
+            "allowed_directories": ["/work"],
+            "allowed_actions": ["file.read"],
+            "max_confirm_level": "L0",
+            "offline_allowed": False,
+        }
+        with self.factory.begin() as db:
+            lock_tenant(db, self.tenant_id)
+            workbench_policy.set_ceiling(
+                db, scope=str(self.tenant_id), document=document, actor_user_id=self.user_id,
+                actor_name="U", row_version=None, affected=[self.tenant_id],
+            )
+            workbench_policy.set_enterprise(
+                db, tenant_id=self.tenant_id, document=document, actor_user_id=self.user_id,
+                actor_name="U", row_version=None,
+            )
+
+        def work(db, _):
+            lock_tenant(db, self.tenant_id)
+            _, version, _ = workbench_policy.set_enterprise(
+                db, tenant_id=self.tenant_id, document=document, actor_user_id=self.user_id,
+                actor_name="U", row_version=1,
+            )
+            db.commit()
+            return version
+
+        results = self.run_parallel(work, 2)
+        self.assertCountEqual(results, [("ok", 2), ("error", 409, "conflict.stale")])
+        with self.factory() as db:
+            self.assertEqual(workbench_policy.current_version(db, self.tenant_id), 3)
 
     def test_the_same_result_with_different_seqs_is_accepted_once(self):
         task_id = self.delivered_task()

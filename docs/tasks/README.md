@@ -351,7 +351,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 
 | ID | 任务 | 依赖 | 外部条件 | 状态 | 负责人 | 期次 |
 |---|---|---|---|---|---|---|
-| [T-186](./T-186-wb-client-activation.md) | WB-01 客户端骨架与激活身份 | T-203/BC-01-A、T-203/BC-01-B、T-203/BC-01-E-MVP | 登录方式（OIDC 无服务端接口）、有效策略接口（待 BC-01-B）、本地 mTLS 环境待确认 | 开发中 | Claude（workbuddy/glm-5.4） | MVP；仅 Rust core 完成，闭环未打通，见任务文件第 3 轮「问题」 |
+| [T-186](./T-186-wb-client-activation.md) | WB-01 客户端骨架与激活身份 | T-203/BC-01-A、T-203/BC-01-B、T-203/BC-01-E-MVP | 企业 OIDC 依赖 T-091；P-01b 及 JA-04 联验待签收 | 返修中 | Codex（GPT-6） | 111d 对照 108 F-01～F-09 |
 | [T-186/REL-01](./T-186-wb-client-activation.md#子交付物登记) | 桌面首包 | T-186、T-203/BC-01-E-MVP、T-188/JA-01、T-203/JA-04 | MacBook Tauri 真机、签名与分发，发布和回退负责人待产品确认 | 待开发 | | MVP |
 | [T-187](./T-187-wb-assistant-conversation.md) | WB-02 助理会话 | T-187/SV-02 | Runtime 会话接口 | 待开发 | | MVP |
 | [T-187/SV-02](./T-187-wb-assistant-conversation.md#子交付物登记) | 服务端会话、确认与审计关联 | — | Runtime 会话接口；复用 T-143 会话与 T-022、T-161 审批基础，复用项不新增开工依赖 | 已完成 | | MVP；055/059 验收通过，已合入 main |
@@ -370,28 +370,28 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-194](./T-194-wb-audit-diagnostics.md) | WB-09 审计回传与诊断 | T-189/WB-04-A、T-187/SV-02 | — | 待开发 | | MVP 回传；V1 诊断 |
 | [T-195](./T-195-wb-team-view.md) | WB-10 团队视图（负责人） | T-203/BC-01-C | — | 待开发 | | V1 |
 | [T-196](./T-196-wb-settings-status.md) | WB-11 设置与状态页 | — | 原型 v6 的 WB-11 页面 ID 待产品确认 | 待开发 | | V1 |
-| [T-197](./T-197-wp-main-conversation.md) | WP-01 主会话改造 | T-197/WP-01-P、T-197/WP-01-M | 原型 v6 与推荐排序期望待产品确认 | 待开发 | | MVP |
-| [T-197/WP-01-P](./T-197-wp-main-conversation.md#子交付物登记) | 既有入口清单 | — | 旧路由逐项处置待产品确认 | 待开发 | | MVP |
-| [T-197/WP-01-M](./T-197-wp-main-conversation.md#子交付物登记) | 既有数据与兼容模式接续清单 | — | 既有门户接续基线 T-143、T-183 | 待开发 | | MVP |
+| [T-197](./T-197-wp-main-conversation.md) | WP-01 主会话改造 | T-197/WP-01-P、T-197/WP-01-M | 原型 v6 与推荐排序期望待产品确认 | 阻塞 | Codex（GPT-6） | 088-r5：前置盘点完成，待确认路由处置与主会话落点 |
+| [T-197/WP-01-P](./T-197-wp-main-conversation.md#wp-01-p-既有入口清单) | 既有入口清单 | — | 旧路由逐项处置待产品确认 | 阻塞 | Codex（GPT-6） | 已登记现有入口、候选处置及逐项用例 |
+| [T-197/WP-01-M](./T-197-wp-main-conversation.md#wp-01-m-既有数据与兼容模式接续清单) | 既有数据与兼容模式接续清单 | — | 既有门户接续基线 T-143、T-183 | 待验收 | Codex（GPT-6） | 清单待验收，升级样本实跑随 WP-01 |
 | [T-198](./T-198-wp-side-chat-tasks.md) | WP-02 旁聊与任务中心 Web 版 | T-187、T-188/SV-01、T-187/SV-02 | — | 待开发 | | MVP |
 | [T-199](./T-199-wp-confirmation-center.md) | WP-03 待确认中心（跨端确认） | T-187/SV-02 | — | 待开发 | | MVP |
 | [T-200](./T-200-wp-scene-execution-web.md) | WP-04 场景执行 Web 形态 | T-197、T-188/SV-01 | — | 待开发 | | MVP |
 | [T-201](./T-201-wp-devices-dispatch.md) | WP-05 我的设备与跨端派活 | T-188/SV-01 | — | 待开发 | | MVP |
 | [T-202](./T-202-wp-messages-settings.md) | WP-06 消息中心与设置 | — | 原型 v6 的 WP-06 页面 ID 待产品确认 | 待开发 | | V1 |
 | [T-203](./T-203-bc-three-tier-management.md) | BC-01 三层管理补全 | — | 见子项 | 待开发 | | MVP 基线；V1 完善 |
-| [T-203/BC-01-A](./T-203-bc-three-tier-management.md#子交付物登记) | 设备许可与签发 | — | — | 待开发 | | MVP |
-| [T-203/BC-01-B](./T-203-bc-three-tier-management.md#子交付物登记) | 有效策略与吊销 | — | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 | | MVP |
+| [T-203/BC-01-A](./T-203-bc-three-tier-management.md#子交付物登记) | 设备许可与签发 | — | devices:view/manage 授权范围待产品确认 | 已关闭（服务端收口） | AWS Quick（Balanced 模式） | MVP |
+| [T-203/BC-01-B](./T-203-bc-three-tier-management.md#子交付物登记) | 有效策略与吊销 | — | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 已合入 main | Claude Code（workbuddy/glm-5.4） | MVP；096b Copilot 验收通过高危 0，097a 合入 main（3384585） |
 | [T-203/BC-01-C](./T-203-bc-three-tier-management.md#子交付物登记) | 管理界面与审计隔离 | — | MVP 拆分范围待产品确认 | 待开发 | | MVP 基线；V1 完善 |
 | [T-203/BC-01-D](./T-203-bc-three-tier-management.md#子交付物登记) | 套餐与市场审核 | — | — | 待开发 | | V1 |
-| [T-203/BC-01-E-MVP](./T-203-bc-three-tier-management.md#子交付物登记) | 发布首包与最低版本配置 | — | — | 待开发 | | MVP |
+| [T-203/BC-01-E-MVP](./T-203-bc-three-tier-management.md#子交付物登记) | 发布首包与最低版本配置 | — | — | 已完成 | | MVP；055/059 复验通过，已合入 main |
 | [T-203/BC-01-E-V1](./T-203-bc-three-tier-management.md#子交付物登记) | 灰度范围配置 | T-203/BC-01-E-MVP | — | 待开发 | | V1 |
 | [T-203/JA-04](./T-203-bc-three-tier-management.md#子交付物登记) | 撤权与吊销联验 | T-186、T-189/WB-04-A、T-190、T-199、T-203/BC-01-A、T-203/BC-01-B | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 | | MVP |
 | [T-204](./T-204-bc-app-registration.md) | BC-02 应用注册框架 | — | 见子项 | 待开发 | | MVP |
-| [T-204/BC-02-A](./T-204-bc-app-registration.md#子交付物登记) | 应用条目与凭证 | — | — | 待开发 | | MVP |
+| [T-204/BC-02-A](./T-204-bc-app-registration.md#子交付物登记) | 应用条目与凭证 | — | — | 已完成 | AWS Quick（Balanced） | MVP；055/059 复验通过，已合入 main |
 | [T-204/BC-02-B](./T-204-bc-app-registration.md#子交付物登记) | 命名空间、计量、审计与数据边界 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/BC-02-C](./T-204-bc-app-registration.md#子交付物登记) | 控制台模块挂载 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/REL-02](./T-204-bc-app-registration.md#子交付物登记) | 控制台注册侧上线 | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 | | MVP |
-| [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | BeeWork × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D、T-205（仅停用用例） | TA-BE-04-A/S、TA-BE-06-A（操作记录查询接口）、REL-05（先签收）；试点续保包入口与所有者待产品确认 | 待开发 | | MVP |
+| [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | BeeWork × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（仅 AC-BC06-4 操作 ID 查询，不含 B9-3 审批）、T-205（仅停用用例） | TA-BE-04-A/S、TA-BE-06-A（操作记录查询接口）、REL-05（先签收）；试点续保包入口与所有者待产品确认 | 待开发 | | MVP |
 | [T-204/REL-03](./T-204-bc-app-registration.md#子交付物登记) | 两仓上线顺序 | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 | | MVP |
 | [T-205](./T-205-bc-partner-ops-org.md) | BC-03 合作应用 管理模块·运营与组织 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-01、TA-BE-06-A、TA-BE-08-D；FX-METRIC-1 期望待产品确认 | 待开发 | | MVP |
 | [T-205/JA-06](./T-205-bc-partner-ops-org.md#子交付物登记) | 三项指标端到端联验 | T-205 | TA-BE-02-R、TA-BE-03-A、TA-BE-08-A～D；FX-MATCH-1、FX-METRIC-1 期望待产品确认 | 待开发 | | MVP |
@@ -407,7 +407,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-208/BC-06-A](./T-208-bc-partner-reports-settings.md#子交付物登记) | 指标查询与使用分析 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-08-D；FX-METRIC-1 期望待产品确认 | 待开发 | | MVP |
 | [T-208/BC-06-B](./T-208-bc-partner-reports-settings.md#子交付物登记) | 应用设置 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-B 应用设置接口 | 待开发 | | MVP |
 | [T-208/BC-06-C](./T-208-bc-partner-reports-settings.md#子交付物登记) | 报表导出与团队对比 | T-204/BC-02-A、T-204/BC-02-C、T-208/BC-06-A | TA-BE-08-E；FX-METRIC-1 期望待产品确认 | 待开发 | | V1 |
-| [T-208/BC-06-D](./T-208-bc-partner-reports-settings.md#子交付物登记) | 审计与操作 ID 查询 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-A 操作记录查询接口、TA-BE-04 拦截记录；B9-3 审批对象待产品确认 | 待开发 | | MVP |
+| [T-208/BC-06-D](./T-208-bc-partner-reports-settings.md#子交付物登记) | 审计与操作 ID 查询 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-A 操作记录查询接口、TA-BE-04 拦截记录；B9-3 审批对象与审批人待产品确认（只影响 AC-BC06-5，不阻塞 AC-BC06-4 与 JA-05） | 待开发 | | MVP |
 
 ## 验收记录
 

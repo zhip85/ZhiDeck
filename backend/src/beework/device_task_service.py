@@ -19,10 +19,12 @@ from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from beework.api.common import lock_tenant
 from beework.api.conventions import ApiError
-from beework.models import AuditEvent, Membership, utc_now
+from beework.models import AuditEvent, Membership, User, utc_now
 from beework.models.cross_end import TaskAuditLink
 from beework.models.device_tasks import DeviceTask, DeviceTaskEvent, WorkbenchDevice
+from beework.models.devices import DeviceCertificate
 from beework.schemas.device_tasks import (
     DeviceEntry,
     DeviceEventRequest,
@@ -300,12 +302,8 @@ def authenticate_device(db: Session, token: str | None) -> WorkbenchDevice:
     device = db.scalar(select(WorkbenchDevice).where(WorkbenchDevice.token_hash == hash_token(token)))
     if device is None or device.status != "active":
         raise unauthorized
-    owner = db.scalar(
-        select(Membership.id).where(
-            Membership.tenant_id == device.tenant_id, Membership.user_id == device.user_id, Membership.status == "active"
-        )
-    )
-    if owner is None:
+    current = _current_grant(db, device.id)
+    if current is None or current.status != "active" or current.token_hash != device.token_hash:
         raise unauthorized
     return device
 
@@ -344,12 +342,21 @@ def _current_grant(db: Session, device_id: UUID):
                 Membership.tenant_id == WorkbenchDevice.tenant_id,
                 Membership.user_id == WorkbenchDevice.user_id,
                 Membership.status == "active",
+                User.id == Membership.user_id,
+                User.is_active.is_(True),
+            ),
+            ~exists().where(
+                DeviceCertificate.id == WorkbenchDevice.id,
+                DeviceCertificate.tenant_id == WorkbenchDevice.tenant_id,
+                (DeviceCertificate.status != "active") | (DeviceCertificate.not_after <= utc_now()),
             ),
         )
     ).one_or_none()
 
 
-def require_active_owner(db: Session, device: WorkbenchDevice) -> None:
+def require_active_owner(
+    db: Session, device: WorkbenchDevice, *, authenticated_token_hash: str | None = None,
+) -> None:
     """Re-check the current grant whenever a task is delivered or a result recorded (F01).
 
     The handshake check is not enough for a channel that stays open: a member suspended or removed afterwards, or a
@@ -357,7 +364,8 @@ def require_active_owner(db: Session, device: WorkbenchDevice) -> None:
     (possibly stale) device object.
     """
     row = _current_grant(db, device.id)
-    if row is None or row.status != "active":
+    token_hash = authenticated_token_hash if authenticated_token_hash is not None else device.token_hash
+    if row is None or row.status != "active" or row.token_hash != token_hash:
         raise ApiError(401, "device.unauthorized", "设备令牌缺失或已失效")
 
 
@@ -436,6 +444,7 @@ def submit_task(
             db, membership, 422, "device_task.confirm_level_denied", "确认级别 L3 的动作超出授权，不予派发",
             device_id=payload.device_id, kind=action.kind,
         )
+    lock_tenant(db, tenant_id)
     device = db.scalar(select(WorkbenchDevice).where(WorkbenchDevice.id == payload.device_id).with_for_update())
     if device is None or device.tenant_id != tenant_id:  # another tenant's device is indistinguishable from none
         _reject_submit(db, membership, 404, "device_task.device_not_found", "未找到指定设备", device_id=payload.device_id)
@@ -543,8 +552,22 @@ def expire_job(db: Session, _payload: dict) -> None:
     expire_due(db)
 
 
+def _dispatch_policy(db: Session, device: WorkbenchDevice) -> tuple[dict, int] | None:
+    from beework import workbench_policy
+
+    # The Workbench handshake only provisions certificate-backed devices.
+    certificate_id = db.scalar(select(DeviceCertificate.id).where(
+        DeviceCertificate.id == device.id, DeviceCertificate.tenant_id == device.tenant_id,
+    ))
+    if certificate_id is None:
+        return None
+    document, version, _ = workbench_policy.effective(db, device.tenant_id, device.id, device.user_id)
+    return document, version
+
+
 def deliver_pending(
-    db: Session, device: WorkbenchDevice, after_seq: int = 0, limit: int = 50, now: datetime | None = None
+    db: Session, device: WorkbenchDevice, after_seq: int = 0, limit: int = 50, now: datetime | None = None,
+    *, authenticated_token_hash: str | None = None,
 ) -> list[DispatchMessage]:
     """The unacknowledged downlink of a device, oldest first. ``after_seq`` is the device's last_ack_seq.
 
@@ -552,7 +575,8 @@ def deliver_pending(
     reconnect never opens another attempt. Expired tasks are not delivered.
     """
     now = now or utc_now()
-    require_active_owner(db, device)
+    lock_tenant(db, device.tenant_id)
+    require_active_owner(db, device, authenticated_token_hash=authenticated_token_hash)
     expire_due(db, now, device_id=device.id)
     rows = db.scalars(
         select(DeviceTask)
@@ -566,7 +590,17 @@ def deliver_pending(
         .limit(limit)
         .with_for_update()
     ).all()
+    from beework import workbench_policy
+
+    current = _dispatch_policy(db, device) if rows else None
+    messages = []
     for task in rows:
+        if current is not None:
+            document, version = current
+            reason = workbench_policy.allows(document, task.kind, task.params, task.confirm_level)
+            if reason is not None:
+                workbench_policy.close_for_policy(db, task, actor_user_id=None, version=version, reason=reason)
+                continue
         if task.status in WAITING:
             _move(task, "dispatched")
             task.dispatched_at = now
@@ -574,7 +608,7 @@ def deliver_pending(
                 db, task.tenant_id, device.user_id, "device_task.dispatched",
                 task_id=task.id, device_id=device.id, attempt=task.attempt, device_seq=task.device_seq, correlation_id=task.id,
             )
-    messages = [dispatch_message(task) for task in rows]
+        messages.append(dispatch_message(task))
     db.commit()
     return messages
 
@@ -593,7 +627,8 @@ def _reject_event(db: Session, device: WorkbenchDevice, task_id: UUID, body: Dev
 
 
 def record_event(
-    db: Session, device: WorkbenchDevice, task_id: UUID, body: DeviceEventRequest, now: datetime | None = None, *, _retried: bool = False
+    db: Session, device: WorkbenchDevice, task_id: UUID, body: DeviceEventRequest, now: datetime | None = None,
+    *, authenticated_token_hash: str | None = None, _retried: bool = False,
 ) -> EventAck:
     """Accept one event of the device. The returned acknowledgement is sent only after the commit.
 
@@ -603,7 +638,8 @@ def record_event(
     changes nothing; a different terminal is refused and logged.
     """
     now = now or utc_now()
-    require_active_owner(db, device)
+    lock_tenant(db, device.tenant_id)
+    require_active_owner(db, device, authenticated_token_hash=authenticated_token_hash)
     task = db.scalar(
         select(DeviceTask).where(DeviceTask.id == task_id, DeviceTask.tenant_id == device.tenant_id).with_for_update()
     )
@@ -651,6 +687,18 @@ def record_event(
             f"任务当前为「{STATES[task.status][0]}」，不接受该事件", task_status=task.status,
         )
 
+    if body.type == "started":
+        from beework import workbench_policy
+
+        current = _dispatch_policy(db, device)
+        if current is not None:
+            document, version = current
+            reason = workbench_policy.allows(document, task.kind, task.params, task.confirm_level)
+            if reason is not None:
+                workbench_policy.close_for_policy(db, task, actor_user_id=None, version=version, reason=reason)
+                db.commit()
+                raise ApiError(403, "device_task.policy_denied", "当前有效策略不允许执行该任务")
+
     is_result = body.type == "result"
     event = DeviceTaskEvent(
         tenant_id=task.tenant_id, task_id=task.id, attempt=body.attempt, seq=body.seq, type=body.type,
@@ -664,7 +712,7 @@ def record_event(
         db.rollback()
         if _retried:
             raise
-        return record_event(db, device, task_id, body, now, _retried=True)
+        return record_event(db, device, task_id, body, now, authenticated_token_hash=authenticated_token_hash, _retried=True)
 
     if target is not None:
         _move(task, target)

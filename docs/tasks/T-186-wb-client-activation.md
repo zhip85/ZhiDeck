@@ -121,3 +121,5 @@
   - 改动文件：workbench/src-tauri、workbench/ui、设备握手及通道 API、设备服务及相关请求响应与审计说明、设备定向用例、本任务记录。新增 POST /api/v1/device/disabled 和 POST /api/v1/device/tasks/{task_id}/confirmation。沿用现有设备证书与审计表，无迁移。
   - 验证：cargo test --locked 29 通过、0 失败。后端定向 120 项，114 通过、0 失败、6 项 PostgreSQL 用例因 Docker 权限及无隔离测试库跳过。Ruff 0.14.0 全后端通过。React TypeScript/Vite 构建与 Tauri debug 构建通过。Docker Compose 和 5173 在沙箱不可达，其中 curl 返回 000。未调用真实第三方引擎。
   - 分支与提交：以 task/T-186-wb01 的 dc84109 为基线。原工作区有未提交的 BC-01-B 改动，沙箱拒绝写入 .git/worktrees。返修保存在隔离副本与工作区可应用补丁，无新提交。
+
+> 合并说明（2026-12-06，合入 main）：本文件由 main 与 `task/T-203-bc01a` 两版合并而成。bc01a 侧版本包含 main 侧全部内容，另有「转入待办」（WB01-T1～T4）与第 2 轮完成情况记录；两版独有内容全部保留，重复段落去重后与 bc01a 侧一致。

@@ -58,8 +58,7 @@ https:// {
 	@device path /api/v1/devices/login /api/v1/devices/handshake /api/v1/device/*
 	handle @device {
 		reverse_proxy api:8000 {
-			header_up -X-Device-Cert
-			header_up -X-Device-Proxy-Token
+			# Set replaces inbound values; deleting here would remove the trusted values too.
 			header_up X-Device-Cert {http.request.tls.client.certificate_der_base64}
 			header_up X-Device-Proxy-Token {$DEVICE_PROXY_TOKEN}
 		}

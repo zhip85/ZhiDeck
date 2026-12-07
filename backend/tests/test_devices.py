@@ -281,6 +281,22 @@ class DeviceTests(test_assistants.AssistantTests):
 
     # -- AC-BC01A-2 (3.3 M3/M6): revoke -> old certificate refused ----------------------------------
 
+    def test_legacy_handshake_timestamp_does_not_swallow_the_first_ui_receipt(self):
+        self.set_license(self.tenant, 1)
+        cert = self.issue().json()
+        device_id = UUID(cert["id"])
+        self.assertEqual(self.call("POST", f"/devices/{device_id}/revoke", body={}).status_code, 200)
+        legacy_timestamp = datetime.now(UTC) - timedelta(seconds=2)
+        with self.session_factory.begin() as db:
+            db.get(DeviceCertificate, device_id).disabled_reported_at = legacy_timestamp
+        shown_at = datetime.now(UTC).isoformat()
+        self.assertEqual(self.report_disabled(cert, disabled_at=shown_at).status_code, 204)
+        self.assertEqual(self.report_disabled(cert).status_code, 204)
+        receipt, = self.audits("device.disabled_reported")
+        self.assertEqual(receipt.details["client_disabled_at"], shown_at)
+        self.assertGreater(datetime.fromisoformat(receipt.details["received_at"]), legacy_timestamp)
+        self.assertEqual(receipt.details["revoked_at"], self.audits("device.revoked")[0].details["revoked_at"])
+
     def test_device_revoke_refuses_the_old_certificate(self) -> None:
         self.set_license(self.tenant, 2)
         body = self.issue().json()
@@ -444,16 +460,27 @@ class DeviceTests(test_assistants.AssistantTests):
 
     # -- 055 A02: revoking the certificate revokes the task channel (3.3 M3) -----------------------------------------
 
+    def allow_delete_policy(self):
+        document = {
+            "allowed_directories": ["/work"], "allowed_actions": ["file.delete"],
+            "max_confirm_level": "L2", "offline_allowed": False,
+        }
+        ceiling = self.call("PUT", f"/platform/workbench/policy-ceilings/{self.tenant}", PLATFORM, {"document": document})
+        self.assertEqual(ceiling.status_code, 200, ceiling.text)
+        enterprise = self.call("PUT", "/workbench/policy", body={"document": document})
+        self.assertEqual(enterprise.status_code, 200, enterprise.text)
+
     def submit_task_for(self, device_id: UUID, key: str = "revoke-task-0001") -> UUID:
         with self.session_factory.begin() as db:
             membership = db.scalar(select(Membership).where(Membership.tenant_id == self.tenant, Membership.user_id == self.uid(ADMIN)))
             task, _ = device_task_service.submit_task(db, membership, TaskSubmitRequest(
-                device_id=device_id, action=TaskAction(kind="file.delete", params={"path": "work/sample.txt"}), confirm_level="L2",
+                device_id=device_id, action=TaskAction(kind="file.delete", params={"path": "/work/sample.txt"}), confirm_level="L2",
                 idempotency_key=key,
             ))
             return task.id
 
     def test_workbench_device_confirmation_is_bound_to_task_and_reaches_merged_audit(self):
+        self.allow_delete_policy()
         self.set_license(self.tenant, 2)
         cert = self.issue().json()
         other_device = self.issue(name="second").json()
@@ -466,7 +493,7 @@ class DeviceTests(test_assistants.AssistantTests):
         headers = self.channel_headers(token)
         task_id = self.submit_task_for(device_id)
         path = f"/api/v1/device/tasks/{task_id}"
-        action = {"kind": "file.delete", "params": {"path": "work/sample.txt"}}
+        action = {"kind": "file.delete", "params": {"path": "/work/sample.txt"}}
         payload = {"attempt": 1, "action": action}
 
         self.assertEqual(self.client.post(f"{path}/confirmation", json=payload).status_code, 401)
@@ -504,6 +531,23 @@ class DeviceTests(test_assistants.AssistantTests):
         stages = [entry["stage"] for entry in merged.json()["items"]]
         self.assertIn("confirmation_requested", stages)
         self.assertEqual(sum(entry["action"] == "device_task.result_recorded" for entry in merged.json()["items"]), 1)
+
+    def test_workbench_device_confirmation_denied_by_effective_policy(self):
+        self.set_license(self.tenant, 1)
+        cert = self.issue().json()
+        token = self.handshake(cert["certificate_pem"]).json()["channel_token"]
+        device_id = UUID(cert["id"])
+        task_id = self.submit_task_for(device_id)
+        refusal = self.client.post(
+            f"/api/v1/device/tasks/{task_id}/confirmation",
+            headers=self.channel_headers(token),
+            json={"attempt": 1, "action": {"kind": "file.delete", "params": {"path": "/work/sample.txt"}}},
+        )
+        self.assertEqual((refusal.status_code, refusal.json()["code"]), (403, "device_task.policy_denied"))
+        with self.session_factory() as db:
+            self.assertIsNone(db.scalar(select(CrossEndConfirmation).where(CrossEndConfirmation.task_id == task_id)))
+        audit = self.call("GET", f"/cross-end/tasks/{task_id}/audit").json()["items"]
+        self.assertTrue(any(entry["stage"] == "confirmation_request_rejected" for entry in audit))
 
     def test_device_revoke_cuts_the_device_off_the_task_channel(self) -> None:
         self.set_license(self.tenant, 2)

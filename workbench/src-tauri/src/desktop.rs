@@ -8,7 +8,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::{
     channel::{self, DeviceClient, DisabledReceipt, Handshake, PolicySnapshot},
     error::{WbError, WbFailure, WbResult},
-    executor::Cancellation,
+    executor::{Cancellation, Executor},
     identity::{ActivationState, CsrInfo, IdentityStore},
 };
 
@@ -16,9 +16,9 @@ use crate::{
 #[serde(tag = "screen", rename_all = "snake_case")]
 enum Screen {
     Activation { pending: bool },
-    Login,
+    Login { message: Option<String> },
     Connecting,
-    Ready { policy: Option<PolicySnapshot> },
+    Ready { policy: PolicySnapshot },
     Offline { message: String },
     Upgrade { min_version: String, upgrade_url: Option<String> },
     Disabled,
@@ -44,7 +44,7 @@ fn screen_for(store: &IdentityStore) -> WbResult<Screen> {
     Ok(match store.state()? {
         ActivationState::NotActivated => Screen::Activation { pending: false },
         ActivationState::Pending => Screen::Activation { pending: true },
-        ActivationState::Activated => Screen::Login,
+        ActivationState::Activated => Screen::Login { message: None },
     })
 }
 
@@ -72,25 +72,36 @@ fn install_certificate(desktop: State<'_, Desktop>, certificate: IssuedCertifica
     Ok(())
 }
 
-/// Entry point for the selected sign-in provider, once it returns a completed sign-in proof.
+/// Sign in through the device domain, then use its short-lived proof for mutual TLS.
 #[tauri::command]
-async fn connect(desktop: State<'_, Desktop>, origin: String, login_proof: String) -> Result<(), WbFailure> {
+async fn connect(
+    desktop: State<'_, Desktop>, origin: String, email: String, password: String, mfa_code: Option<String>,
+) -> Result<(), WbFailure> {
     let origin = channel::parse_origin(&origin).map_err(failure)?;
     let client = Arc::new(DeviceClient::new(origin, &desktop.store.lock()).map_err(failure)?);
     {
         let mut screen = desktop.screen.lock();
-        if !matches!(*screen, Screen::Login | Screen::Disabled | Screen::Upgrade { .. }) {
+        if !matches!(*screen, Screen::Login { .. } | Screen::Disabled | Screen::Upgrade { .. }) {
             return Err(failure(WbError::validation("设备连接已建立或正在建立")));
         }
         *screen = Screen::Connecting;
     }
-    match client.handshake(&login_proof).await {
+    let login = client.login(&email, &password, mfa_code.as_deref()).await;
+    drop((password, mfa_code));
+    let login_proof = match login {
+        Ok(proof) => proof,
+        Err(error) => {
+            *desktop.screen.lock() = Screen::Login { message: Some(error.to_string()) };
+            return Err(failure(error));
+        }
+    };
+    let handshake = client.handshake(&login_proof).await;
+    match handshake {
         Ok(Handshake::Allow { channel_token, .. }) => {
             let screen = desktop.screen.clone();
-            let cancellation = Cancellation::default();
             *desktop.receipt.lock() = Some(client.clone());
             tauri::async_runtime::spawn(async move {
-                monitor(client, channel_token, screen, cancellation).await;
+                supervise(client, login_proof, channel_token, screen, Arc::new(Executor::new())).await;
             });
             Ok(())
         }
@@ -104,42 +115,81 @@ async fn connect(desktop: State<'_, Desktop>, origin: String, login_proof: Strin
             Ok(())
         }
         Err(error) => {
-            *desktop.screen.lock() = Screen::Login;
+            *desktop.screen.lock() = Screen::Login { message: Some(error.to_string()) };
             Err(failure(error))
         }
     }
 }
 
-async fn monitor(client: Arc<DeviceClient>, token: String, screen: Arc<Mutex<Screen>>, cancellation: Cancellation) {
-    let polling = channel::poll_until_unauthorized(|| client.poll(&token), |result| {
-        *screen.lock() = match result {
-            Ok(policy) => Screen::Ready { policy },
-            Err(error) => Screen::Offline { message: error.to_string() },
-        };
-    });
-    let channel = async {
+async fn supervise(
+    client: Arc<DeviceClient>, login_proof: String, mut token: String, screen: Arc<Mutex<Screen>>, executor: Arc<Executor>,
+) {
+    loop {
+        let error = monitor(&client, &token, &screen, &executor).await;
+        if error.is_unauthorized() {
+            *screen.lock() = Screen::Disabled;
+            return;
+        }
+        // Discard the old grant before trying again; never poll or reconnect a socket with it.
+        token.clear();
+        *screen.lock() = Screen::Offline { message: error.to_string() };
         loop {
-            if client.wait_for_revocation(&token).await.is_ok() {
-                break;
-            }
             tokio::time::sleep(channel::POLL_INTERVAL).await;
-            if cancellation.cancelled() {
-                break;
+            match client.handshake(&login_proof).await {
+                Ok(Handshake::Allow { channel_token, .. }) => {
+                    token = channel_token;
+                    break;
+                }
+                Ok(Handshake::UpgradeRequired { min_version, upgrade_url }) => {
+                    *screen.lock() = Screen::Upgrade { min_version, upgrade_url };
+                    return;
+                }
+                Err(error) if error.code() == "device.revoked" => {
+                    *screen.lock() = Screen::Disabled;
+                    return;
+                }
+                Err(error) if error.code() == "wb.network" || error.status() >= 500 => continue,
+                Err(error) => {
+                    *screen.lock() = Screen::Login { message: Some(error.to_string()) };
+                    return;
+                }
             }
         }
+    }
+}
+
+async fn monitor(client: &DeviceClient, token: &str, screen: &Mutex<Screen>, executor: &Arc<Executor>) -> WbError {
+    let polling = async {
+        loop {
+            let policy = client.poll(token).await?;
+            *screen.lock() = Screen::Ready { policy };
+            tokio::time::sleep(channel::POLL_INTERVAL).await;
+        }
     };
-    tokio::pin!(channel);
-    let socket_signalled = tokio::select! {
-        _ = polling => false,
-        _ = &mut channel => true,
-        _ = crate::task_worker::run(&client, &token, &cancellation) => false,
+    let cancellation = Cancellation::default();
+    let socket = client.wait_for_revocation(token);
+    let worker = crate::task_worker::run(client, token, &cancellation, executor);
+    tokio::pin!(socket, worker);
+    let (result, socket_finished, worker_finished) = tokio::select! {
+        result = &mut socket => (result, true, false),
+        result = polling => (result, false, false),
+        result = &mut worker => (result, false, true),
     };
     cancellation.cancel();
-    *screen.lock() = Screen::Disabled;
-    // Give a channel already listening for the server close a chance to receive 4401 and record its audit.
-    if !socket_signalled {
-        let _ = tokio::time::timeout(Duration::from_secs(2), channel).await;
-    }
+    let error = result.expect_err("workers finish only on error until cancelled");
+    // Keep an already-polled socket alive briefly so the server can record its revocation close.
+    let audit_close = async {
+        if !socket_finished && error.is_unauthorized() {
+            let _ = tokio::time::timeout(Duration::from_secs(2), &mut socket).await;
+        }
+    };
+    let drain_worker = async {
+        if !worker_finished {
+            let _ = worker.await;
+        }
+    };
+    tokio::join!(drain_worker, audit_close);
+    error
 }
 
 #[tauri::command]
@@ -244,3 +294,7 @@ pub fn run() -> tauri::Result<()> {
         .invoke_handler(tauri::generate_handler![snapshot, create_request, install_certificate, connect, disabled_page_shown, open_download])
         .run(tauri::generate_context!())
 }
+
+#[cfg(test)]
+#[path = "desktop_e2e.rs"]
+mod e2e;

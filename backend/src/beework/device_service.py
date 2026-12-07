@@ -296,15 +296,23 @@ def report_disabled(db: Session, cert: x509.Certificate, device_id: UUID, disabl
         raise ApiError(401, 'device.cert_expired', '设备证书不在有效期内')
     if device.status != 'revoked':
         raise ApiError(403, 'device.not_revoked', '只有已吊销的设备可以上报停用')
-    if device.disabled_reported_at is None:
-        device.disabled_reported_at = now
-        db.add(AuditEvent(
-            tenant_id=device.tenant_id, actor_user_id=device.user_id, action='device.disabled_reported',
-            details={
-                'device_id': str(device.id), 'revoked_at': aware(device.revoked_at).isoformat(),
-                'client_disabled_at': disabled_at.isoformat(), 'received_at': now.isoformat(),
-            },
-        ))
+    # Older versions also set the timestamp on handshake refusal. Only a receipt audit proves the UI reported.
+    if device.disabled_reported_at is not None and db.scalar(
+        select(AuditEvent.id).where(
+            AuditEvent.tenant_id == device.tenant_id,
+            AuditEvent.action == 'device.disabled_reported',
+            AuditEvent.details['device_id'].as_string() == str(device.id),
+        ).limit(1)
+    ) is not None:
+        return
+    device.disabled_reported_at = now
+    db.add(AuditEvent(
+        tenant_id=device.tenant_id, actor_user_id=device.user_id, action='device.disabled_reported',
+        details={
+            'device_id': str(device.id), 'revoked_at': aware(device.revoked_at).isoformat(),
+            'client_disabled_at': disabled_at.isoformat(), 'received_at': now.isoformat(),
+        },
+    ))
     db.commit()
 
 

@@ -23,3 +23,8 @@ button:disabled { opacity: .65; cursor: wait; }
 dt { margin-top: .75rem; font-weight: 600; }
 dd { margin: .125rem 0 0; overflow-wrap: anywhere; }
 dd ul { margin: 0; padding-inline-start: 1.25rem; }
+
+.device-login { gap: .75rem; }
+.device-login label { display: grid; gap: .25rem; font-size: .75rem; }
+.device-login input, .device-login button { min-height: 36px; border-radius: 8px; font-size: .8125rem; }
+.device-login input { padding-block: .375rem; }

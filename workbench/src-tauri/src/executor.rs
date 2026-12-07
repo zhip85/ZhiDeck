@@ -62,15 +62,28 @@ pub struct Executed {
 }
 
 #[derive(Clone, Default)]
-pub struct Cancellation(Arc<AtomicBool>);
+pub struct Cancellation(Arc<CancellationState>);
+
+#[derive(Default)]
+struct CancellationState {
+    cancelled: AtomicBool,
+    wake_worker: tokio::sync::Notify,
+}
 
 impl Cancellation {
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Release);
+        self.0.cancelled.store(true, Ordering::Release);
+        self.0.wake_worker.notify_one();
     }
 
     pub fn cancelled(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.0.cancelled.load(Ordering::Acquire)
+    }
+
+    pub(crate) async fn wait(&self) {
+        if !self.cancelled() {
+            self.0.wake_worker.notified().await;
+        }
     }
 }
 
@@ -241,16 +254,16 @@ fn recovered(outcome: ExecutionOutcome) -> Executed {
     }
 }
 
-fn clip(bytes: &[u8]) -> String {
+fn clip(bytes: &[u8], total: u64) -> String {
     let text = String::from_utf8_lossy(bytes);
-    if text.len() <= OUTPUT_LIMIT {
+    if text.len() <= OUTPUT_LIMIT && total <= bytes.len() as u64 {
         return text.into_owned();
     }
-    let mut cut = OUTPUT_LIMIT;
+    let mut cut = OUTPUT_LIMIT.min(text.len());
     while !text.is_char_boundary(cut) {
         cut -= 1;
     }
-    format!("{}…（已截断，共 {} 字节）", &text[..cut], bytes.len())
+    format!("{}…（已截断，共 {total} 字节）", &text[..cut])
 }
 
 /// The action itself. Each arm returns ``(outcome, payload, reason)``.
@@ -263,8 +276,8 @@ fn run(action: &Action, cancellation: &Cancellation) -> (String, serde_json::Val
     let cwd = text("cwd").map(PathBuf::from);
     match action.kind.as_str() {
         "file.read" => match text("path") {
-            Some(path) => match fs::read(resolve(&cwd, path)) {
-                Ok(bytes) => ("success".into(), serde_json::json!({ "path": path, "content": clip(&bytes), "bytes": bytes.len() }), None),
+            Some(path) => match read_file(&resolve(&cwd, path), cancellation) {
+                Ok((preview, total)) => ("success".into(), serde_json::json!({ "path": path, "content": preview, "bytes": total }), None),
                 Err(error) => ("failed".into(), serde_json::json!({ "path": path }), Some(format!("读取文件失败：{error}"))),
             },
             None => ("failed".into(), serde_json::json!({}), Some("缺少 path".into())),
@@ -274,7 +287,7 @@ fn run(action: &Action, cancellation: &Cancellation) -> (String, serde_json::Val
                 return ("failed".into(), serde_json::json!({}), Some("缺少 path 或 content".into()));
             };
             let content = content.as_str().map(str::to_string).unwrap_or_else(|| content.to_string());
-            match write_file(&resolve(&cwd, path), content.as_bytes()) {
+            match write_file(&resolve(&cwd, path), content.as_bytes(), cancellation) {
                 Ok(()) => ("success".into(), serde_json::json!({ "path": path, "bytes": content.len() }), None),
                 Err(error) => ("failed".into(), serde_json::json!({ "path": path }), Some(format!("写入文件失败：{error}"))),
             }
@@ -352,7 +365,7 @@ fn run_command(
         file.rewind()?;
         let mut bytes = Vec::new();
         file.take((OUTPUT_LIMIT + 4) as u64).read_to_end(&mut bytes)?;
-        Ok(clip(&bytes))
+        Ok(clip(&bytes, file.metadata()?.len()))
     }
     Ok(Some((status, output(&mut stdout)?, output(&mut stderr)?)))
 }
@@ -365,18 +378,61 @@ fn resolve(cwd: &Option<PathBuf>, path: &str) -> PathBuf {
     }
 }
 
-fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn check_cancellation(cancellation: &Cancellation) -> std::io::Result<()> {
+    if cancellation.cancelled() {
+        return Err(std::io::Error::other("设备授权已失效，文件操作已中止"));
+    }
+    Ok(())
+}
+
+fn read_file(path: &Path, cancellation: &Cancellation) -> std::io::Result<(String, u64)> {
+    check_cancellation(cancellation)?;
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Reject pipes and devices without waiting for a peer to open them.
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let mut file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("只支持读取普通文件"));
+    }
+    let mut preview = Vec::with_capacity(OUTPUT_LIMIT + 4);
+    let mut total = 0;
+    let mut chunk = [0u8; 16 * 1024];
+    loop {
+        check_cancellation(cancellation)?;
+        let read = file.read(&mut chunk)?;
+        if read == 0 {
+            break;
+        }
+        total += read as u64;
+        let remaining = OUTPUT_LIMIT + 4 - preview.len();
+        preview.extend_from_slice(&chunk[..read.min(remaining)]);
+    }
+    Ok((clip(&preview, total), total))
+}
+
+fn write_file(path: &Path, bytes: &[u8], cancellation: &Cancellation) -> std::io::Result<()> {
+    check_cancellation(cancellation)?;
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
     let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o644);
+        options.mode(0o644).custom_flags(libc::O_NONBLOCK);
     }
     let mut file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("只支持写入普通文件"));
+    }
+    check_cancellation(cancellation)?;
+    file.set_len(0)?;
     file.write_all(bytes)?;
     file.sync_all()
 }

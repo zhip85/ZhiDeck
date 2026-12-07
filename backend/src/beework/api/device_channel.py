@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from beework import cross_end_service
+from beework import cross_end_service, workbench_policy
 from beework import device_task_service as service
 from beework.api.common import lock_tenant
 from beework.db import get_db
@@ -89,11 +89,22 @@ def task_confirmation(
     assert token is not None  # current_device authenticated this header
     token_hash = service.hash_token(token)
     lock_tenant(db, device.tenant_id)
-    if not service.channel_valid(db, device.id, token_hash):
-        raise ApiError(401, "device.unauthorized", "设备令牌缺失或已失效")
+    service.require_active_owner(db, device, authenticated_token_hash=token_hash)
     task = cross_end_service.ensure_task_owner(db, device.tenant_id, task_id, device.user_id)
     if task.device_id != device.id:
         raise ApiError(404, "device_task.not_found", "未找到指定任务")
+    policy = service.dispatch_policy(db, device)
+    if policy is not None:
+        document, version = policy
+        denial = workbench_policy.allows(document, task.kind, task.params, task.confirm_level)
+        if denial is not None:
+            cross_end_service.record_task_audit(
+                db, tenant_id=device.tenant_id, task_id=task_id, owner_user_id=device.user_id, actor_user_id=device.user_id,
+                source="workbench", stage="confirmation_request_rejected", attempt=body.attempt, result="failure",
+                extra={"reason": denial, "policy_version": str(version)},
+            )
+            db.commit()
+            raise ApiError(403, "device_task.policy_denied", "当前有效策略不允许为该任务申请确认")
     binding = dict(
         tenant_id=device.tenant_id, user_id=device.user_id, device_id=device.id, task_id=task_id,
         attempt=body.attempt, kind=body.action.kind, params=body.action.params, target=None,
@@ -105,8 +116,7 @@ def task_confirmation(
     if status == cross_end_service.APPROVED:
         # Creation can commit and release the tenant lock. Verify under a fresh lock and fresh grant.
         lock_tenant(db, device.tenant_id)
-        if not service.channel_valid(db, device.id, token_hash):
-            raise ApiError(401, "device.unauthorized", "设备令牌缺失或已失效")
+        service.require_active_owner(db, device, authenticated_token_hash=token_hash)
         db.refresh(confirmation)
         status = cross_end_service.effective_status(confirmation)
         if status == cross_end_service.APPROVED:

@@ -11,28 +11,34 @@ use crate::{
     policy::{self, EffectivePolicy, Voucher},
 };
 
-pub(crate) async fn run(client: &DeviceClient, token: &str, cancellation: &Cancellation) {
-    let executor = Arc::new(Executor::new());
-    loop {
-        if let Err(error) = poll(client, token, &executor, cancellation).await {
-            if error.is_unauthorized() {
-                return;
-            }
-            log::warn!("任务同步中断：{}", error.code());
+pub(crate) async fn run(
+    client: &DeviceClient, token: &str, cancellation: &Cancellation, executor: &Arc<Executor>,
+) -> WbResult<()> {
+    while !cancellation.cancelled() {
+        poll(client, token, executor, cancellation).await?;
+        tokio::select! {
+            biased;
+            _ = cancellation.wait() => return Ok(()),
+            _ = tokio::time::sleep(POLL_INTERVAL) => {}
         }
-        tokio::time::sleep(POLL_INTERVAL).await;
     }
+    Ok(())
 }
 
 async fn poll(client: &DeviceClient, token: &str, executor: &Arc<Executor>, cancellation: &Cancellation) -> WbResult<()> {
-    // Do not acknowledge dispatch or run work until the device domain supplies its current effective policy.
-    if client.policy(token).await?.is_none() {
-        return Ok(());
+    tokio::select! {
+        biased;
+        _ = cancellation.wait() => return Ok(()),
+        response = client.policy(token) => { response?; }
     }
     let mut cursor = 0;
     // Bound each cycle so that new submissions cannot delay the next policy polling indefinitely.
     for _ in 0..10 {
-        let batch = client.pending(token, cursor).await?;
+        let batch = tokio::select! {
+            biased;
+            _ = cancellation.wait() => return Ok(()),
+            response = client.pending(token, cursor) => response?,
+        };
         if batch.is_empty() {
             break;
         }
@@ -41,7 +47,7 @@ async fn poll(client: &DeviceClient, token: &str, executor: &Arc<Executor>, canc
             let result = process(client, token, dispatch, executor.clone(), cancellation.clone()).await;
             if let Err(error) = result {
                 // The service may close a task between delivery and the event write. Leave other tasks independent.
-                if !matches!(error.status(), 404 | 409) {
+                if !matches!(error.code(), "device_task.not_found" | "device_task.policy_denied") && error.status() != 409 {
                     return Err(error);
                 }
                 log::debug!("任务已变更：{}", error.code());
@@ -54,51 +60,84 @@ async fn poll(client: &DeviceClient, token: &str, executor: &Arc<Executor>, canc
 async fn process(
     client: &DeviceClient, token: &str, dispatch: Dispatch, executor: Arc<Executor>, cancellation: Cancellation,
 ) -> WbResult<()> {
+    let Some((effective, voucher)) = (tokio::select! {
+        biased;
+        _ = cancellation.wait() => return Ok(()),
+        prepared = prepare(client, token, &dispatch, &executor) => prepared?,
+    }) else {
+        return Ok(());
+    };
+
+    let task_id = dispatch.task_id.to_string();
+    let worker_cancellation = cancellation.clone();
+    let task = Arc::new(dispatch);
+    let input = task.clone();
+    // Always join this blocking job, including when the supervisor cancels the worker.
+    let executed = tokio::task::spawn_blocking(move || executor.execute_cancellable(
+        &task_id, input.attempt, &input.action, &input.confirm_level, &input.action_digest,
+        &effective, &[], voucher.as_ref(), unix_now(), &worker_cancellation,
+    )).await.map_err(|error| WbError::storage("读取执行结果", error))??;
+
+    let outcome = if executed.outcome == "rejected" { "failed" } else { &executed.outcome };
+    tokio::select! {
+        biased;
+        _ = cancellation.wait() => Ok(()),
+        response = report(client, token, &task, outcome, executed.payload, executed.reason) => response,
+    }
+}
+
+async fn prepare(
+    client: &DeviceClient, token: &str, dispatch: &Dispatch, executor: &Executor,
+) -> WbResult<Option<(EffectivePolicy, Option<Voucher>)>> {
     if dispatch.protocol_version != "1" {
         return Err(WbError::validation("设备任务协议版本不受支持"));
     }
-    let task_id = dispatch.task_id.to_string();
-    if let Some(known) = executor.recover(&task_id, dispatch.attempt, &dispatch.action_digest)? {
-        return report(client, token, &dispatch, &known.outcome, known.payload, known.reason).await;
+    if let Some(known) = executor.recover(&dispatch.task_id.to_string(), dispatch.attempt, &dispatch.action_digest)? {
+        report(client, token, dispatch, &known.outcome, known.payload, known.reason).await?;
+        return Ok(None);
     }
-    let Some(snapshot) = client.policy(token).await? else { return Ok(()) };
-    if !within_policy(&dispatch, &snapshot) {
-        return report(client, token, &dispatch, "rejected", json!({ "policy_version": snapshot.policy_version }), Some("动作不符合有效策略".into())).await;
+    let snapshot = client.policy(token).await?;
+    if !within_policy(dispatch, &snapshot) {
+        report(client, token, dispatch, "rejected", json!({ "policy_version": snapshot.policy_version }), Some("动作不符合有效策略".into())).await?;
+        return Ok(None);
     }
-
-    let voucher = if dispatch.confirm_level == "L2" {
-        let confirmation = client.confirmation(token, &dispatch).await?;
-        client.event(token, &dispatch, json!({
-            "type": "confirmation_required", "attempt": dispatch.attempt, "seq": 1,
-            "payload": {"confirmation_id": confirmation.confirmation_id},
-        })).await?;
-        match confirmation.status.as_str() {
-            "pending" => return Ok(()),
-            "approved" => Some(Voucher { valid: true, confirmation_id: confirmation.confirmation_id }),
-            _ => return report(client, token, &dispatch, "rejected", json!({}), Some("确认未获批准或已失效".into())).await,
-        }
-    } else { None };
 
     let effective = EffectivePolicy {
         policy_version: Some(snapshot.policy_version.to_string()),
         allowed_directories: snapshot.policy.allowed_directories,
         offline_allowed: false,
     };
-    let decision = policy::check(&dispatch.action, &dispatch.confirm_level, &effective, &[], voucher.as_ref());
-    if !decision.allowed {
-        return report(client, token, &dispatch, "rejected", json!({ "policy_version": decision.policy_version }), Some(decision.reason)).await;
+    let preliminary = policy::check(&dispatch.action, &dispatch.confirm_level, &effective, &[], None);
+    if !preliminary.allowed && preliminary.reason != "confirmation_required" {
+        report(client, token, dispatch, "rejected", json!({ "policy_version": preliminary.policy_version }),
+            Some(preliminary.reason)).await?;
+        return Ok(None);
     }
 
-    client.event(token, &dispatch, json!({ "type": "started", "attempt": dispatch.attempt, "seq": 2 })).await?;
-    let task = Arc::new(dispatch);
-    let input = task.clone();
-    let executed = tokio::task::spawn_blocking(move || executor.execute_cancellable(
-        &task_id, input.attempt, &input.action, &input.confirm_level, &input.action_digest,
-        &effective, &[], voucher.as_ref(), unix_now(), &cancellation,
-    )).await.map_err(|error| WbError::storage("读取执行结果", error))??;
+    let voucher = if dispatch.confirm_level == "L2" {
+        let confirmation = client.confirmation(token, dispatch).await?;
+        client.event(token, dispatch, json!({
+            "type": "confirmation_required", "attempt": dispatch.attempt, "seq": 1,
+            "payload": {"confirmation_id": confirmation.confirmation_id},
+        })).await?;
+        match confirmation.status.as_str() {
+            "pending" => return Ok(None),
+            "approved" => Some(Voucher { valid: true, confirmation_id: confirmation.confirmation_id }),
+            _ => {
+                report(client, token, dispatch, "rejected", json!({}), Some("确认未获批准或已失效".into())).await?;
+                return Ok(None);
+            }
+        }
+    } else { None };
 
-    let outcome = if executed.outcome == "rejected" { "failed" } else { &executed.outcome };
-    report(client, token, &task, outcome, executed.payload, executed.reason).await
+    let decision = policy::check(&dispatch.action, &dispatch.confirm_level, &effective, &[], voucher.as_ref());
+    if !decision.allowed {
+        report(client, token, dispatch, "rejected", json!({ "policy_version": decision.policy_version }), Some(decision.reason)).await?;
+        return Ok(None);
+    }
+
+    client.event(token, dispatch, json!({ "type": "started", "attempt": dispatch.attempt, "seq": 2 })).await?;
+    Ok(Some((effective, voucher)))
 }
 
 fn within_policy(dispatch: &Dispatch, snapshot: &PolicySnapshot) -> bool {

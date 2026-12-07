@@ -1,5 +1,5 @@
 //! Transport for the device domain. Only Rust can access the device key or channel token.
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -90,8 +90,12 @@ pub fn parse_origin(value: &str) -> WbResult<Url> {
 
 impl DeviceClient {
     pub fn new(origin: Url, store: &IdentityStore) -> WbResult<Self> {
-        let (identity, cert, key) = store.tls_identity()?;
         let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        Self::with_roots(origin, store, roots)
+    }
+
+    pub(crate) fn with_roots(origin: Url, store: &IdentityStore, roots: rustls::RootCertStore) -> WbResult<Self> {
+        let (identity, cert, key) = store.tls_identity()?;
         let tls = rustls::ClientConfig::builder()
             .with_root_certificates(roots).with_client_auth_cert(vec![cert], key)
             .map_err(|error| WbError::network("配置设备双向认证", error))?;
@@ -115,6 +119,18 @@ impl DeviceClient {
         url
     }
 
+    pub(crate) async fn login(&self, email: &str, password: &str, mfa_code: Option<&str>) -> WbResult<String> {
+        #[derive(Deserialize)]
+        struct Login {
+            login_ticket: String,
+        }
+        let response = checked(self.http.post(self.url("/api/v1/devices/login"))
+            .json(&serde_json::json!({
+                "email": email, "password": password, "mfa_code": mfa_code, "tenant_id": self.identity.tenant_id,
+            }))).await?;
+        Ok(decode::<Login>(response).await?.login_ticket)
+    }
+
     pub async fn handshake(&self, login_proof: &str) -> WbResult<Handshake> {
         let response = checked(self.http.post(self.url("/api/v1/devices/handshake"))
             .bearer_auth(login_proof)
@@ -130,19 +146,14 @@ impl DeviceClient {
         Ok(handshake)
     }
 
-    pub async fn poll(&self, token: &str) -> WbResult<Option<PolicySnapshot>> {
+    pub async fn poll(&self, token: &str) -> WbResult<PolicySnapshot> {
         checked(self.http.post(self.url("/api/v1/device/heartbeat")).bearer_auth(token)).await?;
         self.policy(token).await
     }
 
-    pub(crate) async fn policy(&self, token: &str) -> WbResult<Option<PolicySnapshot>> {
-        let response = checked(self.http.get(self.url("/api/v1/device/policy")).bearer_auth(token)).await;
-        let policy: PolicySnapshot = match response {
-            Ok(response) => decode(response).await?,
-            // BC-01-B is deployed independently. Heartbeat still detects an ended grant.
-            Err(error) if error.status() == 404 => return Ok(None),
-            Err(error) => return Err(error),
-        };
+    pub(crate) async fn policy(&self, token: &str) -> WbResult<PolicySnapshot> {
+        let response = checked(self.http.get(self.url("/api/v1/device/policy")).bearer_auth(token)).await?;
+        let policy: PolicySnapshot = decode(response).await?;
         if policy.device_id != self.identity.device_id || policy.tenant_id != self.identity.tenant_id
             || policy.user_id != self.identity.user_id
         {
@@ -151,7 +162,7 @@ impl DeviceClient {
         if policy.revoked {
             return Err(WbError::revoked("设备授权已失效"));
         }
-        Ok(Some(policy))
+        Ok(policy)
     }
 
     pub(crate) async fn pending(&self, token: &str, cursor: u64) -> WbResult<Vec<Dispatch>> {
@@ -194,7 +205,7 @@ impl DeviceClient {
         while let Some(message) = socket.next().await {
             if let Message::Close(Some(frame)) = message.map_err(socket_error)? {
                 if u16::from(frame.code) == UNAUTHORIZED_CLOSE {
-                    return Ok(());
+                    return Err(WbError::revoked("设备通道授权已失效"));
                 }
                 break;
             }
@@ -230,25 +241,9 @@ async fn decode<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> 
     response.json().await.map_err(|error| WbError::network("读取设备服务响应", error.without_url()))
 }
 
-pub async fn poll_until_unauthorized<T, F, Fut>(mut request: F, mut show: impl FnMut(WbResult<T>))
-where
-    F: FnMut() -> Fut,
-    Fut: Future<Output = WbResult<T>>,
-{
-    loop {
-        let response = request().await;
-        if response.as_ref().is_err_and(WbError::is_unauthorized) {
-            return;
-        }
-        show(response);
-        tokio::time::sleep(POLL_INTERVAL).await;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
 
     #[test]
     fn origin_rejects_plain_http_and_redirect_like_urls() {
@@ -268,18 +263,4 @@ mod tests {
         assert_eq!(error.code(), "device.unauthorized");
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn default_poll_stops_after_unauthorized() {
-        let start = tokio::time::Instant::now();
-        let calls = Mutex::new(Vec::new());
-        poll_until_unauthorized(|| async {
-            let mut calls = calls.lock().unwrap();
-            calls.push(start.elapsed());
-            if calls.len() == 3 { Err(WbError::revoked("fixture revoked")) } else { Ok(()) }
-        }, |_| {}).await;
-        assert_eq!(*calls.lock().unwrap(), [Duration::ZERO, POLL_INTERVAL, POLL_INTERVAL * 2]);
-        println!("default polling: requests at {:?}; stopped on 401 at {:?}", *calls.lock().unwrap(), start.elapsed());
-        tokio::time::advance(POLL_INTERVAL * 10).await;
-        assert_eq!(calls.lock().unwrap().len(), 3);
-    }
 }

@@ -15,10 +15,11 @@ type Policy = {
 }
 type Screen =
   | { screen: 'activation'; pending: boolean }
-  | { screen: 'login' | 'connecting' | 'disabled' }
+  | { screen: 'login'; message?: string }
+  | { screen: 'connecting' | 'disabled' }
   | { screen: 'offline'; message: string }
   | { screen: 'upgrade'; min_version: string; upgrade_url: string | null }
-  | { screen: 'ready'; policy: Policy | null }
+  | { screen: 'ready'; policy: Policy }
 
 type TauriWindow = Window & {
   __TAURI_INTERNALS__?: { invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T> }
@@ -91,11 +92,65 @@ function PolicyDetails({ snapshot }: { snapshot: Policy }) {
     <dt>{tr('策略版本', 'Policy version')}</dt><dd>{snapshot.policy_version}</dd>
     <dt>{tr('管理层级', 'Management tiers')}</dt><dd>{list(snapshot.mgmt_tiers)}</dd>
     <dt>{tr('允许的目录', 'Allowed directories')}</dt><dd>{list(policy.allowed_directories)}</dd>
-    <dt>{tr('允许的动作', 'Allowed actions')}</dt><dd>{list(policy.allowed_actions)}</dd>
+    <dt>{tr('允许的动作', 'Allowed actions')}</dt>
+    <dd>
+      {list(policy.allowed_actions)}
+      {policy.allowed_actions.includes('command.exec') && <p>{tr(
+        '此版本尚无法在授权目录内隔离运行远程命令，设备会拒绝此类任务。',
+        'This build rejects remote command tasks until it can confine them to the allowed directories.',
+      )}</p>}
+    </dd>
     <dt>{tr('最高确认级别', 'Maximum confirmation level')}</dt><dd>{policy.max_confirm_level}</dd>
     <dt>{tr('策略允许离线执行', 'Policy allows offline execution')}</dt>
     <dd>{policy.offline_allowed ? tr('是', 'Yes') : tr('否', 'No')}</dd>
   </dl>
+}
+
+function DeviceLogin({ connecting, message }: { connecting: boolean; message?: string }) {
+  const [origin, setOrigin] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const busy = connecting || submitting
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    setSubmitting(true)
+    setError('')
+    try {
+      await invoke('connect', { origin: origin.trim(), email: email.trim(), password, mfaCode: mfaCode.trim() || null })
+    } catch (error) {
+      setError(errorMessage(error))
+    } finally {
+      setPassword('')
+      setMfaCode('')
+      setSubmitting(false)
+    }
+  }
+
+  return <>
+    <h1 id="screen-title">{tr('登录 Workbench', 'Sign in to Workbench')}</h1>
+    <p>{tr('使用企业提供的设备服务地址和 BeeWork 账号登录。', 'Use the device service address provided by your organization and your BeeWork account.')}</p>
+    <form className="device-login" onSubmit={signIn} aria-busy={busy}>
+      <label>{tr('设备服务 HTTPS 地址', 'Device service HTTPS address')}
+        <input type="url" value={origin} onChange={event => setOrigin(event.target.value)} disabled={busy} required />
+      </label>
+      <label>{tr('企业邮箱', 'Work email')}
+        <input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} disabled={busy} required />
+      </label>
+      <label>{tr('密码', 'Password')}
+        <input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} disabled={busy} required />
+      </label>
+      <label>{tr('两步验证码（如已启用）', 'Two-step verification code (if enabled)')}
+        <input autoComplete="one-time-code" value={mfaCode} onChange={event => setMfaCode(event.target.value)} disabled={busy} />
+      </label>
+      {!busy && (error || message) && <p role="alert">{error || message}</p>}
+      <button type="submit" disabled={busy}>{busy ? tr('正在登录…', 'Signing in…') : tr('登录', 'Sign in')}</button>
+    </form>
+  </>
 }
 
 function App() {
@@ -149,13 +204,8 @@ function App() {
         </>
         : state.screen === 'ready' ? <>
           <h1 id="screen-title">{tr('设备授权范围', 'Device access')}</h1>
-          {state.policy ? <PolicyDetails snapshot={state.policy} /> : <p>{tr('设备服务尚未提供有效策略。', 'The device service has not supplied an effective policy.')}</p>}
-        </> : <>
-          <h1 id="screen-title">{state.screen === 'connecting' ? tr('正在验证设备', 'Verifying device') : tr('登录企业账号', 'Sign in with your organization')}</h1>
-          <p role="status">{state.screen === 'connecting'
-            ? tr('正在验证设备证书和账号授权。', 'Checking the certificate and account access.')
-            : tr('设备证书已安装。登录方式待企业配置。', 'The certificate is installed. Your organization must configure sign-in.')}</p>
-        </>}
+          <PolicyDetails snapshot={state.policy} />
+        </> : <DeviceLogin connecting={state.screen === 'connecting'} message={state.screen === 'login' ? state.message : undefined} />}
     </section>
   </main>
 }

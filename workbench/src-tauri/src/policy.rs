@@ -9,9 +9,8 @@
 //! 2. Confirmation level L3 is always refused. Confirmation level L2 needs a voucher the server verified for
 //!    exactly this task, attempt and action; without it nothing runs.
 //! 3. The target (working directory, file paths) is inside an allowed directory. The allowed directories are the
-//!    effective policy's allowed scope as the server reports it (BC-01-B); the server has not delivered a policy
-//!    yet, so until then the scope is the directory the member chose when activating this device, which the
-//!    employee can only narrow.
+//!    effective policy's allowed scope as the server reports it (BC-01-B). Remote commands remain denied
+//!    until a process sandbox can enforce that scope.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -23,7 +22,7 @@ pub const POLICY_SOURCE_LOCAL: &str = "local_fallback";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct EffectivePolicy {
-    /// Version of the server's policy this client last saw. ``None`` until the server delivers one (BC-01-B).
+    /// Version delivered by the server for channel actions. Standalone callers may supply a local scope.
     pub policy_version: Option<String>,
     /// Directories local file and command actions may touch.
     pub allowed_directories: Vec<String>,
@@ -91,9 +90,11 @@ pub fn check(
     if !matches!(confirm_level, "L0" | "L1" | "L2") {
         return decision(false, "confirmation_level_not_allowed");
     }
-    if source == POLICY_SOURCE_SERVER && (directories.is_empty()
-        || (action.kind == "command.exec" && action.params.get("cwd").and_then(serde_json::Value::as_str).is_none()))
-    {
+    // Cwd and argv cannot constrain what an arbitrary executable opens.
+    if source == POLICY_SOURCE_SERVER && action.kind == "command.exec" {
+        return decision(false, "command_scope_unenforceable");
+    }
+    if source == POLICY_SOURCE_SERVER && directories.is_empty() {
         return decision(false, "server_directory_scope_required");
     }
     if !matches!(action.kind.as_str(), "file.read" | "file.write" | "file.delete" | "command.exec") {
@@ -238,6 +239,22 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let decision = check(&action("file.read", "/etc/hosts".into()), "L0", &EffectivePolicy::default(), &scope(&dir), None);
         assert_eq!(decision.reason, "target_outside_allowlist:path");
+    }
+
+    #[test]
+    fn remote_commands_cannot_run_even_with_a_voucher_and_an_allowed_working_directory() {
+        let directory = tempfile::tempdir().unwrap();
+        let policy = EffectivePolicy {
+            policy_version: Some("7".into()),
+            allowed_directories: vec![directory.path().display().to_string()],
+            ..Default::default()
+        };
+        let voucher = Voucher { valid: true, confirmation_id: "c1".into() };
+        for argv in [json!(["/bin/cat", "/etc/hosts"]), json!(["./tool", "local.txt"])] {
+            let action = Action { kind: "command.exec".into(), params: json!({ "cwd": directory.path(), "argv": argv }) };
+            let decision = check(&action, "L2", &policy, &[], Some(&voucher));
+            assert_eq!((decision.allowed, decision.reason.as_str()), (false, "command_scope_unenforceable"));
+        }
     }
 
     #[test]

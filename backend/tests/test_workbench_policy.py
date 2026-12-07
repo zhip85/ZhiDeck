@@ -262,7 +262,7 @@ class WorkbenchPolicyTests(test_devices.DeviceTests):
         for path in ("/device/policy", "/device/offline-grants"):
             refused = self.device_get(path, token)  # M3: the old channel token opens nothing any more
             self.assertEqual((refused.status_code, refused.json()["code"]), (401, "device.unauthorized"))
-        self.assertEqual(self.handshake(pem).status_code, 401)
+        self.assertEqual(self.handshake(pem, email=EMPLOYEE).status_code, 401)
         log = self.changes()
         self.assertEqual(log.status_code, 200)
         self.assertEqual([event["mgmt_tier"] for event in log.json()["items"]], ["L2", "L1"])  # newest first
@@ -350,7 +350,7 @@ class WorkbenchPolicyTests(test_devices.DeviceTests):
         with self.session_factory() as db:
             self.assertIsNotNone(db.get(OfflineGrant, UUID(grant["id"])).revoked_at)
         self.assertEqual(self.audits("policy.offline_grant_revoked")[-1].details["reason"], "device_revoked")
-        self.assertEqual(self.handshake(pem).status_code, 401)
+        self.assertEqual(self.handshake(pem, email=EMPLOYEE).status_code, 401)
 
     # -- AC-BC01B-3: the revocation cascade, authority withdrawn from above -------------------------------------------
 

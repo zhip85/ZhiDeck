@@ -1016,3 +1016,10 @@
 - 验证：Ruff 通过；PostgreSQL 全量 2128 项通过（含新增部署、路由 404、单租户 bootstrap、自定义域名、stdio、内网白名单测试）；`helm lint` 与 `helm template` 通过；Caddyfile.prod 由 Caddy 2.8.4 `validate` 通过；前端 `tsc`、oxlint、build、i18n:check、test:renderer 通过。`style:check` 仍报 `App.css` 5 处既有 px 字号；未在本次改动范围。
 - 未完成 / 阻塞：本机 Docker 凭据助手无法拉取基础镜像（keychain 不可访问），本轮 `compose.prod` 冒烟未重新执行；本机无 kind / k3d，Helm 安装冒烟未执行；真实集群、正式域名和真实证书未验收。Helm chart 已通过模板渲染，但集群验收需在有镜像仓库凭据的环境补做。
 - 收尾（2026-12-04）：第 8 轮验收（026）通过，高危清零；任务状态为已完成（代码与本地验证完成，环境验收转新任务）。上一条所列环境验收项（kind / k3d `helm install` 冒烟、`Caddyfile.prod` 正式域名与真实证书、amd64 镜像、`check_prod_compose.sh` 干净环境复跑、单租户真实部署冒烟、真实 DNS 的 CNAME + TXT 全流程、Leo 浏览器人工验收）已转入 **T-185**（`docs/tasks/T-185-deployment-verification.md`），状态：待环境。这些项目未验证，不宣称通过。
+
+
+### T-186 / WB-01 Workbench 客户端（2026-12-07，111d 返修，阻塞）
+
+- `task/T-186-wb01` 已合入 main 的 0104/0105 与正式策略。在 Tauri/React 窗口接入设备域密码及 MFA 登录、mTLS 握手和授权范围展示。强制 SSO 仍依赖暂缓的 T-091。
+- Rust 在旧授权失效后停止请求，等待在途任务退出后切停用态。断网后重新双认证。暂拒设备通道的任意命令，待 WB-04-A 提供可强制目录边界的执行沙箱。设备确认事务保留租户锁，旧客户端数据仍可提交首次 UI 回执。
+- 证据：真实 Caddy mTLS、旧令牌策略 401、9 次默认轮询请求且停用后 5.25 秒未续发。在途文件任务终止，Rust 状态切换距吊销 0.953 秒。断网吊销后恢复的首个请求为握手，返回 401。Rust 29 项、真实 mTLS 集成 2 个场景、PostgreSQL 定向 163 项通过。首次全量 2355 项中 2352 通过，全量中的 3 个失败项已修正并在 6 项追加复验中通过。原生 GUI 启动被自动审批拒绝，实际绘制及停用回执链路、JA-04 和 P-01b 待签收。逐项验收见 [T-186 第 5 轮](./tasks/T-186-wb-client-activation.md#第-5-轮)。

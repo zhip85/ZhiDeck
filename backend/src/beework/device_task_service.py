@@ -552,7 +552,7 @@ def expire_job(db: Session, _payload: dict) -> None:
     expire_due(db)
 
 
-def _dispatch_policy(db: Session, device: WorkbenchDevice) -> tuple[dict, int] | None:
+def dispatch_policy(db: Session, device: WorkbenchDevice) -> tuple[dict, int] | None:
     from beework import workbench_policy
 
     # The Workbench handshake only provisions certificate-backed devices.
@@ -592,7 +592,7 @@ def deliver_pending(
     ).all()
     from beework import workbench_policy
 
-    current = _dispatch_policy(db, device) if rows else None
+    current = dispatch_policy(db, device) if rows else None
     messages = []
     for task in rows:
         if current is not None:
@@ -690,7 +690,7 @@ def record_event(
     if body.type == "started":
         from beework import workbench_policy
 
-        current = _dispatch_policy(db, device)
+        current = dispatch_policy(db, device)
         if current is not None:
             document, version = current
             reason = workbench_policy.allows(document, task.kind, task.params, task.confirm_level)

@@ -8,6 +8,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Thread
+from unittest import mock
 from uuid import uuid4
 
 from cryptography import x509
@@ -15,14 +16,19 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from sqlalchemy import create_engine, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
+from beework import cross_end_service, device_task_service, workbench_policy
 from beework import device_service as devices
 from beework.api.common import lock_tenant
+from beework.api.device_channel import task_confirmation
 from beework.errors import ApiError
 from beework.models import Base, Membership, Organization, Tenant, User
+from beework.models.cross_end import CrossEndConfirmation
 from beework.models.device_tasks import WorkbenchDevice
 from beework.models.devices import DeviceCertificate, DeviceLicense
+from beework.schemas.device_tasks import DeviceConfirmationRequest, TaskSubmitRequest
 
 P_01A_SECONDS = 5.0
 
@@ -91,6 +97,66 @@ class DeviceHandshakeRevokePostgresTests(unittest.TestCase):
         with self.factory() as db:
             row = db.get(WorkbenchDevice, self.device_id)
             return row.status, row.token_hash
+
+    def test_confirmation_keeps_the_tenant_lock_during_creation_and_voucher_verification(self):
+        action = {"kind": "file.delete", "params": {"path": "/work/sample.txt"}}
+        document = {
+            "allowed_directories": ["/work"], "allowed_actions": ["file.delete"],
+            "max_confirm_level": "L2", "offline_allowed": False,
+        }
+        with self.factory() as db:
+            lock_tenant(db, self.tenant_id)
+            workbench_policy.set_ceiling(
+                db, scope=str(self.tenant_id), document=document, actor_user_id=self.user_id,
+                actor_name="test", row_version=None, affected=[self.tenant_id],
+            )
+            workbench_policy.set_enterprise(
+                db, tenant_id=self.tenant_id, document=document, actor_user_id=self.user_id,
+                actor_name="test", row_version=None,
+            )
+            membership = db.scalar(select(Membership).where(
+                Membership.tenant_id == self.tenant_id, Membership.user_id == self.user_id,
+            ))
+            task, _ = device_task_service.submit_task(db, membership, TaskSubmitRequest(
+                device_id=self.device_id, action=action, confirm_level="L2", idempotency_key="lock-check-0001",
+            ))
+            task_id = task.id
+
+        def checked(fn):
+            def assert_locked(*args, **kwargs):
+                with self.factory() as parallel:
+                    parallel.execute(text("SET LOCAL lock_timeout = '100ms'"))
+                    with self.assertRaises(OperationalError) as locked:
+                        lock_tenant(parallel, self.tenant_id)
+                    self.assertEqual(locked.exception.orig.sqlstate, "55P03")
+                return fn(*args, **kwargs)
+            return assert_locked
+
+        def request():
+            with self.factory() as db:
+                device = device_task_service.authenticate_device(db, self.first_token)
+                return task_confirmation(
+                    task_id, DeviceConfirmationRequest(attempt=1, action=action),
+                    authorization=f"Bearer {self.first_token}", device=device, db=db,
+                )
+
+        with mock.patch.object(cross_end_service, "create_confirmation", side_effect=checked(cross_end_service.create_confirmation)):
+            pending = request()
+        self.assertEqual(pending.status, "pending")
+        with self.factory() as db:
+            cross_end_service.decide(
+                db, tenant_id=self.tenant_id, user_id=self.user_id, confirmation_id=pending.confirmation_id,
+                approve=True, source="portal",
+            )
+        with mock.patch.object(cross_end_service, "verify_voucher", side_effect=checked(cross_end_service.verify_voucher)):
+            self.assertEqual(request().status, "approved")
+        with self.factory() as db:
+            self.revoke(db)
+            db.commit()
+            self.assertEqual(db.get(CrossEndConfirmation, pending.confirmation_id).status, "revoked")
+        with self.assertRaises(ApiError) as refused:
+            request()
+        self.assertEqual(refused.exception.status_code, 401)
 
     def test_a_handshake_started_before_the_revocation_commits_is_refused_after_it(self):
         self.assertIsNotNone(self.channel()[1])

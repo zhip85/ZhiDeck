@@ -1,0 +1,7 @@
+{
+  "candidates": [
+    { "rank": 1, "card": { "id": "C1", "execution": "cloud", "title": "Cloud scenario", "app_id": "00000000-0000-4000-8000-000000000001" } },
+    { "rank": 0, "card": { "id": "C2", "execution": "local", "action": "file.read" } }
+  ],
+  "expected_order": ["C2", "C1"]
+}

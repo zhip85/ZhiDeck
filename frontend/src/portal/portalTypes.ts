@@ -13,6 +13,7 @@ export type PortalConfig = {
   personal_memory: boolean
   task_notifications: boolean
   delisted_history: 'readonly' | 'hidden'
+  default_agent_mode?: 'builtin' | 'legacy_assistant'
   default_agent_ready?: boolean
   default_agent_icon?: string
   default_agent_name?: string
@@ -34,7 +35,7 @@ export type PortalAppEntry = { id: string; name: string; description: string; ca
 export type PortalResourceEntry = { id: string; name: string; description: string; kind: string; app_id: string | null }
 export type PortalConversation = {
   id: string; title: string; app_id: string | null; app_name: string | null; project_id: string | null
-  pinned: boolean; last_active_at: string; readonly: boolean
+  pinned: boolean; last_active_at: string; readonly: boolean; readonly_reason?: string | null
 }
 export type PortalProject = { id: string; name: string; description: string; conversation_count: number; updated_at: string; last_used_at: string | null }
 export type PortalAttachmentEntry = { id: string; filename: string; format: 'pdf' | 'docx' | 'txt' | 'markdown'; size_bytes: number }

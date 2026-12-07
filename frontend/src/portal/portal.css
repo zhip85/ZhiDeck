@@ -203,3 +203,8 @@
 .portal-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .portal-suggestions button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .portal-suggestions button:hover:not(:disabled) { background: var(--brand-soft, #eef3ee); }
+
+
+button.portal-nav-link { width: 100%; border: 0; font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: left; }
+.portal-sidebar-search { display: grid; gap: 8px; min-width: 0; }
+.portal-sidebar-search input { width: 100%; min-width: 0; }

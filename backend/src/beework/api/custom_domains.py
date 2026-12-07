@@ -232,11 +232,11 @@ def remove_custom_domain(
 
 @router.get("/public/custom-domain/context", include_in_schema=False)
 def custom_domain_context(request: Request, db: Session = Depends(get_db)) -> Response:
-    """The SPA asks this on boot so a white-label host opens the right tenant without a workspace switch."""
+    """Return the SPA's white-label tenant context, or JSON null when the host has no active binding."""
     host = host_of_header(request.headers.get("host"))
     tenant_id = active_tenant_for_host(db, host)
     if tenant_id is None:
-        return Response(status_code=404)
+        return JSONResponse(None)
     return JSONResponse({"tenant_id": str(tenant_id), "domain": host or ""})
 
 

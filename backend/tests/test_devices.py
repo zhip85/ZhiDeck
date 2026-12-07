@@ -1,6 +1,7 @@
 """T-203/BC-01-A: device licence quota, certificate issuing / revoking, handshake — success, validation, 403, cross-tenant 404."""
 
 import base64
+import threading
 import unittest
 from datetime import UTC, datetime, timedelta
 from unittest import mock
@@ -10,6 +11,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
@@ -562,15 +564,33 @@ class DeviceTests(test_assistants.AssistantTests):
         body = self.issue().json()
         device_id = UUID(body["id"])
         token = self.handshake(body["certificate_pem"]).json()["channel_token"]
-        self.client.cookies.clear()
+        # Establish the admin session before the channel starts using the SQLite fixture.
+        admin_headers = self.login(ADMIN)
+        finished = threading.Event()
+
+        async def watched_channel(scope, receive, send):
+            try:
+                await test_assistants.app(scope, receive, send)
+            finally:
+                finished.set()
+
+        # As in settled_channel, use a separate client and wait for ASGI cleanup before Starlette cancels the task.
+        channel_client = TestClient(watched_channel)
         with mock.patch.object(device_channel, "PUSH_POLL_SECONDS", 0.05):
-            with self.client.websocket_connect("/api/v1/device/channel", headers=self.channel_headers(token)) as ws:
-                ws.send_json({"type": "sync", "last_ack_seq": 0})
-                self.assertEqual(ws.receive_json()["type"], "sync.complete")
-                self.assertEqual(self.call("POST", f"/devices/{body['id']}/revoke", body={"reason": "lost"}).status_code, 200)
-                with self.assertRaises(WebSocketDisconnect) as closed:
-                    ws.receive_json()
-                observed = datetime.now(UTC)
+            with channel_client.websocket_connect("/api/v1/device/channel", headers=self.channel_headers(token)) as ws:
+                try:
+                    ws.send_json({"type": "sync", "last_ack_seq": 0})
+                    self.assertEqual(ws.receive_json()["type"], "sync.complete")
+                    response = self.client.post(
+                        f"/api/v1/devices/{device_id}/revoke", json={"reason": "lost"}, headers=admin_headers
+                    )
+                    self.assertEqual(response.status_code, 200, response.text)
+                    with self.assertRaises(WebSocketDisconnect) as closed:
+                        ws.receive_json()
+                    observed = datetime.now(UTC)
+                finally:
+                    ws.close()
+                    self.assertTrue(finished.wait(10), "the channel did not finish after the device disconnected")
         self.assertEqual(closed.exception.code, 4401)
         with self.session_factory() as db:
             revoked_at = device_service.aware(db.get(DeviceCertificate, device_id).revoked_at)

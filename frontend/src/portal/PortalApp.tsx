@@ -45,6 +45,7 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
   const [error, setError] = useState('')
   const [drawer, setDrawer] = useState(false)
   const [menu, setMenu] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [apps, setApps] = useState<PortalAppEntry[]>([])
   const [resources, setResources] = useState<PortalResourceEntry[]>([])
@@ -94,7 +95,7 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
     setSeat(result)
   }
 
-  useEffect(() => { setDrawer(false); setMenu(false) }, [location.pathname])
+  useEffect(() => { setDrawer(false); setMenu(false) }, [location.key])
   useEffect(() => {
     if (!menu) return
     const close = (event: MouseEvent) => { if (!menuRef.current?.contains(event.target as Node)) setMenu(false) }
@@ -147,11 +148,12 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
         </div>
         <nav aria-label={name} className="portal-nav">
           <NavLink className={({ isActive }) => `portal-nav-link portal-nav-new${isActive ? ' active' : ''}`} end to="/portal"><MessageSquarePlus size={16} />{t('newChat')}</NavLink>
-          {config.nav_search && <NavLink className={link} to="/portal/search"><Search size={16} />{t('search')}</NavLink>}
+          {config.nav_search && <button aria-controls={searchOpen ? 'portal-sidebar-search' : undefined} aria-expanded={searchOpen} className={`portal-nav-link${searchOpen ? ' active' : ''}`} onClick={() => setSearchOpen((open) => !open)} type="button"><Search size={16} />{t('search')}</button>}
           {config.nav_projects && <NavLink className={link} to="/portal/projects"><FolderKanban size={16} />{t('projects')}</NavLink>}
           {config.nav_app_library && <NavLink className={link} to="/portal/apps"><LayoutGrid size={16} />{t('apps')}</NavLink>}
         </nav>
         <div className="portal-history">
+          {config.nav_search && searchOpen && <PortalSearch />}
           {groups.every((group) => group.items.length === 0) ? <span>{t('noneYet')}</span> : groups.filter((group) => group.items.length > 0).map((group) => (
             <div className="portal-history-group" key={group.key}>
               <small>{group.label}</small>
@@ -183,9 +185,9 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
           </p>
         )}
         <Routes>
-          <Route path="/portal" element={<PortalChat key="new" />} />
+          <Route path="/portal" element={<PortalChat key={location.key} />} />
           <Route path="/portal/c/:conversationId" element={<ConversationRoute />} />
-          {config.nav_search && <Route path="/portal/search" element={<PortalSearch />} />}
+          <Route path="/portal/search" element={<Navigate replace to="/portal" />} />
           {config.nav_projects && <Route path="/portal/projects" element={<PortalProjects />} />}
           {config.nav_projects && <Route path="/portal/projects/:projectId" element={<PortalProjectDetail />} />}
           {config.nav_app_library && <Route path="/portal/apps" element={<PortalLibrary />} />}

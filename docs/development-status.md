@@ -434,6 +434,12 @@
 - 顺带修复一个线程安全问题：图节点跑在 LangGraph 线程池里，原先取消检查会和主线程共用同一个 Session；现在节点内一律用自己的短会话。
 - 已知限制：见任务文件“遗留问题”。
 
+### 记忆抽取 JSON 修复（T-112，等待集成验证）
+
+- 抽取和纠错请求单独使用 JSON mode、低温与输出预算，按结束原因和结构校验决定是否纠错。通过校验后才进入既有写入流程。失败日志只记录元数据与失败类别。
+- 本地验证通过：`test_memory.py` 40 项、`test_worker.py` 18 项、`test_runtime.py` 28 项、`test_portal_profile.py` 14 项、Ruff 0.14.0。HTTP 模拟传输验证了抽取与比对请求参数的隔离。
+- 未验（沙箱限制）：Docker、PostgreSQL、真实 LiteLLM 主备模型与 Worker 冒烟。详见 [T-112 完成记录](./tasks/T-112-memory-extract-json.md#完成记录)。
+
 ### 助理发布与不可变版本（T-024a，已验收）
 
 - 表 `assistant_versions`（迁移 0021）：`snapshot` 含完整草稿配置、基础信息和冻结的运行时 DSL；ORM 层禁止 UPDATE，PostgreSQL 触发器 `trg_assistant_versions_immutable` 拒绝 UPDATE（DELETE 保留，便于租户/助理清除时级联）。版本号 vX.Y（首次 1.0，之后 1.1、1.2…）。

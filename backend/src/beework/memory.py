@@ -13,7 +13,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, NoReturn, Protocol
 from uuid import UUID
 
 from langchain_core.language_models import BaseChatModel
@@ -403,41 +403,21 @@ def _extraction_text(content: str | list[str | dict]) -> str:
     return "".join(parts)
 
 
-def _extraction_object(raw: str) -> dict[str, Any]:
-    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw.strip(), flags=re.IGNORECASE | re.DOTALL)
-    for candidate in (raw, fence[1]) if fence else (raw,):
-        try:
-            value = json.loads(candidate)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(value, dict):
-            return value
-        raise _ExtractionFailure("invalid_json")
+def _reject_json_constant(_constant: str) -> NoReturn:
+    raise _ExtractionFailure("invalid_json")
 
-    # Skip complete JSON values as a unit, so nested objects cannot be mistaken for separate replies.
-    decoder = json.JSONDecoder()
-    found = None
-    pos = 0
-    opening = re.compile(r"[\[{]")
-    while match := opening.search(raw, pos):
-        pos = match.start() + 1
-        try:
-            value, pos = decoder.raw_decode(raw, match.start())
-        except json.JSONDecodeError as exc:
-            # A malformed JSON container may contain complete child objects. Never recover those.
-            rest = raw[pos:].lstrip()
-            starts_like_json = rest.startswith('"') if match[0] == "{" else rest.startswith(('"', "{", "["))
-            if not rest or starts_like_json:
-                truncated = not raw[exc.pos:].strip() or exc.msg == "Unterminated string starting at"
-                raise _ExtractionFailure("truncated" if truncated else "invalid_json") from None
-            continue
-        if isinstance(value, dict):
-            if found is not None:
-                raise _ExtractionFailure("multiple_objects")
-            found = value
-    if found is None:
+
+def _extraction_object(raw: str) -> dict[str, Any]:
+    try:
+        value = json.loads(raw, parse_constant=_reject_json_constant)
+    except json.JSONDecodeError as exc:
+        truncated = raw.lstrip().startswith("{") and (
+            not raw[exc.pos:].strip() or exc.msg == "Unterminated string starting at"
+        )
+        raise _ExtractionFailure("truncated" if truncated else "invalid_json") from None
+    if not isinstance(value, dict):
         raise _ExtractionFailure("invalid_json")
-    return found
+    return value
 
 
 def _validate_extraction(answer: AIMessage, text: str) -> _Extraction:

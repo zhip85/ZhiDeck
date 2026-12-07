@@ -476,8 +476,6 @@ class MemoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.extract(conversation_id, ScriptedChat(chunks=["sorry, no JSON here"]))
         self.assertEqual(self.rows(), [])
-        tolerant = ScriptedChat(chunks=['Sure! ```json\n{"session_summary": "fine"}\n```'])
-        self.assertEqual(self.extract(conversation_id, tolerant)["session"], 1)
 
     def test_extraction_reads_only_text_from_response_blocks(self) -> None:
         llm = _Sequence([AIMessage(content=[
@@ -489,19 +487,38 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual([r.content for r in self.rows()], ["tea chat"])
         self.assertEqual(len(llm.requests), 1)
 
-    def test_extraction_recovers_a_unique_object_from_prose(self) -> None:
-        llm = _Sequence(['Result: {"profile":[{"text":"uses {braces}"}]}. Done.'])
+    def test_extraction_accepts_a_complete_object_with_nested_entries(self) -> None:
+        llm = _Sequence([' \n{"profile":[{"text":"uses {braces}"}]}\n'])
         self.assertEqual(self.extract(self.ended_conversation(), llm)["profile"], 1)
         self.assertEqual([r.content for r in self.rows()], ["uses {braces}"])
+        self.assertEqual(len(llm.requests), 1)
 
-    def test_multiple_extraction_objects_are_rejected(self) -> None:
+    def test_extraction_rejects_responses_that_are_not_single_json_objects(self) -> None:
         for response in (
             '{"profile": []}{"session_summary": "extra"}',
-            '```json\n{"profile": []}\n```\n{"session_summary":"extra"}',
+            '```json\n{"profile": []}\n```',
+            'Result: {"profile": []}. Done.',
+            '[{"session_summary": "nested object"}]',
+            '{"session_summary": NaN, "session_summary": "duplicate key"}',
         ):
-            with self.subTest(response=response), self.assertRaisesRegex(ValueError, "multiple_objects"):
+            with self.subTest(response=response), self.assertRaisesRegex(ValueError, "invalid_json"):
                 self.extract(self.ended_conversation(), _Sequence([response]))
         self.assertEqual(self.rows(), [])
+
+    def test_malformed_outer_object_triggers_correction_before_writing(self) -> None:
+        llm = _Sequence([
+            '{wrapper: {"session_summary":"Synthetic summary"}}',
+            '{"profile":[{"text":"Synthetic profile"}],"session_summary":"Corrected summary"}',
+        ])
+        with self.assertLogs(mem.logger, "WARNING") as logs:
+            written = self.extract(self.ended_conversation(), llm)
+        self.assertIn("category=invalid_json", logs.output[0])
+        first, correction = (request[0] for request in llm.requests)
+        self.assertEqual(first[1], correction[1])
+        self.assertIn("字段和类型", correction[0][1])
+        self.assertEqual(written["session"], 1)
+        self.assertEqual([r.content for r in self.rows(file="session")], ["Corrected summary"])
+        self.assertEqual([r.content for r in self.rows(file="profile")], ["Synthetic profile"])
 
     def test_a_truncated_outer_object_cannot_be_recovered_from_a_complete_child(self) -> None:
         llm = _Sequence(['{"user_memory": [{"type":"history", "text":"one complete entry"}]'])

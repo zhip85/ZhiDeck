@@ -144,6 +144,7 @@ class PortalMeConfig(BaseModel):
     personal_memory: bool
     task_notifications: bool
     delisted_history: DelistedHistory
+    default_agent_mode: Literal["builtin", "legacy_assistant"] = "builtin"
     default_agent_ready: bool = True
     default_agent_icon: str = "sparkles"
     default_agent_name: str = "企业 AI"

@@ -4,12 +4,18 @@ import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, select
 
 import beework.api  # noqa: F401  (initialize API before schema imports)
 import test_portal_chat
 from beework.api import portal_main
+from beework.models import AuditEvent
+from beework.models.assistants import Assistant
+from beework.models.conversations import Conversation
 from beework.models.portal import PortalApp
+from beework.models.runtime import Run
 from beework.schemas.portal_main import CloudCapabilityCard, LocalCapabilityCard
 
 URL = "/api/v1/portal/me/capability-cards"
@@ -39,7 +45,113 @@ class PortalMainTests(test_portal_chat.PortalChatTests):
         self.assertEqual(self.client.get(URL, headers=foreign).json()["items"], [])
 
 
+    def stream_turn(self, headers, **body):
+        return self.client.post("/api/v1/portal/me/chat", json={"stream": True, **body}, headers=headers)
+
+    def stream_frames(self, reply):
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertTrue(reply.headers["content-type"].startswith("text/event-stream"))
+        return [
+            (frame.splitlines()[0].removeprefix("event: "), json.loads(frame.split("data: ", 1)[1]))
+            for frame in reply.text.split("\n\n") if frame.startswith("event: ")
+        ]
+
+    def test_legacy_project_session_resumes_with_same_id_version_and_attachment(self):
+        self.assertEqual(self.set_default_agent(self.assistant_id), 200)
+        headers = self.emp()
+        project = self.project(headers, name="WP-01 Existing project").json()
+        legacy = self.ask_without_an_app(headers, "WP-01 Existing history", project_id=project["id"]).json()
+        recent = self.ask_without_an_app(headers, "WP-01 Recent history").json()
+        sid = legacy["conversation_id"]
+        self.assertEqual(self.patch(headers, sid, pinned=True).status_code, 200)
+        with self.clean_scanner():
+            uploaded = self.upload_attachment(headers)
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        attachment = uploaded.json()
+        turn = {"message": "Continue legacy", "conversation_id": sid, "attachment_ids": [attachment["id"]], "client_message_id": "wp01-legacy-0001"}
+
+        first = self.stream_frames(self.stream_turn(headers, **turn))
+        replay = self.stream_frames(self.stream_turn(headers, **turn))
+        self.assertEqual(first[0], replay[0])
+        self.assertEqual(first[0][1]["conversation_id"], sid)
+        self.assertEqual(first[-1][0], "done")
+        self.assertEqual(first[-1], replay[-1])
+        changed = self.stream_turn(headers, **{**turn, "attachment_ids": []})
+        self.assertEqual((changed.status_code, changed.json()["code"]), (409, "cross_end.idempotency_conflict"))
+
+        old_run_id, new_run_id = UUID(legacy["run_id"]), UUID(first[0][1]["run_id"])
+        with self.session_factory() as db:
+            old_run, new_run = db.get(Run, old_run_id), db.get(Run, new_run_id)
+            conversation = db.get(Conversation, UUID(sid))
+            self.assertEqual(conversation.portal_agent_snapshot["kind"], "legacy_assistant")
+            self.assertEqual((new_run.assistant_id, new_run.version_id), (UUID(self.assistant_id), old_run.version_id))
+            self.assertEqual(new_run.id, new_run_id)
+            self.assertEqual(db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action == "cross_end.message_sent")), 1)
+        portal = self.client.get(f"/api/v1/portal/me/conversations/{sid}/messages", headers=headers).json()
+        cross_end = self.client.get(f"/api/v1/cross-end/sessions/{sid}/messages", headers=headers).json()
+        self.assertEqual(cross_end["session_id"], sid)
+        self.assertEqual([m["id"] for m in portal["messages"]], [m["id"] for m in cross_end["messages"]])
+        self.assertEqual(len(portal["messages"]), 4)
+        self.assertEqual(portal["messages"][2]["attachments"][0]["id"], attachment["id"])
+        self.assertEqual(portal["conversation"]["project_id"], project["id"])
+        self.assertTrue(portal["conversation"]["pinned"])
+        listed = self.conversations(headers)
+        self.assertEqual({item["id"] for item in listed["items"]}, {sid, recent["conversation_id"]})
+        self.assertEqual([item["id"] for item in self.conversations(headers, q="Existing history")["items"]], [sid])
+        details = self.client.get(f"/api/v1/portal/me/projects/{project['id']}", headers=headers).json()
+        self.assertEqual(details["id"], project["id"])
+
+    def test_legacy_failures_keep_history_and_do_not_switch_agent(self):
+        self.assertEqual(self.set_default_agent(self.assistant_id), 200)
+        headers = self.emp()
+        original = self.ask_without_an_app(headers, "Legacy history").json()
+        sid = original["conversation_id"]
+        history_url = f"/api/v1/portal/me/conversations/{sid}/messages"
+        with self.session_factory() as db:
+            snapshot = db.get(Conversation, UUID(sid)).portal_agent_snapshot
+        for replacement, reason in ((None, "legacy_origin_unknown"), ({"kind": "legacy_assistant"}, "legacy_version_unknown")):
+            with self.session_factory.begin() as db:
+                db.get(Conversation, UUID(sid)).portal_agent_snapshot = replacement
+            failure = self.stream_turn(headers, conversation_id=sid, client_message_id="wp01-missing-map", message="Continue")
+            self.assertEqual((failure.status_code, failure.json()["code"]), (409, f"portal.{reason}"))
+            history = self.client.get(history_url, headers=headers).json()
+            self.assertEqual((len(history["messages"]), history["conversation"]["readonly_reason"]), (2, reason))
+
+        with self.session_factory.begin() as db:
+            db.get(Conversation, UUID(sid)).portal_agent_snapshot = snapshot
+        failure_turn = {"conversation_id": sid, "client_message_id": "wp01-failed-call", "message": "Provider failure"}
+        with patch("beework.runtime.executor.gateway_llm", return_value=test_portal_chat.test_open_api.ScriptedChat(error=RuntimeError("provider offline"))):
+            failed = self.stream_frames(self.stream_turn(headers, **failure_turn))
+            replay = self.stream_frames(self.stream_turn(headers, **failure_turn))
+        self.assertEqual(failed[0], replay[0])
+        self.assertEqual((failed[-1][0], replay[-1][0]), ("error", "error"))
+        history = self.client.get(history_url, headers=headers).json()
+        self.assertEqual([m["content"] for m in history["messages"] if m["role"] == "user"], ["Legacy history", "Provider failure"])
+
+        with self.session_factory.begin() as db:
+            db.get(Assistant, UUID(self.assistant_id)).status = "disabled"
+        unavailable = self.stream_turn(headers, conversation_id=sid, client_message_id="wp01-disabled", message="Continue")
+        self.assertEqual((unavailable.status_code, unavailable.json()["code"]), (409, "assistant_disabled"))
+        self.assertEqual(self.client.get(history_url, headers=headers).json()["messages"], history["messages"])
+        config = self.client.get("/api/v1/portal/me/config", headers=headers).json()
+        self.assertEqual((config["default_agent_mode"], config["default_agent_ready"]), ("legacy_assistant", False))
+
+    def test_keyed_portal_stream_enforces_validation_csrf_and_session_scope(self):
+        headers = self.emp()
+        sid = self.send(headers, "Private session").json()["conversation_id"]
+        turn = {"message": "Continue", "conversation_id": sid, "client_message_id": "wp01-private-0001"}
+        self.assertEqual(self.stream_turn(headers, **{**turn, "client_message_id": "short"}).status_code, 422)
+        self.assertEqual(self.stream_turn({"X-Tenant-ID": headers["X-Tenant-ID"]}, **turn).status_code, 403)
+        self.assertEqual(self.stream_turn(self.emp("emp2"), **turn).status_code, 404)
+        self.assertEqual(self.stream_turn(self.login("empforeign", self.ids["other"]), **turn).status_code, 404)
+        self.assertEqual(self.stream_turn(self.emp(), **{**turn, "conversation_id": str(uuid4())}).status_code, 404)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(PortalMainTests(name) for name in (
-        "test_fx_wp_card_1", "test_cards_only_include_apps_available_to_the_portal_employee",
+        "test_fx_wp_card_1",
+        "test_cards_only_include_apps_available_to_the_portal_employee",
+        "test_legacy_project_session_resumes_with_same_id_version_and_attachment",
+        "test_legacy_failures_keep_history_and_do_not_switch_agent",
+        "test_keyed_portal_stream_enforces_validation_csrf_and_session_scope",
     ))

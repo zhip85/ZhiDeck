@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
+from beework.schemas.cross_end import ClientKey
 from beework.schemas.portal_attachments import PortalAttachmentEntry
 
 
@@ -47,6 +48,7 @@ class ChatRequest(BaseModel):
     project_id: UUID | None = None  # only for a new conversation
     attachment_ids: list[UUID] = Field(default_factory=list, max_length=5)
     stream: bool = True
+    client_message_id: ClientKey | None = None
 
     @field_validator("message")
     @classmethod
@@ -87,6 +89,7 @@ class ConversationEntry(BaseModel):
     project_id: UUID | None
     pinned: bool
     last_active_at: datetime
+    readonly_reason: str | None = None
     readonly: bool  # the app was delisted or its source is gone: history stays, new messages do not
 
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router-dom'
 import PortalChat from '../../portal/PortalChat'
 import { PortalCapabilityCardList } from './PortalCapabilityCards'
 import type { CapabilityCard } from './PortalCapabilityCards'
@@ -15,6 +16,7 @@ type Device = { id: string; name: string; online: boolean }
 type Confirmation = { id: string; task_id: string; action_kind: string; summary: string; expires_at: string }
 type Session = { session_id: string; title: string }
 type Panel = 'dispatch' | 'tasks' | 'confirmations' | 'sideChat'
+type DispatchAttempt = { body: string; key: string; pending: boolean }
 
 function usePortalRead<T>(path: string | null, revision: number) {
   const { request } = usePortal()
@@ -41,35 +43,22 @@ function ReadState<T>({ response, retry, children }: {
   return children(response.data)
 }
 
-function DispatchForm({ onSubmitted }: { onSubmitted: (task: Task) => void }) {
+function DispatchForm({ onDispatch, sending }: { onDispatch: (device: string, path: string) => Promise<void>; sending: boolean }) {
   const { t } = useTranslation('portalApp')
-  const { request } = usePortal()
   const [revision, setRevision] = useState(0)
   const devices = usePortalRead<{ items: Device[] }>(taskPath + '/devices', revision)
   const [device, setDevice] = useState('')
   const [path, setPath] = useState('')
-  const pending = useRef(false)
-  const lastSubmission = useRef<{ body: string; key: string } | null>(null)
-  const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current || !device || !path.trim()) return
-    pending.current = true
-    setSending(true)
+    if (sending || !device || !path.trim()) return
     setError('')
-    const payload = { device_id: device, action: { kind: 'file.read', params: { path: path.trim() } }, confirm_level: 'L0', source: 'portal' }
-    const body = JSON.stringify(payload)
-    if (lastSubmission.current?.body !== body) lastSubmission.current = { body, key: crypto.randomUUID() }
     try {
-      const result = await request<Task>(taskPath, { method: 'POST', body: JSON.stringify({ ...payload, idempotency_key: lastSubmission.current.key }) })
-      onSubmitted(result)
+      await onDispatch(device, path.trim())
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t('main.dispatchFailed'))
-    } finally {
-      pending.current = false
-      setSending(false)
     }
   }
 
@@ -95,10 +84,17 @@ function DispatchForm({ onSubmitted }: { onSubmitted: (task: Task) => void }) {
 
 export default function PortalMainConversation({ conversationId }: { conversationId?: string }) {
   const { t, i18n } = useTranslation('portalApp')
-  const { conversations } = usePortal()
-  const [sideSessionId, setSideSessionId] = useState<string>()
+  const { state } = useLocation()
+  const initialError = conversationId && typeof state?.portalSendError === 'string' ? state.portalSendError : undefined
+  const { conversations, request } = usePortal()
+  const [sideSession, setSideSession] = useState<{ id: string; error?: string }>()
+  const sideSessionId = sideSession?.id
   const [panel, setPanel] = useState<Panel | null>(null)
+  const panelHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (panel) panelHeading.current?.focus() }, [panel])
   const [taskId, setTaskId] = useState('')
+  const lastSubmission = useRef<DispatchAttempt | null>(null)
+  const [dispatching, setDispatching] = useState(false)
   const [revision, setRevision] = useState(0)
   const refresh = () => setRevision((value) => value + 1)
   const cards = usePortalRead<{ items: CapabilityCard[] }>(conversationId ? null : '/api/v1/portal/me/capability-cards', revision)
@@ -108,9 +104,28 @@ export default function PortalMainConversation({ conversationId }: { conversatio
   const task = usePortalRead<Task>(panel === 'tasks' && taskId ? `${taskPath}/${taskId}` : null, revision)
   const tools: Panel[] = ['dispatch', 'sideChat', 'tasks', 'confirmations']
 
+  async function dispatch(device: string, path: string) {
+    if (lastSubmission.current?.pending) return
+    const payload = { device_id: device, action: { kind: 'file.read', params: { path } }, confirm_level: 'L0', source: 'portal' }
+    const body = JSON.stringify(payload)
+    const key = lastSubmission.current?.body === body ? lastSubmission.current.key : crypto.randomUUID()
+    lastSubmission.current = { body, key, pending: true }
+    setDispatching(true)
+    try {
+      const task = await request<Task>(taskPath, { method: 'POST', body: JSON.stringify({ ...payload, idempotency_key: key }) })
+      lastSubmission.current = null
+      setTaskId(task.id)
+      setPanel('tasks')
+      refresh()
+    } finally {
+      if (lastSubmission.current) lastSubmission.current.pending = false
+      setDispatching(false)
+    }
+  }
+
   return (
     <div className="portal-workspace">
-      <PortalChat conversationId={conversationId} mainConversation>
+      <PortalChat conversationId={conversationId} initialError={initialError} mainConversation>
         <section className="panel portal-work-section" aria-labelledby="portal-brief-title">
           <div className="portal-work-heading">
             <h2 id="portal-brief-title">{t('main.brief')}</h2>
@@ -139,19 +154,19 @@ export default function PortalMainConversation({ conversationId }: { conversatio
       </PortalChat>
       <aside aria-label={t('main.tools')} className="portal-work-tools">
         <div className="portal-work-actions">
-          {tools.map((name) => <button aria-controls={panel === name ? 'portal-work-tool' : undefined} aria-expanded={panel === name} className="secondary-button" key={name} onClick={() => setPanel((current) => current === name ? null : name)} type="button">{t(`main.${name}`)}</button>)}
+          {tools.map((name) => <button aria-controls={panel === name ? 'portal-work-tool' : undefined} aria-expanded={panel === name} className="secondary-button" id={`portal-work-action-${name}`} key={name} onClick={() => setPanel((current) => current === name ? null : name)} type="button">{t(`main.${name}`)}</button>)}
         </div>
         {panel && <section className="panel portal-work-section" id="portal-work-tool">
           <div className="portal-work-heading">
-            <h2>{t(`main.${panel}`)}</h2>
-            <button className="text-button" onClick={() => setPanel(null)} type="button">{t('main.close')}</button>
+            <h2 ref={panelHeading} tabIndex={-1}>{t(`main.${panel}`)}</h2>
+            <button className="text-button" onClick={() => { document.getElementById(`portal-work-action-${panel}`)?.focus(); setPanel(null) }} type="button">{t('main.close')}</button>
           </div>
-          {panel === 'dispatch' && <DispatchForm onSubmitted={(result) => { setTaskId(result.id); setPanel('tasks'); refresh() }} />}
+          {panel === 'dispatch' && <DispatchForm onDispatch={dispatch} sending={dispatching} />}
           {panel === 'sideChat' && <>
             <ReadState response={sessions} retry={refresh}>
               {({ items }) => (
                 <label className="portal-side-session">{t('main.sideSession')}
-                  <select onChange={(event) => setSideSessionId(event.target.value || undefined)} value={sideSessionId ?? ''}>
+                  <select onChange={(event) => setSideSession(event.target.value ? { id: event.target.value } : undefined)} value={sideSessionId ?? ''}>
                     <option value="">{t('newChat')}</option>
                     {items.filter((item) => conversations.some((existing) => existing.id === item.session_id)).map((item) => (
                       <option key={item.session_id} value={item.session_id}>{item.title || t('newChat')}</option>
@@ -160,7 +175,7 @@ export default function PortalMainConversation({ conversationId }: { conversatio
                 </label>
               )}
             </ReadState>
-            <PortalChat conversationId={sideSessionId} key={sideSessionId ?? 'side-new'} onConversationStarted={(id) => { setSideSessionId(id); refresh() }} />
+            <PortalChat conversationId={sideSessionId} initialError={sideSession?.error} key={sideSessionId ?? 'side-new'} onConversationStarted={(id, error) => { setSideSession({ id, error }); refresh() }} />
           </>}
           {panel === 'tasks' && <>
             <button className="text-button" onClick={refresh} type="button">{t('main.refresh')}</button>

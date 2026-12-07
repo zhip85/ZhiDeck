@@ -12,7 +12,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import false, func, select
 from sqlalchemy.orm import Session
 
 from beework import portal_attachments, portal_service
@@ -82,10 +82,10 @@ def _end_user(db: Session, membership: Membership) -> EndUser | None:
 
 def _own_conversations(db: Session, membership: Membership):
     end_user = _end_user(db, membership)
-    owner = end_user.id if end_user is not None else None
+    owner = Conversation.end_user_id == end_user.id if end_user is not None else false()
     return select(Conversation).where(
         Conversation.tenant_id == membership.tenant_id, Conversation.source == "portal",
-        Conversation.end_user_id == owner, Conversation.deleted_at.is_(None),
+        owner, Conversation.deleted_at.is_(None),
     )
 
 
@@ -102,11 +102,20 @@ def _app_available(db: Session, app: PortalApp | None) -> bool:
 
 def _entry(db: Session, membership: Membership, conversation: Conversation, apps: dict[UUID, PortalApp | None]) -> ConversationEntry:
     app = apps.get(conversation.portal_app_id) if conversation.portal_app_id else None
+    reason = None
+    snapshot = conversation.portal_agent_snapshot
+    if conversation.portal_app_id is not None:
+        if not _app_available(db, app):
+            reason = "app_unavailable"
+    elif snapshot is None:
+        reason = "legacy_origin_unknown"
+    elif snapshot.get("kind") == "legacy_assistant" and not snapshot.get("assistant_version_id"):
+        reason = "legacy_version_unknown"
     return ConversationEntry(
         id=conversation.id, title=conversation.title or "新对话", app_id=conversation.portal_app_id,
         app_name=app.name if app is not None else None, project_id=conversation.project_id,
         pinned=conversation.pinned_at is not None, last_active_at=conversation.last_active_at,
-        readonly=not _app_available(db, app) if conversation.portal_app_id else conversation.portal_agent_snapshot is None,
+        readonly=reason is not None, readonly_reason=reason,
     )
 
 
@@ -385,6 +394,10 @@ def chat(
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ):
+    if payload.stream and payload.client_message_id is not None:
+        from beework.api.cross_end import stream_portal_send
+
+        return stream_portal_send(db, membership, payload, payload.client_message_id)
     return run_chat(payload, membership, db)
 
 

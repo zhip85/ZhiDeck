@@ -98,6 +98,13 @@
   "searchPlaceholder": "搜索对话标题",
   "searchNone": "没有找到相关对话",
   "chat": {
+    "legacyUnavailable": "指定的企业 AI 智能体暂不可用。请联系管理员，或主动选择一个应用。",
+    "appLinkUnavailable": "此应用直达链接不可用，请新建对话或重试。",
+    "interrupted": "连接已中断。请重试以恢复这条消息。",
+    "readonlyReason": {
+      "legacy_origin_unknown": "无法识别历史会话所用的智能体，仍可查看历史消息。",
+      "legacy_version_unknown": "无法还原历史会话所用的智能体版本，仍可查看历史消息。"
+    },
     "thinking": "正在思考…",
     "failed": "发送失败，请重试",
     "retry": "重试",

@@ -15,7 +15,7 @@ type PortalState = {
   reload: () => void
   /** Request helper for portal endpoints: when the server says the seat is gone, the shell falls back to the no-seat page. */
   request: <T>(path: string, options?: RequestInit) => Promise<T>
-  streamChat: (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void) => Promise<void>
+  streamChat: (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void, signal?: AbortSignal) => Promise<void>
   streamRun: (runId: string, afterSeq: number, onEvent: (name: string, data: Record<string, unknown>) => void) => Promise<void>
 }
 
@@ -36,10 +36,11 @@ export function PortalProvider({ value, onSeatLost, children }: {
     }
   }, [tenantId, onSeatLost])
 
-  const streamChat = useCallback(async (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void) => {
+  const streamChat = useCallback(async (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void, signal?: AbortSignal) => {
     const csrf = document.cookie.split('; ').find((cookie) => cookie.startsWith('beework_csrf='))?.split('=').slice(1).join('=')
     const response = await fetch('/api/v1/portal/me/chat', {
       method: 'POST',
+      signal,
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Tenant-ID': tenantId, ...(csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf) } : {}) },
       body: JSON.stringify({ ...body, stream: true }),

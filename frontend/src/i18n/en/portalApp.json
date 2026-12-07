@@ -98,6 +98,13 @@
   "searchPlaceholder": "Search conversation titles",
   "searchNone": "No matching conversations",
   "chat": {
+    "legacyUnavailable": "The configured enterprise agent is unavailable. Contact your administrator or choose an app explicitly.",
+    "appLinkUnavailable": "This app link is unavailable. Open a new conversation or retry.",
+    "interrupted": "The connection was interrupted. Retry to recover this message.",
+    "readonlyReason": {
+      "legacy_origin_unknown": "The agent for this conversation could not be identified. Its history is still available.",
+      "legacy_version_unknown": "The agent version for this conversation could not be restored. Its history is still available."
+    },
     "thinking": "Thinking…",
     "failed": "Sending failed. Please retry.",
     "retry": "Retry",

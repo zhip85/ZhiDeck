@@ -17,6 +17,7 @@ from beework.models.mixins import TenantOwnedMixin, TimestampMixin
 
 AUDIT_ACTION_DESCRIPTIONS.update({
     'cross_end.session_started': '跨端会话已创建',
+    'cross_end.message_sent': '跨端会话消息已发送',
     'cross_end.session_denied': '拒绝访问他人的跨端会话',
     'cross_end.task_submitted': '任务已提交（跨端审计）',
     'cross_end.task_dispatched': '任务已下发（跨端审计）',

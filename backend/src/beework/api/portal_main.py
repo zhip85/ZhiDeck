@@ -6,7 +6,12 @@ from sqlalchemy.orm import Session
 from beework import device_task_service, portal_service, workbench_policy
 from beework.db import get_db
 from beework.models import Membership
-from beework.schemas.portal_main import CapabilityCard, CloudCapabilityCard, LocalCapabilityCard, PortalCapabilityCards
+from beework.schemas.portal_main import (
+    CapabilityCard,
+    CloudCapabilityCard,
+    LocalCapabilityCard,
+    PortalCapabilityCards,
+)
 
 router = APIRouter(prefix="/portal/me")
 

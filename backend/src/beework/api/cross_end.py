@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -141,10 +142,11 @@ def session_messages(
     )
 
 
-def _request_hash(session_id: UUID | None, payload: SendRequest) -> str:
-    canonical = json.dumps(
-        [str(session_id), payload.message, str(payload.app_id), str(payload.project_id)], ensure_ascii=False, separators=(',', ':'),
-    )
+def _request_hash(payload: ChatRequest) -> str:
+    fields = [str(payload.conversation_id), payload.message, str(payload.app_id), str(payload.project_id)]
+    if payload.attachment_ids:
+        fields.extend(str(attachment_id) for attachment_id in payload.attachment_ids)
+    canonical = json.dumps(fields, ensure_ascii=False, separators=(',', ':'))
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -171,18 +173,18 @@ def _recover(db: Session, key: CrossEndMessageKey) -> SendReply | None:
 
 
 def _claim_key(
-    db: Session, membership: Membership, payload: SendRequest, request_hash: str,
+    db: Session, membership: Membership, client_message_id: str, request_hash: str, *, stream: bool = False,
 ) -> tuple[CrossEndMessageKey | None, SendReply | None]:
     '''Reserve the client_message_id, or answer from the earlier send that already holds it.'''
     for _ in range(3):
         existing = db.scalar(select(CrossEndMessageKey).where(
             CrossEndMessageKey.tenant_id == membership.tenant_id, CrossEndMessageKey.user_id == membership.user_id,
-            CrossEndMessageKey.client_message_id == payload.client_message_id,
+            CrossEndMessageKey.client_message_id == client_message_id,
         ).execution_options(populate_existing=True))
         if existing is not None:
             if existing.request_hash != request_hash:
                 raise ApiError(409, 'cross_end.idempotency_conflict', '该 client_message_id 已用于不同内容的消息')
-            if existing.status == 'done':
+            if existing.status == 'done' or (stream and existing.status == 'accepted'):
                 return None, _replay(db, existing)
             if existing.status == 'accepted':
                 recovered = _recover(db, existing)
@@ -198,7 +200,7 @@ def _claim_key(
             db.commit()
             continue
         key = CrossEndMessageKey(
-            tenant_id=membership.tenant_id, user_id=membership.user_id, client_message_id=payload.client_message_id,
+            tenant_id=membership.tenant_id, user_id=membership.user_id, client_message_id=client_message_id,
             request_hash=request_hash, status='pending',
         )
         try:
@@ -212,43 +214,51 @@ def _claim_key(
     raise ApiError(409, 'cross_end.send_in_progress', '该消息正在处理中')
 
 
-def _send(db: Session, membership: Membership, payload: SendRequest, session_id: UUID | None) -> SendReply:
-    request_hash = _request_hash(session_id, payload)
-    key, replay = _claim_key(db, membership, payload, request_hash)
-    if replay is not None:
-        return replay
-    key_id = key.id
-
+def _run_claimed_chat(db: Session, membership: Membership, payload: ChatRequest, key_id: UUID):
     def accept(user_message: Message) -> None:
-        '''Runs in the runtime's transaction right after the user message is stored: the key becomes ``accepted`` in the same commit
-        that stores the message and the run, so no interruption leaves a stored message under a key that looks unfinished.'''
+        # Store the key in the same transaction as the message and run, before any reply goes to the client.
         taken = db.execute(
             update(CrossEndMessageKey).where(CrossEndMessageKey.id == key_id, CrossEndMessageKey.status == 'pending').values(
                 status='accepted', session_id=user_message.conversation_id, run_id=user_message.run_id, user_seq=user_message.seq,
             ).execution_options(synchronize_session=False)
         )
-        if taken.rowcount != 1:  # a retry freed the stale key first: this send must not go on (nothing of it is committed yet)
+        if taken.rowcount != 1:
             raise ApiError(409, 'cross_end.send_in_progress', '该消息正在处理中')
-        if session_id is None:
-            db.add(AuditEvent(
-                tenant_id=membership.tenant_id, actor_user_id=membership.user_id, action='cross_end.session_started',
-                details={'session_id': str(user_message.conversation_id), 'run_id': str(user_message.run_id)},
-            ))
+        db.add(AuditEvent(
+            tenant_id=membership.tenant_id, actor_user_id=membership.user_id,
+            action='cross_end.session_started' if payload.conversation_id is None else 'cross_end.message_sent',
+            details={'session_id': str(user_message.conversation_id), 'run_id': str(user_message.run_id)},
+        ))
 
     try:
-        reply = portal_chat.run_chat(
-            ChatRequest(
-                app_id=payload.app_id, message=payload.message, conversation_id=session_id, project_id=payload.project_id, stream=False,
-            ),
-            membership, db, on_user_message=accept,
-        )
-    except ApiError as error:
+        return portal_chat.run_chat(payload, membership, db, on_user_message=accept)
+    except ApiError:
         db.rollback()
         held = db.get(CrossEndMessageKey, key_id)
         if held is not None and held.status == 'pending':
-            db.delete(held)  # the runtime never took it: the same key may be sent again
+            db.delete(held)
             db.commit()
-        raise error
+        raise
+
+
+def stream_portal_send(db: Session, membership: Membership, payload: ChatRequest, client_message_id: str) -> StreamingResponse:
+    if payload.conversation_id is not None:
+        portal_chat._conversation(db, membership, payload.conversation_id)
+    key, replay = _claim_key(db, membership, client_message_id, _request_hash(payload), stream=True)
+    if replay is not None:
+        return portal_chat.chat_run_events(replay.run_id, after_seq=0, membership=membership, db=db)
+    return _run_claimed_chat(db, membership, payload, key.id)
+
+
+def _send(db: Session, membership: Membership, payload: SendRequest, session_id: UUID | None) -> SendReply:
+    chat = ChatRequest(
+        app_id=payload.app_id, message=payload.message, conversation_id=session_id, project_id=payload.project_id, stream=False,
+    )
+    key, replay = _claim_key(db, membership, payload.client_message_id, _request_hash(chat))
+    if replay is not None:
+        return replay
+    key_id = key.id
+    reply = _run_claimed_chat(db, membership, chat, key_id)
     assistant = db.scalar(
         select(Message).where(Message.conversation_id == reply.conversation_id, Message.run_id == reply.run_id, Message.role == 'assistant')
         .order_by(Message.seq.desc()).limit(1)

@@ -304,8 +304,9 @@ def my_config(
     from beework.portal_agent_runtime import model_for
     builtin = agent_config["mode"] == "builtin" or (agent_config["mode"] is None and body.default_assistant_id is None)
     questions = suggested_questions_of(db, body.default_assistant_id) if has_default else []
-    ready = True
+    ready = has_default
     if builtin:
+        ready = True
         has_default = True
         questions = agent_config["suggested_questions"]
         data["input_placeholder"] = agent_config["input_placeholder"]
@@ -317,7 +318,7 @@ def my_config(
             ready = False
     return PortalMeConfig(
         **data, portal_name=portal_service.portal_name(db, membership.tenant_id, body), has_default_agent=has_default,
-        default_agent_questions=questions, default_agent_ready=ready,
+        default_agent_questions=questions, default_agent_ready=ready, default_agent_mode="builtin" if builtin else "legacy_assistant",
         default_agent_icon=agent_config["icon"] if builtin else "sparkles",
         default_agent_name=agent_config["name"] if builtin else "企业 AI",
         default_agent_welcome=agent_config["welcome"] if builtin else "",

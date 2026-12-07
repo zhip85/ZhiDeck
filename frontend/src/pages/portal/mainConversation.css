@@ -24,7 +24,6 @@
 
 @media (max-width: 1050px) {
   .portal-workspace { grid-template-columns: minmax(0, 1fr); }
-  .portal-work-tools { grid-row: 1; }
 }
 
 .portal-side-session { display: grid; gap: 4px; min-width: 0; }
@@ -59,3 +58,9 @@
 }
 .portal-capability-card:hover { border-color: var(--forest); background: var(--mint); }
 .portal-capability-card small { color: var(--ink-soft); font-size: var(--fs-xs); }
+
+.portal-chat.portal-work-thread { display: flex; flex-direction: column; min-width: 0; height: auto; }
+.portal-work-thread h1 { margin: 0; overflow-wrap: anywhere; font-size: var(--fs-2xl); }
+.portal-work-thread .portal-messages { max-height: 68vh; }
+.portal-work-tools .portal-work-thread .portal-messages { max-height: 42vh; }
+.portal-work-tools .portal-home { width: 100%; }

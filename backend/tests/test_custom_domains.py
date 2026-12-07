@@ -205,6 +205,19 @@ class CustomDomainTests(unittest.TestCase):
         with patch.object(api, "has_entitlement", return_value=False):
             self.assertEqual(self.client.get(ASK, params={"domain": "ai.example.com"}).status_code, 404)
 
+    def test_context_is_null_without_an_active_binding(self) -> None:
+        headers = self.login("admin@example.com", self.ids["acme"])
+        bound = self.put(headers, "ai.example.com")
+        self.assertEqual(bound.status_code, 200, bound.text)
+        self.assertEqual(bound.json()["status"], "pending")
+        self.client.cookies.clear()
+
+        for host in ("console.example.com", "ai.example.com"):
+            with self.subTest(host=host):
+                response = self.client.get(CONTEXT, headers={"Host": host})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertIsNone(response.json())
+
     def test_verification_needs_the_txt_record(self) -> None:
         headers = self.login("admin@example.com", self.ids["acme"])
         self.put(headers, "ai.example.com")

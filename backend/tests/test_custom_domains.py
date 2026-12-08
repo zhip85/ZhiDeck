@@ -2,7 +2,7 @@
 
 import unittest
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
@@ -260,6 +260,12 @@ class CustomDomainTests(unittest.TestCase):
         # A client cannot steer a request that arrived on the white-label host to another tenant.
         steered = self.client.get(PATH, headers={**headers, **host, "X-Tenant-ID": self.ids["other"]})
         self.assertEqual(steered.status_code, 403, steered.text)
+        workbench = "/api/v1/workbench/policy"
+        self.assertEqual(self.client.get(workbench, headers={**bare, **host}).status_code, 200)
+        inaccessible = self.client.get(workbench, headers={**headers, **host, "X-Tenant-ID": self.ids["other"]})
+        unknown = self.client.get(workbench, headers={**headers, **host, "X-Tenant-ID": str(uuid4())})
+        self.assertEqual((inaccessible.status_code, inaccessible.json()), (404, unknown.json()))
+        self.assertEqual(unknown.status_code, 404)
         # A pending binding resolves nothing.
         with self.session_factory.begin() as db:
             row = db.scalar(select(TenantCustomDomain))

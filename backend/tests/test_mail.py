@@ -517,7 +517,7 @@ for _name in [n for n in dir(AssistantTests) if n.startswith("test_")]:
     setattr(InvitationMailTests, _name, None)
     setattr(PlatformTenantInvitationTests, _name, None)
 
-    def test_the_platform_jobs_api_never_returns_the_sealed_mail_payload(self) -> None:
+    def test_the_platform_jobs_api_returns_only_mail_job_metadata(self) -> None:
         with self.session_factory.begin() as db:
             send_mail(db, tenant_id=UUID(self.ids["tenant"]), to="hidden@example.com", template="member_invitation",
                       context={"invitation_url": "https://x.test/invite?token=SECRET-TOKEN", "tenant_name": "t", "inviter_name": "i", "expires_at": "e"})
@@ -526,7 +526,8 @@ for _name in [n for n in dir(AssistantTests) if n.startswith("test_")]:
         self.assertEqual(response.status_code, 200, response.text)
         for hidden in ("SECRET-TOKEN", "hidden@example.com", "sealed"):
             self.assertNotIn(hidden, response.text)
-        self.assertIn("delivery_id", response.text)
+        self.assertEqual(response.json()["items"][0]["kind"], "mail.send")
+        self.assertNotIn("payload", response.json()["items"][0])
 
     def test_a_tenant_waiting_for_its_admin_can_be_edited_and_says_why_admin_edits_wait(self) -> None:
         headers = self.platform_login()

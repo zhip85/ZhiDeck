@@ -20,7 +20,6 @@ class MailDeliveryResponse(BaseModel):
     sent_at: datetime | None
     created_at: datetime
 
-
     @field_validator("error")
     @classmethod
     def safe_error(cls, value: str | None) -> str | None:

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import './workbench.css'
 import { ApiRequestError, apiRequest } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 
@@ -23,6 +24,7 @@ export function WorkbenchPolicyPanel({ tenantId, editable, platform = false }: {
   editable: boolean
 }) {
   const { t } = useTranslation('platform')
+  const directoryHintId = useId()
   const endpoint = platform ? `/api/v1/platform/workbench/policy-ceilings/${tenantId}` : '/api/v1/workbench/policy'
   const requestTenant = platform ? undefined : tenantId
   const [row, setRow] = useState<PolicyRow>()
@@ -75,16 +77,16 @@ export function WorkbenchPolicyPanel({ tenantId, editable, platform = false }: {
     setConfirm(false)
   }
 
-  return <section className="panel">
+  return <section className="panel workbench-panel">
     <h2>{t(platform ? 'workbench.ceiling' : 'workbench.policy')}</h2>
     <p>{t(platform ? 'workbench.ceilingIntro' : 'workbench.policyIntro')}</p>
     {row?.row_version === 0 && <p>{t(platform ? 'workbench.ceilingUnset' : 'workbench.policyUnset')}</p>}
-    {row && <form className="settings-form" onSubmit={(event) => { event.preventDefault(); setSaved(false); setConfirm(true) }}>
+    {row && <form className="workbench-form" onSubmit={(event) => { event.preventDefault(); setSaved(false); setConfirm(true) }}>
       <label>{t('workbench.directories')}
-        <textarea rows={4} value={directories} readOnly={!editable} aria-describedby="policy-directory-hint"
+        <textarea rows={4} value={directories} readOnly={!editable} aria-describedby={directoryHintId}
           onChange={(event) => { setDirectories(event.target.value); setSaved(false) }} />
       </label>
-      <p id="policy-directory-hint" className="wizard-muted">{t('workbench.directoryHint')}</p>
+      <p id={directoryHintId} className="wizard-muted">{t('workbench.directoryHint')}</p>
       <fieldset disabled={!editable}>
         <legend>{t('workbench.actionsLabel')}</legend>
         {ACTIONS.map((action) => <div key={action}><label>
@@ -103,15 +105,15 @@ export function WorkbenchPolicyPanel({ tenantId, editable, platform = false }: {
         </select>
       </label>
       <p className="wizard-muted">{t('workbench.offlineUnavailable')}</p>
-      {editable && <div className="filter-row">
+      {editable && <div className="workbench-form-actions">
         <button type="submit" className="primary-button" disabled={!dirty || confirm}>{t('workbench.save')}</button>
-        <button type="button" className="secondary-button" onClick={() => { setError(''); setRevision(revision + 1) }}>{t('workbench.reload')}</button>
+        <button type="button" className="secondary-button" onClick={() => { setError(''); setRevision((value) => value + 1) }}>{t('workbench.reload')}</button>
         <span role="status">{dirty ? t('workbench.unsaved') : saved ? t('workbench.saved') : ''}</span>
       </div>}
     </form>}
     {!row && !error && <p role="status">{t('workbench.loading')}</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
-    {!row && error && <button type="button" className="secondary-button" onClick={() => { setError(''); setRevision(revision + 1) }}>{t('workbench.retry')}</button>}
+    {!row && error && <button type="button" className="secondary-button" onClick={() => { setError(''); setRevision((value) => value + 1) }}>{t('workbench.retry')}</button>}
     {confirm && <ConfirmDialog title={t('workbench.confirmPolicy')} body={t('workbench.confirmPolicyBody')}
       confirmLabel={t('workbench.save')} onConfirm={save} onCancel={() => setConfirm(false)} />}
   </section>

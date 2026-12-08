@@ -202,9 +202,9 @@ class MailSettingsTests(unittest.TestCase):
         self.assertEqual(listed.status_code, 200, listed.text)
         actions = {event["action"] for event in listed.json()["events"]}
         self.assertTrue({"legacy.record", "mail.test_sent"} <= actions)
-        for event in listed.json()["events"]:
-            self.assertNotIn("description", event)
-            self.assertNotIn("details", event)
+        for metadata in listed.json()["events"]:
+            self.assertNotIn("description", metadata)
+            self.assertNotIn("details", metadata)
 
     # --- the worker ---------------------------------------------------------------------------------------------
 

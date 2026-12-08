@@ -4,7 +4,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-
 JobFailureCode = Literal["worker_timeout", "handler_missing", "attempt_failed", "attempts_exhausted", "job_stopped"]
 
 

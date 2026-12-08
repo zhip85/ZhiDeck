@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import './workbench.css'
 import { apiRequest } from '../../api'
 
 type DeviceLicense = {
@@ -64,25 +65,25 @@ export function DeviceLicensePanel({ tenantId, platform = false, editable = fals
     }
   }
 
-  return <section className="panel">
+  return <section className="panel workbench-panel">
     <h2>{t('workbench.license')}</h2>
     {license && <>
       <p>{t('workbench.licenseSummary', { limit: license.device_limit, active: license.active, remaining: license.remaining })}</p>
-      {editable && <form className="settings-form" onSubmit={(event) => { event.preventDefault(); void save() }}>
+      {editable && <form className="workbench-form" onSubmit={(event) => { event.preventDefault(); void save() }}>
         <label>{t('workbench.limit')}
-          <input type="number" required min={0} max={1000000} step={1} value={limit} disabled={saving}
+          <input type="number" aria-describedby="device-license-limit-hint" required min={0} max={1000000} step={1} value={limit} disabled={saving}
             onChange={(event) => { setLimit(event.target.value); setSaved(false) }} />
         </label>
-        <p className="wizard-muted">{t('workbench.limitHint')}</p>
-        <div className="filter-row">
+        <p id="device-license-limit-hint" className="wizard-muted">{t('workbench.limitHint')}</p>
+        <div className="workbench-form-actions">
           <button type="submit" className="primary-button" disabled={!dirty || saving}>{t(saving ? 'workbench.saving' : 'workbench.save')}</button>
-          <button type="button" className="secondary-button" disabled={saving} onClick={() => { setError(''); setRevision(revision + 1) }}>{t('workbench.reload')}</button>
+          <button type="button" className="secondary-button" disabled={saving} onClick={() => { setError(''); setRevision((value) => value + 1) }}>{t('workbench.reload')}</button>
           <span role="status">{dirty ? t('workbench.unsaved') : saved ? t('workbench.saved') : ''}</span>
         </div>
       </form>}
     </>}
     {!license && !error && <p role="status">{t('workbench.loading')}</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
-    {!license && error && <button type="button" className="secondary-button" onClick={() => { setError(''); setRevision(revision + 1) }}>{t('workbench.retry')}</button>}
+    {!license && error && <button type="button" className="secondary-button" onClick={() => { setError(''); setRevision((value) => value + 1) }}>{t('workbench.retry')}</button>}
   </section>
 }

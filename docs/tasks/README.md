@@ -351,7 +351,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 
 | ID | 任务 | 依赖 | 外部条件 | 状态 | 负责人 | 期次 |
 |---|---|---|---|---|---|---|
-| [T-186](./T-186-wb-client-activation.md) | WB-01 客户端骨架与激活身份 | T-203/BC-01-A、T-203/BC-01-B、T-203/BC-01-E-MVP | — | 待开发 | | MVP |
+| [T-186](./T-186-wb-client-activation.md) | WB-01 客户端骨架与激活身份 | T-203/BC-01-A、T-203/BC-01-B、T-203/BC-01-E-MVP | 企业 OIDC 依赖 T-091；原生停用回执、P-01b 及 JA-04 待签收 | 阻塞 | Codex（GPT-6） | 111d 已返修，真实 Caddy 双认证与轮询停发已验证 |
 | [T-186/REL-01](./T-186-wb-client-activation.md#子交付物登记) | 桌面首包 | T-186、T-203/BC-01-E-MVP、T-188/JA-01、T-203/JA-04 | MacBook Tauri 真机、签名与分发，发布和回退负责人待产品确认 | 待开发 | | MVP |
 | [T-187](./T-187-wb-assistant-conversation.md) | WB-02 助理会话 | T-187/SV-02 | Runtime 会话接口 | 待开发 | | MVP |
 | [T-187/SV-02](./T-187-wb-assistant-conversation.md#子交付物登记) | 服务端会话、确认与审计关联 | — | Runtime 会话接口；复用 T-143 会话与 T-022、T-161 审批基础，复用项不新增开工依赖 | 已完成 | | MVP；055/059 验收通过，已合入 main |

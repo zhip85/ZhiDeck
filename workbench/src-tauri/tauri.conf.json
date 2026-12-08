@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BeeWork Workbench",
+  "version": "0.1.0",
+  "identifier": "dev.beework.workbench",
+  "build": {
+    "frontendDist": "../ui/dist",
+    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": {
+      "script": "npm run build",
+      "wait": true
+    }
+  },
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline'"
+    },
+    "windows": [
+      {
+        "title": "BeeWork Workbench",
+        "width": 1120,
+        "height": 760,
+        "minWidth": 360,
+        "minHeight": 480
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": "app",
+    "icon": [
+      "icons/icon.png"
+    ]
+  }
+}

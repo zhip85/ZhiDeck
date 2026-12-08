@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #183b35;
+  background: #f5f8f6;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 44rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+header { font-size: .875rem; font-weight: 700; margin-bottom: 1.5rem; }
+section { background: #fff; border: 1px solid #cedbd4; border-radius: 12px; padding: clamp(1rem, 4vw, 2rem); }
+h1 { margin: 0; line-height: 1.25; font-size: clamp(1.5rem, 5vw, 2rem); }
+p { overflow-wrap: anywhere; }
+form, .field { display: grid; gap: .5rem; margin-block: 1.25rem; }
+label { font-weight: 600; }
+input, textarea, button { border: 1px solid #607d72; border-radius: 6px; font: inherit; }
+input, textarea { color: inherit; padding: .625rem; min-width: 0; }
+textarea { resize: vertical; }
+button { padding: .5rem 1rem; justify-self: start; background: #183b35; color: white; cursor: pointer; }
+button:disabled { opacity: .65; cursor: wait; }
+:focus-visible { outline: 3px solid #236547; outline-offset: 3px; }
+[role=alert] { color: #932a32; }
+dt { margin-top: .75rem; font-weight: 600; }
+dd { margin: .125rem 0 0; overflow-wrap: anywhere; }
+dd ul { margin: 0; padding-inline-start: 1.25rem; }
+
+.device-login { gap: .75rem; }
+.device-login label { display: grid; gap: .25rem; font-size: .75rem; }
+.device-login input, .device-login button { min-height: 36px; border-radius: 8px; font-size: .8125rem; }
+.device-login input { padding-block: .375rem; }

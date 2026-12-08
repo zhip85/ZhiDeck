@@ -1,7 +1,10 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from beework.workbench_release import normalize_version
 
 
 class DeviceIssueRequest(BaseModel):
@@ -41,7 +44,22 @@ class DeviceIssueResponse(DeviceResponse):
     ca_certificate_pem: str
 
 
+class DeviceHandshakeRequest(BaseModel):
+    client_version: str = Field(min_length=1, max_length=32)
+
+    @field_validator("client_version")
+    @classmethod
+    def valid_version(cls, value: str) -> str:
+        return normalize_version(value)
+
+
+class DeviceDisabledReport(BaseModel):
+    device_id: UUID
+    disabled_at: AwareDatetime
+
+
 class DeviceHandshakeResponse(BaseModel):
+    decision: Literal["allow"] = "allow"
     device_id: UUID
     tenant_id: UUID
     user_id: UUID

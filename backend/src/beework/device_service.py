@@ -39,6 +39,7 @@ from beework.models.device_tasks import WorkbenchDevice
 from beework.models.devices import DeviceCA, DeviceCertificate, DeviceLicense
 from beework.models.login_policy import UserMfa
 from beework.security import DUMMY_PASSWORD_HASH, verify_password
+from beework.workbench_release import UPGRADE_REQUIRED, VersionDecision, evaluate_client_version
 
 CA_VALID_DAYS = 3650
 BACKDATE = timedelta(minutes=5)  # tolerate small clock differences on the device
@@ -187,7 +188,7 @@ def issue(
     return device, pem, ensure_ca(db, tenant_id).cert_pem
 
 
-def _reject(db: Session, tenant_id: UUID, user_id: UUID, status_code: int, code: str, detail: str, device=None):
+def _reject(db: Session, tenant_id: UUID, user_id: UUID | None, status_code: int, code: str, detail: str, device=None):
     details = {'code': code}
     if device is not None:
         details['device_id'] = str(device.id)
@@ -198,24 +199,33 @@ def _reject(db: Session, tenant_id: UUID, user_id: UUID, status_code: int, code:
     raise ApiError(status_code, code, detail)
 
 
-def client_certificate(db: Session, tenant_id: UUID, user_id: UUID, proxy_token: str | None, certificate_header: str | None):
+def client_certificate(
+    db: Session, tenant_id: UUID | None, user_id: UUID | None, proxy_token: str | None, certificate_header: str | None,
+):
     """The certificate the device proved it holds (055 A01). The TLS-terminating proxy asks the device for a client certificate, which
     makes the device sign the TLS handshake with its private key, and forwards the certificate with a shared secret. Nothing the
     caller puts in a request body counts: a certificate is public, so presenting its PEM proves nothing."""
+    def reject(code: str, detail: str):
+        if tenant_id is None:
+            raise ApiError(401, code, detail)
+        _reject(db, tenant_id, user_id, 401, code, detail)
+
     expected = settings.device_proxy_token
     if not expected:
         raise ApiError(503, 'device.mtls_not_configured', '设备双向认证未配置，握手不可用')
     if not proxy_token or not hmac.compare_digest(proxy_token.encode('utf-8'), expected.encode('utf-8')):
-        _reject(db, tenant_id, user_id, 401, 'device.proxy_untrusted', '设备证书来源不可信')
+        reject('device.proxy_untrusted', '设备证书来源不可信')
     if not certificate_header:
-        _reject(db, tenant_id, user_id, 401, 'device.client_cert_missing', '未出示设备证书（需要双向认证）')
+        reject('device.client_cert_missing', '未出示设备证书（需要双向认证）')
     try:
         return x509.load_der_x509_certificate(base64.b64decode(certificate_header.strip(), validate=True))
     except (ValueError, TypeError, binascii.Error):
-        _reject(db, tenant_id, user_id, 401, 'device.cert_invalid', '设备证书格式无效')
+        reject('device.cert_invalid', '设备证书格式无效')
 
 
-def handshake(db: Session, tenant_id: UUID, user_id: UUID, cert: x509.Certificate) -> tuple[DeviceCertificate, str]:
+def handshake(
+    db: Session, tenant_id: UUID, user_id: UUID, cert: x509.Certificate, client_version: str,
+) -> tuple[DeviceCertificate, str | None, VersionDecision]:
     """Second factor of the double authentication (AC-WB01-2): the signed-in user must present, over mutual TLS, a valid, unrevoked
     certificate of this tenant that was issued to that same user. Every refusal is audited. Returns the device and the token of its
     task channel; a revoked device never gets one."""
@@ -244,12 +254,16 @@ def handshake(db: Session, tenant_id: UUID, user_id: UUID, cert: x509.Certificat
     now = datetime.now(UTC)
     if cert.not_valid_before_utc > now or cert.not_valid_after_utc < now:
         _reject(db, tenant_id, user_id, 401, 'device.cert_expired', '设备证书不在有效期内', device)
-    if device.status == 'revoked':
-        if device.disabled_reported_at is None:
-            device.disabled_reported_at = now
-        _reject(db, tenant_id, user_id, 401, 'device.revoked', '该设备已被吊销，已停用', device)
     if device.user_id != user_id:
         _reject(db, tenant_id, user_id, 403, 'device.user_mismatch', '当前用户未获授权使用此设备', device)
+    if device.status == 'revoked':
+        _reject(db, tenant_id, user_id, 401, 'device.revoked', '该设备已被吊销，已停用', device)
+    version = evaluate_client_version(
+        db, tenant_id=tenant_id, user_id=user_id, device_ref=str(device.id), client_version=client_version,
+    )
+    if version.decision == UPGRADE_REQUIRED:
+        db.commit()
+        return device, None, version
     first = device.last_handshake_at is None
     device.last_handshake_at = now
     if first:
@@ -264,7 +278,42 @@ def handshake(db: Session, tenant_id: UUID, user_id: UUID, cert: x509.Certificat
         _reject(db, tenant_id, user_id, 401, 'device.revoked', '设备通道已停用', device)
     token = device_task_service.rotate_device_token(db, channel, user_id)
     db.commit()
-    return device, token
+    return device, token, version
+
+
+def report_disabled(db: Session, cert: x509.Certificate, device_id: UUID, disabled_at: datetime) -> None:
+    """Record the first UI receipt for this revoked certificate. It cannot issue any grant."""
+    fingerprint = cert.fingerprint(hashes.SHA256()).hex()
+    device = db.scalar(
+        select(DeviceCertificate)
+        .where(DeviceCertificate.id == device_id, DeviceCertificate.fingerprint == fingerprint)
+        .with_for_update()
+    )
+    if device is None:
+        raise ApiError(404, 'not_found', '未找到指定资源')
+    now = datetime.now(UTC)
+    if not cert.not_valid_before_utc <= now < cert.not_valid_after_utc:
+        raise ApiError(401, 'device.cert_expired', '设备证书不在有效期内')
+    if device.status != 'revoked':
+        raise ApiError(403, 'device.not_revoked', '只有已吊销的设备可以上报停用')
+    # Older versions also set the timestamp on handshake refusal. Only a receipt audit proves the UI reported.
+    if device.disabled_reported_at is not None and db.scalar(
+        select(AuditEvent.id).where(
+            AuditEvent.tenant_id == device.tenant_id,
+            AuditEvent.action == 'device.disabled_reported',
+            AuditEvent.details['device_id'].as_string() == str(device.id),
+        ).limit(1)
+    ) is not None:
+        return
+    device.disabled_reported_at = now
+    db.add(AuditEvent(
+        tenant_id=device.tenant_id, actor_user_id=device.user_id, action='device.disabled_reported',
+        details={
+            'device_id': str(device.id), 'revoked_at': aware(device.revoked_at).isoformat(),
+            'client_disabled_at': disabled_at.isoformat(), 'received_at': now.isoformat(),
+        },
+    ))
+    db.commit()
 
 
 # -- revoking (059 A02) ----------------------------------------------------------------------------------------------

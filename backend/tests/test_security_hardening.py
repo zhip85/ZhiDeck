@@ -77,8 +77,11 @@ class TenantRouteGuardInventoryTests(unittest.TestCase):
                     uncovered.append(route.path)
                 continue
             guards = TENANT_GUARDS
-            if route.path == "/api/v1/device/tasks/{task_id}/events":
-                # The channel token binds the device to its tenant.
+            if route.path in {
+                "/api/v1/device/tasks/{task_id}/events",
+                "/api/v1/device/tasks/{task_id}/confirmation",
+            }:
+                # Both routes authenticate the channel and then scope the task to its device and tenant.
                 guards = {current_device}
             if not depends_on(route.dependant, guards):
                 uncovered.append(route.path)

@@ -13,17 +13,22 @@ import asyncio
 import json
 from uuid import UUID
 
+from anyio import CancelScope
 from fastapi import APIRouter, Depends, Header, Query, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from beework import cross_end_service, workbench_policy
 from beework import device_task_service as service
+from beework.api.common import lock_tenant
 from beework.db import get_db
 from beework.errors import ApiError
 from beework.models import utc_now
 from beework.models.device_tasks import WorkbenchDevice
 from beework.schemas.device_tasks import (
+    DeviceConfirmationRequest,
+    DeviceConfirmationResponse,
     DeviceEventRequest,
     EventAck,
     HeartbeatResponse,
@@ -69,6 +74,54 @@ def post_event(
 ):
     service.touch(db, device)
     return service.record_event(db, device, task_id, body)
+
+
+@router.post("/tasks/{task_id}/confirmation", response_model=DeviceConfirmationResponse)
+def task_confirmation(
+    task_id: UUID,
+    body: DeviceConfirmationRequest,
+    authorization: str | None = Header(default=None),
+    device: WorkbenchDevice = Depends(current_device),
+    db: Session = Depends(get_db),
+):
+    # The same lock serializes certificate revocation/rotation with creation and verification of the device's voucher.
+    token = service.bearer_token(authorization)
+    assert token is not None  # current_device authenticated this header
+    token_hash = service.hash_token(token)
+    lock_tenant(db, device.tenant_id)
+    service.require_active_owner(db, device, authenticated_token_hash=token_hash)
+    task = cross_end_service.ensure_task_owner(db, device.tenant_id, task_id, device.user_id)
+    if task.device_id != device.id:
+        raise ApiError(404, "device_task.not_found", "未找到指定任务")
+    policy = service.dispatch_policy(db, device)
+    if policy is not None:
+        document, version = policy
+        denial = workbench_policy.allows(document, task.kind, task.params, task.confirm_level)
+        if denial is not None:
+            cross_end_service.record_task_audit(
+                db, tenant_id=device.tenant_id, task_id=task_id, owner_user_id=device.user_id, actor_user_id=device.user_id,
+                source="workbench", stage="confirmation_request_rejected", attempt=body.attempt, result="failure",
+                extra={"reason": denial, "policy_version": str(version)},
+            )
+            db.commit()
+            raise ApiError(403, "device_task.policy_denied", "当前有效策略不允许为该任务申请确认")
+    binding = dict(
+        tenant_id=device.tenant_id, user_id=device.user_id, device_id=device.id, task_id=task_id,
+        attempt=body.attempt, kind=body.action.kind, params=body.action.params, target=None,
+    )
+    confirmation, _ = cross_end_service.create_confirmation(
+        db, **binding, session_id=None, summary=task.kind, confirm_level="L2", ttl_seconds=900, source="workbench",
+    )
+    status = cross_end_service.effective_status(confirmation)
+    if status == cross_end_service.APPROVED:
+        # Creation can commit and release the tenant lock. Verify under a fresh lock and fresh grant.
+        lock_tenant(db, device.tenant_id)
+        service.require_active_owner(db, device, authenticated_token_hash=token_hash)
+        db.refresh(confirmation)
+        status = cross_end_service.effective_status(confirmation)
+        if status == cross_end_service.APPROVED:
+            cross_end_service.verify_voucher(db, **binding, confirmation_id=confirmation.id)
+    return DeviceConfirmationResponse(confirmation_id=confirmation.id, status=status)
 
 
 # -- WebSocket -----------------------------------------------------------------------------------
@@ -192,11 +245,15 @@ async def channel(websocket: WebSocket, db: Session = Depends(get_db)):
 
     tasks = {asyncio.create_task(reader()), asyncio.create_task(pusher())}
     try:
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    except asyncio.CancelledError:
+        return  # the peer or ASGI server ended the connection
     finally:
+        # Drain both tasks before releasing their shared database session, even if the connection was cancelled.
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        with CancelScope(shield=True):
+            await asyncio.gather(*tasks, return_exceptions=True)
     for task in done:
         error = None if task.cancelled() else task.exception()
         if error is not None and not isinstance(error, (WebSocketDisconnect, RuntimeError)):

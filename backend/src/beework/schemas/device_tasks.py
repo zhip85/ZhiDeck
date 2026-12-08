@@ -131,6 +131,18 @@ class DeviceEventRequest(BaseModel):
         return self
 
 
+class DeviceConfirmationRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    attempt: int = Field(ge=1, le=1000, strict=True)
+    action: TaskAction
+
+
+class DeviceConfirmationResponse(BaseModel):
+    confirmation_id: UUID
+    status: Literal['pending', 'approved', 'rejected', 'revoked', 'expired']
+
+
 class EventAck(BaseModel):
     protocol_version: str
     task_id: UUID

@@ -1,6 +1,6 @@
 # T-186 客户端骨架与激活身份（PLAN WB-01）
 
-**版本**：MVP　**状态**：阻塞（111d 返修已验证可测部分）
+**版本**：MVP　**状态**：已完成（Leo 裁定通过，127 已合入 main）
 
 由派单 032 注册，038c 第 2 轮按[新版 PLAN](./PLAN-beework-workbench-portal-console.md)同步。PRD 口径以 PLAN 第一节为准。
 
@@ -147,7 +147,21 @@
   - 全量：隔离 Compose 环境，门户 HTTP 200。迁移升级、`alembic check`、降级至 base、重新升级通过。首次全量 2355 项中 2352 通过、3 失败。两项 BC-01-B 用例沿用 main 旧夹具，使用了别人的登录票据；另一项为安全清单缺确认路由。修正后定向 163 项通过，追加复验覆盖全部 3 个失败项与安全清单所在模块（6 项通过）。最终快照未重跑全量。
   - 复跑入口：在独立测试栈配置与部署相同的 Caddy 设备域 mTLS，把测试地址与隔离账号通过 `WB01_TEST_*` 注入，再运行 `cargo test --locked --lib live_monitor_stops_default_polling_after_revocation -- --ignored --nocapture`。使用 `WB01_TEST_OFFLINE_DIR` 可做断网回归，等待其中的 `ready` 后停代理，等 `revoked` 后恢复代理。
 
+### 第 6 轮
+
+- **阶段**　验收裁定及合并（127）。
+- **执行者**　Leo 裁定，Codex（GPT-6）记录、合并并验证。
+- **日期**　2026-12-08。
+- **结论**　通过。下一状态为已完成，WB-01 已合入 `main`。
+- **验收发现**
+  - **F-01（120 号 Copilot 验收原判高危、不通过）**。涉及 `backend/src/beework/device_service.py` 和 `backend/src/beework/api/devices.py`。对启用强制 SSO 的租户，受该策略约束的成员使用设备域密码登录时收到 `403 auth.sso_required`，无法继续激活流程。Leo 于 2026-12-07/08 裁定，WB-01 的产品交付场景采用后端已提供的企业登录接口 `POST /api/v1/devices/login`，无需强制 SSO，T-091 无需作为 WB-01 的验收前置。F-01 按该验收口径判定通过。
+  - **F-07（留待真机补验）**。涉及 `workbench/src-tauri/src/desktop.rs` 和 `backend/src/beework/api/devices.py`。需在原生窗口实测首次可见停用页及 `POST /api/v1/device/disabled` 回执，并关联服务端吊销、通道关闭和回执审计时间。Leo 裁定原生停用回执实测和最终快照全量重跑均为后续项，允许本轮合并。
+- **合并**　从 `local-artifacts/beework-111d-wb01` 获取 `task/T-186-wb01`，核对 HEAD `cab6f4c`，含基线 `f66d1a1`。合并提交 `dd8271f`，无冲突，无新增迁移。
+- **验证**　在独立 PostgreSQL 测试库执行 `alembic upgrade head`，并通过 `python -m unittest test_devices test_devices_postgres test_device_tasks test_device_tasks_postgres test_workbench_policy test_workbench_release test_security_hardening`，149 项通过。Workbench `npm run build` 和 `cargo check --locked` 通过。`cargo test --locked --lib` 29 项通过、1 项真实 mTLS 集成用例按默认设置跳过。本轮未连接真实第三方引擎。
+
 ## 问题
+
+以下为第 5 轮的历史记录。WB-01 合并口径见第 6 轮。
 
 - 规格要求真实企业 OIDC。当前 T-091 暂缓，仓库缺可接入的企业身份提供方和授权回调。强制 SSO 成员的桌面登录与真机 JA-04 仍需复验。P-01b 正式阈值待产品确认。
 - 原生窗口启动被自动审批拒绝。须补首次可见停用页及其回执与 `device.revoked`、`device_task.channel_closed` 的真机时间关联。

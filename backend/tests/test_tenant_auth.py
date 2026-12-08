@@ -360,6 +360,15 @@ class TenantAuthTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 403, response.text)
                 self.assertNotIn(marker, response.text)
 
+        # Positive controls: the same seeded resources expose their content to the tenant that owns them.
+        self.client.post("/api/v1/auth/logout", headers=self.csrf_headers()).raise_for_status()
+        self.login()
+        for path in (f"/conversations/{conversation.id}", f"/device-tasks/{task.id}", "/audit/events"):
+            with self.subTest(tenant_positive_control=path):
+                response = self.client.get(f"/api/v1{path}", headers={"X-Tenant-ID": self.tenant_id})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertIn(marker, response.text)
+
     def test_bc01c_tenant_management_rejects_foreign_tenant_headers_on_reads_and_writes(self) -> None:
         self.login()
         own = {"X-Tenant-ID": self.tenant_id}

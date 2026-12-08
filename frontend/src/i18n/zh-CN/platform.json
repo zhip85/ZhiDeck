@@ -604,5 +604,82 @@
     "viewTenantDetails": "进入租户详情",
     "provisionedSummary": "{{name}} 已开通 · 控制台：{{console}} · 主管理员：{{email}}"
   },
-  "moduleUnavailable": "当前部署未启用该模块"
+  "moduleUnavailable": "当前部署未启用该模块",
+  "workbench": {
+    "title": "Workbench 管理",
+    "intro": "查看企业设备许可与管理 Workbench 授权。",
+    "license": "设备许可",
+    "licenseSummary": "许可 {{limit}} 台 · 已占用 {{active}} 台 · 剩余 {{remaining}} 台",
+    "limit": "设备许可上限（台）",
+    "limitHint": "填写 0 至 1,000,000 的整数。下调额度后，现有证书仍有效，达到上限时无法签发新证书。",
+    "policy": "企业授权策略",
+    "policyIntro": "在平台上限允许的范围内授予本企业设备权限。",
+    "ceiling": "本租户的策略上限",
+    "ceilingIntro": "设定本租户可授予的权限上限。有全局上限时，两项规则同时生效。",
+    "ceilingUnset": "本租户尚未设置专属上限。",
+    "policyUnset": "企业尚未配置授权，默认拒绝所有操作。",
+    "directories": "允许的目录",
+    "directoryHint": "每行填一个绝对路径，最多 64 项。授予动作前须添加目录。",
+    "actionsLabel": "允许的动作",
+    "confirmationLevel": "确认级别上限",
+    "offlineUnavailable": "离线执行未开放。",
+    "save": "保存",
+    "saving": "保存中…",
+    "saved": "已保存",
+    "unsaved": "有未保存的更改",
+    "loading": "正在加载…",
+    "reload": "重新加载已保存值",
+    "retry": "重试",
+    "confirmPolicy": "保存 Workbench 策略？",
+    "confirmPolicyBody": "保存后重新检查设备权限。缩小授权范围可能取消待处理任务和撤销授权。",
+    "deliveryFailed": "邮件投递失败",
+    "actions": {
+      "file_read": "读取文件",
+      "file_write": "写入文件",
+      "file_delete": "删除文件",
+      "command_exec": "执行命令"
+    },
+    "jobFailure": {
+      "worker_timeout": "执行超时，已重新排队",
+      "handler_missing": "未注册任务处理器",
+      "attempt_failed": "本次尝试失败，将按计划重试",
+      "attempts_exhausted": "已用尽重试次数",
+      "job_stopped": "任务提前终止"
+    },
+    "audit": {
+      "title": "平台审计日志",
+      "intro": "查看平台操作的元数据。",
+      "search": "动作或操作者 ID",
+      "action": "动作",
+      "actor": "操作者 ID",
+      "system": "系统",
+      "category": "分类",
+      "result": "结果",
+      "categories": {
+        "assistants": "智能体",
+        "security": "安全",
+        "members_permissions": "成员与权限",
+        "billing": "计费",
+        "developer": "开发者"
+      },
+      "results": {
+        "success": "成功",
+        "warning": "告警",
+        "failure": "失败"
+      },
+      "actions": {
+        "tenant_created": "创建租户",
+        "tenant_updated": "更新租户",
+        "tenant_status_changed": "变更租户状态",
+        "tenant_lifecycle_requested": "发起租户状态复核",
+        "tenant_lifecycle_rejected": "驳回租户状态复核",
+        "device_license_updated": "调整设备许可",
+        "policy_ceiling_set": "更新策略上限",
+        "policy_enterprise_set": "更新企业授权",
+        "audit_exported": "导出审计日志",
+        "auth_login": "登录",
+        "job_retried": "重试任务"
+      }
+    }
+  }
 }

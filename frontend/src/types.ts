@@ -166,16 +166,13 @@ export type PlatformOperation = {
 export type PlatformJob = {
   id: string
   kind: string
-  payload: Record<string, unknown>
   tenant_id: string | null
   status: string
   attempts: number
   max_attempts: number
   run_after: string
-  locked_by: string | null
   locked_at: string | null
-  last_error: string | null
-  idempotency_key: string | null
+  failure_code: string | null
   created_at: string
   finished_at: string | null
 }

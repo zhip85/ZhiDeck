@@ -55,6 +55,7 @@ import { ForgotPasswordPage, ResetPasswordPage } from './pages/auth/PasswordRese
 import { NoTenantAccessPage } from './pages/auth/NoTenantAccessPage'
 import { Dashboard } from './pages/dashboard/Dashboard'
 import { AssistantPerformanceReport } from './pages/dashboard/AssistantPerformanceReport'
+import { WorkbenchPage } from './pages/workbench/WorkbenchPage'
 import { MembersPage } from './pages/members/MembersPage'
 import { PlatformConsole } from './pages/platform/PlatformConsole'
 import { ApiFormPage } from './pages/capabilities/ApiFormPage'
@@ -503,6 +504,12 @@ function App() {
             <span>{t('nav:audit')}</span>
           </NavLink>
         )}
+        {(isTenantAdmin || hasPermission('devices:view')) && (
+          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('platform:workbench.title') : undefined} to="/settings/workbench">
+            <ShieldCheck size={18} strokeWidth={1.8} />
+            <span>{t('platform:workbench.title')}</span>
+          </NavLink>
+        )}
         {isTenantAdmin && (
           <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={sidebarCollapsed ? t('nav:members') : undefined} to="/members">
             <ShieldCheck size={18} strokeWidth={1.8} />
@@ -612,6 +619,7 @@ function App() {
             <Route path="/settings/glossary" element={hasPermission('settings:view') && activeTenant ? <TenantGlossaryPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/rules" element={hasPermission('settings:view') && activeTenant ? <TenantPiiRulesPage key={activeTenant.id} tenantId={activeTenant.id} canDelete={hasPermission('settings:delete') && activeTenant.access_mode === 'full'} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/privacy" element={hasPermission('settings:view') && activeTenant ? <DataPrivacyPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
+            <Route path="/settings/workbench" element={activeTenant && (isTenantAdmin || hasPermission('devices:view')) ? <WorkbenchPage key={activeTenant.id} tenantId={activeTenant.id} canViewLicense={hasPermission('devices:view')} canManagePolicy={isTenantAdmin} editable={activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/domain" element={hasPermission('settings:view') && activeTenant ? <CustomDomainPage key={activeTenant.id} canEdit={activeTenant.role === 'tenant_admin' && activeTenant.access_mode === 'full'} tenantId={activeTenant.id} /> : deniedPage} />
             <Route path="/assistants/:assistantId" element={hasPermission('assistants:view') && activeTenant ? <AssistantDetailPage environment={environment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants/:assistantId/oc" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />

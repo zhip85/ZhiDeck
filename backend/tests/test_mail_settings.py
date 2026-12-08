@@ -190,7 +190,7 @@ class MailSettingsTests(unittest.TestCase):
             event_row = db.scalar(select(AuditEvent).where(AuditEvent.action == "mail.test_sent"))
             self.assertNotIn("someone@example.org", str(event_row.details))
 
-    def test_the_platform_audit_list_survives_details_that_are_not_text(self) -> None:
+    def test_platform_audit_list_omits_legacy_and_current_details(self) -> None:
         """A record whose details hold a flag or a number (audit rows cannot be edited) must not make the list fail for everybody."""
         headers = self.login()
         with mock.patch.object(mail_service.SmtpTransport, "send", autospec=True):
@@ -200,10 +200,11 @@ class MailSettingsTests(unittest.TestCase):
             db.add(AuditEvent(action="legacy.record", details={"ok": True, "port": 587, "nested": {"a": 1}}))
         listed = self.client.get("/api/v1/platform/audit/events?limit=50", headers=headers)
         self.assertEqual(listed.status_code, 200, listed.text)
-        legacy = next(e for e in listed.json()["events"] if e["description"] in ("legacy.record",))
-        self.assertEqual((legacy["details"]["ok"], legacy["details"]["port"]), ("true", "587"))
-        sent = next(e for e in listed.json()["events"] if e["description"] == "发送测试邮件")
-        self.assertEqual(sent["details"]["ok"], "true")  # new records are written as text in the first place
+        actions = {event["action"] for event in listed.json()["events"]}
+        self.assertTrue({"legacy.record", "mail.test_sent"} <= actions)
+        for event in listed.json()["events"]:
+            self.assertNotIn("description", event)
+            self.assertNotIn("details", event)
 
     # --- the worker ---------------------------------------------------------------------------------------------
 

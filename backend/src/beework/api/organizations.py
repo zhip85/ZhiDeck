@@ -32,7 +32,7 @@ router = APIRouter()
 
 @router.get("/organizations", response_model=OrganizationListResponse)
 def list_organizations(
-    membership: Membership = Depends(require_tenant_permission("organizations:view")),
+    membership: Membership = Depends(require_tenant_permission("organizations:view", hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> OrganizationListResponse:
     organizations = list(
@@ -150,7 +150,7 @@ def list_organizations(
 )
 def create_organization(
     payload: CreateOrganizationRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> OrganizationResponse:
@@ -223,7 +223,7 @@ def create_organization(
 def rename_organization(
     organization_id: UUID,
     payload: RenameOrganizationRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> OrganizationResponse:
@@ -279,7 +279,7 @@ def rename_organization(
 @router.delete("/organizations/{organization_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_organization(
     organization_id: UUID,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> Response:

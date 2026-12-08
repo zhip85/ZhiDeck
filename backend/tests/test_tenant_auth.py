@@ -28,9 +28,18 @@ from beework.models import (
     TenantModelEnvironment,
     User,
 )
+from beework.models.app_registry import AppCredential, RegisteredApp
 from beework.models.assistants import Assistant
+from beework.models.conversations import Conversation, Message
+from beework.models.device_tasks import DeviceTask, WorkbenchDevice
+from beework.models.glossary import IndustryGlossary, PlatformTerm
 from beework.models.jobs import Job, RunEvent
+from beework.models.knowledge import KnowledgeBase
+from beework.models.mail import MailDelivery
 from beework.models.runtime import Run
+from beework.models.tenant_provisioning import TenantProvisioning
+from beework.models.workbench_policy import PolicyCeiling
+from beework.models.workbench_release import WorkbenchHandshake
 from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
 
@@ -284,6 +293,124 @@ class TenantAuthTests(unittest.TestCase):
         unknown = self.client.get(f"/api/v1/runs/{uuid4()}/events", headers=headers)
         self.assertEqual(unknown.status_code, 404)
 
+    def test_bc01c_platform_reads_never_return_seeded_tenant_content(self) -> None:
+        marker = f"private-{uuid4().hex}"
+        tenant_id, organization_id, admin_id = map(UUID, (self.tenant_id, self.organization_id, self.admin_id))
+        with self.session_factory.begin() as db:
+            assistant = Assistant(tenant_id=tenant_id, organization_id=organization_id, name="Private agent",
+                                  draft_config={"system_prompt": marker})
+            device = WorkbenchDevice(tenant_id=tenant_id, user_id=admin_id, name=marker)
+            registered = RegisteredApp(app_key="bc01c-scan", name="BC-01-C scan")
+            glossary = IndustryGlossary(name="BC-01-C scan", industry_code="test")
+            provisioning = TenantProvisioning(tenant_id=tenant_id, requested_by=admin_id, config={"private": marker})
+            knowledge = KnowledgeBase(tenant_id=tenant_id, organization_id=organization_id, name=marker, description=marker)
+            db.add_all([assistant, device, registered, glossary, provisioning, knowledge])
+            db.flush()
+            conversation = Conversation(tenant_id=tenant_id, assistant_id=assistant.id, title=marker)
+            run = Run(tenant_id=tenant_id, assistant_id=assistant.id, input={"prompt": marker})
+            task = DeviceTask(tenant_id=tenant_id, device_id=device.id, user_id=admin_id, source="portal",
+                              device_seq=1, status="queued", state_machine_version="1", kind="file.read",
+                              params={"path": marker}, confirm_level="L0", action_digest="a" * 64,
+                              request_digest="b" * 64, idempotency_key=marker, expires_at=datetime.now(UTC))
+            job = Job(kind="runtime.execute", tenant_id=tenant_id, payload={"prompt": marker},
+                      locked_by=marker, last_error=marker, idempotency_key=marker, status="dead", attempts=5)
+            db.add_all([conversation, run, task, job])
+            db.flush()
+            db.add_all([
+                Message(tenant_id=tenant_id, conversation_id=conversation.id, seq=1, role="user", content=marker),
+                RunEvent(tenant_id=tenant_id, run_id=run.id, seq=1, type="token", data={"body": marker}),
+                AuditEvent(tenant_id=tenant_id, action="job.private", description=marker, details={"body": marker}),
+                MailDelivery(tenant_id=tenant_id, job_id=job.id, template="member_invitation", status="failed",
+                             recipient_masked="a***@example.com", recipient_hash="0" * 64, error=marker),
+                WorkbenchHandshake(tenant_id=tenant_id, user_id=admin_id, client_version="1.0.0", decision="allow", device_ref=marker),
+                AppCredential(tenant_id=tenant_id, app_id=registered.id, channel_id="test",
+                              key_hash="0" * 64, masked="app…test"),
+                PlatformTerm(glossary_id=glossary.id, term="Example", term_key="example"),
+                PolicyCeiling(scope=str(tenant_id), document={"allowed_actions": [], "allowed_directories": []}),
+            ])
+            path_values = {
+                "tenant_id": self.tenant_id, "app_id": str(registered.id), "glossary_id": str(glossary.id),
+                "provision_id": str(provisioning.id), "scope": self.tenant_id,
+            }
+            tenant_paths = [
+                f"/conversations/{conversation.id}", f"/device-tasks/{task.id}", "/audit/events",
+                f"/runs/{run.id}/events", f"/assistants/{assistant.id}", f"/knowledge-bases/{knowledge.id}",
+            ]
+            job_id = str(job.id)
+
+        self.login(email="platform@example.com", password="platform admin safe password")
+        routes = [path for path, methods in app.openapi()["paths"].items()
+                  if path.startswith("/api/v1/platform/") and "get" in methods]
+        self.assertGreaterEqual(len(routes), 45)
+        for path in routes:
+            with self.subTest(path=path):
+                response = self.client.get(path.format_map(path_values))
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertNotIn(marker, response.text)
+        print(f"BC-01-C: {len(routes)} platform GET routes returned 200, 0 marker occurrences")
+
+        jobs = self.client.get("/api/v1/platform/jobs").json()["items"]
+        matching_job = next(item for item in jobs if item["id"] == job_id)
+        self.assertEqual(matching_job["failure_code"], "attempts_exhausted")
+        deliveries = self.client.get("/api/v1/platform/mail/deliveries").json()["items"]
+        self.assertEqual(deliveries[0]["error"], "delivery_failed")
+        for path in tenant_paths:
+            with self.subTest(tenant_path=path):
+                response = self.client.get(f"/api/v1{path}", headers={"X-Tenant-ID": self.tenant_id})
+                self.assertEqual(response.status_code, 403, response.text)
+                self.assertNotIn(marker, response.text)
+
+    def test_bc01c_tenant_management_rejects_foreign_tenant_headers_on_reads_and_writes(self) -> None:
+        self.login()
+        own = {"X-Tenant-ID": self.tenant_id}
+        paths = ("/roles", "/roles/catalog", "/organizations", "/members", "/audit/events", "/audit/events/export",
+                 "/audit/integrity", "/devices/license", "/devices", "/workbench/policy", "/workbench/policy/changes")
+        for path in paths:
+            self.assertEqual(self.client.get(f"/api/v1{path}", headers=own).status_code, 200, path)
+        missing = str(uuid4())
+        operations = [("GET", path) for path in paths] + [
+            ("POST", "/roles"), ("PUT", f"/roles/{missing}"), ("DELETE", f"/roles/{missing}"),
+            ("POST", "/organizations"), ("PATCH", f"/organizations/{missing}"), ("DELETE", f"/organizations/{missing}"),
+            ("PATCH", f"/members/{self.member_id}/role"), ("POST", "/devices"),
+            ("POST", f"/devices/{missing}/revoke"), ("PUT", "/workbench/policy"),
+            ("POST", f"/workbench/devices/{missing}/offline-grants/revoke"),
+        ]
+        for method, path in operations:
+            with self.subTest(method=method, path=path):
+                rejected = []
+                for tenant_id in (self.other_tenant_id, missing):
+                    response = self.client.request(method, f"/api/v1{path}", json={} if method != "GET" else None,
+                                                   headers=self.csrf_headers() | {"X-Tenant-ID": tenant_id})
+                    self.assertEqual(response.status_code, 404, response.text)
+                    rejected.append(response.json())
+                self.assertEqual(*rejected)
+
+    def test_bc01c_audit_projection_filters_and_exports_only_metadata(self) -> None:
+        marker = f"private-{uuid4().hex}"
+        tenant_id = UUID(self.tenant_id)
+        with self.session_factory.begin() as db:
+            db.add_all([
+                AuditEvent(action="job.retried", description=marker, details={"body": marker}, source_ip=marker),
+                AuditEvent(tenant_id=tenant_id, action="job.private", description=marker, details={"body": marker}),
+            ])
+        self.login(email="platform@example.com", password="platform admin safe password")
+        keys = {"id", "action", "category", "result", "created_at", "actor_user_id"}
+        list_path = "/api/v1/platform/audit/events"
+        result = self.client.get(list_path, params={"search": "job.retried"})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["total"], 1)
+        self.assertEqual(result.json()["events"][0].keys(), keys)
+        self.assertEqual(self.client.get(list_path, params={"search": marker}).json()["total"], 0)
+        csv_response = self.client.get(f"{list_path}/export", params={"search": "job.retried"})
+        self.assertEqual(csv_response.status_code, 200, csv_response.text)
+        self.assertIn("job.retried", csv_response.text)
+        history = self.client.get(f"/api/v1/platform/tenants/{tenant_id}/operation-history")
+        self.assertEqual(history.status_code, 200, history.text)
+        self.assertEqual([item["action"] for item in history.json()["items"]], ["job.private"])
+        self.assertEqual(history.json()["items"][0].keys(), keys)
+        for response in (result, csv_response, history):
+            self.assertNotIn(marker, response.text)
+
     def test_platform_jobs_are_platform_only_and_retry_is_audited(self) -> None:
         with self.session_factory.begin() as db:
             job = Job(kind="noop.echo", payload={}, status="dead", attempts=5)
@@ -391,7 +518,7 @@ class TenantAuthTests(unittest.TestCase):
         )
         self.assertEqual(allowed.status_code, 200, allowed.text)
         self.assertEqual(organizations.status_code, 403)
-        self.assertEqual(wrong_tenant.status_code, 403)
+        self.assertEqual(wrong_tenant.status_code, 404)
 
     def test_audit_events_cannot_be_updated_or_deleted_through_orm(self) -> None:
         with self.session_factory() as db:
@@ -474,7 +601,7 @@ class TenantAuthTests(unittest.TestCase):
         integrity = self.client.get("/api/v1/platform/audit/integrity")
         self.assertEqual(events.status_code, 200, events.text)
         self.assertGreaterEqual(events.json()["total"], 1)
-        self.assertEqual(events.json()["events"][0]["description"], "登录成功")
+        self.assertEqual(events.json()["events"][0]["action"], "auth.login")
         self.assertEqual(export.status_code, 200, export.text)
         self.assertIn("text/csv", export.headers["content-type"])
         self.assertEqual(tenant_audit.status_code, 403)
@@ -803,7 +930,7 @@ class TenantAuthTests(unittest.TestCase):
         platform_audit_export = self.client.get("/api/v1/platform/audit/events/export")
 
         self.assertEqual(denied.status_code, 403)
-        self.assertEqual(wrong_tenant.status_code, 403)
+        self.assertEqual(wrong_tenant.status_code, 404)
         self.assertEqual(platform_list.status_code, 403)
         self.assertEqual(platform_overview.status_code, 403)
         self.assertEqual(platform_audit.status_code, 403)
@@ -1009,13 +1136,11 @@ class TenantAuthTests(unittest.TestCase):
         self.assertEqual(reactivated.json()["tenant"]["status"], "active")
         platform_audit = self.client.get(
             "/api/v1/platform/audit/events",
-            params={"search": "New Customer"},
+            params={"search": "tenant."},
         )
         self.assertEqual(platform_audit.status_code, 200, platform_audit.text)
-        descriptions = [item["description"] for item in platform_audit.json()["events"]]
-        self.assertIn("创建企业租户：new-customer", descriptions)
-        self.assertIn("变更企业状态", descriptions)
-        self.assertIn("发起租户生命周期复核", descriptions)
+        actions = {item["action"] for item in platform_audit.json()["events"]}
+        self.assertTrue({"tenant.created", "tenant.status_changed", "tenant.lifecycle_requested"} <= actions, actions)
 
         self.client.post("/api/v1/auth/logout", headers=self.csrf_headers())
         self.login(
@@ -1099,7 +1224,7 @@ class TenantAuthTests(unittest.TestCase):
             headers={"X-Tenant-ID": self.other_tenant_id},
         )
         self.assertEqual(foreign_move.status_code, 404)
-        self.assertEqual(wrong_tenant_list.status_code, 403)
+        self.assertEqual(wrong_tenant_list.status_code, 404)
 
     def test_member_invitation_seats_acceptance_and_one_time_token(self) -> None:
         with self.session_factory.begin() as db:

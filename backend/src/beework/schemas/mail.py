@@ -2,7 +2,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class MailDeliveryResponse(BaseModel):
@@ -19,6 +19,14 @@ class MailDeliveryResponse(BaseModel):
     attempts: int
     sent_at: datetime | None
     created_at: datetime
+
+
+    @field_validator("error")
+    @classmethod
+    def safe_error(cls, value: str | None) -> str | None:
+        if value is None or value in {"recipient_refused", "smtp_auth_failed", "smtp_unreachable", "invalid_message"}:
+            return value
+        return "delivery_failed"
 
 
 class MailSettingsResponse(BaseModel):

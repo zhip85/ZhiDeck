@@ -24,7 +24,7 @@ from beework.models import AuditEvent, Membership, User
 from beework.models.jobs import Job
 from beework.models.mail import MailDelivery, MailSetting
 from beework.rbac import require_tenant_permission
-from beework.schemas.jobs import JobResponse
+from beework.schemas.jobs import JobFailureCode, JobResponse
 from beework.schemas.mail import (
     MailDeliveryResponse,
     MailSettingsResponse,
@@ -36,6 +36,26 @@ from beework.worker.events import stream_run_events
 from beework.worker.queue import retry_job
 
 router = APIRouter(tags=["jobs"])
+
+
+def _job_response(job: Job) -> JobResponse:
+    # Historical failures carry free text. Compare known worker messages without returning any of that text.
+    failure_code: JobFailureCode | None = None
+    if job.last_error is not None:
+        if job.last_error == "Worker lock timed out; job returned to queue":
+            failure_code = "worker_timeout"
+        elif job.last_error == f"No handler registered for {job.kind}":
+            failure_code = "handler_missing"
+        elif job.status == "dead":
+            failure_code = "attempts_exhausted" if job.attempts >= job.max_attempts else "job_stopped"
+        else:
+            failure_code = "attempt_failed"
+    return JobResponse(
+        id=job.id, kind=job.kind, tenant_id=job.tenant_id, status=job.status,
+        attempts=job.attempts, max_attempts=job.max_attempts, run_after=job.run_after,
+        locked_at=job.locked_at, created_at=job.created_at, finished_at=job.finished_at,
+        failure_code=failure_code,
+    )
 
 
 @router.get("/platform/jobs", response_model=Page[JobResponse])
@@ -53,7 +73,7 @@ def list_jobs(
     if kind:
         statement = statement.where(Job.kind == kind)
     items, total = paginate(db, statement.order_by(Job.created_at.desc(), Job.id), pagination)
-    return Page[JobResponse](items=items, total=total, limit=pagination.limit, offset=pagination.offset)
+    return Page[JobResponse](items=[_job_response(job) for job in items], total=total, limit=pagination.limit, offset=pagination.offset)
 
 
 @router.post("/platform/jobs/{job_id}/retry", response_model=JobResponse)
@@ -72,7 +92,7 @@ def retry_platform_job(
         raise ApiError(409, "job.not_retryable", str(exc)) from exc
     db.add(AuditEvent(actor_user_id=user.id, action="job.retried", details={"job_id": str(job.id)}))
     db.commit()
-    return JobResponse.model_validate(job)
+    return _job_response(job)
 
 
 @router.get("/platform/mail/deliveries", response_model=Page[MailDeliveryResponse])

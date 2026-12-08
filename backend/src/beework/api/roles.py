@@ -42,7 +42,7 @@ router = APIRouter()
 
 @router.get("/roles/catalog", response_model=PermissionCatalogResponse)
 def get_permission_catalog(
-    _: Membership = Depends(require_tenant_roles("tenant_admin")),
+    _: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
 ) -> PermissionCatalogResponse:
     return PermissionCatalogResponse(
         modules=[
@@ -65,7 +65,7 @@ def get_permission_catalog(
 
 @router.get("/roles", response_model=RoleListResponse)
 def list_roles(
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> RoleListResponse:
     roles: list[RoleResponse] = []
@@ -140,7 +140,7 @@ def list_roles(
 )
 def create_role(
     payload: CreateRoleRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> RoleResponse:
@@ -208,7 +208,7 @@ def create_role(
 def update_role(
     role_id: UUID,
     payload: UpdateRoleRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> RoleResponse:
@@ -327,7 +327,7 @@ def update_role(
 @router.delete("/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_role(
     role_id: UUID,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> Response:

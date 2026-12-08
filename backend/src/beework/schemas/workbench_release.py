@@ -83,7 +83,6 @@ class HandshakeResponse(BaseModel):
     id: str
     tenant_id: str
     user_id: str | None
-    device_ref: str
     client_version: str
     min_version: str | None
     decision: str

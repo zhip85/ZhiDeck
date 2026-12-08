@@ -58,7 +58,7 @@ def _license_response(db: Session, tenant_id: UUID) -> DeviceLicenseResponse:
 
 @router.get('/devices/license', response_model=DeviceLicenseResponse)
 def get_device_license(
-    membership: Membership = Depends(require_tenant_permission('devices:view')), db: Session = Depends(get_db),
+    membership: Membership = Depends(require_tenant_permission('devices:view', hide_foreign_tenant=True)), db: Session = Depends(get_db),
 ) -> DeviceLicenseResponse:
     return _license_response(db, membership.tenant_id)
 
@@ -68,7 +68,7 @@ def list_devices(
     status: str | None = Query(default=None, pattern='^(active|revoked)$'),
     user_id: UUID | None = None,
     pagination: Pagination = Depends(get_pagination),
-    membership: Membership = Depends(require_tenant_permission('devices:view')),
+    membership: Membership = Depends(require_tenant_permission('devices:view', hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> Page[DeviceResponse]:
     statement = select(DeviceCertificate).where(DeviceCertificate.tenant_id == membership.tenant_id)
@@ -84,7 +84,7 @@ def list_devices(
 @router.post('/devices', status_code=201, response_model=DeviceIssueResponse)
 def issue_device(
     payload: DeviceIssueRequest,
-    membership: Membership = Depends(require_tenant_permission('devices:manage')),
+    membership: Membership = Depends(require_tenant_permission('devices:manage', hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> DeviceIssueResponse:
@@ -119,7 +119,7 @@ def issue_device(
 @router.get('/devices/{device_id}', response_model=DeviceResponse)
 def get_device(
     device_id: UUID,
-    membership: Membership = Depends(require_tenant_permission('devices:view')),
+    membership: Membership = Depends(require_tenant_permission('devices:view', hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> DeviceCertificate:
     device = db.get(DeviceCertificate, device_id)
@@ -133,7 +133,7 @@ def get_device(
 def revoke_device(
     device_id: UUID,
     payload: DeviceRevokeRequest,
-    membership: Membership = Depends(require_tenant_permission('devices:manage')),
+    membership: Membership = Depends(require_tenant_permission('devices:manage', hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> DeviceCertificate:
@@ -242,6 +242,8 @@ def platform_set_device_license(
     row = db.scalar(select(DeviceLicense).where(DeviceLicense.tenant_id == tenant_id))
     previous = row.device_limit if row is not None else 0
     if row is None:
+        if payload.row_version not in (None, 0):
+            raise ApiError(409, "conflict.stale", "设备许可已变更，请刷新后重试")
         db.add(DeviceLicense(
             tenant_id=tenant_id, device_limit=payload.device_limit, row_version=1, updated_by=user.display_name[:64],
         ))

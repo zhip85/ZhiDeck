@@ -70,7 +70,7 @@ class DeviceHandshakeResponse(BaseModel):
 
 class DeviceLicenseUpdate(BaseModel):
     device_limit: int = Field(ge=0, le=1_000_000)
-    row_version: int | None = None  # required to be current when the licence row already exists and a value is sent
+    row_version: int | None = Field(default=None, ge=0)  # 0 expects an unconfigured licence
 
 
 class DeviceLicenseResponse(BaseModel):

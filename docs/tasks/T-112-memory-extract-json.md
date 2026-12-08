@@ -1,0 +1,54 @@
+# T-112 修复 memory.extract 的 JSON 响应处理
+
+基线为任务 110 的诊断报告 `110-memory-extract-diagnose.result`。相关模块是 [T-056 长期记忆](./T-056-oc-memory.md)，需求见原 PRD 3.6.4 与演进 PRD 9.3。
+
+## 范围与验收
+
+1. 抽取请求经 LiteLLM 发送 JSON mode，单独使用低温和输出预算。提示词限制条目数与摘要长度。用请求级测试确认同一模型的记忆比对调用仍使用常规参数，用真实主模型和备用模型验证 LiteLLM 的参数处理。
+2. 从字符串或文本块提取输出，依次尝试完整对象、围栏内对象、带说明文字的唯一完整对象。区分多个对象、截断及显式拒绝。Pydantic 校验通过后才写入。格式或结构校验失败时，用原对话纠错一次。截断时要求更短的回复。纠错仍失败则由现有队列处理。
+3. 失败日志只记录会话 ID、Run ID、请求与响应模型、内容类型与长度、结束原因、输出 token 数和失败类别。任务错误仅包含安全的失败分类。
+
+## 完成情况
+
+### 第 1 轮
+
+- 阶段：开发
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-07
+- 结论：实现与本地回归通过。看板标为「阻塞」，等待 Docker 环境完成集成验证。
+- 记录：实现提交 `2987cd2`。抽取通过单次请求的 `extra_body` 发送 JSON mode，保留 LiteLLM 现有的请求元数据、备用模型和 `drop_params` 配置。抽取使用非流式响应读取结束原因和用量，温度 0，输出预算 1536 token。提示词初次要求 UserMemory、Profile 各最多 4 条、每条 80 字，摘要 160 字。截断纠错改为各最多 2 条、每条 50 字，摘要 80 字。
+
+## 完成记录
+
+- 改动文件：`backend/src/beework/memory.py`、`backend/tests/test_memory.py`。未新增迁移或接口。
+- 验证：锁定依赖环境下以 `PYTHONPATH=src python -m unittest discover -s tests -p <文件名> -v` 运行 `test_memory.py` 40 项、`test_worker.py` 18 项、`test_runtime.py` 28 项，全部通过。先导入 `beework.main` 后运行 `test_portal_profile.py`，14 项通过。该套件单独发现时存在应用导入环。`ruff 0.14.0 check backend` 和 `git diff --check` 通过。
+- 未验（沙箱限制）：`docker compose up -d`、`./scripts/test-postgres.sh`（迁移升降级和 PostgreSQL 全量）、Compose 前端类型检查、Lint 与构建。
+- 未验（沙箱限制）：`check_gateway_e2e.py`、`check_runtime_e2e.py`、真实主模型和备用模型的 JSON mode 参数处理、真实 Worker 自动结束会话入队及记忆读回。Docker socket 拒绝访问，提权请求失败。本轮只用 HTTP 模拟传输验证请求契约。
+
+### 任务 124 返修验收口径
+
+本轮按 121 验收的 F-01 修复。拼接后的文本必须整体解析为单个顶层 JSON 对象。说明文字、Markdown 围栏及拼接的多个对象均进入既有纠错流程。合法的嵌套条目、文本块拼接与截断重问仍有回归覆盖。
+
+## 完成情况（续）
+
+### 第 2 轮
+
+- 阶段：返修（任务 124）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-07
+- 结论：F-01 已修复，待复验。
+- 记录：
+  - F-01（高）已修复，提交 `236dfb9`。在 `backend/src/beework/memory.py` 移除对象扫描，在 `backend/tests/test_memory.py` 补充抽取、纠错与写入回归。
+  - F-02（低）核对后保留为健壮性观察。合成探针的 5 条记忆、每条 81 字、摘要 161 字通过 Pydantic 校验。条数和长度预算由提示词约束，增加 Pydantic 数值上限超出本轮范围。
+
+### 第 2 轮完成记录
+
+- 探针前后对比：`{wrapper: {"session_summary":"Synthetic summary"}}` 在 121 快照用一次请求写入 `Synthetic summary`。返修后首次响应归类为 `invalid_json`，携带原对话纠错一次，只写入纠正后的摘要与画像。合法嵌套对象一次请求通过并写入。
+- 本地验证：在锁定依赖环境运行 `PYTHONPATH=src python -m unittest discover -s tests -p <文件名> -v`，`test_memory.py` 41 项、`test_worker.py` 18 项、`test_runtime.py` 28 项，共 87 项通过。Ruff 0.14.0 与 `git diff --check` 通过。
+- 变更范围：解析与回归测试，无迁移或 API 变更。
+- 集成验证：用独立 Compose 项目启动 API、Worker、PostgreSQL 和 LiteLLM 等服务。Compose 前端类型检查、Lint 和构建通过。网关 E2E 在隔离环境启用双人复核并用占位端点后通过。使用占位端点是因为容器 DNS 把默认供应商域名解析到保留地址。
+- PostgreSQL 验证：`./scripts/test-postgres.sh` 的迁移升级、`alembic check`、降级、再次升级均通过。全量运行通过前 1,730 项后被 Docker OOM 终止（退出码 137）。保留同一迁移后的测试库，从第 1,731 项起用新进程按原发现顺序补跑，余下 625 项通过，合计覆盖 2,355 项。
+- Worker 冒烟：用支持长期记忆的测试租户，交由 Worker 执行空闲会话结束任务。会话结束后自动入队，`memory.extract` 成功，经本地 LiteLLM 的 `mock_response` 写入并读回 UserMemory、UserProfile 和 Session，手机号已脱敏。
+- 运行时 E2E 实跑未通过。仓库脚本要求未挂载知识库的会话返回 `stub`，当前返回 `none`。本地副本调整该断言后，又发现脚本要求使用 `[手机号]` 占位符，当前存储使用部分掩码。两处脚本预期均留待另行处理。
+- 未验（沙箱限制）：真实供应商主模型的 JSON mode。
+- 未验（沙箱限制）：真实供应商备用模型的 JSON mode。隔离环境无真实供应商凭证，未调用供应商。

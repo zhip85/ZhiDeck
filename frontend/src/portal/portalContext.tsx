@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useMemo } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiRequestError, apiRequest } from '../api'
 import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject, PortalResourceEntry } from './portalTypes'
+
+type FailedChatDraft = { conversationId: string; text: string; restore?: string }
 
 type PortalState = {
   tenantId: string
@@ -13,6 +15,9 @@ type PortalState = {
   projects: PortalProject[]
   defaultAppId: string | null
   reload: () => void
+  failedChatDraft: FailedChatDraft | null
+  setFailedChatDraft: (draft: FailedChatDraft) => void
+  clearFailedChatDraft: (draft: FailedChatDraft) => void
   /** Request helper for portal endpoints: when the server says the seat is gone, the shell falls back to the no-seat page. */
   request: <T>(path: string, options?: RequestInit) => Promise<T>
   streamChat: (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void, signal?: AbortSignal) => Promise<void>
@@ -22,11 +27,15 @@ type PortalState = {
 const PortalContext = createContext<PortalState | null>(null)
 
 export function PortalProvider({ value, onSeatLost, children }: {
-  value: Omit<PortalState, 'request' | 'streamChat' | 'streamRun'>
+  value: Omit<PortalState, 'request' | 'streamChat' | 'streamRun' | 'failedChatDraft' | 'setFailedChatDraft' | 'clearFailedChatDraft'>
   onSeatLost: () => void
   children: ReactNode
 }) {
   const { tenantId } = value
+  const [failedChatDraft, setFailedChatDraft] = useState<FailedChatDraft | null>(null)
+  const clearFailedChatDraft = useCallback((draft: FailedChatDraft) => {
+    setFailedChatDraft((current) => current === draft ? null : current)
+  }, [])
   const request = useCallback(async <T,>(path: string, options: RequestInit = {}) => {
     try {
       return await apiRequest<T>(path, options, tenantId)
@@ -65,7 +74,13 @@ export function PortalProvider({ value, onSeatLost, children }: {
         boundary = buffer.indexOf('\n\n')
         const name = /^event: (.+)$/m.exec(frame)?.[1]
         const data = /^data: (.+)$/m.exec(frame)?.[1]
-        if (name && data) onEvent(name, JSON.parse(data) as Record<string, unknown>)
+        if (name && data) {
+          onEvent(name, JSON.parse(data) as Record<string, unknown>)
+          if (name === 'error') {
+            void reader.cancel().catch(() => {})
+            return
+          }
+        }
       }
     }
   }, [tenantId, onSeatLost])
@@ -105,7 +120,7 @@ export function PortalProvider({ value, onSeatLost, children }: {
     }
   }, [tenantId, onSeatLost])
 
-  const state = useMemo(() => ({ ...value, request, streamChat, streamRun }), [value, request, streamChat, streamRun])
+  const state = useMemo(() => ({ ...value, request, streamChat, streamRun, failedChatDraft, setFailedChatDraft, clearFailedChatDraft }), [value, request, streamChat, streamRun, failedChatDraft, clearFailedChatDraft])
   return <PortalContext.Provider value={state}>{children}</PortalContext.Provider>
 }
 

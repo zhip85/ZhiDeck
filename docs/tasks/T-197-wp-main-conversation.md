@@ -1,6 +1,6 @@
 # T-197 主会话改造（PLAN WP-01）
 
-**版本**：MVP　**状态**：待验收
+**版本**：MVP　**状态**：M2 待复验
 
 由派单 032 注册，038c 第 2 轮按[新版 PLAN](./PLAN-beework-workbench-portal-console.md)同步。PRD 口径以 PLAN 第一节为准。
 
@@ -111,6 +111,22 @@ T-197 以 [T-142](./T-142-employee-portal-shell.md#完成记录2026-11-11claude-
 - 结论：通过。
 - Findings：无待返修项。复核了深链权限、失效应用反馈、发送重放、持久状态与路由开关。环境限制及既有样式检查失败列入完成记录。任务继续待验收。
 
+### 第 5 轮
+
+- 阶段：129 返修
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-08
+- 结论：已修复 122 验收的中危 M2（AC-WP01-5），前端定向验证通过，状态待复验。
+- 记录：M2 见提交 `e73e221`。修改 `frontend/src/portal/PortalChat.tsx`、`frontend/src/portal/portalContext.tsx` 及中英文门户词条，新增 `frontend/tests/check-portal-chat.tsx`、运行脚本和测试依赖。验证范围与环境未验项见 129 完成记录。
+
+### 第 6 轮
+
+- 阶段：129 Code Review（自审）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-08
+- 结论：通过。状态待复验。
+- Findings：无。核对首条消息路由交接、已有会话历史、显式发送、发送期间新草稿和传输中断同键重放。
+
 ## 问题
 
 1. **已确认（Leo 2026-12-07，按清单建议处置）**：按 WP-01-P 的书签去留与入口位置开工。原型 v6 版本及页面 ID 继续按 PLAN 第八节登记。
@@ -155,3 +171,11 @@ T-197 以 [T-142](./T-142-employee-portal-shell.md#完成记录2026-11-11claude-
 - 浏览器验收未验（沙箱限制）。本地监听被拒，未检查 5173、1440／768／390px、200% 缩放、键盘和焦点、对比度及 FX-WP-CARD-1 截图。
 - 网关联验和真实第三方引擎未验（沙箱限制）。Docker socket 拒绝 `check_gateway_e2e.py`，未连真实 LiteLLM、Dify 或 Langfuse。
 - **占位规则，待产品确认**：晨间简报暂显示 SV-02 列表返回的本人待确认事项数，正式数据源待定。推荐服务暂按场景元数据排序，授权的本地只读场景在前，其次是推荐应用、其余应用，同档按卡片 ID 排序。生产推荐、同分规则及本地场景映射待产品确认。原型 v6 页面 ID 与覆盖情况待补。
+
+## 完成记录（129，2026-12-08）
+
+- **根因。** 发送时清空输入。已受理运行的 SSE `error` 只保留错误文案，未恢复本次提交的原文。首条消息的路由切换同时卸载了旧输入框。使用同一个 `client_message_id` 重放已失败的运行，只会返回该运行的结果。
+- **修复。** 主会话收到 provider 或 relay 的终态错误后恢复原输入，保留空白和换行。首条消息的草稿仅在同一门户实例内随新会话交接一次。发送期间新写的草稿会保留，错误提示提供「将原输入加入草稿」。用户可编辑后主动发送，新请求沿用原会话并使用新 ID。传输中断且未收到终态时仍按同键重放。沿用现有发送、历史与权限接口。无迁移。
+- **前端验证。** 容器内 `npx tsc -b`、`npm run lint`、`npm run build` 通过，lint 有既有 10 条警告、0 错误，Vite 有既有包体提示。`npm run test:portal-chat` 通过 4/4，同一组用例在 `main` 基线复跑为 0/4。`npm run i18n:check`、`npm run test:renderer` 和 `node scripts/check-portal-main.mjs` 通过。`npm run style:check` 仍报告 `App.css` 第 5124、5130、5271、5288、5293 行的既有字号问题，本轮无样式文件改动。
+- **浏览器验证。** 用 Chrome 和脚本化 SSE 检查 1440、768、390px 以及 1440px 下等效 200% CSS 缩放，共 4 组通过。覆盖中英文、错误提示对比度、横向溢出、键盘发送、恢复操作焦点及编辑重发。FX-WP-CARD-1 的正式截图留待原验收。
+- **后端及环境。** 隔离 Compose 通过本地依赖启动步骤，Ruff 0.14.0 通过，`test_portal_main` 5/5 通过。PostgreSQL 通过迁移升级、`alembic check`、降级及再次升级，全量测试截至交付未取得完整结论。隔离 LiteLLM 容器因 OOM 重启，`check_gateway_e2e.py` 两次均未通过连通性检查。本轮未验证真实 provider、Dify、Langfuse trace 或 Workbench 设备。

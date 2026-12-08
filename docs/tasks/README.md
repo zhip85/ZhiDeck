@@ -371,7 +371,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-194](./T-194-wb-audit-diagnostics.md) | WB-09 审计回传与诊断 | T-189/WB-04-A、T-187/SV-02 | — | 待开发 | | MVP 回传；V1 诊断 |
 | [T-195](./T-195-wb-team-view.md) | WB-10 团队视图（负责人） | T-203/BC-01-C | — | 待开发 | | V1 |
 | [T-196](./T-196-wb-settings-status.md) | WB-11 设置与状态页 | — | 原型 v6 的 WB-11 页面 ID 待产品确认 | 待开发 | | V1 |
-| [T-197](./T-197-wp-main-conversation.md) | WP-01 主会话改造 | T-197/WP-01-P、T-197/WP-01-M | 原型 v6 与推荐排序期望待产品确认 | 待验收 | Codex（GPT-6） | 113：主会话与定向验证已提交，浏览器、PostgreSQL 与设备联验未验 |
+| [T-197](./T-197-wp-main-conversation.md) | WP-01 主会话改造 | T-197/WP-01-P、T-197/WP-01-M | 原型 v6 与推荐排序期望待产品确认 | 待复验 | Codex（GPT-6） | 129：M2 已修复，前端回归 4/4 通过 |
 | [T-197/WP-01-P](./T-197-wp-main-conversation.md#wp-01-p-既有入口清单) | 既有入口清单 | — | Leo 2026-12-07 确认 | 已确认（Leo 2026-12-07，按清单建议处置） | Codex（GPT-6） | 旧路由按清单处置 |
 | [T-197/WP-01-M](./T-197-wp-main-conversation.md#wp-01-m-既有数据与兼容模式接续清单) | 既有数据与兼容模式接续清单 | — | 既有门户接续基线 T-143、T-183 | 待验收 | Codex（GPT-6） | 清单待验收，升级样本实跑随 WP-01 |
 | [T-198](./T-198-wp-side-chat-tasks.md) | WP-02 旁聊与任务中心 Web 版 | T-187、T-188/SV-01、T-187/SV-02 | — | 待开发 | | MVP |

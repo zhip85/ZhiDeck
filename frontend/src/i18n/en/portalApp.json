@@ -108,6 +108,7 @@
     "thinking": "Thinking…",
     "failed": "Sending failed. Please retry.",
     "retry": "Retry",
+    "addOriginalInput": "Add original input to draft",
     "unavailable": "This app was delisted or is unavailable; you can't send more messages.",
     "readonly": "This app was delisted or is unavailable. You can read this conversation but not continue it.",
     "up": "Helpful",

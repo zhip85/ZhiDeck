@@ -553,7 +553,7 @@ function App() {
         </div>
       </aside>
 
-      <main className="main-area">
+      <main className={location.pathname === '/settings/workbench' ? 'main-area workbench-console' : 'main-area'}>
         <header className="topbar">
           <div className="breadcrumbs">
             <span>{activeTenant?.name ?? 'BeeWork'}</span><span className="crumb-slash">/</span><strong>{currentPage}</strong>

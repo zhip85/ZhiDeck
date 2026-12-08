@@ -194,7 +194,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
               )}
             </form>
           )}
-          <nav aria-label={t('tenantCompletion.tenantDetailTabs')}>
+          <nav className="platform-tenant-detail-tabs" aria-label={t('tenantCompletion.tenantDetailTabs')}>
             {[
               ['overview', t('tenantCompletion.overview')],
               ['subscription', t('tenantCompletion.subscriptionAndEntitlements')],
@@ -206,6 +206,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
               <button
                 key={value}
                 type="button"
+                className={tab === value ? 'secondary-button' : 'text-button'}
                 aria-current={tab === value ? 'page' : undefined}
                 onClick={() => {
                   setError('')
@@ -327,10 +328,10 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
             </section>
           )}
           {tab === 'contacts' && <TenantIdentityPanel tenantId={tenantId} />}
-          {tab === 'workbench' && <>
+          {tab === 'workbench' && <div className="settings-page">
             <DeviceLicensePanel key={tenantId} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
             <WorkbenchPolicyPanel key={`policy-${tenantId}`} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
-          </>}
+          </div>}
           {tab === 'operations' && (
             <section className="panel">
               <h2>{t('tenantCompletion.operationHistory')}</h2>

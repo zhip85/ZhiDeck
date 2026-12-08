@@ -203,6 +203,8 @@ function App() {
       ? t('settings:tabs.rules')
       : location.pathname === '/settings/glossary'
       ? t('settings:tabs.glossary')
+      : location.pathname === '/settings/workbench'
+      ? t('platform:workbench.title')
       : location.pathname === '/settings/domain'
       ? t('settings:tabs.domain')
       : location.pathname === '/settings'

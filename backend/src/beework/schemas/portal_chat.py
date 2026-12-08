@@ -130,6 +130,7 @@ class MessageEntry(BaseModel):
 
 class PendingChatConfirmation(BaseModel):
     run_id: UUID
+    user_message_id: UUID | None = None
     seq: int
     confirmation_seq: int
     status: Literal["pending", "confirmed"] = "pending"

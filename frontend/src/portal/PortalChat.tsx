@@ -26,7 +26,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   const [searchParams] = useSearchParams()
   const [shown, setShown] = useState<Shown[]>([])
   const [conversation, setConversation] = useState<PortalConversation | null>(null)
-  const { failedChatDraft, clearFailedChatDraft } = portal
+  const { failedChatDraft, clearFailedChatDraft, setFailedChatDraft, confirmationDrafts } = portal
   const initialDraft = mainConversation && initialError && failedChatDraft?.conversationId === conversationId ? failedChatDraft : null
   const [text, setText] = useState(initialDraft?.text ?? '')
   const [attachments, setAttachments] = useState<PortalAttachmentEntry[]>([])
@@ -53,7 +53,23 @@ export default function PortalChat({ conversationId, projectId, mainConversation
     if (initialDraft) clearFailedChatDraft(initialDraft)
   }, [clearFailedChatDraft, initialDraft])
 
-  const handleConfirmationEvent = useCallback((messageKey: string, name: string, data: Record<string, unknown>) => {
+  const recoverFailedDraft = useCallback((message: string, draft?: string, nextConversationId?: string) => {
+    if (!mainConversation || !draft) {
+      setError({ message })
+      return
+    }
+    const currentDraft = inputRef.current?.value ?? ''
+    const recovered = { text: currentDraft || draft, restore: currentDraft ? draft : undefined }
+    if (nextConversationId) {
+      // Hand off the draft once across the route change without writing the input to browser history.
+      setFailedChatDraft({ conversationId: nextConversationId, ...recovered })
+    } else {
+      setText(recovered.text)
+      setError({ message, restore: recovered.restore })
+    }
+  }, [mainConversation, setFailedChatDraft])
+
+  const handleConfirmationEvent = useCallback((messageKey: string, runId: string, name: string, data: Record<string, unknown>) => {
     if (name === 'delta') {
       setShown((current) => current.map((m) => (m.key === messageKey ? { ...m, content: m.content + String(data.text ?? '') } : m)))
     } else if (name === 'confirmation_required') {
@@ -75,20 +91,24 @@ export default function PortalChat({ conversationId, projectId, mainConversation
         m.key === messageKey && m.confirmation ? { ...m, confirmation: { ...m.confirmation, state: 'sending' } } : m
       )))
     } else if (name === 'done') {
+      confirmationDrafts.current.delete(runId)
       const answer = data.message as { content?: string } | undefined
       const citations = (data.citations as PortalMessage['citations'] | undefined) ?? []
       setShown((current) => current.map((m) => (
         m.key === messageKey ? { ...m, content: answer?.content ?? m.content, citations, confirmation: undefined } : m
       )))
     } else if (name === 'error') {
-      setError({ message: String(data.message ?? t('chat.failed')) })
+      const draft = data.code === 'cancelled' ? undefined : confirmationDrafts.current.get(runId)
+      confirmationDrafts.current.delete(runId)
+      recoverFailedDraft(String(data.message ?? t('chat.failed')), draft)
       setShown((current) => current.map((m) => (m.key === messageKey ? { ...m, confirmation: undefined } : m)))
     } else if (name === 'cancelled') {
+      confirmationDrafts.current.delete(runId)
       setShown((current) => current.map((m) => (
         m.key === messageKey ? { ...m, content: m.content || t('chat.confirmationRejected'), confirmation: undefined } : m
       )))
     }
-  }, [t])
+  }, [confirmationDrafts, recoverFailedDraft, t])
 
   const load = useCallback(() => {
     if (!conversationId) return
@@ -97,6 +117,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
       messages: PortalMessage[]
       pending_confirmation?: {
         run_id: string; seq: number; confirmation_seq: number; tool?: string; description?: string
+        user_message_id?: string | null
         arguments?: Record<string, unknown>;         write_steps?: WriteStep[]; status: 'pending' | 'confirmed'
       } | null
     }>(`/api/v1/portal/me/conversations/${conversationId}/messages`)
@@ -105,6 +126,10 @@ export default function PortalChat({ conversationId, projectId, mainConversation
         const messages: Shown[] = result.messages.map((m) => ({ key: m.id, id: m.id, role: m.role, content: m.content, citations: m.citations, attachments: m.attachments, feedback: m.feedback }))
         if (result.pending_confirmation) {
           const pending = result.pending_confirmation
+          if (mainConversation && !confirmationDrafts.current.has(pending.run_id)) {
+            const userMessage = result.messages.find((m) => m.role === 'user' && m.id === pending.user_message_id)
+            if (userMessage) confirmationDrafts.current.set(pending.run_id, userMessage.content)
+          }
           messages.push({
             key: `confirmation-${pending.run_id}`, role: 'assistant', content: '',
             confirmation: {
@@ -120,9 +145,9 @@ export default function PortalChat({ conversationId, projectId, mainConversation
           const streamId = ++streamEpoch.current
           setSending(true)
           streamRun(pending.run_id, pending.seq, (name, data) => {
-            handleConfirmationEvent(`confirmation-${pending.run_id}`, name, data)
+            if (streamEpoch.current === streamId) handleConfirmationEvent(`confirmation-${pending.run_id}`, pending.run_id, name, data)
           }).catch((failure: Error) => {
-            setError({ message: failure.message || t('chat.failed') })
+            if (streamEpoch.current === streamId) setError({ message: failure.message || t('chat.failed') })
           }).finally(() => {
             if (streamEpoch.current === streamId) setSending(false)
           })
@@ -130,7 +155,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
         setLoadError('')
       })
       .catch((failure: Error) => setLoadError(failure.message))
-  }, [conversationId, handleConfirmationEvent, request, streamRun, t])
+  }, [confirmationDrafts, conversationId, handleConfirmationEvent, mainConversation, request, streamRun, t])
   useEffect(() => { load() }, [load])
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [shown])
   const requestedApp = conversationId || onConversationStarted ? null : searchParams.get('app')
@@ -261,10 +286,12 @@ export default function PortalChat({ conversationId, projectId, mainConversation
             setShown((current) => current.map((m) => (m.key === `${pending}-a` ? { ...m, content: message?.content ?? m.content, citations, confirmation: undefined } : m)))
           } else if (name === 'confirmation_required') {
             completed = true
+            const runId = String(data.run_id ?? '')
+            if (mainConversation && runId) confirmationDrafts.current.set(runId, turn.draft)
             setShown((current) => current.map((m) => (m.key === `${pending}-a` ? {
               ...m,
               confirmation: {
-                runId: String(data.run_id ?? ''),
+                runId,
                 afterSeq: typeof data.seq === 'number' ? data.seq : 0,
                 confirmationSeq: typeof data.confirmation_seq === 'number' ? data.confirmation_seq : undefined,
                 description: typeof data.description === 'string' ? data.description : undefined,
@@ -309,16 +336,8 @@ export default function PortalChat({ conversationId, projectId, mainConversation
     if (!accepted || controller.signal.aborted) return
     setAttachments([])
     setShown((current) => current.filter((m) => !(m.key === `${pending}-a` && m.content === '' && !m.confirmation)))
-    if (streamFailure && mainConversation) {
-      const currentDraft = inputRef.current?.value ?? ''
-      const recovered = { text: currentDraft || turn.draft, restore: currentDraft ? turn.draft : undefined }
-      if (conversationId) {
-        setText(recovered.text)
-        setError({ message: streamFailure, restore: recovered.restore })
-      } else if (newConversation) {
-        // Hand off the draft once across the route change without writing the input to browser history.
-        portal.setFailedChatDraft({ conversationId: newConversation, ...recovered })
-      }
+    if (streamFailure && (conversationId || newConversation)) {
+      recoverFailedDraft(streamFailure, turn.draft, conversationId ? undefined : newConversation)
     }
     if (conversationId) load()
     else if (newConversation) openConversation(newConversation, streamFailure)
@@ -344,6 +363,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
       await request(`/api/v1/portal/me/chat/${confirmation.runId}/confirm`, { method: 'POST', body: JSON.stringify({ approved, confirmation_seq: confirmation.confirmationSeq }) })
       decisionAccepted = true
       if (!approved) {
+        confirmationDrafts.current.delete(confirmation.runId)
         setShown((current) => current.map((m) => (
           m.key === message.key ? { ...m, content: t('chat.confirmationRejected'), confirmation: undefined } : m
         )))
@@ -351,7 +371,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
       }
       setSending(true)
       await streamRun(confirmation.runId, confirmation.afterSeq, (name, data) => {
-        handleConfirmationEvent(message.key, name, data)
+        if (streamEpoch.current === streamId) handleConfirmationEvent(message.key, confirmation.runId, name, data)
       })
       portal.reload()
     } catch (failure) {

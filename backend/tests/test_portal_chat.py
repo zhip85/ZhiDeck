@@ -253,6 +253,8 @@ class PortalChatTests(test_open_api.OpenApiTests):
              recovered.json()["pending_confirmation"]["arguments"]),
             (200, run_id, {"q": "***"}),
         )
+        user_message = next(m for m in recovered.json()["messages"] if m["role"] == "user")
+        self.assertEqual(recovered.json()["pending_confirmation"]["user_message_id"], user_message["id"])
         events = self.client.get(
             f"/api/v1/portal/me/chat/{run_id}/events?after_seq={last_seq}", headers=headers,
         )
@@ -274,6 +276,7 @@ class PortalChatTests(test_open_api.OpenApiTests):
             f"/api/v1/portal/me/conversations/{conversation_id}/messages", headers=headers,
         ).json()["pending_confirmation"]
         self.assertEqual(recovered_after_approval["status"], "confirmed")
+        self.assertEqual(recovered_after_approval["user_message_id"], user_message["id"])
         self.assertGreater(recovered_after_approval["seq"], 1)
         # The same employee can reject another paused write; nothing is queued for it.
         with self.session_factory.begin() as db:

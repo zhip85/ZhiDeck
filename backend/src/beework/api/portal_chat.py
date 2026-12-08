@@ -246,6 +246,12 @@ def conversation_messages(conversation_id: UUID, membership: Membership = seat, 
     entry = _entry(db, membership, conversation, _apps_by_id(db, [conversation]))
     if _hidden(db, membership, entry):
         raise ApiError(404, *NOT_FOUND)
+    active_run = db.scalar(
+        select(Run).where(
+            Run.conversation_id == conversation.id, Run.tenant_id == membership.tenant_id,
+            Run.source == "portal", Run.status.in_(("awaiting", "queued", "running")),
+        ).order_by(Run.created_at.desc()).limit(1)
+    )
     rows = list(db.scalars(
         select(Message).where(Message.conversation_id == conversation.id, Message.role.in_(("user", "assistant"))).order_by(Message.seq)
     ))
@@ -259,12 +265,6 @@ def conversation_messages(conversation_id: UUID, membership: Membership = seat, 
             attachments_by_message.setdefault(attachment.message_id, []).append(PortalAttachmentEntry(
                 id=attachment.id, filename=attachment.filename, format=attachment.format, size_bytes=attachment.size_bytes,
             ))
-    active_run = db.scalar(
-        select(Run).where(
-            Run.conversation_id == conversation.id, Run.tenant_id == membership.tenant_id,
-            Run.source == "portal", Run.status.in_(("awaiting", "queued", "running")),
-        ).order_by(Run.created_at.desc()).limit(1)
-    )
     pending_confirmation = None
     if active_run and (active_run.pending_confirmation or {}).get("status") in ("pending", "confirmed"):
         confirmation_status = active_run.pending_confirmation["status"]
@@ -281,7 +281,9 @@ def conversation_messages(conversation_id: UUID, membership: Membership = seat, 
                 else (active_run.pending_confirmation.get("display_payload") or {})
             )
             pending_confirmation = PendingChatConfirmation(
-                run_id=active_run.id, seq=confirmation_event.seq, status=confirmation_status, tool=data.get("tool"),
+                run_id=active_run.id,
+                user_message_id=next((m.id for m in rows if m.role == "user" and m.run_id == active_run.id), None),
+                seq=confirmation_event.seq, status=confirmation_status, tool=data.get("tool"),
                 confirmation_seq=int(active_run.pending_confirmation.get("seq") or 0),
                 description=data.get("description"), arguments=data.get("arguments"),
                 steps=data.get("steps") or [], write_steps=data.get("write_steps") or [],

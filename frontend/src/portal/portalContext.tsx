@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { ApiRequestError, apiRequest } from '../api'
 import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject, PortalResourceEntry } from './portalTypes'
 
@@ -18,6 +18,7 @@ type PortalState = {
   failedChatDraft: FailedChatDraft | null
   setFailedChatDraft: (draft: FailedChatDraft) => void
   clearFailedChatDraft: (draft: FailedChatDraft) => void
+  confirmationDrafts: RefObject<Map<string, string>>
   /** Request helper for portal endpoints: when the server says the seat is gone, the shell falls back to the no-seat page. */
   request: <T>(path: string, options?: RequestInit) => Promise<T>
   streamChat: (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void, signal?: AbortSignal) => Promise<void>
@@ -27,12 +28,13 @@ type PortalState = {
 const PortalContext = createContext<PortalState | null>(null)
 
 export function PortalProvider({ value, onSeatLost, children }: {
-  value: Omit<PortalState, 'request' | 'streamChat' | 'streamRun' | 'failedChatDraft' | 'setFailedChatDraft' | 'clearFailedChatDraft'>
+  value: Omit<PortalState, 'request' | 'streamChat' | 'streamRun' | 'failedChatDraft' | 'setFailedChatDraft' | 'clearFailedChatDraft' | 'confirmationDrafts'>
   onSeatLost: () => void
   children: ReactNode
 }) {
   const { tenantId } = value
   const [failedChatDraft, setFailedChatDraft] = useState<FailedChatDraft | null>(null)
+  const confirmationDrafts = useRef(new Map<string, string>())
   const clearFailedChatDraft = useCallback((draft: FailedChatDraft) => {
     setFailedChatDraft((current) => current === draft ? null : current)
   }, [])
@@ -120,7 +122,9 @@ export function PortalProvider({ value, onSeatLost, children }: {
     }
   }, [tenantId, onSeatLost])
 
-  const state = useMemo(() => ({ ...value, request, streamChat, streamRun, failedChatDraft, setFailedChatDraft, clearFailedChatDraft }), [value, request, streamChat, streamRun, failedChatDraft, clearFailedChatDraft])
+  const state = useMemo(() => ({
+    ...value, request, streamChat, streamRun, failedChatDraft, setFailedChatDraft, clearFailedChatDraft, confirmationDrafts,
+  }), [value, request, streamChat, streamRun, failedChatDraft, clearFailedChatDraft, confirmationDrafts])
   return <PortalContext.Provider value={state}>{children}</PortalContext.Provider>
 }
 

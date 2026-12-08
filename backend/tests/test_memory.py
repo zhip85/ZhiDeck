@@ -493,13 +493,29 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual([r.content for r in self.rows()], ["uses {braces}"])
         self.assertEqual(len(llm.requests), 1)
 
+    def test_extraction_accepts_a_single_markdown_fenced_object_without_retrying(self) -> None:
+        llm = _Sequence(['```json\n{"profile":[{"text":"uses {braces}"}]}\n```'])
+        self.assertEqual(self.extract(self.ended_conversation(), llm)["profile"], 1)
+        self.assertEqual([r.content for r in self.rows()], ["uses {braces}"])
+        self.assertEqual(len(llm.requests), 1)
+
+    def test_extraction_accepts_a_single_object_with_prose_without_retrying(self) -> None:
+        llm = _Sequence(['Result: {"session_summary": "tea chat"}. Done.'])
+        self.assertEqual(self.extract(self.ended_conversation(), llm)["session"], 1)
+        self.assertEqual([r.content for r in self.rows()], ["tea chat"])
+        self.assertEqual(len(llm.requests), 1)
+
     def test_extraction_rejects_responses_that_are_not_single_json_objects(self) -> None:
         for response in (
             '{"profile": []}{"session_summary": "extra"}',
-            '```json\n{"profile": []}\n```',
-            'Result: {"profile": []}. Done.',
+            'Results: {"profile": []} and {"session_summary": "extra"}.',
             '[{"session_summary": "nested object"}]',
+            'Result: [{"session_summary": "nested object"}].',
+            'Result: {wrapper: {"session_summary": "nested object"}}.',
+            'Result: {"session_summary": "stray closing delimiter"}}.',
             '{"session_summary": NaN, "session_summary": "duplicate key"}',
+            'Result: {"session_summary": Infinity}.',
+            '```json\n{wrapper: {"session_summary": "nested object"}}\n```',
         ):
             with self.subTest(response=response), self.assertRaisesRegex(ValueError, "invalid_json"):
                 self.extract(self.ended_conversation(), _Sequence([response]))

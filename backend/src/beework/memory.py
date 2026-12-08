@@ -407,11 +407,32 @@ def _reject_json_constant(_constant: str) -> NoReturn:
     raise _ExtractionFailure("invalid_json")
 
 
+_JSON_CONTAINER_DELIMITER = re.compile(r"[\[\]{}]")
+
+
 def _extraction_object(raw: str) -> dict[str, Any]:
+    raw = raw.strip(" \t\r\n")
+    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw, flags=re.IGNORECASE | re.DOTALL)
+    start = 0
+    if fence:
+        raw = fence[1]
+    elif not raw.startswith(("{", "[", '"')):
+        # Only the first container boundary can start the payload. Scanning past it
+        # on failure could recover a child from a malformed object or array.
+        boundary = _JSON_CONTAINER_DELIMITER.search(raw)
+        if boundary and boundary[0] == "{":
+            start = boundary.start()
+
+    decoder = json.JSONDecoder(parse_constant=_reject_json_constant)
     try:
-        value = json.loads(raw, parse_constant=_reject_json_constant)
+        if start:
+            value, end = decoder.raw_decode(raw, start)
+            if _JSON_CONTAINER_DELIMITER.search(raw, end):
+                raise _ExtractionFailure("invalid_json")
+        else:
+            value = decoder.decode(raw)
     except json.JSONDecodeError as exc:
-        truncated = raw.lstrip().startswith("{") and (
+        truncated = raw[start:start + 1] == "{" and (
             not raw[exc.pos:].strip() or exc.msg == "Unterminated string starting at"
         )
         raise _ExtractionFailure("truncated" if truncated else "invalid_json") from None

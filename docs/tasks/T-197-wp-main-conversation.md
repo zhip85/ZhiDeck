@@ -1,6 +1,6 @@
 # T-197 主会话改造（PLAN WP-01）
 
-**版本**：MVP　**状态**：M2 待复验
+**版本**：MVP　**状态**：M2-01 待复验
 
 由派单 032 注册，038c 第 2 轮按[新版 PLAN](./PLAN-beework-workbench-portal-console.md)同步。PRD 口径以 PLAN 第一节为准。
 
@@ -127,6 +127,22 @@ T-197 以 [T-142](./T-142-employee-portal-shell.md#完成记录2026-11-11claude-
 - 结论：通过。状态待复验。
 - Findings：无。核对首条消息路由交接、已有会话历史、显式发送、发送期间新草稿和传输中断同键重放。
 
+### 第 7 轮
+
+- 阶段：141b 返修
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-08
+- 结论：已修复 134 复验遗留的中危 M2-01，状态待复验。
+- 记录：确认续跑收到 provider 或 relay 终态错误后可恢复该运行的原输入。前端改动为 `frontend/src/portal/PortalChat.tsx`、`portalContext.tsx` 和 `frontend/tests/check-portal-chat.tsx`。历史接口及关联用例改动为 `backend/src/beework/api/portal_chat.py`、`backend/src/beework/schemas/portal_chat.py` 和 `backend/tests/test_portal_chat.py`。代码与测试提交 `8dabc5c`。
+
+### 第 8 轮
+
+- 阶段：141b Code Review（自审）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-08
+- 结论：通过。状态待复验。
+- Findings：无。核对新会话路由切换、从历史接回待批准或已批准的运行、按运行匹配原消息、新草稿保护、取消和成功分支，以及主动重发的请求次数与幂等键。
+
 ## 问题
 
 1. **已确认（Leo 2026-12-07，按清单建议处置）**：按 WP-01-P 的书签去留与入口位置开工。原型 v6 版本及页面 ID 继续按 PLAN 第八节登记。
@@ -179,3 +195,12 @@ T-197 以 [T-142](./T-142-employee-portal-shell.md#完成记录2026-11-11claude-
 - **前端验证。** 容器内 `npx tsc -b`、`npm run lint`、`npm run build` 通过，lint 有既有 10 条警告、0 错误，Vite 有既有包体提示。`npm run test:portal-chat` 通过 4/4，同一组用例在 `main` 基线复跑为 0/4。`npm run i18n:check`、`npm run test:renderer` 和 `node scripts/check-portal-main.mjs` 通过。`npm run style:check` 仍报告 `App.css` 第 5124、5130、5271、5288、5293 行的既有字号问题，本轮无样式文件改动。
 - **浏览器验证。** 用 Chrome 和脚本化 SSE 检查 1440、768、390px 以及 1440px 下等效 200% CSS 缩放，共 4 组通过。覆盖中英文、错误提示对比度、横向溢出、键盘发送、恢复操作焦点及编辑重发。FX-WP-CARD-1 的正式截图留待原验收。
 - **后端及环境。** 隔离 Compose 通过本地依赖启动步骤，Ruff 0.14.0 通过，`test_portal_main` 5/5 通过。PostgreSQL 通过迁移升级、`alembic check`、降级及再次升级，全量测试截至交付未取得完整结论。隔离 LiteLLM 容器因 OOM 重启，`check_gateway_e2e.py` 两次均未通过连通性检查。本轮未验证真实 provider、Dify、Langfuse trace 或 Workbench 设备。
+
+## 完成记录（141b，2026-12-08）
+
+- **根因。** 首次发送清空了输入框。批准后开启的续跑 SSE 使用独立的终态处理，收到 `error` 时只显示错误并移除确认卡；首次发送的草稿快照没有传给续跑。
+- **M2-01 修复。** 在门户实例内按运行 ID 保留发送时的原文。续跑收到 provider 或 relay 终态错误时复用 129 的草稿恢复逻辑。有新草稿时提供「将原输入加入草稿」。重新打开会话时，历史接口把 `pending_confirmation.user_message_id` 指向同一运行已保存的用户消息，恢复的是服务端保存的文本，因此完整刷新后无法还原发送时被裁掉的首尾空白。用户可编辑后在原会话主动重发，使用新的 `client_message_id`。确认成功或取消不会触发恢复。
+- **接口与迁移。** `GET /api/v1/portal/me/conversations/{conversation_id}/messages` 新增可空的确认关联字段。使用现有消息与运行的关联；无新增写接口或迁移。代码与测试提交为 `8dabc5c`。
+- **前端验证。** 原生运行 `npx --no-install tsc -b`、`npm run lint`、`npm run build` 通过。容器内检查进程被系统终止（137），低并发重试仍被终止。Lint 有既有 10 条警告、0 错误，Vite 有既有包体提示。前端 `npm run test:portal-chat` 9/9；同一组测试在 `main` 基线为 5/9，新增的 4 个恢复场景均失败。`npm run i18n:check`、`npm run test:renderer` 和 `node scripts/check-portal-main.mjs` 通过。`npm run style:check` 仍报告 `App.css` 第 5124、5130、5271、5288、5293 行的既有字号问题，本轮无样式改动。
+- **浏览器验证。** 以脚本化 API 与 SSE 在 Chrome 检查 1440、768、390px 及 1440px 下等效 200% CSS 缩放，4/4 通过。覆盖中英文终态错误、键盘批准和重发、恢复操作后的焦点、错误文案对比度及横向溢出。
+- **后端与未验项。** Ruff 0.14.0 `check .` 通过，容器内 `test_portal_chat.PortalChatTests` 42/42 通过，含单独复跑的确认及权限用例 2/2。隔离 Compose 启动了本地依赖，PostgreSQL 通过升级、`alembic check`、降级和再次升级，全量测试进程随后被系统终止。隔离 LiteLLM 多次重启，`check_gateway_e2e.py` 未通过网关连通性检查。真实 provider、Dify、Langfuse 与 Workbench 设备未联验。

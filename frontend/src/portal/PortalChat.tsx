@@ -11,8 +11,8 @@ import type { PortalAppEntry, PortalAttachmentEntry, PortalConversation, PortalM
 type WriteStep = { id?: string; call?: string; args?: unknown }
 type Confirmation = { runId: string; afterSeq: number; confirmationSeq?: number; description?: string; tool?: string; arguments?: Record<string, unknown>; writeSteps: WriteStep[]; state: 'pending' | 'sending' }
 type Shown = { key: string; id?: string; role: 'user' | 'assistant'; content: string; citations?: PortalMessage['citations']; attachments?: PortalAttachmentEntry[]; feedback?: 'up' | 'down' | null; confirmation?: Confirmation }
-type SendTurn = { body: Record<string, unknown>; content: string; attachments: PortalAttachmentEntry[] }
-type ChatFailure = { message: string; retry?: SendTurn; startNew?: boolean }
+type SendTurn = { body: Record<string, unknown>; draft: string; attachments: PortalAttachmentEntry[] }
+type ChatFailure = { message: string; retry?: SendTurn; restore?: string; startNew?: boolean }
 const MAX_ATTACHMENTS = 5
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 const ACCEPTED_ATTACHMENT_EXTENSIONS = /\.(pdf|docx|txt|md)$/i
@@ -26,7 +26,9 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   const [searchParams] = useSearchParams()
   const [shown, setShown] = useState<Shown[]>([])
   const [conversation, setConversation] = useState<PortalConversation | null>(null)
-  const [text, setText] = useState('')
+  const { failedChatDraft, clearFailedChatDraft } = portal
+  const initialDraft = mainConversation && initialError && failedChatDraft?.conversationId === conversationId ? failedChatDraft : null
+  const [text, setText] = useState(initialDraft?.text ?? '')
   const [attachments, setAttachments] = useState<PortalAttachmentEntry[]>([])
   const [attachmentError, setAttachmentError] = useState('')
   const [uploading, setUploading] = useState(false)
@@ -34,7 +36,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   const [directApp, setDirectApp] = useState<{ id: string; app?: PortalAppEntry; error?: string }>()
   const [appAttempt, setAppAttempt] = useState(0)
   const [sending, setSending] = useState(false)
-  const [error, setError] = useState<ChatFailure | null>(initialError ? { message: initialError } : null)
+  const [error, setError] = useState<ChatFailure | null>(initialError ? { message: initialError, restore: initialDraft?.restore } : null)
   const [loadError, setLoadError] = useState('')
   const [noticeSending, setNoticeSending] = useState(false)
   const [noticeSent, setNoticeSent] = useState(false)
@@ -47,6 +49,9 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   useEffect(() => () => inFlight.current?.abort(), [])
   const request = portal.request
   const streamRun = portal.streamRun
+  useEffect(() => {
+    if (initialDraft) clearFailedChatDraft(initialDraft)
+  }, [clearFailedChatDraft, initialDraft])
 
   const handleConfirmationEvent = useCallback((messageKey: string, name: string, data: Record<string, unknown>) => {
     if (name === 'delta') {
@@ -227,7 +232,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
     setText('')
     const streamId = ++streamEpoch.current
     const pending = `pending-${streamId}`
-    const turn = replay ?? { content, attachments, body: {
+    const turn = replay ?? { draft: message, attachments, body: {
       app_id: conversationId ? undefined : activeAppId || undefined,
       message: content,
       client_message_id: crypto.randomUUID(),
@@ -304,8 +309,25 @@ export default function PortalChat({ conversationId, projectId, mainConversation
     if (!accepted || controller.signal.aborted) return
     setAttachments([])
     setShown((current) => current.filter((m) => !(m.key === `${pending}-a` && m.content === '' && !m.confirmation)))
+    if (streamFailure && mainConversation) {
+      const currentDraft = inputRef.current?.value ?? ''
+      const recovered = { text: currentDraft || turn.draft, restore: currentDraft ? turn.draft : undefined }
+      if (conversationId) {
+        setText(recovered.text)
+        setError({ message: streamFailure, restore: recovered.restore })
+      } else if (newConversation) {
+        // Hand off the draft once across the route change without writing the input to browser history.
+        portal.setFailedChatDraft({ conversationId: newConversation, ...recovered })
+      }
+    }
     if (conversationId) load()
     else if (newConversation) openConversation(newConversation, streamFailure)
+  }
+
+  function restoreDraft(draft: string) {
+    setText((current) => current ? `${draft}\n\n${current}` : draft)
+    setError((current) => current && { ...current, restore: undefined })
+    inputRef.current?.focus()
   }
 
   async function resolveConfirmation(message: Shown, approved: boolean) {
@@ -505,7 +527,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
             </div>
           </section>
         )}
-        {error && <ChatError error={error} onRetry={(turn) => void send(turn.content, turn)} />}
+        {error && <ChatError error={error} onRetry={(turn) => void send(turn.draft, turn)} onRestore={restoreDraft} />}
       </section>
     )
   }
@@ -564,7 +586,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
             )}
           </div>
         ))}
-        {error && <ChatError error={error} onRetry={(turn) => void send(turn.content, turn)} />}
+        {error && <ChatError error={error} onRetry={(turn) => void send(turn.draft, turn)} onRestore={restoreDraft} />}
         <div ref={endRef} />
       </div>
       {readonly && <p className="portal-banner" role="status">{t(`chat.readonlyReason.${conversation?.readonly_reason}`, t('chat.readonly'))} <Link to="/portal">{t('newChat')}</Link></p>}
@@ -573,13 +595,14 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   )
 }
 
-function ChatError({ error, onRetry }: { error: ChatFailure; onRetry: (turn: SendTurn) => void }) {
+function ChatError({ error, onRetry, onRestore }: { error: ChatFailure; onRetry: (turn: SendTurn) => void; onRestore: (draft: string) => void }) {
   const { t } = useTranslation('portalApp')
-  const retry = error.retry
+  const { retry, restore } = error
   return (
     <div className="portal-error portal-chat-error" role="alert">
       <span>{error.message}</span>
       {retry && <button onClick={() => onRetry(retry)} type="button"><RotateCcw size={13} /> {t('chat.retry')}</button>}
+      {restore && <button onClick={() => onRestore(restore)} type="button">{t('chat.addOriginalInput')}</button>}
       {error.startNew && <Link to="/portal">{t('newChat')}</Link>}
     </div>
   )

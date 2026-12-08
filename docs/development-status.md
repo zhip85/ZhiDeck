@@ -971,6 +971,7 @@
 - API、生产静态站和 Caddy 增加 CSP / HSTS / 防嗅探 / 防嵌入 / Referrer / Permissions Policy；H5 保留白名单 iframe 嵌入并使用完整动态 CSP。CI 增加锁定的 Python 与全量前端依赖审计、gitleaks、Trivy 密钥 / 许可门禁、API/Web 生产镜像漏洞扫描及 CycloneDX SBOM。
 - 新增安全头与资源路由隔离清单测试：新的带路径参数租户/平台接口缺少隔离依赖会直接失败。补充威胁模型、渗透测试准备和第三方许可复核清单。
 - Vite 构建期的 `picomatch` ReDoS 尚无上游修复，通过 advisory 级、带负责人和到期日的显式例外管理；其他新漏洞或例外过期均阻断，详见任务完成记录。
+- 2026-12-08，任务 132：`main` 已运行 Trivy `v0.69.3`。文件系统扫描因低风险许可证命中而退出，本地分支已拆分密钥和许可证门禁。供应链 job 待 GitHub Actions 复验，诊断证据见 [T-126 返修记录](tasks/T-126-security-hardening.md#第-1-轮任务-132)。
 
 ### T-168 路由评测一致性与点数统计修复（2026-11-24，待验收）
 

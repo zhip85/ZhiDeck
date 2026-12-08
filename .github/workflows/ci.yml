@@ -103,13 +103,23 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Filesystem and license scan
+      - name: Filesystem secret scan
         uses: aquasecurity/trivy-action@v0.33.1
         with:
           version: v0.69.3
           scan-type: fs
           scan-ref: .
-          scanners: secret,license
+          scanners: secret
+          exit-code: "1"
+      - name: Dependency license scan
+        uses: aquasecurity/trivy-action@v0.33.1
+        with:
+          version: v0.69.3
+          scan-type: fs
+          scan-ref: .
+          scanners: license
+          # Trivy classifies notice and permissive licenses as LOW.
+          severity: UNKNOWN,MEDIUM,HIGH,CRITICAL
           exit-code: "1"
       - name: Build production images
         run: |

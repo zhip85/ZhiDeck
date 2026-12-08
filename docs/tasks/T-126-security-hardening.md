@@ -48,3 +48,18 @@
   - 本文件上方“已知例外：1247710”两处描述是当时的历史记录，按只追加原则不改写；该例外自本记录起已失效。
 - 验证：`npm audit` 0 个漏洞；`scripts/check_npm_audit.py` 通过（0 条显式例外）；前端 `tsc -b`、`oxlint`、`i18n:check`、`test:renderer`、`build` 通过。
 - 遗留：gitleaks / Trivy / SBOM / 镜像扫描（含 bfbfcec 的 trivy-action v0.33.1 标签）在 CI 第 8~14 步，上次被跳过，需推送后重跑才能验证。
+
+## 完成情况（续）
+
+### 第 1 轮（任务 132）
+
+- 阶段：供应链 CI 返修。
+- 执行者：Codex（GPT-6）。
+- 日期：2026-12-08。
+- 结论：本地返修完成，供应链 CI 待复验。
+- 记录：
+  - [47828577227（`f9f76cf`）](https://github.com/zhip85/BeeWork/actions/runs/47828577227/job/146661168795) 和 [47837811331（`6be46dfa`）](https://github.com/zhip85/BeeWork/actions/runs/47837811331/job/146693244711) 都运行了 Trivy 0.69.3，均在 `Filesystem and license scan` 报 `Total: 76 (UNKNOWN: 0, LOW: 76, MEDIUM: 0, HIGH: 0, CRITICAL: 0)` 并以 1 退出。更新的 [47959347502（`f72e3d2`）](https://github.com/zhip85/BeeWork/actions/runs/47959347502/job/147117371141) 在同一步失败，另外报告了 Workbench UI 的 3 项 LOW。三个 run 的后端和前端 job 都通过。
+  - `.github/workflows/ci.yml` 将同用 `exit-code: "1"` 的密钥与许可证扫描拆开。密钥保持全等级阻断，许可证阻断 UNKNOWN、MEDIUM、HIGH 和 CRITICAL。保留 action `v0.33.1` 和 Trivy `v0.69.3`。无迁移、接口或第三方业务引擎变更。
+  - 验证：`actionlint`、YAML 输入断言、`git diff --check`、`python3 scripts/check_security_baseline.py`、前端 `tsc -b`、lint 和 build 通过，前端 lint 与构建有警告。GitHub API 确认 action 标签存在，下载的 Trivy 二进制通过发布校验和。
+  - 本地 Trivy 0.69.3 对 `f72e3d2` 复现旧组合扫描的 79 项 LOW 和退出码 1。拆分后的仓库密钥、许可证扫描均退出 0，测试用 AGPL、未知许可证和临时密钥仍触发退出码 1。
+  - GitHub Actions 复验需推送分支并触发 PR CI。三个已核对 run 均跳过生产镜像构建、镜像扫描与 SBOM 生成和上传。后端 Compose 全量检查未执行。

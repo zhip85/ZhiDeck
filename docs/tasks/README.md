@@ -280,7 +280,7 @@ Code Review / 验收 findings 格式：
 | [T-123](./T-123-observability.md) | 平台可观测：指标、日志、告警与 SLO | T-002 | — | 已完成 | 2026-11-15 | 自带 Prometheus 导出（未用 OTel）；旅程探测与 Alertmanager 未做 |
 | [T-124](./T-124-deployment.md) | 部署：Helm、单机与私有化开关 | T-120、T-121、T-123 | — | 已完成（代码与本地验证完成，环境验收转 T-185） | deepseek-v4.1-flash-free（继续第 1 轮 Codex 切片） | 分支 `task/T-124-deployment`；第 2 轮 Code Review 的 CR-01~CR-09 已在第 3、4、5 轮全部返修，见任务文件；CR-03/CR-04 的浏览器与真实 DNS 行为待 Leo 浏览器验收；环境 / 人工验收项已转 [T-185](./T-185-deployment-verification.md) |
 | [T-125](./T-125-performance-capacity.md) | 性能与容量验证 | T-124 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
-| [T-126](./T-126-security-hardening.md) | 安全加固与供应链门禁 | — | — | 已完成（有条件） | GPT-5 | Web 安全头、供应链扫描、SBOM、IDOR 路由覆盖与安全文档已完成；Vite 构建期未修复漏洞见任务记录；2026-11-25 验收通过（安全头、路由守卫清单、CI 扫描配置与文档逐项核对）；**条件**：GitHub Actions 的 gitleaks / Trivy / SBOM / 镜像扫描需推送后首次实跑，例外 2027-01-31 到期 |
+| [T-126](./T-126-security-hardening.md) | 安全加固与供应链门禁 | — | — | 待复验（供应链 CI） | Codex（GPT-6） | 2026-11-25 有条件验收通过。任务 132 已在本地分支修复 Trivy 许可证门禁，待 GitHub Actions 复验镜像构建、扫描及 SBOM 上传。 |
 | [T-127](./T-127-isolation-regions.md) | 增强 / 独享隔离与多区域部署 | T-124、T-120 | 企业客户需求 + 多区域拓扑决策 | 阻塞 | | 已决定 V1.0 只做共享隔离，本任务延后到 V1.0 之后 |
 | [T-128](./T-128-data-import-export.md) | 业务数据导入导出与环境迁移包 | T-110、T-061、T-053 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-129](./T-129-accessibility-i18n-acceptance.md) | 无障碍与国际化全量验收 | 各页面模块 | — | 待开发 | | 发布门禁 |

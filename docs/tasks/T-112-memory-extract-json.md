@@ -96,3 +96,17 @@
 - 定向验证：`Options [A/B]: {"session_summary":"ok"}.` 与 `Result: {"session_summary":"ok"}. 例如：{示例}.` 均在一次模型请求后写入摘要 `ok`。带括号说明的多对象及畸形外层仍被拒绝。
 - 142b 指定回归：在锁定依赖及隔离 Valkey 环境，以 `PYTHONPATH=src:tests VALKEY_URL=redis://127.0.0.1:46379/0 python -m unittest -v test_memory test_worker test_runtime` 验证，记忆 43 项、Worker 18 项、运行时 28 项，共 89 项通过。Ruff 0.14.0 与 `git diff --check` 通过。
 - 本轮使用合成模型响应，未连接真实第三方模型。全量 PostgreSQL、Compose 前端检查及网关 E2E 沿用既有验证记录。无迁移或接口改动。
+
+### 第 6 轮
+
+- 阶段：返修（147d 复验残留 finding 中-01）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-10
+- 结论：中-01 残留子情形已修复，待复验。
+- 记录：`backend/src/beework/memory.py` 优先整段解码，允许开头的平衡方括号说明及其嵌套方括号进入唯一对象扫描。`backend/tests/test_memory.py` 覆盖首次写入和数组、多对象、畸形外层的纠错。`[2026]` 继续按数组处理。
+
+### 第 6 轮完成记录
+
+- 147d 的 `[2026年 记忆总结]` 与 156 的 `Options [A/B]`、`Result: … 例如：{示例}.` 三条历史反例均在一次请求后写入摘要 `ok`。额外的开头方括号标签与嵌套方括号标签也在一次请求后写入。拒绝用例确认会请求纠错一次并在纠错失败后保持无写入。
+- 隔离 Valkey 环境中用 `PYTHONPATH=src:tests VALKEY_URL=<隔离 Valkey URL> python -m unittest -v test_memory test_worker test_runtime` 运行 142b 指定回归，记忆 43 项、Worker 18 项、运行时 28 项，共 89 项通过。Ruff 0.14.0 与 `git diff --check` 通过。
+- 本轮使用合成模型响应。真实 LiteLLM 主备模型、网关 E2E、PostgreSQL 全量与 Compose 前端检查未重跑。无迁移或接口改动。

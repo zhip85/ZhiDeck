@@ -408,19 +408,40 @@ def _reject_json_constant(_constant: str) -> NoReturn:
 
 
 _JSON_CONTAINER_DELIMITER = re.compile(r"[\[\]{}]")
-_BRACKETED_PROSE = re.compile(r'\[[^\[\]{}":\\]+\]|\{[^\[\]{}":\\]+\}')
+_BRACED_PROSE = re.compile(r'\{[^\[\]{}":\\]+\}')
+_SQUARE_PROSE_TOKEN = re.compile(r'\[|\]|[^\[\]{}":\\]+')
+
+
+def _square_prose_end(raw: str, start: int) -> int | None:
+    # Stop before JSON object or string syntax, even inside nested brackets.
+    depth = 1
+    offset = start + 1
+    while token := _SQUARE_PROSE_TOKEN.match(raw, offset):
+        offset = token.end()
+        if token[0] == "[":
+            depth += 1
+        elif token[0] == "]":
+            depth -= 1
+            if depth == 0:
+                return offset
+    return None
 
 
 def _json_container_boundary(raw: str, decoder: json.JSONDecoder, offset: int = 0) -> re.Match[str] | None:
     while boundary := _JSON_CONTAINER_DELIMITER.search(raw, offset):
-        prose = _BRACKETED_PROSE.match(raw, boundary.start())
-        if not prose or not any(char.isalpha() for char in prose[0]):
+        start = boundary.start()
+        if boundary[0] == "[":
+            prose_end = _square_prose_end(raw, start)
+        else:
+            prose = _BRACED_PROSE.match(raw, start)
+            prose_end = prose.end() if prose else None
+        if prose_end is None or not any(char.isalpha() for char in raw[start:prose_end]):
             return boundary
         try:
-            # A flat span such as [true] can still be a JSON container.
-            decoder.raw_decode(raw, boundary.start())
+            # A span such as [true] can still be a JSON container.
+            decoder.raw_decode(raw, start)
         except json.JSONDecodeError:
-            offset = prose.end()
+            offset = prose_end
         else:
             return boundary
     return None
@@ -433,27 +454,34 @@ def _extraction_object(raw: str) -> dict[str, Any]:
     decoder = json.JSONDecoder(parse_constant=_reject_json_constant)
     if fence:
         raw = fence[1]
-    elif not raw.startswith(("{", "[", '"')):
+    strict = bool(fence) or raw.startswith(("{", '"'))
+
+    try:
+        try:
+            value = decoder.decode(raw)
+        except json.JSONDecodeError:
+            if strict:
+                raise
+        else:
+            if isinstance(value, dict):
+                return value
+            if strict:
+                raise _ExtractionFailure("invalid_json")
+
         # Stop at the first JSON container boundary, even if decoding it fails.
         # Scanning past it could recover a child from a malformed object or array.
         boundary = _json_container_boundary(raw, decoder)
-        if boundary and boundary[0] == "{":
-            start = boundary.start()
-
-    try:
-        if start:
-            value, end = decoder.raw_decode(raw, start)
-            if _json_container_boundary(raw, decoder, end):
-                raise _ExtractionFailure("invalid_json")
-        else:
-            value = decoder.decode(raw)
+        if not boundary or boundary[0] != "{":
+            raise _ExtractionFailure("invalid_json")
+        start = boundary.start()
+        value, end = decoder.raw_decode(raw, start)
+        if _json_container_boundary(raw, decoder, end):
+            raise _ExtractionFailure("invalid_json")
     except json.JSONDecodeError as exc:
         truncated = raw[start:start + 1] == "{" and (
             not raw[exc.pos:].strip() or exc.msg == "Unterminated string starting at"
         )
         raise _ExtractionFailure("truncated" if truncated else "invalid_json") from None
-    if not isinstance(value, dict):
-        raise _ExtractionFailure("invalid_json")
     return value
 
 

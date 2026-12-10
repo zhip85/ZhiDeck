@@ -6,12 +6,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_assistants
-from beework import portal_service
-from beework.capabilities import MOUNT_RESOLVERS, MountItem
-from beework.models import AuditEvent, Membership, Organization, User
-from beework.models.assistants import Assistant, AssistantVersion
-from beework.models.portal import PortalApp
-from beework.rbac import BUILTIN_PERMISSIONS
+from zhideck import portal_service
+from zhideck.capabilities import MOUNT_RESOLVERS, MountItem
+from zhideck.models import AuditEvent, Membership, Organization, User
+from zhideck.models.assistants import Assistant, AssistantVersion
+from zhideck.models.portal import PortalApp
+from zhideck.rbac import BUILTIN_PERMISSIONS
 
 
 class PortalAppTests(test_assistants.AssistantTests):

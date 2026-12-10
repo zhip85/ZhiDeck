@@ -11,16 +11,16 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import knowledge
-from beework.config import settings
-from beework.db import get_db
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, TenantRole, User
-from beework.models.jobs import Job
-from beework.models.knowledge import KnowledgeBase
-from beework.security import hash_password
-from beework.worker.runner import run_once
 from isolation import disable_external_integrations, stub_public_dns
+from zhideck import knowledge
+from zhideck.config import settings
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, TenantRole, User
+from zhideck.models.jobs import Job
+from zhideck.models.knowledge import KnowledgeBase
+from zhideck.security import hash_password
+from zhideck.worker.runner import run_once
 
 PASSWORD = "correct horse battery"
 
@@ -221,7 +221,7 @@ class KnowledgeTests(_Harness):
         # The first attempt created the document dataset but died before saving its id.
         with self.session_factory() as db:
             kb = db.get(KnowledgeBase, UUID(body["id"]))
-            from beework.integrations.ragflow import RAGFlowClient
+            from zhideck.integrations.ragflow import RAGFlowClient
 
             with RAGFlowClient() as client:
                 orphan = client.create_dataset(name=knowledge.dataset_name(kb), chunk_method="naive")
@@ -604,8 +604,8 @@ class DifyTests(_Harness):
         self.assertEqual(self.row(body["id"]).sync_status, "synced")
 
     def test_the_client_contract(self) -> None:
-        from beework.integrations.dify import DifyClient
-        from beework.integrations.knowledge_engine import KnowledgeEngineError
+        from zhideck.integrations.dify import DifyClient
+        from zhideck.integrations.knowledge_engine import KnowledgeEngineError
 
         with DifyClient(f"{self.fake_url}/v1/", "wrong-key") as bad, self.assertRaises(KnowledgeEngineError) as caught:
             bad.health()

@@ -11,13 +11,14 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import gateway_sync, model_catalog
-from beework.config import settings
-from beework.db import get_db
-from beework.errors import ApiError
-from beework.integrations.litellm import GatewayError, LiteLLMClient, model_alias
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from zhideck import gateway_sync, model_catalog
+from zhideck.config import settings
+from zhideck.db import get_db
+from zhideck.errors import ApiError
+from zhideck.integrations.litellm import GatewayError, LiteLLMClient, model_alias
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -28,11 +29,10 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.assistants import Assistant
-from beework.models.jobs import Job
-from beework.runtime.dsl import AssistantDSLv1
-from beework.security import hash_password
-from isolation import disable_external_integrations, stub_public_dns
+from zhideck.models.assistants import Assistant
+from zhideck.models.jobs import Job
+from zhideck.runtime.dsl import AssistantDSLv1
+from zhideck.security import hash_password
 
 
 class FakeGateway:
@@ -336,7 +336,7 @@ class ModelCatalogCompletionTests(unittest.TestCase):
             self.assertIsNone(model_catalog.model_state(db, primary["id"]).fallback_name)
 
     def test_configuration_check_warns_or_blocks_for_disabled_models(self) -> None:
-        from beework.assistant_checks import (
+        from zhideck.assistant_checks import (
             check_assistant,  # lazy: schemas <-> api circular import
         )
 
@@ -492,7 +492,7 @@ class ModelCatalogCompletionTests(unittest.TestCase):
             self.assertEqual(resolved.fallbacks, [])
 
     def test_configuration_check_reports_one_issue_for_a_deleted_model(self) -> None:
-        from beework.assistant_checks import (
+        from zhideck.assistant_checks import (
             check_assistant,  # lazy: schemas <-> api circular import
         )
 
@@ -511,7 +511,7 @@ class ModelCatalogCompletionTests(unittest.TestCase):
         self.assertEqual(faults[0].severity, "blocker")
 
     def test_configuration_check_flags_disabled_rewrite_and_intent_models(self) -> None:
-        from beework.assistant_checks import (
+        from zhideck.assistant_checks import (
             check_assistant,  # lazy: schemas <-> api circular import
         )
 
@@ -628,8 +628,8 @@ class ModelCatalogCompletionTests(unittest.TestCase):
         self.assertIsNone(resolved.switched_from)
 
     def test_rewrite_model_resolves_through_the_catalog(self) -> None:
-        from beework.models.runtime import Run
-        from beework.runtime import executor
+        from zhideck.models.runtime import Run
+        from zhideck.runtime import executor
 
         rewrite_target = self.create_model("Runtime Rewrite Fallback")
         rewrite = self.create_model("Runtime Rewrite Model", fallback_model_id=rewrite_target["id"])
@@ -648,7 +648,7 @@ class ModelCatalogCompletionTests(unittest.TestCase):
         self.assertEqual(llm.extra_body["metadata"]["model_fallback_from"], "Runtime Rewrite Model")
 
     def test_short_models_carry_request_level_fallbacks(self) -> None:
-        from beework.runtime.llm import build_intent_model, build_rewrite_model
+        from zhideck.runtime.llm import build_intent_model, build_rewrite_model
 
         rewrite = build_rewrite_model("bw-a", api_key="sk", metadata={}, fallbacks=["bw-b"])
         self.assertEqual(rewrite.extra_body["fallbacks"], ["bw-b"])

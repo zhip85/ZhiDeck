@@ -31,7 +31,7 @@ spec:
         - name: migrate
           image: {{ include "beework.image" (dict "image" .Values.images.api "root" .) }}
           imagePullPolicy: {{ .Values.images.api.pullPolicy }}
-          command: ["sh", "-c", "alembic upgrade head && python -m beework.bootstrap_production"]
+          command: ["sh", "-c", "alembic upgrade head && python -m zhideck.bootstrap_production"]
           envFrom:
             - configMapRef:
                 name: {{ include "beework.fullname" . }}-config

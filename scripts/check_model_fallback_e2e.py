@@ -143,8 +143,8 @@ def main_gateway_only() -> None:
         tenant.close()
 
         gateway.delete(f"/fallback/{primary_alias}?fallback_type=general")
-        from beework.runtime.dsl import AssistantDSLv1
-        from beework.runtime.llm import build_chat_model
+        from zhideck.runtime.dsl import AssistantDSLv1
+        from zhideck.runtime.llm import build_chat_model
 
         dsl = AssistantDSLv1(prompt="answer", model_alias=primary_alias)
         llm = build_chat_model(dsl, api_key=key.json()["key"], metadata={}, fallbacks=[fallback_alias])
@@ -200,8 +200,8 @@ def main() -> None:
         # The runtime also sends one request-level fallback, so a gateway restart that lost the
         # router setting cannot break degradation. Exercise build_chat_model itself.
         gateway.delete(f"/fallback/{primary_alias}?fallback_type=general")
-        from beework.runtime.dsl import AssistantDSLv1
-        from beework.runtime.llm import build_chat_model
+        from zhideck.runtime.dsl import AssistantDSLv1
+        from zhideck.runtime.llm import build_chat_model
 
         dsl = AssistantDSLv1(prompt="answer", model_alias=primary_alias)
         llm = build_chat_model(dsl, api_key=MASTER_KEY, metadata={}, fallbacks=[fallback_alias])
@@ -217,8 +217,8 @@ def main() -> None:
         check("primary disabled", disabled.status_code == 200, disabled.text[:300])
         wait_for("primary deployment removed", lambda: read_model(primary["id"]),
                  lambda value: value["gateway_sync_status"] == "synced")
-        from beework import model_catalog
-        from beework.db import SessionLocal
+        from zhideck import model_catalog
+        from zhideck.db import SessionLocal
 
         with SessionLocal() as db:
             resolved = model_catalog.resolve_runtime_model(db, primary_alias)

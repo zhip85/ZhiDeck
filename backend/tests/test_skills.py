@@ -11,14 +11,14 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_assistants
-from beework import skill_package, skill_service
-from beework.approvals import ensure_policies
-from beework.config import settings
-from beework.models import Membership, Tenant, User
-from beework.models.approvals import ApprovalRequest
-from beework.models.capabilities import Capability, PlatformSkill, Skill
-from beework.tools.executor import ToolContext, invoke_tool
-from beework.worker.runner import run_once
+from zhideck import skill_package, skill_service
+from zhideck.approvals import ensure_policies
+from zhideck.config import settings
+from zhideck.models import Membership, Tenant, User
+from zhideck.models.approvals import ApprovalRequest
+from zhideck.models.capabilities import Capability, PlatformSkill, Skill
+from zhideck.tools.executor import ToolContext, invoke_tool
+from zhideck.worker.runner import run_once
 
 SKILL_MD = "---\nname: 退货助手\ndescription: 处理退货与退款问题的步骤\n---\n\n# 退货助手\n\n先确认订单号，再说明退货规则。\n"
 
@@ -374,7 +374,7 @@ class SkillTests(test_assistants.AssistantTests):
     # -- entitlement, permissions, isolation ---------------------------------------------------
 
     def test_a_plan_without_skills_is_locked(self) -> None:
-        from beework.models.plans import TenantSubscription
+        from zhideck.models.plans import TenantSubscription
 
         with self.session_factory.begin() as db:
             db.get(Tenant, UUID(self.ids["tenant"])).plan = "standard"

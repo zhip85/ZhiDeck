@@ -6,7 +6,7 @@ import unittest
 from sqlalchemy.orm.attributes import flag_modified
 
 import test_agent_teams
-from beework.entitlements import get_subscription
+from zhideck.entitlements import get_subscription
 
 LOCKED = (403, "plan.feature_locked")
 
@@ -79,7 +79,7 @@ class PlanGateTests(test_agent_teams.TeamConfigTests):
         self.assertEqual(self.refused(self.client.put(url, json=body, headers=self.admin)), (409, "login_policy.sso_unavailable"))
 
     def test_every_plan_entitlement_has_a_recorded_enforcement_decision(self) -> None:
-        from beework.entitlements import ENTITLEMENT_ENFORCEMENT, PLAN_DEFAULTS
+        from zhideck.entitlements import ENTITLEMENT_ENFORCEMENT, PLAN_DEFAULTS
 
         keys = {key for plan in PLAN_DEFAULTS.values() for key in plan["entitlements"]}
         self.assertEqual(keys - set(ENTITLEMENT_ENFORCEMENT), set())

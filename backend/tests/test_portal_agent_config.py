@@ -4,7 +4,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 import test_assistants  # noqa: F401
-from beework.portal_agent_config import compose_config
+from zhideck.portal_agent_config import compose_config
 
 
 class PortalAgentConfigTests(unittest.TestCase):

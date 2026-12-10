@@ -8,11 +8,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import conversations as conv
-from beework.compliance import get_policy
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from test_runtime import ScriptedChat, make_model
+from zhideck import conversations as conv
+from zhideck.compliance import get_policy
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -22,15 +24,13 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, EndUser, Message, TenantCompliancePolicy
-from beework.models.jobs import RunEvent
-from beework.models.runtime import Run
-from beework.pii import redact_data, redact_text
-from beework.runtime.executor import execute_run
-from beework.security import hash_password
-from isolation import disable_external_integrations, stub_public_dns
-from test_runtime import ScriptedChat, make_model
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation, EndUser, Message, TenantCompliancePolicy
+from zhideck.models.jobs import RunEvent
+from zhideck.models.runtime import Run
+from zhideck.pii import redact_data, redact_text
+from zhideck.runtime.executor import execute_run
+from zhideck.security import hash_password
 
 PASSWORD = "correct horse battery"
 

@@ -8,13 +8,13 @@ import httpx
 from sqlalchemy import select
 
 import test_assistants
-from beework import flow_connection_service as svc
-from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS
-from beework.models import AuditEvent, Membership, User
-from beework.models.flow_connections import FlowConnection
-from beework.models.tools import ToolInvocation
-from beework.security import hash_password
-from beework.tools.executor import PROVIDERS, ToolContext, invoke_tool
+from zhideck import flow_connection_service as svc
+from zhideck.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS
+from zhideck.models import AuditEvent, Membership, User
+from zhideck.models.flow_connections import FlowConnection
+from zhideck.models.tools import ToolInvocation
+from zhideck.security import hash_password
+from zhideck.tools.executor import PROVIDERS, ToolContext, invoke_tool
 
 PUBLIC = "93.184.216.34"
 BASE = "https://api.dify.example.com/v1"
@@ -367,7 +367,7 @@ class FlowConnectionTests(test_assistants.AssistantTests):
         self.assertEqual(response.status_code, 403)
 
     def test_a_dify_connection_needs_the_plan_feature(self) -> None:
-        from beework import entitlements
+        from zhideck import entitlements
 
         original = entitlements.has_entitlement
         entitlements.has_entitlement = lambda db, tenant_id, key: False if key == "external_flows" else original(db, tenant_id, key)
@@ -445,14 +445,14 @@ class FlowConnectionTests(test_assistants.AssistantTests):
         self.assertNotIn(KEY, result.content)
 
     def test_the_agent_offers_a_mounted_connection_as_a_tool(self) -> None:
-        from beework.runtime.dsl import AssistantDSLv1
-        from beework.runtime.tool_runtime import ToolRuntime
+        from zhideck.runtime.dsl import AssistantDSLv1
+        from zhideck.runtime.tool_runtime import ToolRuntime
 
         data = self.dify("chatflow", "Chat", description="Answers refund questions")
         agent_id = self.agent_with("chatflow", data["id"])
         with self.session_factory() as db:
-            from beework.models.assistants import Assistant
-            from beework.runtime.dsl import dsl_from_draft
+            from zhideck.models.assistants import Assistant
+            from zhideck.runtime.dsl import dsl_from_draft
 
             assistant = db.get(Assistant, UUID(agent_id))
             dsl: AssistantDSLv1 = dsl_from_draft(assistant, db)

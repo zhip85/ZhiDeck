@@ -10,18 +10,18 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_channels
-from beework import conversation_quality as quality
-from beework import conversations as conv
-from beework.config import settings
-from beework.models import AuditEvent, Membership, Organization, TenantRole, User
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, EndUser, Message
-from beework.models.jobs import Job, RunEvent
-from beework.models.memory import EndUserMemory
-from beework.models.runtime import Run
-from beework.models.testcases import AssistantTestCase
-from beework.security import hash_password
 from test_webhooks import PASSWORD, Base_
+from zhideck import conversation_quality as quality
+from zhideck import conversations as conv
+from zhideck.config import settings
+from zhideck.models import AuditEvent, Membership, Organization, TenantRole, User
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation, EndUser, Message
+from zhideck.models.jobs import Job, RunEvent
+from zhideck.models.memory import EndUserMemory
+from zhideck.models.runtime import Run
+from zhideck.models.testcases import AssistantTestCase
+from zhideck.security import hash_password
 
 NOW = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
 
@@ -332,7 +332,7 @@ class AnnotationTests(Fixture):
             "label": "incorrect_answer",
         }).json()
         with self.session_factory.begin() as db:
-            from beework.test_cases import MAX_CASES_PER_ASSISTANT
+            from zhideck.test_cases import MAX_CASES_PER_ASSISTANT
             for index in range(MAX_CASES_PER_ASSISTANT):
                 db.add(AssistantTestCase(
                     tenant_id=self.ids["mine"],
@@ -360,9 +360,9 @@ class AnnotationTests(Fixture):
             "label": "missing_knowledge",
         }).json()
         with self.session_factory.begin() as db:
-            from beework.models import Organization
+            from zhideck.models import Organization
             root = db.scalar(select(Organization.id).where(Organization.tenant_id == self.ids["mine"]))
-            from beework.models.knowledge import KnowledgeBase
+            from zhideck.models.knowledge import KnowledgeBase
             kb = KnowledgeBase(
                 tenant_id=self.ids["mine"], organization_id=root, name="退款知识",
                 description="退款", kb_type="standard", engine="dify",

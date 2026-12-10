@@ -8,11 +8,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 import test_assistants
-from beework import entitlements, portal_seat_service, portal_service
-from beework.main import app as fastapi_app
-from beework.models import AuditEvent, Membership, Tenant, User
-from beework.models.notifications import InAppNotification
-from beework.models.portal_seats import PortalSeatAssignment
+from zhideck import entitlements, portal_seat_service, portal_service
+from zhideck.main import app as fastapi_app
+from zhideck.models import AuditEvent, Membership, Tenant, User
+from zhideck.models.notifications import InAppNotification
+from zhideck.models.portal_seats import PortalSeatAssignment
 
 # Stand-in for the employee endpoints of T-143 / T-144 / T-145: they will mount exactly this dependency.
 _probe = APIRouter()

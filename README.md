@@ -120,7 +120,7 @@ docker compose down
 - **权限**：企业成员的角色与有效权限集合由 `/api/v1/auth/me` 返回，前端据此控制导航；服务端对每个接口做权限校验，不能只依靠前端隐藏菜单。组织范围的角色和数据库复合外键保证组织、角色和成员不会跨租户。
 - **审计**：新事件使用 SHA-256 哈希链，数据库触发器阻止常规 UPDATE / DELETE；这不等于外部 WORM 存储，生产仍需独立的不可变存证与访问分离。
 - **成员与邀请**：邀请链接有效 7 天，令牌只以摘要存储，创建或重发时只返回一次；邀请邮件通过 SMTP 发送（本地进 Mailpit，生产配置真实的 `SMTP_HOST` 并关闭 mailpit）。暂停或移除成员会撤销其现有会话。
-- **后台任务**：`worker` 从 PostgreSQL 队列取任务（文档索引、FAQ 同步、网关同步、保留期清理等）；审计事件每日清理超过 365 天的记录，也可手动执行 `docker compose exec api python -m beework.audit_maintenance`。生产部署应将 Worker 纳入编排、监控和告警。
+- **后台任务**：`worker` 从 PostgreSQL 队列取任务（文档索引、FAQ 同步、网关同步、保留期清理等）；审计事件每日清理超过 365 天的记录，也可手动执行 `docker compose exec api python -m zhideck.audit_maintenance`。生产部署应将 Worker 纳入编排、监控和告警。
 
 ## 第三方引擎接入
 

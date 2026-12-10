@@ -19,16 +19,16 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
-from beework import cross_end_service, device_task_service, workbench_policy
-from beework import device_service as devices
-from beework.api.common import lock_tenant
-from beework.api.device_channel import task_confirmation
-from beework.errors import ApiError
-from beework.models import Base, Membership, Organization, Tenant, User
-from beework.models.cross_end import CrossEndConfirmation
-from beework.models.device_tasks import WorkbenchDevice
-from beework.models.devices import DeviceCertificate, DeviceLicense
-from beework.schemas.device_tasks import DeviceConfirmationRequest, TaskSubmitRequest
+from zhideck import cross_end_service, device_task_service, workbench_policy
+from zhideck import device_service as devices
+from zhideck.api.common import lock_tenant
+from zhideck.api.device_channel import task_confirmation
+from zhideck.errors import ApiError
+from zhideck.models import Base, Membership, Organization, Tenant, User
+from zhideck.models.cross_end import CrossEndConfirmation
+from zhideck.models.device_tasks import WorkbenchDevice
+from zhideck.models.devices import DeviceCertificate, DeviceLicense
+from zhideck.schemas.device_tasks import DeviceConfirmationRequest, TaskSubmitRequest
 
 P_01A_SECONDS = 5.0
 

@@ -8,14 +8,14 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import governance
-from beework.db import get_db
-from beework.glossary_parser import parse_terms, split_aliases
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
-from beework.models.glossary import Industry, IndustryGlossary, PlatformTerm
-from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
+from zhideck import governance
+from zhideck.db import get_db
+from zhideck.glossary_parser import parse_terms, split_aliases
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, User
+from zhideck.models.glossary import Industry, IndustryGlossary, PlatformTerm
+from zhideck.security import hash_password
 
 PASSWORD = "platform admin safe password"
 INDUSTRIES = "/api/v1/platform/industries"
@@ -164,7 +164,7 @@ class GlossaryApiTests(unittest.TestCase):
         )
 
     def inherit(self, slug: str, *glossary_ids: str) -> None:
-        from beework.models.tenant_glossary import TenantGlossarySettings
+        from zhideck.models.tenant_glossary import TenantGlossarySettings
 
         with self.session_factory.begin() as db:
             tenant_id = db.scalar(select(Tenant.id).where(Tenant.slug == slug))
@@ -338,7 +338,7 @@ class GlossaryApiTests(unittest.TestCase):
         self.assertEqual(disabled.status_code, 422)  # a disabled industry cannot be assigned any more
 
     def test_a_new_tenant_inherits_the_glossaries_of_its_industry(self) -> None:
-        from beework.models.tenant_glossary import TenantGlossarySettings
+        from zhideck.models.tenant_glossary import TenantGlossarySettings
 
         mine = self.glossary(name="银行库", industry="banking").json()
         self.glossary(name="保险库二", industry="insurance")

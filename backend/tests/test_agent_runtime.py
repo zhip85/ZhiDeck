@@ -14,15 +14,15 @@ from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from sqlalchemy import select
 
 import test_runtime
-from beework.models.assistants import Assistant
-from beework.models.jobs import RunEvent
-from beework.models.tools import ToolInvocation
-from beework.runtime.checkpointer import postgres_checkpointer
-from beework.runtime.dsl import AssistantDSLv1, ToolMount, dsl_from_draft
-from beework.runtime.errors import RunTimedOut
-from beework.runtime.tool_runtime import ToolRuntime
-from beework.schemas.assistants import AssistantDraftConfig
-from beework.tools.executor import PROVIDERS, ToolError, ToolOutput, ToolSpec
+from zhideck.models.assistants import Assistant
+from zhideck.models.jobs import RunEvent
+from zhideck.models.tools import ToolInvocation
+from zhideck.runtime.checkpointer import postgres_checkpointer
+from zhideck.runtime.dsl import AssistantDSLv1, ToolMount, dsl_from_draft
+from zhideck.runtime.errors import RunTimedOut
+from zhideck.runtime.tool_runtime import ToolRuntime
+from zhideck.schemas.assistants import AssistantDraftConfig
+from zhideck.tools.executor import PROVIDERS, ToolError, ToolOutput, ToolSpec
 
 CAP = uuid4()  # the (fake) MCP connection the draft mounts
 
@@ -101,7 +101,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
         saved = PROVIDERS.get("mcp")
         PROVIDERS["mcp"] = self.mcp
         self.addCleanup(lambda: PROVIDERS.__setitem__("mcp", saved) if saved else PROVIDERS.pop("mcp", None))
-        patcher = mock.patch("beework.capability_service.mcp_tool_specs", lambda db, tenant, ids: list(SPECS.values()))
+        patcher = mock.patch("zhideck.capability_service.mcp_tool_specs", lambda db, tenant, ids: list(SPECS.values()))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.headers = self.login("admin@example.com")
@@ -119,7 +119,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
 
     def register_source(self) -> None:
         """The tools come from the capability registry (T-162), which derives from a real MCP connection: create the one the fakes stand for."""
-        from beework.models.capabilities import Capability, McpConnection
+        from zhideck.models.capabilities import Capability, McpConnection
 
         with self.session_factory.begin() as db:
             if db.get(Capability, CAP) is not None:
@@ -303,7 +303,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
         run_id, _ = self.run_agent(llm)
         url = f"/api/v1/runs/{run_id}/confirm"
         with (
-            mock.patch("beework.run_confirmation.publish_run_event", side_effect=RuntimeError("commit failed")),
+            mock.patch("zhideck.run_confirmation.publish_run_event", side_effect=RuntimeError("commit failed")),
             self.assertRaisesRegex(RuntimeError, "commit failed"),
         ):
             self.client.post(url, json={"approved": False, "confirmation_seq": 0}, headers=self.headers)
@@ -395,7 +395,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
     def test_the_same_call_twice_is_not_executed_again_and_the_total_is_capped(self) -> None:
         self.mount_tools(["search"])
         real = ToolRuntime
-        limit = mock.patch("beework.runtime.executor.ToolRuntime", lambda *a, **kw: real(*a, **{**kw, "max_calls": 2}))
+        limit = mock.patch("zhideck.runtime.executor.ToolRuntime", lambda *a, **kw: real(*a, **{**kw, "max_calls": 2}))
         limit.start()
         self.addCleanup(limit.stop)
         again = [tool_call("mcp_1_search", {"q": "a"}, "1"), tool_call("mcp_1_search", {"q": "a"}, "2")]
@@ -407,7 +407,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
         self.assertEqual(self.run_row(run_id).status, "succeeded")
 
     def test_a_tool_step_names_the_registry_entry_and_the_tools_are_the_registrys(self) -> None:
-        from beework.models.capability_registry import CapabilityEntry
+        from zhideck.models.capability_registry import CapabilityEntry
 
         self.mount_tools(["search"])
         llm = ToolChat(script=[[tool_call("mcp_1_search", {"q": "x"})], "ok"])
@@ -450,7 +450,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
             raise RunTimedOut(60)
 
         llm = ToolChat(script=[[tool_call("mcp_2_search", {"q": "x"})], "never"])
-        with mock.patch("beework.runtime.compiler._run_tool", slow):
+        with mock.patch("zhideck.runtime.compiler._run_tool", slow):
             run_id, _events = self.run_agent(llm)
         run = self.run_row(run_id)
         self.assertEqual((run.status, run.error_code), ("failed", "runtime.timeout"))
@@ -458,7 +458,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
     def test_tool_results_pass_the_output_guard_before_the_model_sees_them(self) -> None:
         self.mount_tools()
         # a platform output rule that masks a literal, the way a PII rule would
-        with mock.patch("beework.runtime.executor.scan") as scan:
+        with mock.patch("zhideck.runtime.executor.scan") as scan:
             scan.return_value = mock.Mock(text="result [MASKED]", blocked=False, message="")
             llm = ToolChat(script=[[tool_call("mcp_2_search", {"q": "x"})], "done"])
             self.run_agent(llm)
@@ -474,7 +474,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
             backup_model = test_runtime.make_model("Chat Backup")
             db.add(backup_model)
             db.flush()
-            from beework.models import TenantModelSelection
+            from zhideck.models import TenantModelSelection
 
             db.add(TenantModelSelection(environment_id=self.ids["environment"], model_id=backup_model.id, model_type="chat", is_default=False))
             backup_id = backup_model.id
@@ -483,7 +483,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
         run_id = self.start_run(self.headers, "hi").json()["run_id"]
         primary_alias = AssistantDSLv1.model_validate(self.run_row(run_id).config).model_alias
         with self.session_factory() as db:
-            from beework.runtime.executor import execute_run
+            from zhideck.runtime.executor import execute_run
 
             execute_run(db, UUID(run_id), llm_factory=lambda _r, dsl: primary if dsl.model_alias == primary_alias else backup)
         events = self.events(run_id)
@@ -497,7 +497,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
             backup_model = test_runtime.make_model("Chat Backup 2")
             db.add(backup_model)
             db.flush()
-            from beework.models import TenantModelSelection
+            from zhideck.models import TenantModelSelection
 
             db.add(TenantModelSelection(environment_id=self.ids["environment"], model_id=backup_model.id, model_type="chat", is_default=False))
             backup_id = backup_model.id
@@ -506,7 +506,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
         run_id = self.start_run(self.headers, "hi").json()["run_id"]
         primary_alias = AssistantDSLv1.model_validate(self.run_row(run_id).config).model_alias
         with self.session_factory() as db:
-            from beework.runtime.executor import execute_run
+            from zhideck.runtime.executor import execute_run
 
             execute_run(db, UUID(run_id), llm_factory=lambda _r, dsl: primary if dsl.model_alias == primary_alias else backup)
         self.assertEqual((self.run_row(run_id).status, len(backup.calls)), ("failed", 1))  # one switch only
@@ -549,7 +549,7 @@ class AgentRuntimeTests(test_runtime.RuntimeTests):
 
     def test_the_model_is_called_with_the_temperature_and_output_limit(self) -> None:
         dsl = AssistantDSLv1(prompt="p", model_alias="bw-x", temperature=0.2)
-        from beework.runtime.llm import build_chat_model
+        from zhideck.runtime.llm import build_chat_model
 
         model = build_chat_model(dsl, api_key="k", metadata={})
         self.assertEqual(model.temperature, 0.2)

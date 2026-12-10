@@ -33,17 +33,17 @@ until curl_https --fail --silent --show-error "https://${domain}/health/ready" >
 done
 
 curl_https --fail --silent --show-error "https://${domain}/" >/dev/null
-$compose exec -T api python -c "from beework.config import settings; assert settings.environment == 'production' and settings.auth_cookie_secure"
-$compose exec -T api python -c "from sqlalchemy import select; from beework.config import settings; from beework.db import SessionLocal; from beework.models import User; db = SessionLocal(); user = db.scalar(select(User).where(User.email == settings.bootstrap_platform_admin_email.strip().lower())); assert user is not None and user.is_platform_admin; db.close()"
+$compose exec -T api python -c "from zhideck.config import settings; assert settings.environment == 'production' and settings.auth_cookie_secure"
+$compose exec -T api python -c "from sqlalchemy import select; from zhideck.config import settings; from zhideck.db import SessionLocal; from zhideck.models import User; db = SessionLocal(); user = db.scalar(select(User).where(User.email == settings.bootstrap_platform_admin_email.strip().lower())); assert user is not None and user.is_platform_admin; db.close()"
 
 multi_tenant=$(sed -n 's/^MULTI_TENANT_ENABLED=//p' .env.prod | tail -n 1)
 multi_tenant=${multi_tenant:-true}
 if [ "$multi_tenant" = "false" ]; then
   # Single-company install: the fixed tenant exists, its administrator is a member, and the platform tenant module is off.
-  $compose exec -T api python -c "from sqlalchemy import select; from beework.config import settings; from beework.db import SessionLocal; from beework.models import Membership, Tenant, User; db = SessionLocal(); tenant = db.scalar(select(Tenant).where(Tenant.slug == settings.single_tenant_slug.strip())); user = db.scalar(select(User).where(User.email == settings.bootstrap_admin_email.strip().lower())); membership = db.scalar(select(Membership).where(Membership.tenant_id == tenant.id, Membership.user_id == user.id)) if tenant and user else None; assert tenant is not None and user is not None and membership is not None and membership.role == 'tenant_admin'; db.close()"
+  $compose exec -T api python -c "from sqlalchemy import select; from zhideck.config import settings; from zhideck.db import SessionLocal; from zhideck.models import Membership, Tenant, User; db = SessionLocal(); tenant = db.scalar(select(Tenant).where(Tenant.slug == settings.single_tenant_slug.strip())); user = db.scalar(select(User).where(User.email == settings.bootstrap_admin_email.strip().lower())); membership = db.scalar(select(Membership).where(Membership.tenant_id == tenant.id, Membership.user_id == user.id)) if tenant and user else None; assert tenant is not None and user is not None and membership is not None and membership.role == 'tenant_admin'; db.close()"
   $compose exec -T api python - <<'PY'
-from beework.deployment import require_multi_tenant
-from beework.errors import ApiError
+from zhideck.deployment import require_multi_tenant
+from zhideck.errors import ApiError
 
 try:
     require_multi_tenant()

@@ -10,7 +10,8 @@ from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import Uuid
 from starlette.exceptions import HTTPException
 
-from beework.api.conventions import (
+from isolation import disable_external_integrations
+from zhideck.api.conventions import (
     ApiError,
     Page,
     Pagination,
@@ -30,9 +31,8 @@ from beework.api.conventions import (
     validate_public_https_url,
     validation_error_handler,
 )
-from beework.auth import get_current_user
-from beework.models import Base, Membership, Organization, Tenant, TenantRole, User
-from isolation import disable_external_integrations
+from zhideck.auth import get_current_user
+from zhideck.models import Base, Membership, Organization, Tenant, TenantRole, User
 
 
 class ConventionItem(TenantOwnedMixin, TimestampMixin, VersionedMixin, SoftDeleteMixin, Base):
@@ -238,7 +238,7 @@ class ConventionTests(unittest.TestCase):
     def test_url_validation_allows_only_explicitly_whitelisted_internal_networks(self) -> None:
         from unittest.mock import patch
 
-        from beework.config import settings
+        from zhideck.config import settings
 
         internal = resolver_for("10.1.2.3")
         with patch.object(settings, "internal_network_allowlist", "10.0.0.0/8"):

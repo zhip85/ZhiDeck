@@ -10,14 +10,14 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.db import get_db
-from beework.main import app
-from beework.model_secrets import decrypt_secret
-from beework.models import Base, Membership, Organization, User
-from beework.models.jobs import Job
-from beework.models.tenant_profile import TenantProfile
-from beework.security import hash_password
 from isolation import disable_external_integrations
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.model_secrets import decrypt_secret
+from zhideck.models import Base, Membership, Organization, User
+from zhideck.models.jobs import Job
+from zhideck.models.tenant_profile import TenantProfile
+from zhideck.security import hash_password
 
 PLATFORM_PASSWORD = "platform admin safe password"
 

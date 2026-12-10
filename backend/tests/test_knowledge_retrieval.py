@@ -17,22 +17,22 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
 import test_knowledge_documents as knowledge_documents_tests
-from beework.approvals import ensure_policies
-from beework.db import get_db
-from beework.integrations.dify import DifyClient
-from beework.integrations.knowledge_engine import EngineChunk, KnowledgeEngineError, RetrievalMode
-from beework.integrations.ragflow import RAGFlowClient
-from beework.main import app
-from beework.models import AuditEvent, Organization, TenantModelEnvironment, TenantModelSelection
-from beework.models.assistants import Assistant
-from beework.models.conversations import Message
-from beework.models.knowledge import KnowledgeBase
-from beework.models.runtime import Run
-from beework.runtime.dsl import KnowledgeBaseRef, dsl_from_draft
-from beework.runtime.executor import execute_run
-from beework.runtime.retrieval import EngineRetriever, ProbeResult, RetrievedChunk
 from test_knowledge_documents import MARKDOWN
 from test_runtime import ScriptedChat, make_model
+from zhideck.approvals import ensure_policies
+from zhideck.db import get_db
+from zhideck.integrations.dify import DifyClient
+from zhideck.integrations.knowledge_engine import EngineChunk, KnowledgeEngineError, RetrievalMode
+from zhideck.integrations.ragflow import RAGFlowClient
+from zhideck.main import app
+from zhideck.models import AuditEvent, Organization, TenantModelEnvironment, TenantModelSelection
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Message
+from zhideck.models.knowledge import KnowledgeBase
+from zhideck.models.runtime import Run
+from zhideck.runtime.dsl import KnowledgeBaseRef, dsl_from_draft
+from zhideck.runtime.executor import execute_run
+from zhideck.runtime.retrieval import EngineRetriever, ProbeResult, RetrievedChunk
 
 QUESTION = "购买后 7 天内可申请无理由退货吗"
 
@@ -386,7 +386,7 @@ class RuntimeRetrievalTests(_RetrievalHarness):
         self.assertEqual(self.run_row(started["run_id"]).retrieval_mode, "none")
 
     def test_the_published_snapshot_records_the_datasets_and_runs_use_the_current_ones(self) -> None:
-        from beework import knowledge_mounts  # imported here: the API package must be loaded first
+        from zhideck import knowledge_mounts  # imported here: the API package must be loaded first
 
         kb_id = self.indexed_kb()
         assistant = self.assistant([kb_id]).json()
@@ -407,7 +407,7 @@ class RuntimeRetrievalTests(_RetrievalHarness):
             self.assertEqual(knowledge_mounts.resolve_knowledge_bases(db, self.other_id, [UUID(kb_id)]), [])
 
     def test_datasets_without_indexed_content_are_not_searched(self) -> None:
-        from beework import knowledge_mounts
+        from zhideck import knowledge_mounts
 
         kb_id = self.indexed_kb()
         empty_id = self.kb(self.admin, name="空知识库")
@@ -457,7 +457,7 @@ class RetrievalTestEndpointTests(_RetrievalHarness):
                     raise outer.error
                 return outer.result
 
-        patcher = patch("beework.api.knowledge.EngineRetriever", FakeRetriever)
+        patcher = patch("zhideck.api.knowledge.EngineRetriever", FakeRetriever)
         patcher.start()
         self.addCleanup(patcher.stop)
 

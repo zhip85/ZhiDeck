@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, patch
 
 from pydantic import ValidationError
 
-from beework.bootstrap_production import bootstrap_platform_admin
-from beework.config import Settings
-from beework.config import settings as _settings
+from zhideck.bootstrap_production import bootstrap_platform_admin
+from zhideck.config import Settings
+from zhideck.config import settings as _settings
 
 
 class ProductionSettingsTests(unittest.TestCase):
@@ -48,7 +48,7 @@ class ProductionSettingsTests(unittest.TestCase):
 
 
 class ProductionBootstrapTests(unittest.TestCase):
-    @patch("beework.bootstrap_production.SessionLocal")
+    @patch("zhideck.bootstrap_production.SessionLocal")
     def test_existing_non_platform_user_is_not_elevated(self, session_local: MagicMock) -> None:
         user = SimpleNamespace(is_platform_admin=False)
         db = session_local.begin.return_value.__enter__.return_value
@@ -59,7 +59,7 @@ class ProductionBootstrapTests(unittest.TestCase):
 
         self.assertFalse(user.is_platform_admin)
 
-    @patch("beework.bootstrap_production.SessionLocal")
+    @patch("zhideck.bootstrap_production.SessionLocal")
     def test_existing_platform_admin_is_idempotent(self, session_local: MagicMock) -> None:
         user = SimpleNamespace(is_platform_admin=True)
         db = session_local.begin.return_value.__enter__.return_value
@@ -117,8 +117,8 @@ class PrivateDeploymentSwitchTests(unittest.TestCase):
 
 class DeploymentGuardTests(unittest.TestCase):
     def test_disabled_modules_raise_404(self) -> None:
-        from beework.deployment import require_billing, require_multi_tenant
-        from beework.errors import ApiError
+        from zhideck.deployment import require_billing, require_multi_tenant
+        from zhideck.errors import ApiError
 
         with patch.object(_settings, "multi_tenant_enabled", False), patch.object(_settings, "billing_enabled", False):
             for guard in (require_multi_tenant, require_billing):
@@ -129,7 +129,7 @@ class DeploymentGuardTests(unittest.TestCase):
 
 class InternalAllowlistTests(unittest.TestCase):
     def test_only_explicit_networks_are_allowed(self) -> None:
-        from beework.deployment import address_is_allowed_internal, internal_allowlist
+        from zhideck.deployment import address_is_allowed_internal, internal_allowlist
 
         with patch.object(_settings, "internal_network_allowlist", "10.0.0.0/8, 192.168.1.0/24"):
             self.assertEqual(len(internal_allowlist()), 2)
@@ -148,7 +148,7 @@ class SingleTenantBootstrapTests(unittest.TestCase):
         from sqlalchemy.orm import sessionmaker
         from sqlalchemy.pool import StaticPool
 
-        from beework.models import Base
+        from zhideck.models import Base
 
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 
@@ -165,13 +165,13 @@ class SingleTenantBootstrapTests(unittest.TestCase):
     def test_it_creates_one_fixed_tenant_with_an_enterprise_subscription(self) -> None:
         from sqlalchemy import func, select
 
-        from beework.bootstrap_production import bootstrap_single_tenant
-        from beework.entitlements import QUOTA_KEYS
-        from beework.models import Membership, Tenant, User
-        from beework.models.plans import TenantSubscription
+        from zhideck.bootstrap_production import bootstrap_single_tenant
+        from zhideck.entitlements import QUOTA_KEYS
+        from zhideck.models import Membership, Tenant, User
+        from zhideck.models.plans import TenantSubscription
 
         with (
-            patch("beework.bootstrap_production.SessionLocal", self.sessions),
+            patch("zhideck.bootstrap_production.SessionLocal", self.sessions),
             patch.object(_settings, "multi_tenant_enabled", False),
             patch.object(_settings, "single_tenant_name", "In-house"),
             patch.object(_settings, "single_tenant_slug", "in-house"),
@@ -203,10 +203,10 @@ class SingleTenantBootstrapTests(unittest.TestCase):
     def test_it_replaces_a_non_enterprise_subscription_snapshot(self) -> None:
         from sqlalchemy import func, select
 
-        from beework.bootstrap_production import bootstrap_single_tenant
-        from beework.entitlements import create_subscription, ensure_default_plans, has_entitlement
-        from beework.models import Tenant
-        from beework.models.plans import TenantSubscription
+        from zhideck.bootstrap_production import bootstrap_single_tenant
+        from zhideck.entitlements import create_subscription, ensure_default_plans, has_entitlement
+        from zhideck.models import Tenant
+        from zhideck.models.plans import TenantSubscription
 
         with self.sessions.begin() as db:
             ensure_default_plans(db)
@@ -217,7 +217,7 @@ class SingleTenantBootstrapTests(unittest.TestCase):
             self.assertFalse(has_entitlement(db, tenant.id, "custom_domain"))
 
         with (
-            patch("beework.bootstrap_production.SessionLocal", self.sessions),
+            patch("zhideck.bootstrap_production.SessionLocal", self.sessions),
             patch.object(_settings, "multi_tenant_enabled", False),
             patch.object(_settings, "single_tenant_name", "In-house"),
             patch.object(_settings, "single_tenant_slug", "in-house"),
@@ -241,11 +241,11 @@ class SingleTenantBootstrapTests(unittest.TestCase):
     def test_it_does_nothing_when_multi_tenancy_stays_on(self) -> None:
         from sqlalchemy import func, select
 
-        from beework.bootstrap_production import bootstrap_single_tenant
-        from beework.models import Tenant
+        from zhideck.bootstrap_production import bootstrap_single_tenant
+        from zhideck.models import Tenant
 
         with (
-            patch("beework.bootstrap_production.SessionLocal", self.sessions),
+            patch("zhideck.bootstrap_production.SessionLocal", self.sessions),
             patch.object(_settings, "multi_tenant_enabled", True),
         ):
             bootstrap_single_tenant()
@@ -262,8 +262,8 @@ class DeploymentRouteTests(unittest.TestCase):
         from sqlalchemy.orm import sessionmaker
         from sqlalchemy.pool import StaticPool
 
-        from beework.db import get_db
-        from beework.main import app
+        from zhideck.db import get_db
+        from zhideck.main import app
 
         cls.app = app
         cls.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -289,8 +289,8 @@ class DeploymentRouteTests(unittest.TestCase):
         cls.engine.dispose()
 
     def setUp(self) -> None:
-        from beework.models import Base, Membership, Organization, Tenant, User
-        from beework.security import hash_password
+        from zhideck.models import Base, Membership, Organization, Tenant, User
+        from zhideck.security import hash_password
 
         Base.metadata.drop_all(self.engine)
         Base.metadata.create_all(self.engine)

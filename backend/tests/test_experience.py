@@ -6,10 +6,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 import test_components
-from beework import experience as rules
-from beework.errors import ApiError
-from beework.main import app
-from beework.models.assistants import Assistant
+from zhideck import experience as rules
+from zhideck.errors import ApiError
+from zhideck.main import app
+from zhideck.models.assistants import Assistant
 
 
 class MergeTests(unittest.TestCase):
@@ -138,7 +138,7 @@ class ExperienceApiTests(test_components.ComponentBase):
         self.assertTrue(shown["has_unpublished_changes"])  # the draft would freeze other values than the live ones
         self.assertEqual(shown["effective_experience"]["primary_color"], "#123456")
         with self.session_factory() as db:
-            from beework.models.channels import ChannelInstance
+            from zhideck.models.channels import ChannelInstance
 
             frozen = db.scalar(select(ChannelInstance.published_snapshot).where(ChannelInstance.site_key == channel["site_key"]))["experience"]
         self.assertEqual((frozen["primary_color"], frozen["radius"]), ("#6558d9", 12))  # visitors still get what was published
@@ -153,7 +153,7 @@ class ExperienceApiTests(test_components.ComponentBase):
         channel = self.channel()
         self.client.post(f"/api/v1/channels/{channel['id']}/publish", json={}, headers=self.admin)
         with self.session_factory.begin() as db:
-            from beework.models.channels import ChannelInstance
+            from zhideck.models.channels import ChannelInstance
 
             row = db.scalar(select(ChannelInstance).where(ChannelInstance.site_key == channel["site_key"]))
             snapshot = dict(row.published_snapshot)

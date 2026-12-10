@@ -18,16 +18,16 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import health_probe, logging_setup, metrics
-from beework.config import settings
-from beework.db import get_db
-from beework.main import app
-from beework.models import Base
-from beework.models.health import HealthProbe
-from beework.models.jobs import Job
-from beework.worker.queue import claim_jobs, enqueue, execute_job, job_handler
-from beework.worker.runner import _MetricsHandler, start_metrics_server
 from isolation import disable_external_integrations
+from zhideck import health_probe, logging_setup, metrics
+from zhideck.config import settings
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import Base
+from zhideck.models.health import HealthProbe
+from zhideck.models.jobs import Job
+from zhideck.worker.queue import claim_jobs, enqueue, execute_job, job_handler
+from zhideck.worker.runner import _MetricsHandler, start_metrics_server
 
 SENTINEL_KEY = "sk-SENTINEL1234567890abcdef"
 SENTINEL_BODY = "我的身份证号是110101199001011234请帮我查询理赔进度"
@@ -282,7 +282,7 @@ class LogTests(unittest.TestCase):
     def test_the_access_line_has_the_route_template_not_the_raw_path(self) -> None:
         client = TestClient(app)
         client.get("/api/v1/nothing-here-12345")
-        request_lines = [r for r in self.records() if r["logger"] == "beework.main"]  # the platform's own line, not the test client's
+        request_lines = [r for r in self.records() if r["logger"] == "zhideck.main"]  # the platform's own line, not the test client's
         self.assertTrue(request_lines)
         self.assertNotIn("nothing-here-12345", json.dumps(request_lines))
         self.assertEqual(request_lines[0]["route"], "unmatched")
@@ -341,8 +341,8 @@ class HealthProbeTests(unittest.TestCase):
             self.assertEqual(db.scalar(select(func.count()).select_from(HealthProbe)), 4)  # the 40-day-old row is gone
 
     def test_the_job_is_registered_and_scheduled_every_five_minutes(self) -> None:
-        from beework.worker.queue import HANDLERS
-        from beework.worker.scheduler import enqueue_scheduled_jobs
+        from zhideck.worker.queue import HANDLERS
+        from zhideck.worker.scheduler import enqueue_scheduled_jobs
 
         self.assertIn("probe.run", HANDLERS)
         with self.session_factory.begin() as db:

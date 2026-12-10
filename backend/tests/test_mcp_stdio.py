@@ -10,13 +10,13 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from beework import capability_service as svc
-from beework.api.capabilities import _apply_mcp_fields
-from beework.config import settings
-from beework.errors import ApiError
-from beework.models.capabilities import McpConnection
-from beework.schemas.capabilities import McpWriteRequest
-from beework.tools.mcp_client import McpError, StdioMcpClient
+from zhideck import capability_service as svc
+from zhideck.api.capabilities import _apply_mcp_fields
+from zhideck.config import settings
+from zhideck.errors import ApiError
+from zhideck.models.capabilities import McpConnection
+from zhideck.schemas.capabilities import McpWriteRequest
+from zhideck.tools.mcp_client import McpError, StdioMcpClient
 
 SERVER = """
 import json

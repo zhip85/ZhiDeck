@@ -9,14 +9,14 @@ from sqlalchemy import select
 
 import test_components
 import test_rewrite
-from beework.models.conversations import Message
-from beework.models.runtime import Run
-from beework.runtime import executor
-from beework.runtime.components_stage import ComponentRuntime, apply_components
-from beework.runtime.oc import ComponentsConfig, OCConfig
-from beework.schemas.channels import WidgetChatRequest
-from beework.schemas.open_api import ChatRequest
 from test_runtime import ScriptedChat
+from zhideck.models.conversations import Message
+from zhideck.models.runtime import Run
+from zhideck.runtime import executor
+from zhideck.runtime.components_stage import ComponentRuntime, apply_components
+from zhideck.runtime.oc import ComponentsConfig, OCConfig
+from zhideck.schemas.channels import WidgetChatRequest
+from zhideck.schemas.open_api import ChatRequest
 
 CARD = {
     "id": str(uuid4()), "name_zh": "商品卡片", "name_en": "Card", "type": "card", "trigger_tag": "product_card", "version": "1.2", "mode": "native",
@@ -89,7 +89,7 @@ class PipelineTests(test_rewrite.RewriteRuntimeTests):
         self.configure(components={"enabled": True, **config})
         chunks = [reply] if isinstance(reply, str) else reply
         llm = ScriptedChat(chunks=chunks, seen_messages=[])
-        with patch("beework.runtime.executor._component_runtime", return_value=runtime(*items) if items else None):
+        with patch("zhideck.runtime.executor._component_runtime", return_value=runtime(*items) if items else None):
             run_id, llm, _ = self.ask("推荐一款耳机", llm=llm)
         return run_id, llm
 

@@ -7,8 +7,8 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_channels
-from beework.config import settings
-from beework.models.conversations import Conversation
+from zhideck.config import settings
+from zhideck.models.conversations import Conversation
 
 ORIGIN = "https://api.example.com"  # the address the pages are served from in these tests
 EMBEDDER = "https://www.example.com"

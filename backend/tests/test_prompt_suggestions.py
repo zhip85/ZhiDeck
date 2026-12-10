@@ -9,11 +9,14 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.api import prompt_suggestions as api
-from beework.db import get_db
-from beework.integrations.litellm import GatewayError
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from test_assistants import PASSWORD, make_model
+from test_runtime import ScriptedChat
+from zhideck.api import prompt_suggestions as api
+from zhideck.db import get_db
+from zhideck.integrations.litellm import GatewayError
+from zhideck.main import app
+from zhideck.models import (
     AUDIT_ACTION_DESCRIPTIONS,
     AuditEvent,
     Base,
@@ -24,11 +27,8 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.assistants import Assistant
-from beework.security import hash_password
-from isolation import disable_external_integrations, stub_public_dns
-from test_assistants import PASSWORD, make_model
-from test_runtime import ScriptedChat
+from zhideck.models.assistants import Assistant
+from zhideck.security import hash_password
 
 URL = "/api/v1/assistants/prompt-suggestions"
 
@@ -218,7 +218,7 @@ class PromptSuggestionTests(unittest.TestCase):
     def test_monthly_points_quota_is_enforced_before_the_call(self) -> None:
         # Real enforce_quota path: the enterprise limit is 10_000_000, so a full meter makes the next point 409.
         full_meter = lambda db, tenant_id: 10_000_000  # noqa: E731
-        with mock.patch.dict("beework.entitlements._usage_counters", {"monthly_points": full_meter}):
+        with mock.patch.dict("zhideck.entitlements._usage_counters", {"monthly_points": full_meter}):
             response = self.suggest()
         self.assertEqual((response.status_code, response.json()["code"]), (409, "plan.quota_exceeded"))
 

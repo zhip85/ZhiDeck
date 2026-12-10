@@ -8,15 +8,15 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 
-import beework.api  # noqa: F401  (initialize API before schema imports)
 import test_portal_chat
-from beework.api import portal_main
-from beework.models import AuditEvent
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation
-from beework.models.portal import PortalApp
-from beework.models.runtime import Run
-from beework.schemas.portal_main import CloudCapabilityCard, LocalCapabilityCard
+import zhideck.api  # noqa: F401  (initialize API before schema imports)
+from zhideck.api import portal_main
+from zhideck.models import AuditEvent
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation
+from zhideck.models.portal import PortalApp
+from zhideck.models.runtime import Run
+from zhideck.schemas.portal_main import CloudCapabilityCard, LocalCapabilityCard
 
 URL = "/api/v1/portal/me/capability-cards"
 
@@ -120,7 +120,7 @@ class PortalMainTests(test_portal_chat.PortalChatTests):
         with self.session_factory.begin() as db:
             db.get(Conversation, UUID(sid)).portal_agent_snapshot = snapshot
         failure_turn = {"conversation_id": sid, "client_message_id": "wp01-failed-call", "message": "Provider failure"}
-        with patch("beework.runtime.executor.gateway_llm", return_value=test_portal_chat.test_open_api.ScriptedChat(error=RuntimeError("provider offline"))):
+        with patch("zhideck.runtime.executor.gateway_llm", return_value=test_portal_chat.test_open_api.ScriptedChat(error=RuntimeError("provider offline"))):
             failed = self.stream_frames(self.stream_turn(headers, **failure_turn))
             replay = self.stream_frames(self.stream_turn(headers, **failure_turn))
         self.assertEqual(failed[0], replay[0])

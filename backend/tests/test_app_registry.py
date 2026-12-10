@@ -11,10 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 import test_assistants
-from beework.api import app_registry as registry_api
-from beework.models import AuditEvent, Tenant, User, utc_now
-from beework.models.app_registry import AppCredential, RegisteredApp
-from beework.security import hash_password
+from zhideck.api import app_registry as registry_api
+from zhideck.models import AuditEvent, Tenant, User, utc_now
+from zhideck.models.app_registry import AppCredential, RegisteredApp
+from zhideck.security import hash_password
 
 PASSWORD = test_assistants.PASSWORD
 ADMIN = 'admin@example.com'

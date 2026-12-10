@@ -4,10 +4,10 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from beework import auth
-from beework.api.conventions import require_platform_admin
-from beework.api.device_channel import current_device
-from beework.main import app
+from zhideck import auth
+from zhideck.api.conventions import require_platform_admin
+from zhideck.api.device_channel import current_device
+from zhideck.main import app
 
 TENANT_GUARDS = {
     auth.get_tenant_membership,
@@ -36,14 +36,14 @@ class SecurityHeaderTests(unittest.TestCase):
 
     def test_hsts_is_only_sent_outside_development(self) -> None:
         self.assertNotIn("strict-transport-security", self.client.get("/health/live").headers)
-        with patch("beework.main.settings.environment", "production"):
+        with patch("zhideck.main.settings.environment", "production"):
             response = self.client.get("/health/live")
         self.assertEqual(
             response.headers["strict-transport-security"],
             "max-age=31536000; includeSubDomains",
         )
 
-    @patch("beework.api.h5.channel_by_path")
+    @patch("zhideck.api.h5.channel_by_path")
     def test_embeddable_h5_uses_complete_dynamic_csp_without_x_frame_options(self, channel_by_path) -> None:
         channel_by_path.return_value = SimpleNamespace(
             status="active",

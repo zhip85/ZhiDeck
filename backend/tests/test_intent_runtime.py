@@ -5,11 +5,11 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import test_rewrite
-from beework.models.assistants import Assistant
-from beework.runtime.intent import Candidate, ClassifyResult, Scored, Slots
-from beework.runtime.route_stage import FaqAnswer, IntentRuntime
-from beework.tools.executor import ToolResult
 from test_runtime import ScriptedChat
+from zhideck.models.assistants import Assistant
+from zhideck.runtime.intent import Candidate, ClassifyResult, Scored, Slots
+from zhideck.runtime.route_stage import FaqAnswer, IntentRuntime
+from zhideck.tools.executor import ToolResult
 
 ORDER = Candidate("e-order", "api_tool", "get_order", "查询订单", "用户查订单状态", direct=True, tool="api:get_order", input_schema={"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]})
 SHOUT = Candidate("e-shout", "mcp_tool", "shout", "原样返回", "用户要求播报", direct=True, direct_output=True, tool="mcp:shout")
@@ -56,7 +56,7 @@ class IntentRuntimeTests(test_rewrite.RewriteRuntimeTests):
     def route(self, fake: Fake, message: str, **intent):
         self.configure(intent={"enabled": True, **intent})
         llm = ScriptedChat(chunks=["智能体的回答"], seen_messages=[])
-        with patch("beework.runtime.executor._intent_runtime", return_value=fake.runtime()):
+        with patch("zhideck.runtime.executor._intent_runtime", return_value=fake.runtime()):
             run_id, llm, retriever = self.ask(message, llm=llm)
         return run_id, llm, retriever, self.run_row(run_id).output
 
@@ -70,7 +70,7 @@ class IntentRuntimeTests(test_rewrite.RewriteRuntimeTests):
     def final_text(self, run_id: str) -> str:
         from sqlalchemy import select
 
-        from beework.models.conversations import Message
+        from zhideck.models.conversations import Message
 
         with self.session_factory() as db:
             return db.scalar(select(Message.content).where(Message.run_id == UUID(run_id), Message.role == "assistant"))
@@ -108,7 +108,7 @@ class IntentRuntimeTests(test_rewrite.RewriteRuntimeTests):
     def test_the_router_opens_the_l2_spans_and_names_the_capability_on_path_a(self) -> None:
         from contextlib import nullcontext
 
-        from beework.runtime.tracing import TraceHandle
+        from zhideck.runtime.tracing import TraceHandle
 
         names: list[str] = []
         with patch.object(TraceHandle, "span", lambda self, stage: (names.append(stage), nullcontext())[1]):
@@ -142,7 +142,7 @@ class IntentRuntimeTests(test_rewrite.RewriteRuntimeTests):
         fake = Fake([(ORDER, 0.1)])
         real = fake.runtime()
         real.classify = lambda q, h, found: (seen.extend(c.kind for c in found), ClassifyResult(scored=[]))[1]
-        with patch("beework.runtime.executor._intent_runtime", return_value=real):
+        with patch("zhideck.runtime.executor._intent_runtime", return_value=real):
             self.configure(intent={"enabled": True})
             self.ask("能退货吗", llm=ScriptedChat(chunks=["x"], seen_messages=[]))
         self.assertNotIn("kb", seen)
@@ -166,15 +166,15 @@ class IntentRuntimeTests(test_rewrite.RewriteRuntimeTests):
 
     def ask_with_a_knowledge_base_and_judgement_off(self, fake: Fake, message: str):
         """Intent judgement is off; a knowledge base is mounted, which alone puts the FAQ-first answer in play."""
-        from beework.runtime.dsl import KnowledgeBaseRef
+        from zhideck.runtime.dsl import KnowledgeBaseRef
 
         self.configure(intent={"enabled": False})
         with self.session_factory.begin() as db:
             assistant = db.get(Assistant, self.ids["assistant"])
             assistant.draft_config = {**assistant.draft_config, "mounts": {"kb": [str(uuid4())]}}
         llm = ScriptedChat(chunks=["智能体的回答"], seen_messages=[])
-        with patch("beework.runtime.dsl._knowledge_refs", return_value=[KnowledgeBaseRef(kb_id=uuid4(), dataset_id="ds")]), \
-                patch("beework.runtime.executor._intent_runtime", return_value=fake.runtime()):
+        with patch("zhideck.runtime.dsl._knowledge_refs", return_value=[KnowledgeBaseRef(kb_id=uuid4(), dataset_id="ds")]), \
+                patch("zhideck.runtime.executor._intent_runtime", return_value=fake.runtime()):
             run_id, llm, _ = self.ask(message, llm=llm)
         return run_id, llm
 
@@ -209,7 +209,7 @@ class IntentRuntimeTests(test_rewrite.RewriteRuntimeTests):
         real.invoke = invoke
         self.configure(intent={"enabled": True})
         llm = ScriptedChat(chunks=["不该出现"], seen_messages=[])
-        with patch("beework.runtime.executor._intent_runtime", return_value=real):
+        with patch("zhideck.runtime.executor._intent_runtime", return_value=real):
             run_id, llm, _ = self.ask("我要退货", llm=llm)
         output = self.run_row(run_id).output
         self.assertEqual((llm.seen_messages, self.final_text(run_id)), ([], "请提供"))
@@ -228,7 +228,7 @@ class IntentRuntimeTests(test_rewrite.RewriteRuntimeTests):
         rewrite_llm = test_rewrite.judge(coreference="x", normalized="x", sub_questions=["订单 A1 到哪了", "怎么退货"])
         fake = Fake([(ORDER, 0.95)])
         self.configure(intent={"enabled": True}, rewrite={"enabled": True, "only_low_confidence": False, "decompose": {"enabled": True}})
-        with patch("beework.runtime.executor._intent_runtime", return_value=fake.runtime()):
+        with patch("zhideck.runtime.executor._intent_runtime", return_value=fake.runtime()):
             run_id, llm, _ = self.ask("订单 A1 到哪了，怎么退货", rewrite_llm=rewrite_llm, llm=ScriptedChat(chunks=["合并"], seen_messages=[]))
         self.assertIn("# 子问题结果", self.system_prompt(llm))
         self.assertEqual(self.run_row(run_id).output["route"]["handoff"], "decomposed")

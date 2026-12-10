@@ -6,10 +6,10 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_assistants
-from beework import auth, rbac
-from beework.entitlements import get_subscription, seat_usage
-from beework.main import app
-from beework.models import Membership, User
+from zhideck import auth, rbac
+from zhideck.entitlements import get_subscription, seat_usage
+from zhideck.main import app
+from zhideck.models import Membership, User
 
 TENANT_DEPENDENCIES = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
 # What an employee may reach: the portal's own surface and their own session / notifications. The cross-end session API (T-187/SV-02) and

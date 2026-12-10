@@ -14,12 +14,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_assistants
-from beework import skill_package, skill_workflow
-from beework.config import settings
-from beework.models.capability_registry import CapabilityEntry
-from beework.models.tools import ToolInvocation
-from beework.tools.executor import ToolContext, invoke_tool
-from beework.worker.runner import run_once
+from zhideck import skill_package, skill_workflow
+from zhideck.config import settings
+from zhideck.models.capability_registry import CapabilityEntry
+from zhideck.models.tools import ToolInvocation
+from zhideck.tools.executor import ToolContext, invoke_tool
+from zhideck.worker.runner import run_once
 
 SKILL_MD = "---\nname: 退货助手\ndescription: 处理退货与退款问题的步骤\n---\n\n# 退货助手\n\n先确认订单号，再说明退货规则。\n"
 
@@ -233,7 +233,7 @@ class StepSkillApiTests(test_assistants.AssistantTests):
         self.storage = tempfile.mkdtemp(prefix="beework-workflows-")
         self._storage_setting, settings.file_storage_dir = settings.file_storage_dir, self.storage
         self.addCleanup(lambda: (shutil.rmtree(self.storage, ignore_errors=True), setattr(settings, "file_storage_dir", self._storage_setting)))
-        from beework.approvals import ensure_policies
+        from zhideck.approvals import ensure_policies
 
         with self.session_factory.begin() as db:
             ensure_policies(db, UUID(self.ids["tenant"]))["skill"].enabled = False

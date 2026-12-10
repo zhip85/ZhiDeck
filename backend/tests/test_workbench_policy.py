@@ -8,12 +8,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_devices
-from beework import device_task_service, workbench_policy
-from beework.models import Membership
-from beework.models.cross_end import CrossEndConfirmation
-from beework.models.device_tasks import DeviceTask, WorkbenchDevice
-from beework.models.workbench_policy import OfflineGrant, PolicyChangeEvent
-from beework.schemas.device_tasks import TaskAction, TaskSubmitRequest
+from zhideck import device_task_service, workbench_policy
+from zhideck.models import Membership
+from zhideck.models.cross_end import CrossEndConfirmation
+from zhideck.models.device_tasks import DeviceTask, WorkbenchDevice
+from zhideck.models.workbench_policy import OfflineGrant, PolicyChangeEvent
+from zhideck.schemas.device_tasks import TaskAction, TaskSubmitRequest
 
 ADMIN = test_devices.ADMIN
 EMPLOYEE = test_devices.EMPLOYEE

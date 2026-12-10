@@ -8,15 +8,15 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_runtime
-from beework.config import settings
-from beework.models.assistants import Assistant
-from beework.models.conversations import Message, TenantCompliancePolicy
-from beework.models.governance import PlatformPiiRule, SecurityBaselineRule
-from beework.models.jobs import RunEvent
-from beework.models.runtime import Run
-from beework.models.tenant_rules import TenantPiiRule
-from beework.runtime.tracing import _REDACT_TRACES, _mask, trace_run
 from test_runtime import RecordingRetriever, ScriptedChat
+from zhideck.config import settings
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Message, TenantCompliancePolicy
+from zhideck.models.governance import PlatformPiiRule, SecurityBaselineRule
+from zhideck.models.jobs import RunEvent
+from zhideck.models.runtime import Run
+from zhideck.models.tenant_rules import TenantPiiRule
+from zhideck.runtime.tracing import _REDACT_TRACES, _mask, trace_run
 
 ID_NUMBER = "110101199003074518"
 PHONE = "13812345678"
@@ -111,8 +111,8 @@ class PiiRuntimeTests(test_runtime.RuntimeTests):
 
     def test_trace_payloads_are_masked_with_the_tenants_rules(self) -> None:
         self.platform_rule("会员号", r"AC\d{8}", enforced=True)
-        from beework.governance.runtime_policy import build_policy
-        from beework.pii import make_redactor
+        from zhideck.governance.runtime_policy import build_policy
+        from zhideck.pii import make_redactor
 
         with self.session_factory() as db:
             redactor = make_redactor(build_policy(db, self.ids["tenant"]))
@@ -249,7 +249,7 @@ class PiiRuntimeTests(test_runtime.RuntimeTests):
     # -- stored conversation text (SET-070) ---------------------------------------
 
     def test_stored_messages_use_the_tenants_rules_with_the_fixed_patterns_as_the_floor(self) -> None:
-        from beework.conversations import store_text
+        from zhideck.conversations import store_text
 
         with self.session_factory() as db:
             self.assertEqual(store_text(db, self.ids["tenant"], f"手机 {PHONE}"), "手机 [手机号]")  # no rule at all: the fixed patterns

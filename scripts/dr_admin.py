@@ -10,9 +10,9 @@ import json
 import sys
 from uuid import UUID
 
-import beework.main  # noqa: F401  (the modules import each other; load the app first)
-from beework import recovery
-from beework.db import SessionLocal
+import zhideck.main  # noqa: F401  (the modules import each other; load the app first)
+from zhideck import recovery
+from zhideck.db import SessionLocal
 
 
 def main(argv: list[str]) -> int:

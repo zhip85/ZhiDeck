@@ -9,12 +9,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import gateway_sync
-from beework.db import get_db
-from beework.integrations.litellm import GatewayError
-from beework.main import app
-from beework.model_secrets import decrypt_secret, seal
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from test_runtime import make_model
+from zhideck import gateway_sync
+from zhideck.db import get_db
+from zhideck.integrations.litellm import GatewayError
+from zhideck.main import app
+from zhideck.model_secrets import decrypt_secret, seal
+from zhideck.models import (
     AuditEvent,
     AuthSession,
     Base,
@@ -25,13 +27,11 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.jobs import Job
-from beework.models.notifications import InAppNotification
-from beework.security import hash_password
-from beework.tenant_lifecycle import DATA_NOT_PURGED_NOTE, apply_transition, run_auto_lifecycle
-from beework.worker.runner import run_once
-from isolation import disable_external_integrations, stub_public_dns
-from test_runtime import make_model
+from zhideck.models.jobs import Job
+from zhideck.models.notifications import InAppNotification
+from zhideck.security import hash_password
+from zhideck.tenant_lifecycle import DATA_NOT_PURGED_NOTE, apply_transition, run_auto_lifecycle
+from zhideck.worker.runner import run_once
 
 PASSWORD = "correct horse battery"
 NOW = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
@@ -228,7 +228,7 @@ class TenantLifecycleTests(unittest.TestCase):
     def test_the_hourly_job_runs_through_the_worker(self) -> None:
         tenant = self.make_tenant("trial", trial_ends_at=datetime.now(UTC) - timedelta(hours=1))
         with self.session_factory.begin() as db:
-            from beework.worker.queue import enqueue
+            from zhideck.worker.queue import enqueue
 
             enqueue(db, "tenants.auto_lifecycle", {})
         self.worker()
@@ -393,8 +393,8 @@ class TenantLifecycleTests(unittest.TestCase):
     # -- a re-sync must not take a working environment offline ------------------------------------------------
 
     def test_an_environment_with_a_key_stays_usable_while_a_re_sync_is_pending(self) -> None:
-        from beework.assistant_checks import check_assistant
-        from beework.models.assistants import Assistant
+        from zhideck.assistant_checks import check_assistant
+        from zhideck.models.assistants import Assistant
 
         tenant_id = self.keyed_tenant()
         with self.session_factory.begin() as db:

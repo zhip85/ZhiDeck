@@ -7,13 +7,13 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import entitlements
-from beework.db import get_db
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
-from beework.models.plans import Plan, PlanVersion, TenantSubscription
-from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
+from zhideck import entitlements
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, User
+from zhideck.models.plans import Plan, PlanVersion, TenantSubscription
+from zhideck.security import hash_password
 
 PASSWORD = "correct horse battery"
 

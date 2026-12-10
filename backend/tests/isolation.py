@@ -1,4 +1,4 @@
-from beework.config import settings
+from zhideck.config import settings
 
 
 def disable_external_integrations() -> None:
@@ -17,6 +17,6 @@ def disable_external_integrations() -> None:
 
 def stub_public_dns() -> None:
     """Resolve every hostname to a public address so URL validation never needs DNS."""
-    from beework.api import conventions
+    from zhideck.api import conventions
 
     conventions.default_public_url_resolver = lambda _url: ["93.184.216.34"]

@@ -10,13 +10,13 @@ import httpx
 from sqlalchemy import select
 
 import test_assistants
-from beework import api_plugin_service as svc
-from beework.approvals import ensure_policies
-from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS
-from beework.models import AuditEvent
-from beework.models.capabilities import ApiPlugin
-from beework.models.tools import ToolInvocation
-from beework.tools.executor import PROVIDERS, ToolContext, invoke_tool
+from zhideck import api_plugin_service as svc
+from zhideck.approvals import ensure_policies
+from zhideck.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS
+from zhideck.models import AuditEvent
+from zhideck.models.capabilities import ApiPlugin
+from zhideck.models.tools import ToolInvocation
+from zhideck.tools.executor import PROVIDERS, ToolContext, invoke_tool
 
 PUBLIC = "93.184.216.34"
 BASE = "https://api.shop.example.com/v1"
@@ -434,9 +434,9 @@ class ApiPluginTests(test_assistants.AssistantTests):
         self.assertEqual((types["api"]["mountable"], types["api"]["available"]), (True, 1))
 
     def test_a_mounted_plugin_offers_its_ticked_tools_to_the_agent(self) -> None:
-        from beework.models.assistants import Assistant
-        from beework.runtime.dsl import dsl_from_draft
-        from beework.runtime.tool_runtime import ToolRuntime
+        from zhideck.models.assistants import Assistant
+        from zhideck.runtime.dsl import dsl_from_draft
+        from zhideck.runtime.tool_runtime import ToolRuntime
 
         cap_id = self.ready_plugin(tools=("listOrders", "getOrder"))
         agent_id = self.create(self.admin, "Shop agent").json()["id"]
@@ -498,7 +498,7 @@ class ApiPluginTests(test_assistants.AssistantTests):
         self.assertEqual(self.client.post("/api/v1/capabilities/api", json=self.plugin_body(), headers={"X-Tenant-ID": self.ids["tenant"]}).status_code, 403)
 
     def test_the_plan_must_include_the_feature(self) -> None:
-        from beework import entitlements
+        from zhideck import entitlements
 
         original = entitlements.has_entitlement
         entitlements.has_entitlement = lambda db, tenant_id, key: False if key == "external_flows" else original(db, tenant_id, key)
@@ -529,7 +529,7 @@ class ApiPluginTests(test_assistants.AssistantTests):
         self.assertEqual(refused.json()["code"], "capability.oauth_secret_required")
 
     def test_a_test_call_needs_the_plan_feature_like_the_other_endpoints(self) -> None:
-        from beework import entitlements
+        from zhideck import entitlements
 
         cap_id = self.ready_plugin()
         original = entitlements.has_entitlement
@@ -592,7 +592,7 @@ class ApiPluginTests(test_assistants.AssistantTests):
         self.assertIn("properties", detail["tools"][1]["input_schema"])
 
     def test_the_service_reuses_the_capability_helpers(self) -> None:
-        from beework import capability_service
+        from zhideck import capability_service
 
         self.assertIs(svc.host_of, capability_service.host_of)
         self.assertFalse(hasattr(svc, "mask_of"))

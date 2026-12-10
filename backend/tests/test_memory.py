@@ -13,12 +13,14 @@ from langchain_openai import ChatOpenAI
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import conversations as conv
-from beework import main as beework_main
-from beework import memory as mem
-from beework import memory_jobs
-from beework.db import get_db
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from test_runtime import ScriptedChat, make_model
+from zhideck import conversations as conv
+from zhideck import main as beework_main
+from zhideck import memory as mem
+from zhideck import memory_jobs
+from zhideck.db import get_db
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -28,18 +30,16 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, EndUser
-from beework.models.jobs import Job
-from beework.models.memory import EndUserMemory
-from beework.models.runtime import Run
-from beework.runtime.dsl import AssistantDSLv1
-from beework.runtime.llm import build_chat_model
-from beework.runtime.oc import OCConfig
-from beework.security import hash_password
-from beework.worker.queue import claim_jobs, execute_job
-from isolation import disable_external_integrations, stub_public_dns
-from test_runtime import ScriptedChat, make_model
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation, EndUser
+from zhideck.models.jobs import Job
+from zhideck.models.memory import EndUserMemory
+from zhideck.models.runtime import Run
+from zhideck.runtime.dsl import AssistantDSLv1
+from zhideck.runtime.llm import build_chat_model
+from zhideck.runtime.oc import OCConfig
+from zhideck.security import hash_password
+from zhideck.worker.queue import claim_jobs, execute_job
 
 PASSWORD = "correct horse battery"
 NOW = datetime(2026, 10, 28, 12, 0, tzinfo=UTC)
@@ -444,7 +444,7 @@ class MemoryTests(unittest.TestCase):
     # -- the Tools file -------------------------------------------------------------------------------
 
     def test_the_tools_file_records_which_tools_were_used_without_arguments(self) -> None:
-        from beework.models.tools import ToolInvocation
+        from zhideck.models.tools import ToolInvocation
 
         conversation_id = self.ended_conversation()
         with self.session_factory.begin() as db:
@@ -634,8 +634,8 @@ class MemoryTests(unittest.TestCase):
         dsl = AssistantDSLv1(prompt="p", model_alias="bw-primary", temperature=0.7, limits={"max_tokens": 32})
         with httpx.Client(transport=httpx.MockTransport(gateway)) as client:
             with (
-                mock.patch("beework.runtime.llm.settings.litellm_base_url", "https://litellm.invalid"),
-                mock.patch("beework.runtime.llm.ChatOpenAI", side_effect=lambda **kw: ChatOpenAI(http_client=client, **kw)),
+                mock.patch("zhideck.runtime.llm.settings.litellm_base_url", "https://litellm.invalid"),
+                mock.patch("zhideck.runtime.llm.ChatOpenAI", side_effect=lambda **kw: ChatOpenAI(http_client=client, **kw)),
             ):
                 llm = build_chat_model(dsl, api_key="test", metadata={"source": "memory.extract"}, fallbacks=["bw-backup"])
             with self.assertLogs(mem.logger, "WARNING") as logs:
@@ -748,7 +748,7 @@ class MemoryTests(unittest.TestCase):
         return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(self.ids["tenant"])}
 
     def run_message(self, headers: dict, message: str, llm: ScriptedChat, assistant: UUID | None = None) -> dict:
-        from beework.runtime.executor import execute_run
+        from zhideck.runtime.executor import execute_run
 
         response = self.client.post(
             f"/api/v1/assistants/{assistant or self.ids['assistant']}/runs", json={"message": message}, headers=headers

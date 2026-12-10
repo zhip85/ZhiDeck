@@ -68,7 +68,7 @@ docker compose exec api python /app/scripts/dr_admin.py rebuild     # 把缺的�
 docker compose exec api python /app/scripts/dr_admin.py rebuild <租户ID>   # 只重建一个租户
 ```
 
-它做什么（`backend/src/beework/recovery.py`，Worker 任务 `recovery.rebuild_external`）：
+它做什么（`backend/src/zhideck/recovery.py`，Worker 任务 `recovery.rebuild_external`）：
 
 - **AI 网关**：重新同步所有模型部署；对每个租户环境检查网关里的团队是否还在、保存的密钥网关是否还认。团队丢了就建新团队和新密钥；只丢了密钥就换新密钥；两者都在就只重新同步允许的模型列表。**故意被封禁的密钥会保留**，不会被当作丢失。
 - **知识引擎**：对每个知识库检查引擎里是否还有对应数据集；缺了就新建数据集、把已保存的原始文件全部重新排队解析（走已有的“重建索引”流程，旧数据集已不存在，删除会被忽略）。

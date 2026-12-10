@@ -7,10 +7,10 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 import test_assistants
-from beework import portal_service
-from beework.main import app as fastapi_app
-from beework.models import AuditEvent
-from beework.models.portal import PortalSettings
+from zhideck import portal_service
+from zhideck.main import app as fastapi_app
+from zhideck.models import AuditEvent
+from zhideck.models.portal import PortalSettings
 
 # Employee-side endpoints do not exist yet (T-143 / T-145 / T-148); these probe routes use the very dependency they
 # will use, so what is tested here is the enforcement itself.

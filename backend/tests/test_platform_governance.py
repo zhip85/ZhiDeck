@@ -10,15 +10,15 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import governance
-from beework.compliance import allowed_retention_choices, get_policy
-from beework.config import settings
-from beework.db import get_db
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
-from beework.models.governance import PlatformChangeRequest, PlatformPiiRule
-from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
+from zhideck import governance
+from zhideck.compliance import allowed_retention_choices, get_policy
+from zhideck.config import settings
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, User
+from zhideck.models.governance import PlatformChangeRequest, PlatformPiiRule
+from zhideck.security import hash_password
 
 PASSWORD = "platform admin safe password"
 PII = "/api/v1/platform/pii-rules"

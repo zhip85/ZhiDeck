@@ -7,9 +7,9 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_assistants
-from beework.models import Membership, Organization, User, utc_now
-from beework.models.notifications import InAppNotification
-from beework.security import hash_password
+from zhideck.models import Membership, Organization, User, utc_now
+from zhideck.models.notifications import InAppNotification
+from zhideck.security import hash_password
 
 
 class PortalModelConfigNoticeTests(test_assistants.AssistantTests):

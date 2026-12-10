@@ -10,11 +10,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import channel_chat
-from beework.approvals import ensure_policies
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from test_runtime import ScriptedChat, make_model
+from zhideck import channel_chat
+from zhideck.approvals import ensure_policies
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -24,12 +26,10 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.conversations import Conversation, EndUser
-from beework.ratelimit import Limiter, MemoryStore
-from beework.security import hash_password
-from beework.worker.runner import run_once
-from isolation import disable_external_integrations, stub_public_dns
-from test_runtime import ScriptedChat, make_model
+from zhideck.models.conversations import Conversation, EndUser
+from zhideck.ratelimit import Limiter, MemoryStore
+from zhideck.security import hash_password
+from zhideck.worker.runner import run_once
 
 PASSWORD = "correct horse battery"
 
@@ -77,7 +77,7 @@ class ChannelBase(unittest.TestCase):
         Base.metadata.drop_all(self.engine)
         Base.metadata.create_all(self.engine)
         self.client = TestClient(app)
-        patcher = mock.patch("beework.runtime.executor.gateway_llm", fake_gateway_llm)
+        patcher = mock.patch("zhideck.runtime.executor.gateway_llm", fake_gateway_llm)
         patcher.start()
         self.addCleanup(patcher.stop)
         # Every test gets its own rate-limit buckets (the shared Valkey would carry state from test to test).
@@ -381,7 +381,7 @@ class ChannelTests(ChannelBase):
     def set_agent(self, **config) -> None:
         from uuid import UUID
 
-        from beework.models.assistants import Assistant
+        from zhideck.models.assistants import Assistant
 
         with self.session_factory.begin() as db:
             assistant = db.get(Assistant, UUID(self.assistant_id))
@@ -416,9 +416,9 @@ class ChannelTests(ChannelBase):
     def test_tokens_are_bound_to_one_channel_and_one_origin_and_cannot_be_forged(self) -> None:
         import jwt
 
-        from beework.api.widget import issue_token
-        from beework.config import settings
-        from beework.models.channels import ChannelInstance
+        from zhideck.api.widget import issue_token
+        from zhideck.config import settings
+        from zhideck.models.channels import ChannelInstance
 
         channel, opened = self.open_widget()
         self.assertEqual(self.widget_chat(opened["token"], origin="https://other.example.com").json()["error"]["code"], "origin_mismatch")
@@ -532,7 +532,7 @@ class ChannelTests(ChannelBase):
                 result["citations"] = [{"knowledge_base": "产品库", "source_type": "document", "document_title": "manual.pdf"}]
             return result
 
-        with mock.patch("beework.api.widget.wait_for_reply", side_effect=reply):
+        with mock.patch("zhideck.api.widget.wait_for_reply", side_effect=reply):
             hidden = self.widget_chat(hidden_session["token"], "same").json()
             shown = self.widget_chat(shown_session["token"], "same").json()
         self.assertEqual(hidden["message"], shown["message"])

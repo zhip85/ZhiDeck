@@ -36,7 +36,7 @@ spec:
         - name: api
           image: {{ include "beework.image" (dict "image" .Values.images.api "root" .) }}
           imagePullPolicy: {{ .Values.images.api.pullPolicy }}
-          command: ["uvicorn", "beework.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+          command: ["uvicorn", "zhideck.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
           ports:
             - name: http
               containerPort: 8000

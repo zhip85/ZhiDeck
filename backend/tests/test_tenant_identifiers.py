@@ -2,7 +2,7 @@
 
 import unittest
 
-from beework.tenant_identifiers import RESERVED_SUBDOMAINS, validate_subdomain
+from zhideck.tenant_identifiers import RESERVED_SUBDOMAINS, validate_subdomain
 
 
 class TenantIdentifierTests(unittest.TestCase):

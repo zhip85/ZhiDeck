@@ -3,8 +3,8 @@
 import json
 import unittest
 
-from beework import api_spec
-from beework.api_spec import SpecError, parse_graphql, parse_openapi, parse_spec
+from zhideck import api_spec
+from zhideck.api_spec import SpecError, parse_graphql, parse_openapi, parse_spec
 
 PETSTORE = """
 openapi: 3.0.3

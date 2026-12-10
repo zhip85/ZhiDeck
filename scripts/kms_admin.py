@@ -12,12 +12,12 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 
-import beework.main  # noqa: F401  (the modules import each other; load the app first)
-from beework import key_rotation, kms
-from beework.config import settings
-from beework.db import SessionLocal
-from beework.models.kms import DataKey
-from beework.worker.queue import enqueue
+import zhideck.main  # noqa: F401  (the modules import each other; load the app first)
+from zhideck import key_rotation, kms
+from zhideck.config import settings
+from zhideck.db import SessionLocal
+from zhideck.models.kms import DataKey
+from zhideck.worker.queue import enqueue
 
 
 def main(argv: list[str]) -> int:

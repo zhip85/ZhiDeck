@@ -6,11 +6,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
-from beework.db import get_db
-from beework.main import app
-from beework.models import Base, Membership, Organization, Tenant, TenantModelEnvironment, User
-from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import Base, Membership, Organization, Tenant, TenantModelEnvironment, User
+from zhideck.security import hash_password
 
 PASSWORD = "correct horse battery"
 

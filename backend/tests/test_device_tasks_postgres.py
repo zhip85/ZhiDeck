@@ -10,13 +10,13 @@ from uuid import uuid4
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
 
-from beework import device_task_service as service
-from beework import workbench_policy
-from beework.api.common import lock_tenant
-from beework.errors import ApiError
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
-from beework.models.device_tasks import DeviceTask, DeviceTaskEvent, WorkbenchDevice
-from beework.schemas.device_tasks import DeviceEventRequest, TaskSubmitRequest
+from zhideck import device_task_service as service
+from zhideck import workbench_policy
+from zhideck.api.common import lock_tenant
+from zhideck.errors import ApiError
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, User
+from zhideck.models.device_tasks import DeviceTask, DeviceTaskEvent, WorkbenchDevice
+from zhideck.schemas.device_tasks import DeviceEventRequest, TaskSubmitRequest
 
 
 @unittest.skipUnless(os.environ.get('TEST_DATABASE_URL'), 'requires disposable PostgreSQL database')

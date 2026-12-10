@@ -6,10 +6,11 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.api import assistants as assistants_api
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from zhideck.api import assistants as assistants_api
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -21,9 +22,8 @@ from beework.models import (
     TenantRole,
     User,
 )
-from beework.models.assistants import Assistant
-from beework.security import hash_password
-from isolation import disable_external_integrations, stub_public_dns
+from zhideck.models.assistants import Assistant
+from zhideck.security import hash_password
 
 PASSWORD = "correct horse battery"
 
@@ -269,7 +269,7 @@ class AssistantTests(unittest.TestCase):
         headers = self.login("admin@example.com")
         with self.session_factory.begin() as db:
             tenant = db.get(Tenant, UUID(self.ids["tenant"]))
-            from beework.entitlements import change_subscription
+            from zhideck.entitlements import change_subscription
 
             change_subscription(db, tenant, "standard")  # login already snapshotted the enterprise plan; downgrade to the limit of 5
         for index in range(5):

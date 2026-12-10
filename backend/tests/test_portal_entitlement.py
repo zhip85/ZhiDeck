@@ -7,10 +7,10 @@ from pathlib import Path
 from sqlalchemy import select
 
 import test_plans
-from beework import entitlements
-from beework.models import AuditEvent, Membership, Organization, Tenant, User
-from beework.models.plans import TenantSubscription
-from beework.security import hash_password
+from zhideck import entitlements
+from zhideck.models import AuditEvent, Membership, Organization, Tenant, User
+from zhideck.models.plans import TenantSubscription
+from zhideck.security import hash_password
 
 PASSWORD = test_plans.PASSWORD
 

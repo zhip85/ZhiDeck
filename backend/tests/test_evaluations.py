@@ -11,8 +11,9 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_test_cases
-from beework.approvals import ensure_policies
-from beework.evaluations import (
+from test_test_cases import echo_llm
+from zhideck.approvals import ensure_policies
+from zhideck.evaluations import (
     Judged,
     _run_route_item,
     parse_csv,
@@ -22,12 +23,11 @@ from beework.evaluations import (
     run_evaluation,
     sync_langfuse,
 )
-from beework.models.assistants import Assistant
-from beework.models.conversations import TenantCompliancePolicy
-from beework.models.evaluations import Evaluation
-from beework.runtime.intent import Candidate, ClassifyResult, Scored
-from beework.runtime.oc import IntentConfig, OCConfig
-from test_test_cases import echo_llm
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import TenantCompliancePolicy
+from zhideck.models.evaluations import Evaluation
+from zhideck.runtime.intent import Candidate, ClassifyResult, Scored
+from zhideck.runtime.oc import IntentConfig, OCConfig
 
 
 def fake_judge(_db, _evaluation):
@@ -119,8 +119,8 @@ class EvaluationTests(unittest.TestCase):
                 errors.append(exc)
 
         with (
-            patch("beework.evaluations.LEASE_AFTER", timedelta(milliseconds=180)),
-            patch("beework.evaluations._run_item", side_effect=slow_item),
+            patch("zhideck.evaluations.LEASE_AFTER", timedelta(milliseconds=180)),
+            patch("zhideck.evaluations._run_item", side_effect=slow_item),
         ):
             worker = Thread(target=run_first_worker, daemon=True)
             worker.start()
@@ -157,8 +157,8 @@ class EvaluationTests(unittest.TestCase):
                 errors.append(exc)
 
         with (
-            patch("beework.evaluations.LEASE_AFTER", timedelta(milliseconds=180)),
-            patch("beework.evaluations._run_item", side_effect=slow_item),
+            patch("zhideck.evaluations.LEASE_AFTER", timedelta(milliseconds=180)),
+            patch("zhideck.evaluations._run_item", side_effect=slow_item),
         ):
             worker = Thread(target=run_worker, daemon=True)
             worker.start()
@@ -316,7 +316,7 @@ class EvaluationTests(unittest.TestCase):
         client = Client()
         with self.session_factory.begin() as db:
             evaluation = db.get(Evaluation, UUID(created["id"]))
-            from beework.models.runtime import Run
+            from zhideck.models.runtime import Run
 
             expected_run_id = evaluation.results[0]["run_id"]
             run = db.get(Run, UUID(evaluation.results[0]["run_id"]))
@@ -398,8 +398,8 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(route_evaluation_gate(db, assistant, 95)["level"], "warn")
 
     def test_route_evaluation_filters_knowledge_bases_and_never_classifies_them(self) -> None:
-        from beework.intent_service import Scope
-        from beework.runtime.dsl import dsl_from_draft
+        from zhideck.intent_service import Scope
+        from zhideck.runtime.dsl import dsl_from_draft
 
         kb = Candidate(id=str(uuid4()), kind="kb", name="Knowledge")
         tool = Candidate(id=str(uuid4()), kind="api_tool", name="Lookup", direct=True)
@@ -416,21 +416,21 @@ class EvaluationTests(unittest.TestCase):
             dsl.oc.intent.enabled = True
             evaluation = SimpleNamespace(tenant_id=assistant.tenant_id)
             item = {"input": "lookup", "expected_route": tool.id, "expected_route_name": tool.name}
-            with patch("beework.intent_service.build_candidates", return_value=[kb, tool]):
+            with patch("zhideck.intent_service.build_candidates", return_value=[kb, tool]):
                 result = _run_route_item(db, evaluation, item, dsl, Classifier(), Scope(entries={}))
             self.assertEqual(seen, [[tool]])
             self.assertEqual(result["predicted_route"], tool.id)
-            with patch("beework.intent_service.build_candidates", return_value=[kb]):
+            with patch("zhideck.intent_service.build_candidates", return_value=[kb]):
                 result = _run_route_item(db, evaluation, {**item, "expected_route": "l3"}, dsl, Classifier(), Scope(entries={}))
             self.assertEqual(result["predicted_route"], "l3")
             self.assertFalse(result["direct_eligible"])
             self.assertEqual(len(seen), 1)
 
     def test_route_evaluation_uses_real_faq_preflight_before_classifier(self) -> None:
-        from beework.intent_service import Scope
-        from beework.models.capability_registry import CapabilityEntry
-        from beework.runtime.dsl import dsl_from_draft
-        from beework.runtime.intent import FaqAnswer
+        from zhideck.intent_service import Scope
+        from zhideck.models.capability_registry import CapabilityEntry
+        from zhideck.runtime.dsl import dsl_from_draft
+        from zhideck.runtime.intent import FaqAnswer
 
         entry = CapabilityEntry(id=uuid4(), tenant_id=self.ids["tenant"], source_id=uuid4(), kind="kb", name="FAQ",
                                 description="", intent_description="", intent_examples=[], input_schema={}, writes=False, direct_enabled=False, direct_output=False)
@@ -444,21 +444,21 @@ class EvaluationTests(unittest.TestCase):
             assistant = db.get(Assistant, UUID(self.aid))
             dsl = dsl_from_draft(assistant, db)
             item = {"input": "q", "expected_route": str(entry.id), "expected_route_name": "FAQ"}
-            with patch("beework.intent_service.faq_answer", return_value=FaqAnswer("answer", {"score": 0.9})):
+            with patch("zhideck.intent_service.faq_answer", return_value=FaqAnswer("answer", {"score": 0.9})):
                 result = _run_route_item(db, SimpleNamespace(tenant_id=assistant.tenant_id), item, dsl, NeverClassify(), scope)
             self.assertEqual(result["predicted_route"], str(entry.id))
             self.assertTrue(result["always_direct"])
             self.assertTrue(all(row["direct_count"] == 1 for row in route_analysis([result])["calibration"]))
             dsl.oc.intent.enabled = True
-            with patch("beework.intent_service.faq_answer", return_value=None), patch("beework.intent_service.build_candidates", return_value=[entry]) as recall:
+            with patch("zhideck.intent_service.faq_answer", return_value=None), patch("zhideck.intent_service.build_candidates", return_value=[entry]) as recall:
                 # The source entry is a KB candidate only; no engine hit means L3.
-                from beework.intent_service import candidate_of
+                from zhideck.intent_service import candidate_of
                 recall.return_value = [candidate_of(entry)]
                 missed = _run_route_item(db, SimpleNamespace(tenant_id=assistant.tenant_id), {**item, "expected_route": "l3"}, dsl, NeverClassify(), scope)
             self.assertEqual(missed["predicted_route"], "l3")
 
     def test_route_evaluation_honors_priority_rules_without_classifying(self) -> None:
-        from beework.runtime.oc import IntentRule
+        from zhideck.runtime.oc import IntentRule
 
         candidate = Candidate(id=str(uuid4()), kind="api_tool", name="Lookup", direct=True)
         intent = IntentConfig(enabled=True, priority_rules_enabled=True, rules=[IntentRule(
@@ -466,7 +466,7 @@ class EvaluationTests(unittest.TestCase):
         )])
         scope = SimpleNamespace(entries={}, callable_by_id=lambda: {candidate.id: candidate})
         classifier = SimpleNamespace(classify=lambda *_: self.fail("priority rules must bypass classification"))
-        with patch("beework.intent_service.config_from_dsl", return_value={}), patch("beework.intent_service.build_candidates", return_value=[candidate]):
+        with patch("zhideck.intent_service.config_from_dsl", return_value={}), patch("zhideck.intent_service.build_candidates", return_value=[candidate]):
             result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
                 {"input": "lookup", "expected_route": candidate.id, "expected_route_name": candidate.name},
                 SimpleNamespace(oc=OCConfig(intent=intent)), classifier, scope)
@@ -480,7 +480,7 @@ class EvaluationTests(unittest.TestCase):
             input_schema={"type": "object", "properties": {"order_id": {"type": "string"}}, "required": ["order_id"]})
         classifier = SimpleNamespace(classify=lambda *_: ClassifyResult(scored=[Scored(candidate.id, .99, "matches the lookup capability")]),
                                      llm=ScriptedChat(chunks=['{}']), callbacks=[])
-        with patch("beework.intent_service.config_from_dsl", return_value={}), patch("beework.intent_service.build_candidates", return_value=[candidate]):
+        with patch("zhideck.intent_service.config_from_dsl", return_value={}), patch("zhideck.intent_service.build_candidates", return_value=[candidate]):
             result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
                 {"input": "lookup", "expected_route": "l3", "expected_route_name": "L3"},
                 SimpleNamespace(oc=OCConfig(intent=IntentConfig(enabled=True))), classifier, SimpleNamespace(entries={}))
@@ -488,11 +488,11 @@ class EvaluationTests(unittest.TestCase):
         self.assertFalse(result["direct_eligible"])
 
     def test_route_rewriting_matches_online_and_prevents_false_gate_pass(self) -> None:
-        from beework.runtime.compiler import RuntimeDeps
-        from beework.runtime.dsl import dsl_from_draft
-        from beework.runtime.intent import Slots
-        from beework.runtime.rewrite import RewriteResult
-        from beework.runtime.route_stage import IntentRuntime, route_stage
+        from zhideck.runtime.compiler import RuntimeDeps
+        from zhideck.runtime.dsl import dsl_from_draft
+        from zhideck.runtime.intent import Slots
+        from zhideck.runtime.rewrite import RewriteResult
+        from zhideck.runtime.route_stage import IntentRuntime, route_stage
 
         candidate = Candidate("lookup", "api_tool", "Lookup", direct=True)
         for late in (True, False):
@@ -514,8 +514,8 @@ class EvaluationTests(unittest.TestCase):
                 def rewriter(query, history):
                     return RewriteResult("normalized")
 
-                with (patch("beework.evaluations._route_rewriter", return_value=rewriter),
-                      patch("beework.intent_service.build_candidates", return_value=[candidate])):
+                with (patch("zhideck.evaluations._route_rewriter", return_value=rewriter),
+                      patch("zhideck.intent_service.build_candidates", return_value=[candidate])):
                     self.work(created["id"], route_classifier_factory=lambda *_: SimpleNamespace(classify=classify))
                 detail = self.detail(created["id"])
                 self.assertEqual((detail["status"], detail["scores"]["route_accuracy"]), ("failed", 0.0))
@@ -530,7 +530,7 @@ class EvaluationTests(unittest.TestCase):
                 runtime = IntentRuntime({}, lambda _: [candidate], classify, lambda *_: Slots("ok"),
                                         lambda *_: self.fail("must not invoke"), lambda *_: None, lambda: None)
                 deps = RuntimeDeps(None, None, self.ids["tenant"], lambda _: [], routing=runtime, rewrite=rewriter)
-                from beework.runtime.glossary_stage import glossary_rewrite_stage
+                from zhideck.runtime.glossary_stage import glossary_rewrite_stage
 
                 state = {"input": "original", "history": []}
                 state.update(glossary_rewrite_stage(dsl, deps)(state))
@@ -539,16 +539,16 @@ class EvaluationTests(unittest.TestCase):
                 self.assertEqual(online["route_info"]["target"]["id"], candidate.id)
 
     def test_decomposed_route_evaluation_does_not_execute_capabilities(self) -> None:
-        from beework.runtime.rewrite import RewriteResult
+        from zhideck.runtime.rewrite import RewriteResult
 
         candidate = Candidate("lookup", "api_tool", "Lookup", direct=True)
         dsl = SimpleNamespace(oc=OCConfig.model_validate({
             "intent": {"enabled": True}, "rewrite": {"enabled": True, "only_low_confidence": False},
         }))
         classifier = SimpleNamespace(classify=lambda *_: ClassifyResult(scored=[Scored(candidate.id, 0.99)]))
-        with (patch("beework.evaluations._route_rewriter", return_value=lambda *_: RewriteResult("one;two", sub_questions=["one", "two"])),
-              patch("beework.intent_service.config_from_dsl", return_value={}),
-              patch("beework.intent_service.build_candidates", return_value=[candidate])):
+        with (patch("zhideck.evaluations._route_rewriter", return_value=lambda *_: RewriteResult("one;two", sub_questions=["one", "two"])),
+              patch("zhideck.intent_service.config_from_dsl", return_value={}),
+              patch("zhideck.intent_service.build_candidates", return_value=[candidate])):
             result = _run_route_item(None, SimpleNamespace(tenant_id=self.ids["tenant"]),
                 {"input": "combined", "expected_route": "l3", "expected_route_name": "L3"},
                 dsl, classifier, SimpleNamespace(entries={}))
@@ -557,12 +557,12 @@ class EvaluationTests(unittest.TestCase):
         self.assertIsNone(result["run_id"])
 
     def test_route_rewrite_model_unavailable_keeps_original_query(self) -> None:
-        from beework.evaluations import _route_rewriter
-        from beework.runtime.dsl import dsl_from_draft
+        from zhideck.evaluations import _route_rewriter
+        from zhideck.runtime.dsl import dsl_from_draft
 
         with self.session_factory() as db:
             dsl = dsl_from_draft(db.get(Assistant, UUID(self.aid)), db)
-            with patch("beework.runtime.executor.gateway_rewrite_llm_for", side_effect=RuntimeError("unavailable")):
+            with patch("zhideck.runtime.executor.gateway_rewrite_llm_for", side_effect=RuntimeError("unavailable")):
                 result = _route_rewriter(db, SimpleNamespace(tenant_id=self.ids["tenant"], assistant_id=self.aid, id=uuid4()), dsl)("original", [])
         self.assertEqual((result.query, result.failure), ("original", "error"))
 
@@ -630,8 +630,8 @@ class EvaluationTests(unittest.TestCase):
         dsl = SimpleNamespace(oc=OCConfig(intent=IntentConfig(enabled=True)))
         evaluation = SimpleNamespace(tenant_id=uuid4())
         with (
-            patch("beework.evaluations.intent_service.config_from_dsl", return_value={}),
-            patch("beework.evaluations.intent_service.build_candidates", return_value=[candidate]),
+            patch("zhideck.evaluations.intent_service.config_from_dsl", return_value={}),
+            patch("zhideck.evaluations.intent_service.build_candidates", return_value=[candidate]),
         ):
             result = _run_route_item(
                 None,

@@ -14,18 +14,18 @@ from uuid import UUID
 import httpx
 from sqlalchemy import select
 
-from beework import faqs as faq_service
-from beework.integrations.dify import DifyClient
-from beework.integrations.knowledge_engine import KnowledgeEngineError
-from beework.integrations.ragflow import RAGFlowClient
-from beework.models import AuditEvent, Membership, User
-from beework.models.faq import Faq, FaqHit
-from beework.models.jobs import Job
-from beework.models.knowledge import KnowledgeBase
-from beework.security import hash_password
-from beework.worker.queue import retry_job
 from test_knowledge_retrieval import _RetrievalHarness, _Transport
 from test_runtime import ScriptedChat
+from zhideck import faqs as faq_service
+from zhideck.integrations.dify import DifyClient
+from zhideck.integrations.knowledge_engine import KnowledgeEngineError
+from zhideck.integrations.ragflow import RAGFlowClient
+from zhideck.models import AuditEvent, Membership, User
+from zhideck.models.faq import Faq, FaqHit
+from zhideck.models.jobs import Job
+from zhideck.models.knowledge import KnowledgeBase
+from zhideck.security import hash_password
+from zhideck.worker.queue import retry_job
 
 QUESTION = "怎么申请退货？"
 ANSWER = "购买后 7 天内可在订单页申请无理由退货。"
@@ -316,7 +316,7 @@ class SyncFailureTests(_FaqHarness):
         self.assertEqual(self.faq(faq_id)["sync_status"], "not_configured")
         self.configure(True, self.kb_engine)
         with self.session_factory.begin() as db:  # the knowledge base's datasets get created by the sync job
-            from beework import knowledge
+            from zhideck import knowledge
 
             knowledge.request_sync(db, db.get(KnowledgeBase, UUID(self.kb_id)))
         self.drain()

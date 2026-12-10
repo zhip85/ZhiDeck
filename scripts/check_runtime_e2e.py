@@ -90,12 +90,12 @@ def _remove_test_data(assistant_id: str) -> None:
 
     from sqlalchemy import delete, select
 
-    from beework.db import SessionLocal
-    from beework.models.assistants import AssistantVersion
-    from beework.models.conversations import Conversation, Message
-    from beework.models.jobs import RunEvent
-    from beework.models.memory import EndUserMemory
-    from beework.models.runtime import Run
+    from zhideck.db import SessionLocal
+    from zhideck.models.assistants import AssistantVersion
+    from zhideck.models.conversations import Conversation, Message
+    from zhideck.models.jobs import RunEvent
+    from zhideck.models.memory import EndUserMemory
+    from zhideck.models.runtime import Run
 
     target = UUID(assistant_id)
     time.sleep(3)  # let a queued memory.extract job for the test conversation finish first
@@ -232,7 +232,7 @@ def main() -> None:
         from sqlalchemy import text as sql_text
         from sqlalchemy.exc import DBAPIError
 
-        from beework.db import SessionLocal as _Session
+        from zhideck.db import SessionLocal as _Session
 
         with _Session() as db:
             try:
@@ -259,13 +259,13 @@ def main() -> None:
         from datetime import UTC, datetime
         from uuid import UUID
 
-        from beework import conversations as conversation_service
-        from beework.db import SessionLocal
-        from beework.memory import extract_conversation_memory, load_memory_context
-        from beework.memory_jobs import gateway_extraction_llm
-        from beework.models.conversations import Conversation
-        from beework.models.memory import EndUserMemory
-        from beework.runtime.oc import OCConfig
+        from zhideck import conversations as conversation_service
+        from zhideck.db import SessionLocal
+        from zhideck.memory import extract_conversation_memory, load_memory_context
+        from zhideck.memory_jobs import gateway_extraction_llm
+        from zhideck.models.conversations import Conversation
+        from zhideck.models.memory import EndUserMemory
+        from zhideck.runtime.oc import OCConfig
 
         with SessionLocal() as db:
             conversation_service.end_conversation(db, db.get(Conversation, UUID(conversation_id)), datetime.now(UTC))

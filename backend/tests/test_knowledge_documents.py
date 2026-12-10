@@ -7,14 +7,14 @@ from uuid import UUID
 import httpx
 from sqlalchemy import select
 
-from beework import documents, file_store, knowledge
-from beework.config import settings
-from beework.entitlements import get_subscription, quota_usage
-from beework.errors import ApiError
-from beework.integrations.knowledge_engine import KnowledgeEngineError
-from beework.models.jobs import Job
-from beework.models.knowledge import KnowledgeBase, KnowledgeDocument
 from test_knowledge import _Harness
+from zhideck import documents, file_store, knowledge
+from zhideck.config import settings
+from zhideck.entitlements import get_subscription, quota_usage
+from zhideck.errors import ApiError
+from zhideck.integrations.knowledge_engine import KnowledgeEngineError
+from zhideck.models.jobs import Job
+from zhideck.models.knowledge import KnowledgeBase, KnowledgeDocument
 
 MARKDOWN = ("# 退货政策\n\n" + "购买后 7 天内可申请无理由退货，商品需保持完好。\n" * 30).encode()
 PDF = b"%PDF-1.4\n" + b"content " * 200 + b"\n%%EOF"
@@ -375,7 +375,7 @@ class DocumentTests(_DocumentHarness):
         self.assertEqual(self.doc(item["id"]).status, "indexed")
 
     def test_fetching_follows_redirects_only_to_public_https_and_caps_the_size(self) -> None:
-        from beework.api import conventions
+        from zhideck.api import conventions
 
         conventions.default_public_url_resolver = lambda _url: ["93.184.216.34"]
         pages = {

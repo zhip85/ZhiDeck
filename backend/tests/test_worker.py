@@ -8,10 +8,11 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.models import Base, Tenant
-from beework.models.jobs import Job
-from beework.worker.events import publish_run_event, run_event_tenant_id, stream_run_events
-from beework.worker.queue import (
+from isolation import disable_external_integrations
+from zhideck.models import Base, Tenant
+from zhideck.models.jobs import Job
+from zhideck.worker.events import publish_run_event, run_event_tenant_id, stream_run_events
+from zhideck.worker.queue import (
     HANDLERS,
     PRUNE_BATCH,
     claim_jobs,
@@ -22,9 +23,8 @@ from beework.worker.queue import (
     reclaim_expired_jobs,
     retry_delay,
 )
-from beework.worker.runner import run_once
-from beework.worker.scheduler import enqueue_scheduled_jobs
-from isolation import disable_external_integrations
+from zhideck.worker.runner import run_once
+from zhideck.worker.scheduler import enqueue_scheduled_jobs
 
 
 class _PubSub:
@@ -77,7 +77,7 @@ class WorkerStartupTests(unittest.TestCase):
         from pathlib import Path
 
         src = Path(__file__).resolve().parents[1] / "src"
-        result = subprocess.run([sys.executable, "-c", "import beework.worker.runner"], capture_output=True, text=True, env={"PYTHONPATH": str(src), "PATH": "/usr/bin:/bin"}, timeout=120)
+        result = subprocess.run([sys.executable, "-c", "import zhideck.worker.runner"], capture_output=True, text=True, env={"PYTHONPATH": str(src), "PATH": "/usr/bin:/bin"}, timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr[-600:])
 
 
@@ -162,7 +162,7 @@ class WorkerQueueTests(unittest.TestCase):
     def test_a_handler_that_breaks_the_session_fails_only_its_own_job(self):
         """A database error inside a handler leaves the session unusable until it is rolled back; the failure must be
         recorded on the job and must not escape and stall the worker loop."""
-        from beework.models import Tenant
+        from zhideck.models import Tenant
 
         @job_handler("test.breaks_session")
         def breaks_session(db, _payload):

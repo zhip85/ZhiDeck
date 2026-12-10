@@ -8,24 +8,24 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.conversations import append_message, end_conversation
-from beework.dashboard_stats import (
+from zhideck.conversations import append_message, end_conversation
+from zhideck.dashboard_stats import (
     prune_dashboard_history,
     rebuild_tenant_dashboard,
     refresh_daily_assistant_stats,
 )
-from beework.db import get_db
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, TenantRole, User
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, EndUser, Message
-from beework.models.dashboard import DailyAssistantActiveUser, DailyAssistantStat
-from beework.models.jobs import Job
-from beework.models.runtime import Run
-from beework.models.usage import UsageFact, UsageRecord
-from beework.schemas import UpdateTenantRequest
-from beework.security import hash_password
-from beework.worker.scheduler import dashboard_refresh_day
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, TenantRole, User
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation, EndUser, Message
+from zhideck.models.dashboard import DailyAssistantActiveUser, DailyAssistantStat
+from zhideck.models.jobs import Job
+from zhideck.models.runtime import Run
+from zhideck.models.usage import UsageFact, UsageRecord
+from zhideck.schemas import UpdateTenantRequest
+from zhideck.security import hash_password
+from zhideck.worker.scheduler import dashboard_refresh_day
 
 PASSWORD = "correct horse battery"
 REPORT_DAY = date(2026, 3, 1)
@@ -424,7 +424,7 @@ class DashboardStatsTests(unittest.TestCase):
             def now(cls, tz=None):
                 return datetime(2026, 3, 15, 12, tzinfo=UTC).astimezone(tz)
 
-        with patch("beework.api.dashboard.datetime", FrozenDateTime):
+        with patch("zhideck.api.dashboard.datetime", FrozenDateTime):
             detail = self.client.get(
                 f"/api/v1/dashboard/assistants/{self.assistant_id}", headers=headers,
                 params={"environment": "production"},
@@ -628,7 +628,7 @@ class DashboardStatsTests(unittest.TestCase):
                 DailyAssistantStat.environment == "production",
             ))
             self.assertEqual((stat.conversations, stat.resolved, stat.ended), (2, 2, 2))
-            with patch("beework.conversations.store_text", return_value="again"):
+            with patch("zhideck.conversations.store_text", return_value="again"):
                 append_message(db, live, "user", "again")
             db.commit()
             db.refresh(stat)
@@ -730,7 +730,7 @@ class DashboardStatsTests(unittest.TestCase):
             ))
             db.delete(expired_run)
             db.commit()
-        with patch("beework.api.dashboard.datetime", FrozenDateTime):
+        with patch("zhideck.api.dashboard.datetime", FrozenDateTime):
             response = self.client.get(
                 f"/api/v1/dashboard/assistants/{self.assistant_id}",
                 params={"environment": "production"},
@@ -748,7 +748,7 @@ class DashboardStatsTests(unittest.TestCase):
             def now(cls, tz=None):
                 return datetime(2026, 1, 15, 12, tzinfo=UTC).astimezone(tz)
 
-        with patch("beework.api.dashboard.datetime", NoPreviousDateTime):
+        with patch("zhideck.api.dashboard.datetime", NoPreviousDateTime):
             empty_previous = self.client.get(
                 f"/api/v1/dashboard/assistants/{self.assistant_id}",
                 headers=self._login("admin@example.com"),
@@ -771,7 +771,7 @@ class DashboardStatsTests(unittest.TestCase):
             stat.response_count = None
             stat.response_total_ms = None
             db.commit()
-        with patch("beework.api.dashboard.datetime", FrozenDateTime):
+        with patch("zhideck.api.dashboard.datetime", FrozenDateTime):
             response = self.client.get(
                 f"/api/v1/dashboard/assistants/{self.assistant_id}", headers=self._login("admin@example.com"),
             )
@@ -816,7 +816,7 @@ class DashboardStatsTests(unittest.TestCase):
 
     def test_rebuild_covers_current_and_previous_year(self) -> None:
         now = datetime(2026, 3, 1, 12, tzinfo=UTC)
-        with self.session_factory() as db, patch("beework.dashboard_stats.refresh_daily_assistant_stats") as refresh:
+        with self.session_factory() as db, patch("zhideck.dashboard_stats.refresh_daily_assistant_stats") as refresh:
             rebuild_tenant_dashboard(db, db.get(Tenant, self.tenant_id), now=now)
         self.assertEqual(refresh.call_count, 730)
         self.assertEqual(refresh.call_args_list[0].args[2], now.date() - timedelta(days=729))
@@ -831,7 +831,7 @@ class DashboardStatsTests(unittest.TestCase):
                 environment="production", day=old_day, conversations=7,
             ))
             db.commit()
-            with patch("beework.dashboard_stats.refresh_daily_assistant_stats") as refresh:
+            with patch("zhideck.dashboard_stats.refresh_daily_assistant_stats") as refresh:
                 rebuild_tenant_dashboard(db, db.get(Tenant, self.tenant_id), now=now)
             self.assertNotIn(old_day, [call.args[2] for call in refresh.call_args_list])
             self.assertEqual(db.scalar(select(DailyAssistantStat.conversations).where(

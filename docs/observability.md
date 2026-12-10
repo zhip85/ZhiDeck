@@ -5,7 +5,7 @@
 ## 1. 指标
 
 API 在 `GET /metrics` 暴露，Worker 在 `WORKER_METRICS_PORT`（默认 9101）暴露，均为 Prometheus 文本格式。
-指标由进程内自带的小模块（`backend/src/beework/metrics.py`）产生，没有引入 OpenTelemetry 或 prometheus_client 依赖；以后要换成 OTel，只需替换这个模块，指标名保持不变。
+指标由进程内自带的小模块（`backend/src/zhideck/metrics.py`）产生，没有引入 OpenTelemetry 或 prometheus_client 依赖；以后要换成 OTel，只需替换这个模块，指标名保持不变。
 
 | 指标 | 类型 | 标签 | 说明 |
 | --- | --- | --- | --- |

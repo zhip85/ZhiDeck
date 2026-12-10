@@ -7,14 +7,14 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import recovery
-from beework.integrations.litellm import GatewayError
-from beework.knowledge import dataset_name
-from beework.model_secrets import seal
-from beework.models import Base, Organization, PlatformModel, Tenant, TenantModelEnvironment
-from beework.models.jobs import Job
-from beework.models.knowledge import KnowledgeBase
 from isolation import disable_external_integrations
+from zhideck import recovery
+from zhideck.integrations.litellm import GatewayError
+from zhideck.knowledge import dataset_name
+from zhideck.model_secrets import seal
+from zhideck.models import Base, Organization, PlatformModel, Tenant, TenantModelEnvironment
+from zhideck.models.jobs import Job
+from zhideck.models.knowledge import KnowledgeBase
 
 
 class FakeGateway:
@@ -105,8 +105,8 @@ class RecoveryTests(unittest.TestCase):
             mock.patch.object(recovery, "LiteLLMClient", gateway),
             mock.patch.object(recovery, "engine_configured", return_value=True),
             mock.patch.object(recovery, "open_engine", engine),
-            mock.patch("beework.gateway_sync.gateway_configured", return_value=True),
-            mock.patch("beework.knowledge.engine_configured", return_value=True),
+            mock.patch("zhideck.gateway_sync.gateway_configured", return_value=True),
+            mock.patch("zhideck.knowledge.engine_configured", return_value=True),
             self.session_factory() as db,
         ):
             return recovery.rebuild_external(db, **kwargs)

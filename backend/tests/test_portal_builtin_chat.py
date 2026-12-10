@@ -2,8 +2,8 @@
 from sqlalchemy import select
 
 import test_assistants  # noqa: F401
-from beework.models.conversations import Conversation
 from test_portal_chat import PortalChatTests
+from zhideck.models.conversations import Conversation
 
 
 class PortalBuiltinChatTests(PortalChatTests):
@@ -29,9 +29,9 @@ class PortalBuiltinChatTests(PortalChatTests):
         from uuid import UUID
         with self.session_factory() as db:
             identity = db.get(Conversation, UUID(response.json()["conversation_id"])).assistant_id
-            from beework.channel_chat import resolve_target
-            from beework.errors import ApiError
-            from beework.models import Tenant
+            from zhideck.channel_chat import resolve_target
+            from zhideck.errors import ApiError
+            from zhideck.models import Tenant
             with self.assertRaises(ApiError) as rejected:
                 resolve_target(db, db.get(Tenant, UUID(str(self.ids["tenant"]))), identity, "production", "bypass portal")
             self.assertEqual(rejected.exception.status_code, 404)
@@ -45,15 +45,15 @@ class PortalBuiltinChatTests(PortalChatTests):
         self.assertEqual(self.set_default_agent(self.assistant_id), 200)
         from uuid import UUID
 
-        from beework import portal_agent_settings as settings
-        from beework.models.portal import PortalSettings
+        from zhideck import portal_agent_settings as settings
+        from zhideck.models.portal import PortalSettings
         with self.session_factory.begin() as db:
             settings._lock(db, UUID(str(self.ids["tenant"])))
         with self.session_factory.begin() as db:
             row = db.get(PortalSettings, UUID(str(self.ids["tenant"])))
             row.default_assistant_id = None  # Legacy storage no longer owns the published selection.
-            from beework.models import utc_now
-            from beework.models.assistants import Assistant
+            from zhideck.models import utc_now
+            from zhideck.models.assistants import Assistant
             db.get(Assistant, UUID(self.assistant_id)).deleted_at = utc_now()
         response = self.send(self.emp(), app_id=None)
         self.assertEqual(response.status_code, 422, response.text)
@@ -66,7 +66,7 @@ class PortalBuiltinChatTests(PortalChatTests):
         self.assertEqual(response.status_code, 200, response.text)
         from uuid import UUID
 
-        from beework.models.portal import PortalApp
+        from zhideck.models.portal import PortalApp
         with self.session_factory.begin() as db:
             db.delete(db.get(PortalApp, UUID(self.app_id)))
         continued = self.send(headers, app_id=None, conversation_id=response.json()["conversation_id"])
@@ -80,7 +80,7 @@ class PortalBuiltinChatTests(PortalChatTests):
         cid = response.json()["conversation_id"]
         from uuid import UUID
 
-        from beework.models.runtime import Run
+        from zhideck.models.runtime import Run
         with self.session_factory.begin() as db:
             db.get(Conversation, UUID(cid)).portal_agent_snapshot = None
             self.assertIsNotNone(db.get(Run, UUID(response.json()["run_id"])).version_id)

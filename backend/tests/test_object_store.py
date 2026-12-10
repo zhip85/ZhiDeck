@@ -10,9 +10,9 @@ from unittest import mock
 from uuid import uuid4
 
 import test_knowledge_documents as _documents
-from beework import file_store, malware, object_store
-from beework.config import settings
 from test_knowledge_documents import MARKDOWN
+from zhideck import file_store, malware, object_store
+from zhideck.config import settings
 
 _DocumentHarness = _documents.DocumentTests.__bases__[0]  # the module deletes its own name so only concrete tests are collected
 

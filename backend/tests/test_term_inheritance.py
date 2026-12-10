@@ -2,7 +2,7 @@
 
 import unittest
 
-from beework.governance.term_inheritance import Term, assistant_terms, industry_terms, tenant_terms
+from zhideck.governance.term_inheritance import Term, assistant_terms, industry_terms, tenant_terms
 
 
 def ind(term_id: str, term: str, definition: str = "", aliases: tuple[str, ...] = (), source: str = "g1") -> Term:

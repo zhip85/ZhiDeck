@@ -48,7 +48,7 @@ flowchart LR
 
 ```text
 backend/
-  src/beework/
+  src/zhideck/
     api/                 # HTTP 路由，按领域一个文件；__init__.py 统一挂载到 /api/v1
       common.py          # 跨领域工具：lock_tenant、当前用户响应、登录会话
     models/__init__.py   # 现有 ORM 模型（身份、租户、审计、模型目录等）
@@ -92,7 +92,7 @@ scripts/                 # test-postgres.sh、check_gateway_e2e.py 等
 - 写操作依赖 `require_csrf`。租户接口用 `require_tenant_permission("module:action")`；只有企业管理员能做的用 `require_tenant_roles("tenant_admin")`；平台接口用 `Depends(require_platform_admin)`（`api/conventions.py`），不要手写 `if not user.is_platform_admin`。
 - **新增权限**：在 `rbac.PERMISSION_CATALOG` 加模块/动作，并按 PRD 6.1 配置五个内置角色；同时补测试证明无权角色得到 403。
 - **资源级授权**：读写单个资源时调用 `ensure_resource_in_scope(membership, resource, db)`（租户不符或组织范围外一律 **404**，不泄露存在性）；列表查询用 `scope_filter(statement, Model, membership, db)` 追加组织范围过滤。只靠前端隐藏菜单不算授权。
-- **公共约定都在 `beework.api.conventions`**，不要各模块自己再写一套：
+- **公共约定都在 `zhideck.api.conventions`**，不要各模块自己再写一套：
 
 | 约定 | 用法 |
 |---|---|
@@ -110,14 +110,14 @@ scripts/                 # test-postgres.sh、check_gateway_e2e.py 等
 #### 新领域模块样板（以“笔记 note”为例，后续任务照抄并改名）
 
 ```python
-# backend/src/beework/models/note.py —— 并在 models/__init__.py 末尾注册
+# backend/src/zhideck/models/note.py —— 并在 models/__init__.py 末尾注册
 class Note(TenantOwnedMixin, TimestampMixin, VersionedMixin, SoftDeleteMixin, Base):
     __tablename__ = "notes"
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     organization_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
 
-# backend/src/beework/schemas/note.py
+# backend/src/zhideck/schemas/note.py
 class NoteWriteRequest(BaseModel):
     name: str
     row_version: int | None = None          # 更新时必填
@@ -126,7 +126,7 @@ class NoteResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID; name: str; row_version: int
 
-# backend/src/beework/api/note.py —— 并在 api/__init__.py 注册
+# backend/src/zhideck/api/note.py —— 并在 api/__init__.py 注册
 @router.get("/notes", response_model=Page[NoteResponse])
 def list_notes(pagination: Pagination = Depends(get_pagination),
                membership: Membership = Depends(require_tenant_permission("note:read")),
@@ -187,7 +187,7 @@ def update_note(note_id: UUID, payload: NoteWriteRequest,
 
 - 任务表在 PostgreSQL：业务写入与入队在**同一事务**（outbox），Worker 用 `FOR UPDATE SKIP LOCKED` 取任务。
 - 每个任务有 `kind`、`payload`、`idempotency_key`、`attempts`、`run_after`、`last_error`；处理器必须幂等，失败按指数退避重试，界面能看到进度与失败原因（NFR-020）。
-- 用法（`beework.worker`）：
+- 用法（`zhideck.worker`）：
   - 注册处理器：`@job_handler("domain.verb")`，签名 `(db, payload) -> None`，抛异常即失败重试（30s × 2^n，上限 1h），超过 `max_attempts`（默认 5）置 `dead`，平台后台“任务”页可见并可重试。
   - 入队：`enqueue(db, "domain.verb", {...}, tenant_id=..., idempotency_key="domain.verb:<业务键>")`，**只加入调用方的事务，由调用方提交**。相同 `idempotency_key` 返回已有任务（并发抢同一个键时输家在保存点内恢复，不会让整个事务失败）。
   - 定时任务：在 `worker/scheduler.py` 的 `enqueue_scheduled_jobs` 里按时间窗入队，键用 `kind:时间窗`。Worker 约每 60 秒检查一次。

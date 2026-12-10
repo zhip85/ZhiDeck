@@ -9,20 +9,21 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import entitlements, usage
-from beework.api.conventions import ApiError
-from beework.dashboard_stats import refresh_daily_assistant_stats
-from beework.db import get_db
-from beework.gateway_sync import should_block
-from beework.integrations.litellm import LiteLLMClient
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, PlatformModel, Tenant, User
-from beework.models.assistants import Assistant
-from beework.models.dashboard import DailyAssistantStat
-from beework.models.jobs import Job
-from beework.models.notifications import InAppNotification
-from beework.models.runtime import Run
-from beework.models.usage import (
+from isolation import disable_external_integrations, stub_public_dns
+from zhideck import entitlements, usage
+from zhideck.api.conventions import ApiError
+from zhideck.dashboard_stats import refresh_daily_assistant_stats
+from zhideck.db import get_db
+from zhideck.gateway_sync import should_block
+from zhideck.integrations.litellm import LiteLLMClient
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, PlatformModel, Tenant, User
+from zhideck.models.assistants import Assistant
+from zhideck.models.dashboard import DailyAssistantStat
+from zhideck.models.jobs import Job
+from zhideck.models.notifications import InAppNotification
+from zhideck.models.runtime import Run
+from zhideck.models.usage import (
     UNKNOWN_ID,
     UsageAlert,
     UsageFact,
@@ -30,9 +31,8 @@ from beework.models.usage import (
     UsageSeen,
     UsageSyncState,
 )
-from beework.security import hash_password
-from beework.worker.scheduler import dashboard_refresh_day
-from isolation import disable_external_integrations, stub_public_dns
+from zhideck.security import hash_password
+from zhideck.worker.scheduler import dashboard_refresh_day
 
 PASSWORD = "correct horse battery"
 
@@ -379,13 +379,13 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(self.total_points(), Decimal("0"))
 
     def test_gateway_error_is_recorded_and_raised(self) -> None:
-        from beework.integrations.litellm import GatewayError
+        from zhideck.integrations.litellm import GatewayError
 
         def broken(_request: httpx.Request) -> httpx.Response:
             return httpx.Response(500, json={"error": {"message": "boom"}})
 
         client = LiteLLMClient(base_url="http://litellm.test", master_key="k", transport=httpx.MockTransport(broken))
-        from beework.config import settings
+        from zhideck.config import settings
 
         settings.litellm_base_url, settings.litellm_master_key = "http://litellm.test", "k"
         original = usage.LiteLLMClient
@@ -419,7 +419,7 @@ class UsageTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, "plan.quota_exceeded")
 
     def test_conversation_quota_counts_real_conversations_not_console_tests(self) -> None:
-        from beework.conversations import console_end_user, start_conversation
+        from zhideck.conversations import console_end_user, start_conversation
 
         with self.session_factory.begin() as db:
             subscription = entitlements.get_subscription(db, self.tenant_id)

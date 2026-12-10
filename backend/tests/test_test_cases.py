@@ -9,11 +9,13 @@ from langchain_core.messages import AIMessage
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import test_cases as service
-from beework.approvals import ensure_policies
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from test_runtime import ScriptedChat, make_model
+from zhideck import test_cases as service
+from zhideck.approvals import ensure_policies
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -23,14 +25,12 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.approvals import ApprovalRequest
-from beework.models.conversations import Conversation, TenantCompliancePolicy
-from beework.models.runtime import Run
-from beework.models.testcases import AssistantTestCase, AssistantTestRun
-from beework.security import hash_password
-from beework.test_cases import Verdict, llm_judge, parse_verdict, run_batch
-from isolation import disable_external_integrations, stub_public_dns
-from test_runtime import ScriptedChat, make_model
+from zhideck.models.approvals import ApprovalRequest
+from zhideck.models.conversations import Conversation, TenantCompliancePolicy
+from zhideck.models.runtime import Run
+from zhideck.models.testcases import AssistantTestCase, AssistantTestRun
+from zhideck.security import hash_password
+from zhideck.test_cases import Verdict, llm_judge, parse_verdict, run_batch
 
 PASSWORD = "correct horse battery"
 
@@ -212,7 +212,7 @@ class TestCaseTests(unittest.TestCase):
         self.assertEqual((reworded["status"], reworded["last_output"], reworded["last_reason"]), ("not_run", None, None))
 
     def test_case_limit(self) -> None:
-        with mock.patch("beework.api.test_cases.MAX_CASES_PER_ASSISTANT", 2):
+        with mock.patch("zhideck.api.test_cases.MAX_CASES_PER_ASSISTANT", 2):
             self.add_case("a")
             case = self.add_case("b")
             blocked = self.client.post(self.url("test-cases"), json={"name": "c", "input": "x", "expected": "y"}, headers=self.admin)
@@ -386,7 +386,7 @@ class TestCaseTests(unittest.TestCase):
     def test_a_batch_whose_worker_vanished_expires_and_frees_the_assistant(self) -> None:
         from datetime import timedelta
 
-        from beework.models import utc_now
+        from zhideck.models import utc_now
 
         self.add_case()
         run_id = self.start().json()["run"]["id"]

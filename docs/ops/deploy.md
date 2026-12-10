@@ -105,7 +105,7 @@ BOOTSTRAP_PLATFORM_ADMIN_PASSWORD
 
 注意：
 
-- 迁移 Job 会执行 `alembic upgrade head && python -m beework.bootstrap_production`。
+- 迁移 Job 会执行 `alembic upgrade head && python -m zhideck.bootstrap_production`。
 - Worker 当前只有单进程循环；多副本会共同消费队列，适合按 CPU 水平扩容，但不要开启重复的定时任务调度以外的假设。
 - 默认 Ingress 使用 nginx。自定义域名可通过 `ingress.customDomains` 追加 host；若由 cert-manager 签发证书，设置 `ingress.certManager.enabled=true` 并为每个自定义域名准备 DNS-01 或使用支持 on-demand TLS 的 Ingress Controller。
 - 未在真实集群、真实域名和正式证书上验收过；合入前至少执行 `helm lint` 与 `helm template`。

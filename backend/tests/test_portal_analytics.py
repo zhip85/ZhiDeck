@@ -7,12 +7,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_portal_chat
-from beework import entitlements, portal_analytics
-from beework.models import Organization, Tenant
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, EndUser, Message
-from beework.models.portal import PortalApp
-from beework.models.runtime import Run
+from zhideck import entitlements, portal_analytics
+from zhideck.models import Organization, Tenant
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation, EndUser, Message
+from zhideck.models.portal import PortalApp
+from zhideck.models.runtime import Run
 
 
 class PortalAnalyticsTests(test_portal_chat.PortalChatTests):

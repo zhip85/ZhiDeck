@@ -9,11 +9,12 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.api import custom_domains as api
-from beework.config import settings
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from zhideck.api import custom_domains as api
+from zhideck.config import settings
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -22,8 +23,7 @@ from beework.models import (
     TenantCustomDomain,
     User,
 )
-from beework.security import hash_password
-from isolation import disable_external_integrations, stub_public_dns
+from zhideck.security import hash_password
 
 PASSWORD = "correct horse battery"
 PATH = "/api/v1/tenant/custom-domain"
@@ -338,7 +338,7 @@ class CustomDomainTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422, response.text)
 
     def test_a_downgraded_tenant_loses_the_binding(self) -> None:
-        from beework.models.plans import TenantSubscription
+        from zhideck.models.plans import TenantSubscription
 
         headers = self.login("admin@example.com", self.ids["acme"])
         self.assertEqual(self.put(headers, "ai.example.com").status_code, 200)

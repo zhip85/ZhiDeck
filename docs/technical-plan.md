@@ -96,7 +96,7 @@ end
 | 层次/领域 | 技术 | 接入方式与边界 |
 |---|---|---|
 | Web 控制台 | React + TypeScript + Vite；React Flow；Formily | 按页面模块拆分（`frontend/src/pages/*`）；流程图只表达 DSL，不在浏览器执行可信逻辑。 |
-| 控制面 API | Python + FastAPI + Pydantic + SQLAlchemy/Alembic | 按领域拆分路由（`backend/src/beework/api/*`），模块化单体。 |
+| 控制面 API | Python + FastAPI + Pydantic + SQLAlchemy/Alembic | 按领域拆分路由（`backend/src/zhideck/api/*`），模块化单体。 |
 | **运行时编排（自研核心）** | **LangGraph 1.x** + 版本化 DSL 编译器 | 平台核心。助理/Agent/Chatflow/Workflow 编译为 LangGraph 图；模型调用一律经 LiteLLM，检索一律经知识引擎（Dify），轨迹经 Langfuse 回调上报。 |
 | AI 网关 | **LiteLLM Proxy 1.106.0**（Compose 内运行，`docker.litellm.ai/berriai/litellm`，按 digest 固定） | 平台模型目录 → LiteLLM deployment（别名 `bw-{模型ID}`，经 `/model/new`）；租户每个环境 → 一个 LiteLLM team + 虚拟 Key（只放行该环境启用的模型）；限流、降级、用量/花费由 LiteLLM 记录，BeeWork 定期汇总为点数。 |
 | 知识引擎 | **Dify**（Dify Cloud `https://api.dify.ai/v1`，工作区“知识库 API”密钥；也可自托管） | 知识库 → Dify 知识库（dataset）；文档上传/索引/分片/检索都调用 Dify Knowledge API（`/datasets`、`/documents`、`/segments`、`/retrieve`）。切片规则与问答模式是文档级参数。BeeWork 不自建 OCR / 向量库流水线。Dify Cloud 的 Embedding 使用其工作区配置的模型、不经 BeeWork 网关计量，且套餐有知识库 API 速率限制（超限返回 403）。RAGFlow 保留为可选引擎实现（`KNOWLEDGE_ENGINE=ragflow`），未做真实验证。 |

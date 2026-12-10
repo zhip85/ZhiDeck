@@ -6,15 +6,15 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_assistants
-from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS, MountItem
-from beework.capability_catalog import (
+from zhideck.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS, MountItem
+from zhideck.capability_catalog import (
     assistant_edges,
     invalid_references,
     references_to,
 )
-from beework.models.assistants import Assistant, AssistantVersion
-from beework.models.capability_refs import ResourceReference
-from beework.models.channels import ChannelInstance
+from zhideck.models.assistants import Assistant, AssistantVersion
+from zhideck.models.capability_refs import ResourceReference
+from zhideck.models.channels import ChannelInstance
 
 
 def _restore(saved: tuple) -> None:
@@ -186,7 +186,7 @@ class CatalogTests(test_assistants.AssistantTests):
         self.assertEqual([(i["name"], i["meta"]) for i in listed], [("Translate", {"origin": "built-in"})])
         self.assertEqual(self.client.get("/api/v1/capabilities/candidates?kind=skill&q=zzz", headers=self.admin).json()["items"], [])
         self.assertEqual(self.client.get("/api/v1/capabilities/candidates?kind=api", headers=self.admin).json()["items"], [])
-        from beework.capabilities import CANDIDATE_LISTERS
+        from zhideck.capabilities import CANDIDATE_LISTERS
 
         lister = CANDIDATE_LISTERS.pop("api")  # a type nobody can mount (no lister registered) is refused
         try:
@@ -200,8 +200,8 @@ class CatalogTests(test_assistants.AssistantTests):
     # -- dependencies tab ---------------------------------------------------------------
 
     def test_dependencies_list_channels_and_registered_providers(self) -> None:
-        from beework.api import assistant_checks
-        from beework.schemas.assistant_checks import DependencyEntry
+        from zhideck.api import assistant_checks
+        from zhideck.schemas.assistant_checks import DependencyEntry
 
         assistant_id = self.create(self.admin).json()["id"]
         with self.session_factory.begin() as db:

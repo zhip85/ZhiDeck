@@ -408,26 +408,42 @@ def _reject_json_constant(_constant: str) -> NoReturn:
 
 
 _JSON_CONTAINER_DELIMITER = re.compile(r"[\[\]{}]")
+_BRACKETED_PROSE = re.compile(r'\[[^\[\]{}":\\]+\]|\{[^\[\]{}":\\]+\}')
+
+
+def _json_container_boundary(raw: str, decoder: json.JSONDecoder, offset: int = 0) -> re.Match[str] | None:
+    while boundary := _JSON_CONTAINER_DELIMITER.search(raw, offset):
+        prose = _BRACKETED_PROSE.match(raw, boundary.start())
+        if not prose or not any(char.isalpha() for char in prose[0]):
+            return boundary
+        try:
+            # A flat span such as [true] can still be a JSON container.
+            decoder.raw_decode(raw, boundary.start())
+        except json.JSONDecodeError:
+            offset = prose.end()
+        else:
+            return boundary
+    return None
 
 
 def _extraction_object(raw: str) -> dict[str, Any]:
     raw = raw.strip(" \t\r\n")
     fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw, flags=re.IGNORECASE | re.DOTALL)
     start = 0
+    decoder = json.JSONDecoder(parse_constant=_reject_json_constant)
     if fence:
         raw = fence[1]
     elif not raw.startswith(("{", "[", '"')):
-        # Only the first container boundary can start the payload. Scanning past it
-        # on failure could recover a child from a malformed object or array.
-        boundary = _JSON_CONTAINER_DELIMITER.search(raw)
+        # Stop at the first JSON container boundary, even if decoding it fails.
+        # Scanning past it could recover a child from a malformed object or array.
+        boundary = _json_container_boundary(raw, decoder)
         if boundary and boundary[0] == "{":
             start = boundary.start()
 
-    decoder = json.JSONDecoder(parse_constant=_reject_json_constant)
     try:
         if start:
             value, end = decoder.raw_decode(raw, start)
-            if _JSON_CONTAINER_DELIMITER.search(raw, end):
+            if _json_container_boundary(raw, decoder, end):
                 raise _ExtractionFailure("invalid_json")
         else:
             value = decoder.decode(raw)

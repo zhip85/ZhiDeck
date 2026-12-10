@@ -500,18 +500,28 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(len(llm.requests), 1)
 
     def test_extraction_accepts_a_single_object_with_prose_without_retrying(self) -> None:
-        llm = _Sequence(['Result: {"session_summary": "tea chat"}. Done.'])
-        self.assertEqual(self.extract(self.ended_conversation(), llm)["session"], 1)
-        self.assertEqual([r.content for r in self.rows()], ["tea chat"])
-        self.assertEqual(len(llm.requests), 1)
+        for response, summary in (
+            ('Result: {"session_summary": "tea chat"}. Done.', "tea chat"),
+            ('Options [A/B]: {"session_summary":"ok"}.', "ok"),
+            ('Result: {"session_summary":"ok"}. 例如：{示例}.', "ok"),
+        ):
+            with self.subTest(response=response):
+                conversation_id = self.ended_conversation()
+                llm = _Sequence([response])
+                self.assertEqual(self.extract(conversation_id, llm)["session"], 1)
+                self.assertEqual([r.content for r in self.rows(source_conversation_id=conversation_id)], [summary])
+                self.assertEqual(len(llm.requests), 1)
 
     def test_extraction_rejects_responses_that_are_not_single_json_objects(self) -> None:
         for response in (
             '{"profile": []}{"session_summary": "extra"}',
             'Results: {"profile": []} and {"session_summary": "extra"}.',
+            'Results [A/B]: {"profile": []}. 例如：{示例}. {"session_summary": "extra"}.',
             '[{"session_summary": "nested object"}]',
             'Result: [{"session_summary": "nested object"}].',
+            'Result: [true] {"session_summary": "extra"}.',
             'Result: {wrapper: {"session_summary": "nested object"}}.',
+            'Result [A/B]: {wrapper: {"session_summary": "nested object"}}.',
             'Result: {"session_summary": "stray closing delimiter"}}.',
             '{"session_summary": NaN, "session_summary": "duplicate key"}',
             'Result: {"session_summary": Infinity}.',

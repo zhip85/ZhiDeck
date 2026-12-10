@@ -82,3 +82,17 @@
 - 日期：2026-12-08
 - 结论：通过。看板维持「阻塞」，等待完整环境检查。
 - Findings：无。复核首个容器边界、额外容器分隔符拒绝及解析后 Pydantic 校验。隔离 Valkey 环境合跑三个指定套件，89 项通过。
+
+### 第 5 轮
+
+- 阶段：返修（147c 复验残留 finding 中-01）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-10
+- 结论：中-01 的两个定向用例及 89 项指定回归通过，待复验。
+- 记录：中-01 已修复。在 `backend/src/beework/memory.py` 扫描说明文字时跳过可识别为普通文本的成对方括号和花括号，仍拒绝额外 JSON 容器及畸形外层。在 `backend/tests/test_memory.py` 补充定向覆盖。
+
+### 第 5 轮完成记录
+
+- 定向验证：`Options [A/B]: {"session_summary":"ok"}.` 与 `Result: {"session_summary":"ok"}. 例如：{示例}.` 均在一次模型请求后写入摘要 `ok`。带括号说明的多对象及畸形外层仍被拒绝。
+- 142b 指定回归：在锁定依赖及隔离 Valkey 环境，以 `PYTHONPATH=src:tests VALKEY_URL=redis://127.0.0.1:46379/0 python -m unittest -v test_memory test_worker test_runtime` 验证，记忆 43 项、Worker 18 项、运行时 28 项，共 89 项通过。Ruff 0.14.0 与 `git diff --check` 通过。
+- 本轮使用合成模型响应，未连接真实第三方模型。全量 PostgreSQL、Compose 前端检查及网关 E2E 沿用既有验证记录。无迁移或接口改动。

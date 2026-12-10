@@ -512,11 +512,6 @@ class PlatformTenantInvitationTests(AssistantTests):
         )
         self.assertEqual(neither.status_code, 422)
 
-
-for _name in [n for n in dir(AssistantTests) if n.startswith("test_")]:
-    setattr(InvitationMailTests, _name, None)
-    setattr(PlatformTenantInvitationTests, _name, None)
-
     def test_the_platform_jobs_api_returns_only_mail_job_metadata(self) -> None:
         with self.session_factory.begin() as db:
             send_mail(db, tenant_id=UUID(self.ids["tenant"]), to="hidden@example.com", template="member_invitation",
@@ -538,7 +533,9 @@ for _name in [n for n in dir(AssistantTests) if n.startswith("test_")]:
         self.assertEqual((edited.status_code, edited.json()["name"], edited.json()["seat_limit"]), (200, "Renamed Co", 12))
         admin_edit = self.client.patch(f"/api/v1/platform/tenants/{tenant_id}", json={"admin_name": "Someone"}, headers=headers)
         self.assertEqual(admin_edit.status_code, 409)
-        self.assertIn("邀请尚未被接受", admin_edit.json()["detail"])
+        error = admin_edit.json()
+        self.assertEqual(error["code"], "tenant.primary_transfer_required")
+        self.assertIn("当前没有有效主管理员", error["detail"])
 
     def test_the_request_itself_refuses_both_or_neither_of_password_and_invitation(self) -> None:
         headers = self.platform_login()
@@ -546,3 +543,7 @@ for _name in [n for n in dir(AssistantTests) if n.startswith("test_")]:
         neither = self.client.post("/api/v1/platform/tenants", json=self.payload(admin_password=None), headers=headers)
         self.assertEqual((both.status_code, neither.status_code), (422, 422))
 
+
+for _name in [n for n in dir(AssistantTests) if n.startswith("test_")]:
+    setattr(InvitationMailTests, _name, None)
+    setattr(PlatformTenantInvitationTests, _name, None)

@@ -169,13 +169,15 @@ def membership_can(db: Session, membership: Membership, permission: str) -> bool
     return permission in permissions_for_role(membership.role)
 
 
-def require_tenant_permission(permission: str):
-    from beework.auth import get_tenant_membership
+def require_tenant_permission(permission: str, *, hide_foreign_tenant: bool = False):
+    from beework.auth import get_isolated_tenant_membership, get_tenant_membership
     from beework.db import get_db
     from beework.models import TenantRole
 
+    resolve_membership = get_isolated_tenant_membership if hide_foreign_tenant else get_tenant_membership
+
     def dependency(
-        membership: Membership = Depends(get_tenant_membership),
+        membership: Membership = Depends(resolve_membership),
         db: Session = Depends(get_db),
     ) -> Membership:
         if membership.role == "tenant_admin":

@@ -190,7 +190,7 @@ class WorkbenchReleaseTests(unittest.TestCase):
             ("1.1.0", "upgrade_required"), ("1.2.0", "allow"), ("1.10.0", "allow"),
         ])
         self.assertTrue(all(r["min_version"] == "1.2.0" for r in records["items"]))
-        self.assertEqual(records["items"][-1]["device_ref"], "dev-1")
+        self.assertNotIn("device_ref", records["items"][-1])
         blocked = self.client.get(f"{BASE}/handshakes?decision=upgrade_required", headers=platform).json()
         self.assertEqual(blocked["total"], 1)
 

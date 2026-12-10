@@ -4,6 +4,8 @@ import {
   Download,
   ShieldCheck,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { AuditMetadataCells, type AuditMetadata } from './AuditMetadataCells'
 import { apiRequest } from '../../api'
 
 export type AuditRecord = {
@@ -19,7 +21,7 @@ export type AuditRecord = {
 }
 
 export type AuditRecordsResponse = {
-  events: AuditRecord[]
+  events: (AuditRecord | AuditMetadata)[]
   total: number
   limit: number
   offset: number
@@ -68,6 +70,7 @@ export function AuditLogPage({
   canExport: boolean
   platformMode?: boolean
 }) {
+  const { t } = useTranslation('platform')
   const [filters, setFilters] = useState<AuditFilters>(emptyAuditFilters)
   const [appliedFilters, setAppliedFilters] = useState<AuditFilters>(emptyAuditFilters)
   const [offset, setOffset] = useState(0)
@@ -175,8 +178,8 @@ export function AuditLogPage({
       <div className="welcome-row audit-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-dot" />{platformMode ? '平台治理 · 操作记录' : '安全与治理 · 操作记录'}</div>
-          <h1>审计日志</h1>
-          <p>{platformMode ? '平台级操作与企业业务审计分开存储和查询。' : '配置变更与安全事件按时间倒序记录。'}历史数据无法提供的来源 IP 会显示为「—」。</p>
+          <h1>{platformMode ? t('workbench.audit.title') : '审计日志'}</h1>
+          <p>{platformMode ? t('workbench.audit.intro') : '配置变更与安全事件按时间倒序记录。历史数据无法提供的来源 IP 会显示为「—」。'}</p>
         </div>
         {canExport && <button className="primary-button" type="button" disabled={exporting} onClick={exportCsv}><Download size={16} />{exporting ? '正在导出' : '导出 CSV'}</button>}
       </div>
@@ -209,8 +212,8 @@ export function AuditLogPage({
             <option value="developer">开发者</option>
           </select>
         </label>
-        <label className="audit-search">操作人或操作内容
-          <input value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder="搜索操作人或操作内容…" />
+        <label className="audit-search">{platformMode ? t('workbench.audit.search') : '操作人或操作内容'}
+          <input value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder={platformMode ? t('workbench.audit.search') : '搜索操作人或操作内容…'} />
         </label>
         <label>结果
           <select value={filters.result} onChange={(event) => updateFilter('result', event.target.value)}>
@@ -231,15 +234,17 @@ export function AuditLogPage({
         {loading ? <div className="audit-empty">正在加载审计记录…</div> : data?.events.length ? (
           <div className="audit-table-scroll">
             <table className="audit-table">
-              <thead><tr><th>结果</th><th>时间</th><th>分类</th><th>操作人 / 操作描述</th><th>来源 IP</th><th>变更</th></tr></thead>
+              <thead><tr><th>结果</th><th>时间</th><th>分类</th>{platformMode ? <><th>{t('workbench.audit.action')}</th><th>{t('workbench.audit.actor')}</th></> : <><th>操作人 / 操作描述</th><th>来源 IP</th><th>变更</th></>}</tr></thead>
               <tbody>{data.events.map((entry) => (
                 <tr key={entry.id}>
                   <td><span className={`audit-result ${entry.result}`}><i />{entry.result === 'success' ? '成功' : entry.result === 'warning' ? '告警' : '失败'}</span></td>
                   <td><time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString('zh-CN', { hour12: false })}</time></td>
                   <td><span className="audit-category">{({ assistants: '智能体', security: '安全', members_permissions: '成员与权限', billing: '计费', developer: '开发者' } as Record<string, string>)[entry.category] ?? entry.category}</span></td>
+                  {'action' in entry ? <AuditMetadataCells entry={entry} /> : <>
                   <td><span className="audit-actor"><strong>{entry.actor_name}</strong><small>{entry.actor_email ?? '系统操作'} · {entry.description}</small></span></td>
                   <td>{entry.source_ip ?? '—'}</td>
                   <td><details className="audit-details"><summary>查看</summary><pre>{JSON.stringify(entry.details, null, 2)}</pre></details></td>
+                  </>}
                 </tr>
               ))}</tbody>
             </table>

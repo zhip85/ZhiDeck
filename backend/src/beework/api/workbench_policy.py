@@ -33,7 +33,7 @@ from beework.api.conventions import (
     require_platform_admin,
 )
 from beework.api.device_channel import current_device
-from beework.auth import get_tenant_membership, require_csrf, require_tenant_roles
+from beework.auth import get_isolated_tenant_membership, require_csrf, require_tenant_roles
 from beework.db import get_db
 from beework.models import AuditEvent, Membership, User
 from beework.models.device_tasks import WorkbenchDevice
@@ -139,7 +139,7 @@ def set_ceiling(
 
 @router.get("/workbench/policy", response_model=PolicyRowResponse)
 def get_enterprise(
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")), db: Session = Depends(get_db),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)), db: Session = Depends(get_db),
 ) -> PolicyRowResponse:
     row = db.scalar(select(policy.PolicyEnterprise).where(policy.PolicyEnterprise.tenant_id == membership.tenant_id))
     return PolicyRowResponse(
@@ -151,7 +151,7 @@ def get_enterprise(
 @router.put("/workbench/policy", response_model=PolicyRowResponse)
 def set_enterprise(
     payload: PolicyWrite,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> PolicyRowResponse:
@@ -181,7 +181,7 @@ def set_enterprise(
 @router.get("/workbench/policy/changes", response_model=Page[PolicyChangeEventResponse])
 def list_changes(
     pagination: Pagination = Depends(get_pagination),
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> Page[PolicyChangeEventResponse]:
     """Who moved ``policy_version``, when and why: the audit view of the policy for management tier L2."""
@@ -208,7 +208,7 @@ def list_changes(
 @router.get("/workbench/devices/{device_id}/policy", response_model=EffectivePolicyResponse)
 def get_effective(
     device_id: UUID,
-    membership: Membership = Depends(get_tenant_membership),
+    membership: Membership = Depends(get_isolated_tenant_membership),
     db: Session = Depends(get_db),
 ) -> EffectivePolicyResponse:
     """The effective policy of one of the member's own devices: what the authorisation page shows (AC-WB01-5). Any active
@@ -221,7 +221,7 @@ def get_effective(
 def set_restriction(
     device_id: UUID,
     payload: PolicyWrite,
-    membership: Membership = Depends(get_tenant_membership),
+    membership: Membership = Depends(get_isolated_tenant_membership),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> PolicyRowResponse:
@@ -313,7 +313,7 @@ def verify_grant(
 def revoke_grants(
     device_id: UUID,
     payload: OfflineGrantRevokeRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> OfflineGrantListResponse:

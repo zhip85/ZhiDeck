@@ -190,7 +190,6 @@ def list_handshakes(
                 id=str(item.id),
                 tenant_id=str(item.tenant_id),
                 user_id=str(item.user_id) if item.user_id else None,
-                device_ref=item.device_ref,
                 client_version=item.client_version,
                 min_version=item.min_version,
                 decision=item.decision,

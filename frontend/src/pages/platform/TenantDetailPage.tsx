@@ -6,6 +6,9 @@ import type { PlatformTenant } from '../../types'
 import { enumLabel } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { TenantIdentityPanel } from './TenantIdentityPanel'
+import { DeviceLicensePanel } from '../workbench/DeviceLicensePanel'
+import { WorkbenchPolicyPanel } from '../workbench/WorkbenchPolicyPanel'
+import { AuditMetadataCells, type AuditMetadata } from '../audit/AuditMetadataCells'
 import { TenantSubscriptionPanel } from './TenantSubscriptionPanel'
 type Overview = {
   customer_success_name: string | null
@@ -39,21 +42,12 @@ type Overview = {
     finished_runs_7d: number
   }
 }
-type Operation = {
-  id: string
-  action: string
-  label: string
-  at: string
-  actor_id: string | null
-  actor_name: string | null
-  details: Record<string, unknown>
-}
 export function TenantDetailPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation('platform')
   const [overview, setOverview] = useState<Overview | null>(null)
   const [params, setParams] = useSearchParams()
   const requestedTab = params.get('tab') ?? 'overview'
-  const tab = ['overview', 'subscription', 'usage', 'contacts', 'operations'].includes(requestedTab)
+  const tab = ['overview', 'subscription', 'usage', 'contacts', 'workbench', 'operations'].includes(requestedTab)
     ? requestedTab
     : 'overview'
   const location = useLocation()
@@ -63,7 +57,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string>(location.state?.notice ?? '')
   const [error, setError] = useState('')
-  const [operations, setOperations] = useState<Operation[]>([])
+  const [operations, setOperations] = useState<AuditMetadata[]>([])
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
   useEffect(() => {
@@ -83,7 +77,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
     if (tab !== 'operations') return
     let active = true
     apiRequest<{
-      items: Operation[]
+      items: AuditMetadata[]
       total: number
     }>(`/api/v1/platform/tenants/${tenantId}/operation-history?limit=20&offset=${offset}`)
       .then((result) => {
@@ -200,17 +194,19 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
               )}
             </form>
           )}
-          <nav aria-label={t('tenantCompletion.tenantDetailTabs')}>
+          <nav className="platform-tenant-detail-tabs" aria-label={t('tenantCompletion.tenantDetailTabs')}>
             {[
               ['overview', t('tenantCompletion.overview')],
               ['subscription', t('tenantCompletion.subscriptionAndEntitlements')],
               ['usage', t('tenantCompletion.usageAndBilling')],
               ['contacts', t('tenantCompletion.administratorsAndContacts')],
+              ['workbench', t('workbench.title')],
               ['operations', t('tenantCompletion.operationHistory')],
             ].map(([value, label]) => (
               <button
                 key={value}
                 type="button"
+                className={tab === value ? 'secondary-button' : 'text-button'}
                 aria-current={tab === value ? 'page' : undefined}
                 onClick={() => {
                   setError('')
@@ -332,38 +328,27 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
             </section>
           )}
           {tab === 'contacts' && <TenantIdentityPanel tenantId={tenantId} />}
+          {tab === 'workbench' && <div className="settings-page">
+            <DeviceLicensePanel key={tenantId} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
+            <WorkbenchPolicyPanel key={`policy-${tenantId}`} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
+          </div>}
           {tab === 'operations' && (
             <section className="panel">
               <h2>{t('tenantCompletion.operationHistory')}</h2>
-              <table className="members-table">
-                <thead>
-                  <tr>
-                    <th>{t('tenantCompletion.action')}</th>
-                    <th>{t('tenantCompletion.actor')}</th>
-                    <th>{t('tenantCompletion.time')}</th>
-                    <th>{t('tenantCompletion.reasonDetails')}</th>
-                    <th>{t('tenantCompletion.status')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {operations.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.label}</td>
-                      <td>{row.actor_name ?? row.actor_id ?? t('tenantCompletion.system')}</td>
-                      <td>{formatDateTime(row.at, tenant.timezone)}</td>
-                      <td>{String(row.details.reason ?? JSON.stringify(row.details))}</td>
-                      <td>
-                        {String(
-                          row.details.status ??
-                            (row.action.endsWith('requested')
-                              ? t('tenantCompletion.pending')
-                              : t('tenantCompletion.success')),
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="table-wrap">
+                <table className="members-table">
+                  <thead><tr>
+                    <th>{t('workbench.audit.action')}</th><th>{t('workbench.audit.actor')}</th>
+                    <th>{t('tenantCompletion.time')}</th><th>{t('workbench.audit.category')}</th><th>{t('workbench.audit.result')}</th>
+                  </tr></thead>
+                  <tbody>{operations.map((row) => <tr key={row.id}>
+                    <AuditMetadataCells entry={row} />
+                    <td>{formatDateTime(row.created_at, tenant.timezone)}</td>
+                    <td>{t(`workbench.audit.categories.${row.category}`, { defaultValue: row.category })}</td>
+                    <td>{t(`workbench.audit.results.${row.result}`, { defaultValue: row.result })}</td>
+                  </tr>)}</tbody>
+                </table>
+              </div>
               <button disabled={offset === 0} onClick={() => setOffset((value) => Math.max(0, value - 20))}>
                 {t('tenantCompletion.previousPage')}
               </button>

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from beework.api.audit import PLATFORM_AUDIT_COLUMNS
 from beework.api.common import lock_tenant
 from beework.api.conventions import (
     Page,
@@ -24,6 +25,7 @@ from beework.errors import ApiError
 from beework.mail import normalize_locale
 from beework.models import AuditEvent, MemberInvitation, Membership, Organization, Tenant, User
 from beework.models.tenant_contacts import TenantContact
+from beework.schemas.audit import PlatformAuditEvent
 from beework.schemas.tenant_contacts import BillingContactInput, ContactInput, ContactVersion
 from beework.schemas.tenant_profile import (
     PrimaryInvitation,
@@ -94,19 +96,20 @@ def tenant_overview(tenant_id: UUID, _: User = Depends(require_platform_admin), 
                        "finished_runs_7d": finished}, "billing_available": False}
 
 
-@router.get("/platform/tenants/{tenant_id}/operation-history", response_model=Page[dict])
+@router.get("/platform/tenants/{tenant_id}/operation-history", response_model=Page[PlatformAuditEvent])
 def tenant_operation_history(tenant_id: UUID, _: User = Depends(require_platform_admin), db: Session = Depends(get_db),
-                             pagination: Pagination = Depends(get_pagination)):
+                             pagination: Pagination = Depends(get_pagination)) -> Page[PlatformAuditEvent]:
     if db.get(Tenant, tenant_id) is None:
         raise ApiError(404, "not_found", "未找到企业工作区")
-    rows, total = paginate(db, select(AuditEvent).where(AuditEvent.tenant_id == tenant_id).order_by(AuditEvent.created_at.desc(), AuditEvent.id), pagination)
-    actors = {str(actor.id): actor.display_name for actor in db.scalars(select(User).where(User.id.in_([row.actor_user_id for row in rows if row.actor_user_id])))}
-    from beework.models import AUDIT_ACTION_DESCRIPTIONS
-
-    return Page(items=[{"id": str(row.id), "action": row.action, "label": AUDIT_ACTION_DESCRIPTIONS.get(row.action, row.action), "at": row.created_at, "details": row.details,
-                        "actor_name": actors.get(str(row.actor_user_id)),
-                        "actor_id": str(row.actor_user_id) if row.actor_user_id else None} for row in rows],
-                total=total, limit=pagination.limit, offset=pagination.offset)
+    statement = select(*PLATFORM_AUDIT_COLUMNS).where(
+        AuditEvent.scope == "tenant", AuditEvent.tenant_id == tenant_id,
+    ).order_by(AuditEvent.created_at.desc(), AuditEvent.id)
+    total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
+    rows = db.execute(statement.limit(pagination.limit).offset(pagination.offset)).mappings()
+    return Page(
+        items=[PlatformAuditEvent.model_validate(row) for row in rows], total=total,
+        limit=pagination.limit, offset=pagination.offset,
+    )
 
 
 @router.post("/platform/tenants/{tenant_id}/contacts/{contact_id}/resend")

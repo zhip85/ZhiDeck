@@ -171,7 +171,7 @@ def _member_response(
 
 @router.get("/members", response_model=MemberListResponse)
 def list_members(
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> MemberListResponse:
     members = db.execute(
@@ -219,7 +219,7 @@ def list_members(
 )
 def create_member_invitations(
     payload: CreateMemberInvitationsRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> CreateMemberInvitationsResponse:
@@ -479,7 +479,7 @@ def accept_member_invitation(
 )
 def resend_member_invitation(
     invitation_id: UUID,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> CreatedMemberInvitationResponse:
@@ -545,7 +545,7 @@ def resend_member_invitation(
 )
 def revoke_member_invitation(
     invitation_id: UUID,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> Response:
@@ -582,7 +582,7 @@ def revoke_member_invitation(
 def change_member_status(
     member_user_id: UUID,
     payload: ChangeMemberStatusRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> MemberResponse:
@@ -663,7 +663,7 @@ def change_member_status(
 )
 def remove_member(
     member_user_id: UUID,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> Response:
@@ -730,7 +730,7 @@ def remove_member(
 def change_member_role(
     member_user_id: UUID,
     payload: ChangeRoleRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> MemberResponse:
@@ -844,7 +844,7 @@ def change_member_role(
 def change_member_organization(
     member_user_id: UUID,
     payload: ChangeMemberOrganizationRequest,
-    membership: Membership = Depends(require_tenant_roles("tenant_admin")),
+    membership: Membership = Depends(require_tenant_roles("tenant_admin", hide_foreign_tenant=True)),
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> MemberResponse:

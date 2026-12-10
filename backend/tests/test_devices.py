@@ -382,7 +382,7 @@ class DeviceTests(test_assistants.AssistantTests):
         into_a = self.call("POST", "/devices", OTHER_ADMIN, {"name": "x", "user_id": str(self.uid(ADMIN)), "csr_pem": make_csr()}, other)
         self.assertEqual(into_a.status_code, 404)  # tenant A's user cannot receive a device in tenant B
         self.assertEqual(self.handshake(body["certificate_pem"], OTHER_ADMIN, other).status_code, 404)
-        self.assertEqual(self.call("GET", "/devices", OTHER_ADMIN, tenant=str(self.tenant)).status_code, 403)  # not a member of A
+        self.assertEqual(self.call("GET", "/devices", OTHER_ADMIN, tenant=str(self.tenant)).status_code, 404)  # not a member of A
         self.assertEqual(self.call("GET", f"/devices/{body['id']}").json()["status"], "active")
         self.assertEqual(self.audits("device.revoked"), [])
         self.assertEqual(len(self.audits("device.issued")), 1)
@@ -416,6 +416,8 @@ class DeviceTests(test_assistants.AssistantTests):
 
         created = self.call("PUT", path, PLATFORM, {"device_limit": 5})
         self.assertEqual((created.status_code, created.json()["device_limit"], created.json()["row_version"]), (200, 5, 1))
+        stale_create = self.call("PUT", path, PLATFORM, {"device_limit": 6, "row_version": 0})
+        self.assertEqual(stale_create.status_code, 409, stale_create.text)
         stale = self.call("PUT", path, PLATFORM, {"device_limit": 6, "row_version": 7})
         self.assertEqual((stale.status_code, stale.json()["code"]), (409, "conflict.stale"))
         updated = self.call("PUT", path, PLATFORM, {"device_limit": 6, "row_version": 1})

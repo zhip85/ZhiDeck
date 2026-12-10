@@ -9,7 +9,11 @@ from beework.api.conventions import require_platform_admin
 from beework.api.device_channel import current_device
 from beework.main import app
 
-TENANT_GUARDS = {auth.get_tenant_membership, auth.get_tenant_membership_for_own_state}
+TENANT_GUARDS = {
+    auth.get_tenant_membership,
+    auth.get_isolated_tenant_membership,
+    auth.get_tenant_membership_for_own_state,
+}
 
 
 def depends_on(dependant, guards) -> bool:

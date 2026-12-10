@@ -26,6 +26,7 @@ from beework.schemas import (
     AuditEventResponse,
     AuditIntegrityResponse,
 )
+from beework.schemas.audit import PlatformAuditEvent, PlatformAuditEvents
 
 router = APIRouter()
 
@@ -37,6 +38,35 @@ AUDIT_CATEGORIES = {
     "billing": "计费",
     "developer": "开发者",
 }
+
+PLATFORM_AUDIT_COLUMNS = (
+    AuditEvent.id, AuditEvent.action, AuditEvent.category, AuditEvent.result,
+    AuditEvent.created_at, AuditEvent.actor_user_id,
+)
+
+
+def _platform_audit_query(category, search, result, start, end):
+    statement = select(*PLATFORM_AUDIT_COLUMNS).where(
+        AuditEvent.scope == "platform",
+        AuditEvent.tenant_id.is_(None),
+        AuditEvent.created_at >= datetime.now(UTC) - timedelta(days=AUDIT_RETENTION_DAYS),
+    )
+    if category:
+        statement = statement.where(AuditEvent.category == category)
+    if result:
+        statement = statement.where(AuditEvent.result == result)
+    if start:
+        statement = statement.where(AuditEvent.created_at >= start)
+    if end:
+        statement = statement.where(AuditEvent.created_at <= end)
+    if search:
+        pattern = f"%{search.strip()}%"
+        statement = statement.where(or_(
+            AuditEvent.action.ilike(pattern),
+            cast(AuditEvent.actor_user_id, String).ilike(pattern),
+        ))
+    return statement.order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+
 
 def _audit_query(
     tenant_id: UUID | None,
@@ -137,7 +167,7 @@ def list_audit_events(
     end: datetime | None = None,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=100000),
-    membership: Membership = Depends(require_tenant_permission("audit:view")),
+    membership: Membership = Depends(require_tenant_permission("audit:view", hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> AuditEventListResponse:
     if start and end and start > end:
@@ -178,7 +208,7 @@ def export_audit_events(
     result: str | None = Query(default=None, pattern="^(success|warning|failure)$"),
     start: datetime | None = None,
     end: datetime | None = None,
-    membership: Membership = Depends(require_tenant_permission("audit:export")),
+    membership: Membership = Depends(require_tenant_permission("audit:export", hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> Response:
     if start and end and start > end:
@@ -236,14 +266,14 @@ def export_audit_events(
 
 @router.get("/audit/integrity", response_model=AuditIntegrityResponse)
 def check_tenant_audit_integrity(
-    membership: Membership = Depends(require_tenant_permission("audit:view")),
+    membership: Membership = Depends(require_tenant_permission("audit:view", hide_foreign_tenant=True)),
     db: Session = Depends(get_db),
 ) -> AuditIntegrityResponse:
     result = verify_audit_chain(db, f"tenant:{membership.tenant_id}")
     return AuditIntegrityResponse(**result)
 
 
-@router.get("/platform/audit/events", response_model=AuditEventListResponse)
+@router.get("/platform/audit/events", response_model=PlatformAuditEvents)
 def list_platform_audit_events(
     category: str | None = Query(default=None, pattern="^(assistants|security|members_permissions|billing|developer)$"),
     search: str | None = Query(default=None, max_length=200),
@@ -254,36 +284,16 @@ def list_platform_audit_events(
     offset: int = Query(default=0, ge=0, le=100000),
     user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
-) -> AuditEventListResponse:
+) -> PlatformAuditEvents:
     if start and end and start > end:
         raise HTTPException(status_code=422, detail="开始时间不能晚于结束时间")
-    statement = _audit_query(
-        None,
-        scope="platform",
-        category=category,
-        search=search,
-        result=result,
-        start=start,
-        end=end,
+    statement = _platform_audit_query(category, search, result, start, end)
+    total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
+    rows = db.execute(statement.limit(limit).offset(offset)).mappings()
+    return PlatformAuditEvents(
+        events=[PlatformAuditEvent.model_validate(row) for row in rows],
+        total=total, limit=limit, offset=offset,
     )
-    total = db.scalar(
-        select(func.count())
-        .select_from(AuditEvent)
-        .where(
-            AuditEvent.scope == "platform",
-            AuditEvent.tenant_id.is_(None),
-            AuditEvent.created_at
-            >= datetime.now(UTC) - timedelta(days=AUDIT_RETENTION_DAYS),
-        )
-    ) or 0
-    if category or search or result or start or end:
-        total = db.scalar(
-            select(func.count()).select_from(
-                statement.with_only_columns(AuditEvent.id).order_by(None).subquery()
-            )
-        ) or 0
-    rows = db.execute(statement.limit(limit).offset(offset)).all()
-    return _audit_response(rows, total=total, limit=limit, offset=offset)
 
 
 @router.get("/platform/audit/events/export")
@@ -298,34 +308,15 @@ def export_platform_audit_events(
 ) -> Response:
     if start and end and start > end:
         raise HTTPException(status_code=422, detail="开始时间不能晚于结束时间")
-    statement = _audit_query(
-        None,
-        scope="platform",
-        category=category,
-        search=search,
-        result=result,
-        start=start,
-        end=end,
-    )
-    rows = db.execute(statement).all()
+    rows = db.execute(_platform_audit_query(category, search, result, start, end)).all()
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["结果", "时间", "分类", "操作人", "描述", "来源 IP", "操作详情"])
-    for audit, actor in rows:
-        writer.writerow(
-            [
-                _csv_safe_cell(value)
-                for value in (
-                    audit.result,
-                    audit.created_at.isoformat(),
-                    AUDIT_CATEGORIES.get(audit.category, audit.category),
-                    actor.display_name if actor else "系统",
-                    audit.description,
-                    audit.source_ip or "",
-                    json.dumps(audit.details, ensure_ascii=False, sort_keys=True),
-                )
-            ]
-        )
+    writer.writerow(["记录 ID", "动作", "分类", "结果", "时间", "操作者 ID"])
+    for row in rows:
+        writer.writerow([_csv_safe_cell(value) for value in (
+            str(row.id), row.action, row.category, row.result,
+            row.created_at.isoformat(), str(row.actor_user_id or ""),
+        )])
     content = output.getvalue().encode("utf-8-sig")
     output.close()
     db.add(

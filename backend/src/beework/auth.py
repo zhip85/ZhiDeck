@@ -95,7 +95,8 @@ def require_csrf(
 
 
 def _resolve_tenant_membership(
-    request: Request, user: User, tenant_id_header: str | None, db: Session, *, writable_when_read_only: bool
+    request: Request, user: User, tenant_id_header: str | None, db: Session, *, writable_when_read_only: bool,
+    hide_foreign_tenant: bool = False,
 ) -> Membership:
     query = select(Membership).where(
         Membership.user_id == user.id,
@@ -112,12 +113,18 @@ def _resolve_tenant_membership(
     host_tenant_id = custom_domain_tenant_for_request(db, request)
     if host_tenant_id is not None:
         if tenant_id is not None and tenant_id != host_tenant_id:
+            if hide_foreign_tenant:
+                raise HTTPException(status_code=404, detail="未找到企业工作区")
             raise HTTPException(status_code=403, detail="此域名只能访问其所属的企业工作区")
         tenant_id = host_tenant_id
     if tenant_id is not None:
         query = query.where(Membership.tenant_id == tenant_id)
     memberships = list(db.scalars(query))
     if not memberships:
+        if hide_foreign_tenant and tenant_id is not None and db.scalar(
+            select(Membership.id).where(Membership.user_id == user.id, Membership.status == "active").limit(1)
+        ) is not None:
+            raise HTTPException(status_code=404, detail="未找到企业工作区")
         raise HTTPException(status_code=403, detail="你没有此企业的访问权限")
     if len(memberships) > 1:
         raise HTTPException(status_code=400, detail="请先选择一个企业工作区")
@@ -146,6 +153,17 @@ def get_tenant_membership(
     return _resolve_tenant_membership(request, user, tenant_id_header, db, writable_when_read_only=False)
 
 
+def get_isolated_tenant_membership(
+    request: Request,
+    user: User = Depends(get_current_user),
+    tenant_id_header: str | None = Header(default=None, alias="X-Tenant-ID"),
+    db: Session = Depends(get_db),
+) -> Membership:
+    return _resolve_tenant_membership(
+        request, user, tenant_id_header, db, writable_when_read_only=False, hide_foreign_tenant=True,
+    )
+
+
 def get_console_membership(membership: Membership = Depends(get_tenant_membership)) -> Membership:
     """A tenant membership that may use the management console — portal-only ``employee`` members may not."""
     if membership.role in PORTAL_ONLY_ROLES:
@@ -167,9 +185,11 @@ def get_tenant_membership_for_own_state(
     return _resolve_tenant_membership(request, user, tenant_id_header, db, writable_when_read_only=True)
 
 
-def require_tenant_roles(*roles: str):
+def require_tenant_roles(*roles: str, hide_foreign_tenant: bool = False):
+    resolve_membership = get_isolated_tenant_membership if hide_foreign_tenant else get_tenant_membership
+
     def dependency(
-        membership: Membership = Depends(get_tenant_membership),
+        membership: Membership = Depends(resolve_membership),
     ) -> Membership:
         if membership.role not in roles:
             raise HTTPException(status_code=403, detail="当前角色无权执行此操作")

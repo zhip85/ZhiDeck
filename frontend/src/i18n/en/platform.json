@@ -604,5 +604,82 @@
     "viewTenantDetails": "View tenant details",
     "provisionedSummary": "{{name}} provisioned · console: {{console}} · primary administrator: {{email}}"
   },
-  "moduleUnavailable": "This module is not enabled in this deployment"
+  "moduleUnavailable": "This module is not enabled in this deployment",
+  "workbench": {
+    "title": "Workbench administration",
+    "intro": "Review device licensing and manage Workbench authorization.",
+    "license": "Device licensing",
+    "licenseSummary": "{{limit}} licensed · {{active}} in use · {{remaining}} available",
+    "limit": "Device limit",
+    "limitHint": "Enter a whole number between 0 and 1,000,000. Existing certificates stay valid when the limit drops. Issuance stops at the limit.",
+    "policy": "Enterprise authorization policy",
+    "policyIntro": "Grant permissions to devices in this workspace within the platform ceiling.",
+    "ceiling": "Policy ceiling for this tenant",
+    "ceilingIntro": "Set the permissions this workspace may grant. If a global ceiling exists, both limits apply.",
+    "ceilingUnset": "This workspace has no tenant-specific ceiling.",
+    "policyUnset": "The workspace has no authorization policy. All actions are denied by default.",
+    "directories": "Allowed directories",
+    "directoryHint": "Enter one absolute path per line, up to 64 entries. Add a directory before granting an action.",
+    "actionsLabel": "Allowed actions",
+    "confirmationLevel": "Maximum confirmation level",
+    "offlineUnavailable": "Offline execution is unavailable.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "unsaved": "Unsaved changes",
+    "loading": "Loading…",
+    "reload": "Reload saved values",
+    "retry": "Retry",
+    "confirmPolicy": "Save Workbench policy?",
+    "confirmPolicyBody": "Device permissions are checked again when you save. Narrowing the policy may cancel pending tasks and revoke grants.",
+    "deliveryFailed": "Delivery failed",
+    "actions": {
+      "file_read": "Read files",
+      "file_write": "Write files",
+      "file_delete": "Delete files",
+      "command_exec": "Run commands"
+    },
+    "jobFailure": {
+      "worker_timeout": "Worker timed out and requeued the job",
+      "handler_missing": "No handler registered",
+      "attempt_failed": "Attempt failed and will be retried",
+      "attempts_exhausted": "Retry limit reached",
+      "job_stopped": "Job stopped early"
+    },
+    "audit": {
+      "title": "Platform audit log",
+      "intro": "Review metadata for platform operations.",
+      "search": "Action or operator ID",
+      "action": "Action",
+      "actor": "Operator ID",
+      "system": "System",
+      "category": "Category",
+      "result": "Result",
+      "categories": {
+        "assistants": "Agents",
+        "security": "Security",
+        "members_permissions": "Members and permissions",
+        "billing": "Billing",
+        "developer": "Developer"
+      },
+      "results": {
+        "success": "Success",
+        "warning": "Warning",
+        "failure": "Failure"
+      },
+      "actions": {
+        "tenant_created": "Created tenant",
+        "tenant_updated": "Updated tenant",
+        "tenant_status_changed": "Changed tenant status",
+        "tenant_lifecycle_requested": "Requested tenant status review",
+        "tenant_lifecycle_rejected": "Rejected tenant status review",
+        "device_license_updated": "Changed device limit",
+        "policy_ceiling_set": "Updated policy ceiling",
+        "policy_enterprise_set": "Updated enterprise authorization",
+        "audit_exported": "Exported audit log",
+        "auth_login": "Signed in",
+        "job_retried": "Retried job"
+      }
+    }
+  }
 }

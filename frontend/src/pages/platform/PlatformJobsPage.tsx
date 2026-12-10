@@ -105,7 +105,7 @@ export function PlatformJobsPage() {
                 <td>{job.attempts}/{job.max_attempts}</td>
                 <td>{new Date(job.run_after).toLocaleString()}</td>
                 <td>{job.finished_at ? new Date(job.finished_at).toLocaleString() : '—'}</td>
-                <td className="job-error">{job.last_error ? <details><summary>{job.last_error.slice(0, 60)}{job.last_error.length > 60 ? '…' : ''}</summary><pre>{job.last_error}</pre></details> : '—'}</td>
+                <td>{job.failure_code ? t(`workbench.jobFailure.${job.failure_code}`) : '—'}</td>
                 <td>{RETRYABLE.includes(job.status) && <button className="text-button" type="button" onClick={() => void retry(job)}>{t('jobsPage.retry')}</button>}</td>
               </tr>
             ))}

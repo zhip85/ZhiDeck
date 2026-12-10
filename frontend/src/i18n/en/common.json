@@ -1,6 +1,6 @@
 {
   "requestFailed": "Request failed. Please try again later.",
-  "connectingWorkspace": "Connecting to your BeeWork workspace",
+  "connectingWorkspace": "Connecting to your ZhiDeck workspace",
   "logout": "Sign out",
   "logoutFailed": "Failed to sign out",
   "search": "Search",

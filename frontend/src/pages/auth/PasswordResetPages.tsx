@@ -11,9 +11,9 @@ function Shell({ children }: { children: React.ReactNode }) {
     <main className="login-screen">
       <section className="login-panel">
         <div className="login-language"><LanguageSwitch /></div>
-        <Link className="brand login-brand" to="/" aria-label="BeeWork">
+        <Link className="brand login-brand" to="/" aria-label="ZhiDeck">
           <span className="brand-mark"><Hexagon size={22} strokeWidth={2.2} /><span /></span>
-          <span className="brand-word">BeeWork</span>
+          <span className="brand-word">ZhiDeck</span>
         </Link>
         {children}
       </section>

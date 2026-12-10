@@ -41,7 +41,7 @@ export function PlatformOverviewPage() {
   return (
     <section className="platform-overview">
       <div className="platform-page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-dot" />SaaS 管理平面</div><h1>平台总览</h1><p>查看 BeeWork 租户与账号的真实运行概况。</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-dot" />SaaS 管理平面</div><h1>平台总览</h1><p>查看 ZhiDeck 租户与账号的真实运行概况。</p></div>
         <Link className="primary-button" to="/platform/tenants"><Building2 size={16} />管理租户</Link>
       </div>
       {error && <div className="members-error" role="alert">{error}</div>}
@@ -77,7 +77,7 @@ export function PlatformOverviewPage() {
       </div>
       <section className="panel integration-panel">
         <div className="members-table-heading"><div><div className="section-kicker">引擎与基础设施</div><h2>第三方引擎接入状态</h2></div></div>
-        <p className="organization-description">BeeWork 通过 HTTP API 调用这些开源引擎，不在平台内重复实现；连接地址与密钥在部署环境变量中配置。</p>
+        <p className="organization-description">ZhiDeck 通过 HTTP API 调用这些开源引擎，不在平台内重复实现；连接地址与密钥在部署环境变量中配置。</p>
         <div className="integration-grid">
           {integrations.map((item) => {
             const state = !item.configured ? 'idle' : item.reachable ? 'ok' : 'error'
@@ -91,7 +91,7 @@ export function PlatformOverviewPage() {
           })}
         </div>
       </section>
-      <footer className="page-footer"><span>BeeWork SaaS · 平台运营后台</span><span>{loading ? '正在同步数据' : '数据来自当前平台数据库'}</span></footer>
+      <footer className="page-footer"><span>ZhiDeck SaaS · 平台运营后台</span><span>{loading ? '正在同步数据' : '数据来自当前平台数据库'}</span></footer>
     </section>
   )
 }

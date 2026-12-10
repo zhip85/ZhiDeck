@@ -1,10 +1,10 @@
-# BeeWork
+# ZhiDeck
 
-BeeWork 是面向企业的多租户 AI 智能体平台：企业在租户控制台里搭建智能体，挂载知识库和各类能力，通过编排（OC）完成安全、术语、记忆和路由，经审批发布到网站、H5、开放 API 等渠道，并在同一平台上测试、运营和治理；员工还可以通过独立的 AI 员工门户使用智能体。BeeWork 运营方在平台运营后台管理租户、套餐、模型和平台级规则。
+ZhiDeck 是面向企业的多租户 AI 智能体平台：企业在租户控制台里搭建智能体，挂载知识库和各类能力，通过编排（OC）完成安全、术语、记忆和路由，经审批发布到网站、H5、开放 API 等渠道，并在同一平台上测试、运营和治理；员工还可以通过独立的 AI 员工门户使用智能体。ZhiDeck 运营方在平台运营后台管理租户、套餐、模型和平台级规则。
 
 核心产品闭环已经可以运行（智能体、知识库、能力、渠道、发布、会话与门户），仍有一批任务待验收或待开发，进度以[任务看板](./docs/tasks/README.md)和[开发进度](./docs/development-status.md)为准，不要只看本页的概述。
 
-参与开发先读 [`AGENTS.md`](./AGENTS.md)。文档分工：[工程规范](./docs/architecture.md)、[任务看板](./docs/tasks/README.md)、[路线图与决策](./docs/technical-plan.md)、[开发进度](./docs/development-status.md)、[PRD](./docs/BeeWork-PRD.md)、[运行时架构](./docs/architecture-runtime-v2.md)。
+参与开发先读 [`AGENTS.md`](./AGENTS.md)。文档分工：[工程规范](./docs/architecture.md)、[任务看板](./docs/tasks/README.md)、[路线图与决策](./docs/technical-plan.md)、[开发进度](./docs/development-status.md)、[PRD](./docs/ZhiDeck-PRD.md)、[运行时架构](./docs/architecture-runtime-v2.md)。
 
 ## 已有的能力
 
@@ -124,7 +124,7 @@ docker compose down
 
 ## 第三方引擎接入
 
-BeeWork 自研控制面和 LangGraph 运行时；模型网关、知识引擎和调用追踪使用开源产品的官方镜像或云服务，平台只调用它们的 HTTP API：
+ZhiDeck 自研控制面和 LangGraph 运行时；模型网关、知识引擎和调用追踪使用开源产品的官方镜像或云服务，平台只调用它们的 HTTP API：
 
 | 引擎 | 作用 | 部署 | 配置 |
 |---|---|---|---|
@@ -144,11 +144,11 @@ Dify Cloud 对知识库请求有频率限制，批量导入 FAQ 或连续检索�
 
 ## 许可证
 
-Copyright (c) 2026 LiZhi (Li Zhi)
+Copyright (c) 2026 LiZhi
 
-BeeWork 按 [BeeWork Open Source License](./LICENSE) 发布：以 Apache License 2.0 为基础，附加三条条件。
+ZhiDeck 按 [ZhiDeck Open Source License](./LICENSE) 发布：以 Apache License 2.0 为基础，附加三条条件。
 
-- **可以免费使用：** 个人学习研究；企业或集团内部使用；集成商为每个客户独立部署，并保留 BeeWork 标识。
-- **需要商业授权：** 用同一套部署向本企业以外的多个客户提供服务（多租户服务）；去除或替换 BeeWork 标识和版权信息；使用平台版组件（租户开通、套餐、配额与计费）。
+- **可以免费使用：** 个人学习研究；企业或集团内部使用；集成商为每个客户独立部署，并保留 ZhiDeck 标识。
+- **需要商业授权：** 用同一套部署向本企业以外的多个客户提供服务（多租户服务）；去除或替换 ZhiDeck 标识和版权信息；使用平台版组件（租户开通、套餐、配额与计费）。
 
-该许可含有对多租户运营和去除标识的限制，不符合 OSI 对“开源”的定义，属于源码可用（source-available）；对外请按“BeeWork Open Source License 发布”表述。详见 [商业授权说明](./COMMERCIAL.md)。参与贡献请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 和 [CLA](./CLA.md)。商业授权联系：zhip85@users.noreply.github.com
+该许可含有对多租户运营和去除标识的限制，不符合 OSI 对“开源”的定义，属于源码可用（source-available）；对外请按“ZhiDeck Open Source License 发布”表述。详见 [商业授权说明](./COMMERCIAL.md)。参与贡献请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 和 [CLA](./CLA.md)。商业授权联系：zhip85@users.noreply.github.com

@@ -1,33 +1,33 @@
-# BeeWork Open Source License
+# ZhiDeck Open Source License
 
-Copyright (c) 2026 LiZhi (Li Zhi)
+Copyright (c) 2026 LiZhi
 
-BeeWork is licensed under the Apache License 2.0, with the following
+ZhiDeck is licensed under the Apache License 2.0, with the following
 additional conditions:
 
-1. Multi-tenant service. Unless explicitly authorized by the BeeWork
-   copyright holder in writing, you may not use the BeeWork source code
+1. Multi-tenant service. Unless explicitly authorized by the ZhiDeck
+   copyright holder in writing, you may not use the ZhiDeck source code
    (including modified versions) to operate a multi-tenant service.
-   "Multi-tenant service" means using one deployment of BeeWork to serve
+   "Multi-tenant service" means using one deployment of ZhiDeck to serve
    two or more customers that are not part of your own organization or
    its affiliates. Use within a single organization and its affiliates,
    and deployment of a separate instance for each customer, are permitted.
 
 2. Logo and copyright. You may not remove or modify the logo or copyright
-   information in the BeeWork console or applications, unless you have
+   information in the ZhiDeck console or applications, unless you have
    obtained a commercial license from the copyright holder.
 
 3. Contributions. As a contributor, you agree that:
    a. the copyright holder may adjust the open source license to be more
       strict or more relaxed as deemed necessary;
    b. your contributed code may be used for commercial purposes,
-      including BeeWork's cloud service and commercial editions.
+      including ZhiDeck's cloud service and commercial editions.
 
 Apart from the specific conditions above, all other rights and
 restrictions follow the Apache License 2.0. The full text of the Apache
 License 2.0 is included below.
 
-Components of the BeeWork platform edition that are not included in this
+Components of the ZhiDeck platform edition that are not included in this
 repository are not covered by this license.
 
 For commercial licensing, see COMMERCIAL.md or contact: zhip85@users.noreply.github.com

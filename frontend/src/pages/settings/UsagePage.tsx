@@ -72,7 +72,7 @@ export function UsagePage({ tenantId, canEdit }: { tenantId: string; canEdit: bo
       const url = URL.createObjectURL(await response.blob())
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `beework-usage-${from}_${to}.csv`
+      anchor.download = `zhideck-usage-${from}_${to}.csv`
       anchor.click()
       URL.revokeObjectURL(url)
       setNotice(t('usage.exported'))

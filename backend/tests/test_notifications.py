@@ -8,15 +8,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework.approvals import approval_action, submit_change
-from beework.db import get_db
-from beework.main import app
-from beework.models import Base, Membership, Organization, Tenant, User, utc_now
-from beework.models.notifications import InAppNotification
-from beework.notifications import notify, safe_link
-from beework.security import hash_password
-from beework.tenant_lifecycle import apply_transition
 from isolation import disable_external_integrations, stub_public_dns
+from zhideck.approvals import approval_action, submit_change
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import Base, Membership, Organization, Tenant, User, utc_now
+from zhideck.models.notifications import InAppNotification
+from zhideck.notifications import notify, safe_link
+from zhideck.security import hash_password
+from zhideck.tenant_lifecycle import apply_transition
 
 PASSWORD = "correct horse battery"
 

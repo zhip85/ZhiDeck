@@ -7,10 +7,10 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_assistants
-from beework import entitlements, portal_seat_service
-from beework.models import AuditEvent, Membership, Tenant, User
-from beework.models.notifications import InAppNotification
-from beework.models.portal_seats import PortalSeatAssignment
+from zhideck import entitlements, portal_seat_service
+from zhideck.models import AuditEvent, Membership, Tenant, User
+from zhideck.models.notifications import InAppNotification
+from zhideck.models.portal_seats import PortalSeatAssignment
 
 
 class PortalSeatTests(test_assistants.AssistantTests):
@@ -305,7 +305,7 @@ class PortalSeatTests(test_assistants.AssistantTests):
         staff = self.employees(1)[0]
         with self.session_factory.begin() as db:
             other = UUID(self.ids["other"])
-            from beework.models import Organization
+            from zhideck.models import Organization
 
             other_org = db.scalar(select(Organization.id).where(Organization.tenant_id == other))
         other_admin = self.login("other@example.com", self.ids["other"])
@@ -320,7 +320,7 @@ class PortalSeatTests(test_assistants.AssistantTests):
 
     def test_employees_cannot_manage_seats(self) -> None:
         with self.session_factory.begin() as db:
-            from beework.security import hash_password
+            from zhideck.security import hash_password
 
             account = User(email="worker@example.com", display_name="Worker", password_hash=hash_password(test_assistants.PASSWORD))
             db.add(account)

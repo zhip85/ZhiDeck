@@ -9,9 +9,11 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import mail as mail_service
-from beework.config import settings
-from beework.mail import (
+from isolation import disable_external_integrations
+from test_assistants import PASSWORD, AssistantTests
+from zhideck import mail as mail_service
+from zhideck.config import settings
+from zhideck.mail import (
     MailRateLimited,
     SmtpTransport,
     hash_email,
@@ -19,14 +21,12 @@ from beework.mail import (
     render_mail,
     send_mail,
 )
-from beework.model_secrets import decrypt_secret
-from beework.models import Base, MemberInvitation, Membership, Organization, Tenant, User
-from beework.models.jobs import Job
-from beework.models.mail import MailDelivery
-from beework.security import hash_password
-from beework.worker.queue import claim_jobs, execute_job
-from isolation import disable_external_integrations
-from test_assistants import PASSWORD, AssistantTests
+from zhideck.model_secrets import decrypt_secret
+from zhideck.models import Base, MemberInvitation, Membership, Organization, Tenant, User
+from zhideck.models.jobs import Job
+from zhideck.models.mail import MailDelivery
+from zhideck.security import hash_password
+from zhideck.worker.queue import claim_jobs, execute_job
 
 
 def unseal(db, payload: dict) -> dict:
@@ -235,7 +235,7 @@ class MailServiceTests(unittest.TestCase):
         delivery = self.send()
         self.run_jobs()
         with self.session_factory.begin() as db:
-            from beework.worker.queue import retry_job
+            from zhideck.worker.queue import retry_job
 
             retry_job(db, db.get(Job, delivery.job_id))  # a platform admin presses "retry" on a succeeded job
         self.run_jobs()
@@ -266,7 +266,7 @@ class MailServiceTests(unittest.TestCase):
             def sendmail(self, *a, **k): ...
 
         transport = SmtpTransport(host="smtp.test", port=25)
-        with mock.patch("beework.mail.smtplib.SMTP") as smtp:
+        with mock.patch("zhideck.mail.smtplib.SMTP") as smtp:
             smtp.return_value.__enter__.return_value.send_message.side_effect = lambda message: captured.update(subject=message["Subject"])
             transport.send(from_addr="a@b.test", to_addr="c@d.test", subject="Hello\r\nBcc: x@y.test", body_text="t", body_html="<p>t</p>")
         self.assertEqual(captured["subject"], "Hello Bcc: x@y.test")  # one header line, no injected header
@@ -274,7 +274,7 @@ class MailServiceTests(unittest.TestCase):
     def test_smtp_credentials_are_never_sent_in_plaintext_and_implicit_tls_is_supported(self) -> None:
         with self.assertRaises(ValueError):
             SmtpTransport(host="smtp.test", port=25, username="u", password="p")
-        with mock.patch("beework.mail.smtplib.SMTP_SSL") as ssl_smtp:
+        with mock.patch("zhideck.mail.smtplib.SMTP_SSL") as ssl_smtp:
             SmtpTransport(host="smtp.test", port=465, username="u", password="p", use_ssl=True).send(
                 from_addr="a@b.test", to_addr="c@d.test", subject="s", body_text="t", body_html="<p>t</p>")
         ssl_smtp.assert_called_once()

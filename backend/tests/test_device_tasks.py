@@ -14,13 +14,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from starlette.websockets import WebSocketDisconnect
 
-import beework.api  # noqa: F401  (load the api package first: avoids the beework.schemas import cycle)
 import test_open_api
-from beework import device_task_service as service
-from beework.api import device_channel
-from beework.models import AuditEvent, Membership
-from beework.models.device_tasks import DeviceTask, DeviceTaskEvent, WorkbenchDevice
-from beework.worker.queue import HANDLERS
+import zhideck.api  # noqa: F401  (load the api package first: avoids the zhideck.schemas import cycle)
+from zhideck import device_task_service as service
+from zhideck.api import device_channel
+from zhideck.models import AuditEvent, Membership
+from zhideck.models.device_tasks import DeviceTask, DeviceTaskEvent, WorkbenchDevice
+from zhideck.worker.queue import HANDLERS
 
 BASE = '/api/v1/device-tasks'
 DEVICE = '/api/v1/device'

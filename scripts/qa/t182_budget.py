@@ -3,8 +3,8 @@
 import json
 import time
 from types import SimpleNamespace
-from beework.runtime.intent import LlmJsonClassifier
-from beework.runtime.oc import IntentConfig
+from zhideck.runtime.intent import LlmJsonClassifier
+from zhideck.runtime.oc import IntentConfig
 
 
 class SlowCall:

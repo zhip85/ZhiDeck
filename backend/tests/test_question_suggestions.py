@@ -8,11 +8,11 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 import test_prompt_suggestions as base
-from beework.api import prompt_suggestions as api
-from beework.integrations.litellm import GatewayError
-from beework.models import AuditEvent
-from beework.schemas.assistants import AssistantDraftConfig
 from test_runtime import ScriptedChat
+from zhideck.api import prompt_suggestions as api
+from zhideck.integrations.litellm import GatewayError
+from zhideck.models import AuditEvent
+from zhideck.schemas.assistants import AssistantDraftConfig
 
 URL = "/api/v1/assistants/question-suggestions"
 
@@ -57,7 +57,7 @@ class QuestionSuggestionTests(base.PromptSuggestionTests):
             self.assertEqual(event_row.details["count"], "4")
             from uuid import UUID
 
-            from beework.models.assistants import Assistant
+            from zhideck.models.assistants import Assistant
 
             self.assertNotIn("suggested_items", db.get(Assistant, UUID(self.ids["assistant"])).draft_config)
 

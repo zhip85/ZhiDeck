@@ -9,13 +9,13 @@ from sqlalchemy import select
 
 import test_agent_runtime
 import test_open_api
-from beework import agent_teams
-from beework.models import Organization
-from beework.models.assistants import Assistant, AssistantVersion
-from beework.models.tools import ToolInvocation
-from beework.runtime.dsl import AssistantDSLv1, ToolMount
-from beework.tools.executor import ToolContext
 from test_agent_runtime import CAP, ToolChat, tool_call
+from zhideck import agent_teams
+from zhideck.models import Organization
+from zhideck.models.assistants import Assistant, AssistantVersion
+from zhideck.models.tools import ToolInvocation
+from zhideck.runtime.dsl import AssistantDSLv1, ToolMount
+from zhideck.tools.executor import ToolContext
 
 
 class TeamConfigTests(test_open_api.OpenApiTests):
@@ -172,7 +172,7 @@ class TeamConfigTests(test_open_api.OpenApiTests):
         self.assertEqual([(i["kind"], i["name"]) for i in items], [("assistant", "Main")])
 
     def test_the_new_field_is_part_of_the_diff_and_old_data_loads(self) -> None:
-        from beework.schemas.assistants import AssistantDraftConfig
+        from zhideck.schemas.assistants import AssistantDraftConfig
 
         self.assertFalse(AssistantDraftConfig.model_validate({"dsl_version": 1}).multi_agent.enabled)
         main, leaf = self.agent("Main"), self.agent("Leaf")
@@ -325,7 +325,7 @@ class TeamRuntimeTests(test_agent_runtime.AgentRuntimeTests):
 
     def test_the_leafs_reply_passes_the_main_agents_output_guard(self) -> None:
         self.team_up(self.leaf_id)
-        with mock.patch("beework.runtime.executor.scan") as scan:
+        with mock.patch("zhideck.runtime.executor.scan") as scan:
             scan.return_value = mock.Mock(text="[MASKED]", blocked=False, message="")
             main = ToolChat(script=[[tool_call("agent_1_agent", {"task": "x"})], "done"])
             self.run_agent(main)

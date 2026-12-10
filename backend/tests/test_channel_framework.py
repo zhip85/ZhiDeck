@@ -8,12 +8,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 import test_channels
-from beework import channel_adapters, channel_health
-from beework.main import app
-from beework.models import AuditEvent, User
-from beework.models.channels import ChannelInstance, ChannelSnapshot, ChannelType
-from beework.models.notifications import InAppNotification
-from beework.security import hash_password
+from zhideck import channel_adapters, channel_health
+from zhideck.main import app
+from zhideck.models import AuditEvent, User
+from zhideck.models.channels import ChannelInstance, ChannelSnapshot, ChannelType
+from zhideck.models.notifications import InAppNotification
+from zhideck.security import hash_password
 
 
 class FrameworkTests(test_channels.ChannelBase):

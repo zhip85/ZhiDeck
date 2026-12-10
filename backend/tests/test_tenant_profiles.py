@@ -15,8 +15,8 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
 
 import test_tenant_provisioning
-from beework.model_secrets import decrypt_secret
-from beework.models import (
+from zhideck.model_secrets import decrypt_secret
+from zhideck.models import (
     AuditEvent,
     Base,
     MemberInvitation,
@@ -25,10 +25,10 @@ from beework.models import (
     Tenant,
     User,
 )
-from beework.models.jobs import Job
-from beework.models.tenant_profile import TenantProfile
-from beework.security import hash_password
-from beework.tenant_provisioning import provision_tenant
+from zhideck.models.jobs import Job
+from zhideck.models.tenant_profile import TenantProfile
+from zhideck.security import hash_password
+from zhideck.tenant_provisioning import provision_tenant
 
 
 class TenantProfileTests(unittest.TestCase):
@@ -47,7 +47,7 @@ class TenantProfileTests(unittest.TestCase):
         self.assertEqual(synced.status_code, 200, synced.text)
         row = self.client.get(self.base + "/contacts").json()[0]
         with self.session_factory() as db:
-            from beework.models.tenant_contacts import TenantContact
+            from zhideck.models.tenant_contacts import TenantContact
 
             contact = db.get(TenantContact, UUID(row["id"]))
             self.assertEqual(str(contact.user_id), profile["primary_user_id"])
@@ -73,7 +73,7 @@ class TenantProfileTests(unittest.TestCase):
         self.assertEqual(invited.status_code, 200, invited.text)
         row = self.client.get(self.base + "/contacts").json()[0]
         with self.session_factory.begin() as db:
-            from beework.models.tenant_contacts import TenantContact
+            from zhideck.models.tenant_contacts import TenantContact
 
             # Simulate a mixed binding persisted by the previous implementation.
             contact = db.get(TenantContact, UUID(row["id"]))
@@ -128,7 +128,7 @@ class TenantProfileTests(unittest.TestCase):
         self.assertEqual(extended.status_code, 200, extended.text)
         self.assertEqual(self.client.get(self.base + "/subscription").json()["renews_at"][:10], expected)
         with self.session_factory() as db:
-            from beework.models.plans import TenantSubscription
+            from zhideck.models.plans import TenantSubscription
 
             subscription = db.scalar(select(TenantSubscription).where(TenantSubscription.tenant_id == self.target_id, TenantSubscription.is_current.is_(True)))
             self.assertEqual(subscription.renews_at.date().isoformat(), expected)
@@ -208,7 +208,7 @@ class TenantProfileTests(unittest.TestCase):
     def test_overview_expiry_risk_and_operation_history_are_scoped(self):
         from datetime import date
 
-        from beework.models.portal_seats import PortalSeatAssignment
+        from zhideck.models.portal_seats import PortalSeatAssignment
 
         self.ready()
         with self.session_factory.begin() as db:
@@ -285,7 +285,7 @@ class TenantProfileTests(unittest.TestCase):
             self.assertIsNotNone(db.get(User, finance_id))
 
     def test_security_contact_is_resolved_as_approver(self):
-        from beework.approvals import resolve_approvers
+        from zhideck.approvals import resolve_approvers
 
         self.ready()
         second = self.add_admin()
@@ -307,7 +307,7 @@ class TenantProfileTests(unittest.TestCase):
         body = usage.json()
         for field in ("plan_name", "points_used", "seats_used", "projected_points", "history", "by_assistant", "budget", "environment_count"):
             self.assertIn(field, body)
-        from beework.api.usage import HISTORY_MONTHS
+        from zhideck.api.usage import HISTORY_MONTHS
 
         self.assertEqual(len(body["history"]), HISTORY_MONTHS)  # the 6-month trend the page renders
         self.assertEqual(self.client.get("/api/v1/members", headers=headers).status_code, 403)
@@ -369,10 +369,10 @@ class TenantProfileTests(unittest.TestCase):
     def test_development_bootstrap_initializes_stable_primary_identity(self):
         from unittest.mock import patch
 
-        from beework.bootstrap import bootstrap_development_tenant
-        from beework.config import settings
+        from zhideck.bootstrap import bootstrap_development_tenant
+        from zhideck.config import settings
 
-        with patch("beework.bootstrap.SessionLocal", self.session_factory), patch.object(settings, "environment", "development"), patch.object(settings, "bootstrap_tenant_slug", "bootstrap-profile"):
+        with patch("zhideck.bootstrap.SessionLocal", self.session_factory), patch.object(settings, "environment", "development"), patch.object(settings, "bootstrap_tenant_slug", "bootstrap-profile"):
             bootstrap_development_tenant()
             bootstrap_development_tenant()
         with self.session_factory() as db:
@@ -416,7 +416,7 @@ class TenantProfileTests(unittest.TestCase):
     def assert_primary_invitation_blocked_after_lifecycle(self, actions):
         from unittest.mock import patch
 
-        from beework.config import settings
+        from zhideck.config import settings
 
         profile = self.ready()
         invited = self.client.post(self.base + "/primary-admin/invitation", json={"email": "lifecycle-primary@example.com", "name": "Primary", "row_version": profile["row_version"]}, headers=self.csrf_headers())
@@ -616,8 +616,8 @@ class TenantProfileTests(unittest.TestCase):
     def test_acceptance_reloads_invitation_revoked_after_it_was_read(self):
         from fastapi import HTTPException, Request, Response
 
-        from beework.api.members import accept_member_invitation
-        from beework.schemas import AcceptMemberInvitationRequest
+        from zhideck.api.members import accept_member_invitation
+        from zhideck.schemas import AcceptMemberInvitationRequest
 
         profile = self.ready()
         second = self.add_admin()
@@ -675,9 +675,9 @@ class TenantProfileConcurrencyTests(unittest.TestCase):
             transaction.rollback()
 
     def test_concurrent_transfers_accept_exactly_one_version(self):
-        from beework.api.tenant_profiles import transfer_primary
-        from beework.errors import ApiError
-        from beework.schemas.tenant_profile import PrimaryTransfer
+        from zhideck.api.tenant_profiles import transfer_primary
+        from zhideck.errors import ApiError
+        from zhideck.schemas.tenant_profile import PrimaryTransfer
 
         engine = create_engine(os.environ["TEST_DATABASE_URL"])
         self.addCleanup(engine.dispose)

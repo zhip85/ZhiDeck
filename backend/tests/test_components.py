@@ -8,12 +8,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 import test_channels
-from beework import component_service
-from beework.component_schema import SchemaError, parse_component_schema, validate_component_payload
-from beework.main import app
-from beework.models import User
-from beework.models.components import TenantComponent, WidgetTemplate
-from beework.security import hash_password
+from zhideck import component_service
+from zhideck.component_schema import SchemaError, parse_component_schema, validate_component_payload
+from zhideck.main import app
+from zhideck.models import User
+from zhideck.models.components import TenantComponent, WidgetTemplate
+from zhideck.security import hash_password
 
 SCHEMA = '{"name":"string","price?":"number","tags":"string[]","action":"{ label: string; url: string }"}'
 SAMPLE = '{"name":"耳机","tags":["新品"],"action":{"label":"买","url":"https://x.example.com"}}'

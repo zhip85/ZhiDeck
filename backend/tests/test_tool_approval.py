@@ -8,16 +8,16 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import beework.api  # noqa: F401
-import beework.schemas  # noqa: F401
-from beework.approvals import apply_approved, decide, ensure_policies
-from beework.models import Base, Membership, Organization, Tenant, User
-from beework.models.approvals import ApprovalRequest
-from beework.models.assistants import Assistant
-from beework.models.capability_registry import CapabilityEntry
-from beework.models.conversations import Conversation, Message
-from beework.models.tools import ToolInvocation
-from beework.tools.executor import (
+import zhideck.api  # noqa: F401
+import zhideck.schemas  # noqa: F401
+from zhideck.approvals import apply_approved, decide, ensure_policies
+from zhideck.models import Base, Membership, Organization, Tenant, User
+from zhideck.models.approvals import ApprovalRequest
+from zhideck.models.assistants import Assistant
+from zhideck.models.capability_registry import CapabilityEntry
+from zhideck.models.conversations import Conversation, Message
+from zhideck.models.tools import ToolInvocation
+from zhideck.tools.executor import (
     PROVIDERS,
     ToolConfirmationRequired,
     ToolContext,
@@ -230,7 +230,7 @@ class ToolApprovalTests(unittest.TestCase):
         request.status, request.apply_status = "approved", "pending"
         self.db.commit()
 
-        with patch("beework.conversations.append_message", side_effect=RuntimeError("feedback write failed")) as append:
+        with patch("zhideck.conversations.append_message", side_effect=RuntimeError("feedback write failed")) as append:
             apply_approved(self.db, {"approval_id": str(request_id)})
             self.db.commit()
 
@@ -241,7 +241,7 @@ class ToolApprovalTests(unittest.TestCase):
         self.assertEqual(self.db.get(ApprovalRequest, request_id).apply_status, "succeeded")
 
     def test_hitl_approval_withdrawal_appends_cancelled_message_to_conversation(self) -> None:
-        from beework.approvals import _withdraw
+        from zhideck.approvals import _withdraw
 
         self.entry("refund", "always", writes=True)
         ctx = self.ctx(conversation_id=self.conversation.id)

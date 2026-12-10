@@ -10,10 +10,10 @@ import httpx
 from sqlalchemy import select
 
 import test_flow_connections as base
-from beework import flow_connection_service as svc
-from beework.models.capability_registry import CapabilityEntry
-from beework.models.flow_connections import DifyConversation, FlowConnection
-from beework.tools.executor import ToolContext, invoke_tool
+from zhideck import flow_connection_service as svc
+from zhideck.models.capability_registry import CapabilityEntry
+from zhideck.models.flow_connections import DifyConversation, FlowConnection
+from zhideck.tools.executor import ToolContext, invoke_tool
 
 FORM = [
     {"text-input": {"label": "订单号", "variable": "order_no", "required": True, "max_length": 32}},

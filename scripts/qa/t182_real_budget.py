@@ -5,13 +5,13 @@ import multiprocessing
 import time
 from uuid import UUID
 
-import beework.main  # noqa: F401 - supported application initialization order
-from beework import intent_service
-from beework.db import SessionLocal
-from beework.evaluations import default_route_classifier
-from beework.models.assistants import Assistant
-from beework.models.evaluations import Evaluation
-from beework.runtime.dsl import dsl_from_draft
+import zhideck.main  # noqa: F401 - supported application initialization order
+from zhideck import intent_service
+from zhideck.db import SessionLocal
+from zhideck.evaluations import default_route_classifier
+from zhideck.models.assistants import Assistant
+from zhideck.models.evaluations import Evaluation
+from zhideck.runtime.dsl import dsl_from_draft
 from t182_timing import burn
 
 

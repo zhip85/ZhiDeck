@@ -5,12 +5,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 import test_assistants  # noqa: F401 -- initialize the shared application before portal fixtures
-from beework import portal_agent_settings as service
-from beework.api.portal_chat import _default_agent
-from beework.models import AuditEvent, Membership
-from beework.models.assistants import Assistant
-from beework.models.portal import PortalSettings
 from test_portal_chat import PortalChatTests
+from zhideck import portal_agent_settings as service
+from zhideck.api.portal_chat import _default_agent
+from zhideck.models import AuditEvent, Membership
+from zhideck.models.assistants import Assistant
+from zhideck.models.portal import PortalSettings
 
 
 class PortalSettingsConsolidationTests(PortalChatTests):

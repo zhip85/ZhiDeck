@@ -8,8 +8,8 @@ from unittest import mock
 
 import httpx
 
-from beework.config import settings
-from beework.governance.detectors import (
+from zhideck.config import settings
+from zhideck.governance.detectors import (
     REGISTRY,
     DetectorUnavailable,
     KeywordDetector,
@@ -17,7 +17,7 @@ from beework.governance.detectors import (
     PresidioDetector,
     RegexDetector,
 )
-from beework.governance.pii_engine import (
+from zhideck.governance.pii_engine import (
     DEFAULT_BLOCK_MESSAGE,
     JUDGE_PLACEHOLDER,
     PolicyRule,
@@ -25,7 +25,7 @@ from beework.governance.pii_engine import (
     redact_for_logs,
     scan,
 )
-from beework.pii import make_redactor
+from zhideck.pii import make_redactor
 
 ID_NUMBER = "110101199003074518"
 

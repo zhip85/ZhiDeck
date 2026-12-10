@@ -10,11 +10,11 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.config import settings
-from beework.models import Base, Tenant
-from beework.models.tools import ToolInvocation
-from beework.tools import executor
-from beework.tools.executor import (
+from zhideck.config import settings
+from zhideck.models import Base, Tenant
+from zhideck.models.tools import ToolInvocation
+from zhideck.tools import executor
+from zhideck.tools.executor import (
     PROVIDERS,
     ToolConfirmationRequired,
     ToolContext,
@@ -23,8 +23,8 @@ from beework.tools.executor import (
     ToolSpec,
     invoke_tool,
 )
-from beework.tools.http import ToolHttpError, safe_request
-from beework.tools.schema import validate
+from zhideck.tools.http import ToolHttpError, safe_request
+from zhideck.tools.schema import validate
 
 PUBLIC = "93.184.216.34"
 SECRET = "sk-live-SENTINEL-0123456789"
@@ -360,7 +360,7 @@ class ExecutorTests(unittest.TestCase):
     # -- credentials and failures ----------------------------------------------------
 
     def test_failures_come_back_as_results_and_never_carry_credentials(self) -> None:
-        with self.assertLogs("beework.tools.executor", level=logging.WARNING) as logs:
+        with self.assertLogs("zhideck.tools.executor", level=logging.WARNING) as logs:
             boom = invoke_tool(self.db, self.ctx(), "api:boom", {})
         self.assertEqual((boom.status, boom.code, boom.content), ("error", "tool.failed", "工具执行失败"))
         down = invoke_tool(self.db, self.ctx(), "api:down", {})

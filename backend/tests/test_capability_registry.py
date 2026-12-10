@@ -7,15 +7,15 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_assistants
-from beework import capability_registry as registry
-from beework.knowledge import ContentStats
-from beework.models import AuditEvent, Organization
-from beework.models.assistants import Assistant, AssistantVersion
-from beework.models.capabilities import ApiPlugin, Capability, McpConnection, Skill
-from beework.models.capability_registry import CapabilityEntry
-from beework.models.flow_connections import FlowConnection
-from beework.models.knowledge import KnowledgeBase
-from beework.runtime.dsl import AssistantDSLv1
+from zhideck import capability_registry as registry
+from zhideck.knowledge import ContentStats
+from zhideck.models import AuditEvent, Organization
+from zhideck.models.assistants import Assistant, AssistantVersion
+from zhideck.models.capabilities import ApiPlugin, Capability, McpConnection, Skill
+from zhideck.models.capability_registry import CapabilityEntry
+from zhideck.models.flow_connections import FlowConnection
+from zhideck.models.knowledge import KnowledgeBase
+from zhideck.runtime.dsl import AssistantDSLv1
 
 SEARCH = {"name": "search_policy", "description": "Search the refund policy", "input_schema": {"type": "object", "properties": {"q": {"type": "string"}}}, "read_only": True}
 CREATE = {"name": "create_ticket", "description": "Open a support ticket", "input_schema": {"type": "object"}, "read_only": False}
@@ -92,7 +92,7 @@ class RegistryTests(test_assistants.AssistantTests):
 
     def indexed(self):
         """Knowledge bases count as indexed (the content providers are real tables this test does not fill)."""
-        patcher = mock.patch("beework.knowledge_mounts.content_stats", lambda db, kb: ContentStats(documents=1, faqs=0, indexed_documents=1, processing_documents=0, published_faqs=0))
+        patcher = mock.patch("zhideck.knowledge_mounts.content_stats", lambda db, kb: ContentStats(documents=1, faqs=0, indexed_documents=1, processing_documents=0, published_faqs=0))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -192,7 +192,7 @@ class RegistryTests(test_assistants.AssistantTests):
     def test_a_deleted_source_removes_its_entries(self) -> None:
         mcp, kb = self.make_mcp(), self.make_kb()
         with self.session_factory.begin() as db:
-            from beework.models import utc_now
+            from zhideck.models import utc_now
 
             db.get(Capability, mcp).deleted_at = utc_now()
             db.get(KnowledgeBase, kb).deleted_at = utc_now()

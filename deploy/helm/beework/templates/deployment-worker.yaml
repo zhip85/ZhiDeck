@@ -37,7 +37,7 @@ spec:
         - name: worker
           image: {{ include "beework.image" (dict "image" .Values.images.worker "root" .) }}
           imagePullPolicy: {{ .Values.images.worker.pullPolicy }}
-          command: ["python", "-m", "beework.worker"]
+          command: ["python", "-m", "zhideck.worker"]
           ports:
             - name: metrics
               containerPort: {{ .Values.service.worker.metricsPort }}

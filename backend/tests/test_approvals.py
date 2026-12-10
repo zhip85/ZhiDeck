@@ -8,12 +8,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import approvals
-from beework.approvals import ApplyContext, approval_action, submit_change
-from beework.db import get_db
-from beework.errors import ApiError
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from zhideck import approvals
+from zhideck.approvals import ApplyContext, approval_action, submit_change
+from zhideck.db import get_db
+from zhideck.errors import ApiError
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -23,11 +24,10 @@ from beework.models import (
     User,
     utc_now,
 )
-from beework.models.approvals import ApprovalRequest
-from beework.models.jobs import Job
-from beework.security import hash_password
-from beework.worker.runner import run_once
-from isolation import disable_external_integrations, stub_public_dns
+from zhideck.models.approvals import ApprovalRequest
+from zhideck.models.jobs import Job
+from zhideck.security import hash_password
+from zhideck.worker.runner import run_once
 
 PASSWORD = "correct horse battery"
 APPLIED: list[dict] = []
@@ -376,7 +376,7 @@ class ApprovalTests(unittest.TestCase):
     def test_sweep_job_is_scheduled(self) -> None:
         from datetime import UTC, datetime
 
-        from beework.worker.scheduler import enqueue_scheduled_jobs
+        from zhideck.worker.scheduler import enqueue_scheduled_jobs
 
         with self.session_factory.begin() as db:
             enqueue_scheduled_jobs(db, now=datetime(2026, 11, 4, 10, 7, tzinfo=UTC))

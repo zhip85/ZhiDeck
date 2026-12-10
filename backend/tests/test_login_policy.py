@@ -7,13 +7,13 @@ from datetime import UTC, datetime, timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from beework import login_policy, totp
-from beework.errors import ApiError
-from beework.main import app
-from beework.models import AuditEvent, AuthSession, User
-from beework.models.login_policy import MfaRecoveryCode, UserMfa
-from beework.models.webhooks import DomainEvent
 from test_webhooks import PASSWORD, Base_
+from zhideck import login_policy, totp
+from zhideck.errors import ApiError
+from zhideck.main import app
+from zhideck.models import AuditEvent, AuthSession, User
+from zhideck.models.login_policy import MfaRecoveryCode, UserMfa
+from zhideck.models.webhooks import DomainEvent
 
 OFFICE = "203.0.113.9"
 ELSEWHERE = "198.51.100.7"
@@ -312,7 +312,7 @@ class RestrictionTests(PolicyBase):
         self.assertEqual(self.client.get("/api/v1/auth/me", headers=self.headers("viewer")).json()["restriction"], "mfa_enroll")
 
     def test_a_person_in_two_tenants_follows_the_stricter_one(self) -> None:
-        from beework.models import Membership
+        from zhideck.models import Membership
 
         self.assertEqual(self.put(self.headers(), mfa_mode="all").status_code, 200)
         with self.session_factory.begin() as db:  # the viewer of the other tenant is also a viewer of "mine"

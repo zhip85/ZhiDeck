@@ -15,9 +15,10 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -28,25 +29,24 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.assistants import Assistant
-from beework.models.jobs import Job, RunEvent
-from beework.models.runtime import Run
-from beework.runtime import compiler
-from beework.runtime.compiler import (
+from zhideck.models.assistants import Assistant
+from zhideck.models.jobs import Job, RunEvent
+from zhideck.models.runtime import Run
+from zhideck.runtime import compiler
+from zhideck.runtime.compiler import (
     STAGE_ORDER,
     RuntimeDeps,
     StageClock,
     compile_assistant,
     register_stage,
 )
-from beework.runtime.dsl import AssistantDSLv1, KnowledgeBaseRef, dsl_from_draft
-from beework.runtime.errors import RuntimeFailure
-from beework.runtime.executor import execute_run
-from beework.runtime.llm import build_chat_model
-from beework.runtime.retrieval import RetrievalResult, RetrievedChunk, StubRetriever
-from beework.security import hash_password
-from beework.worker.queue import claim_jobs, execute_job
-from isolation import disable_external_integrations, stub_public_dns
+from zhideck.runtime.dsl import AssistantDSLv1, KnowledgeBaseRef, dsl_from_draft
+from zhideck.runtime.errors import RuntimeFailure
+from zhideck.runtime.executor import execute_run
+from zhideck.runtime.llm import build_chat_model
+from zhideck.runtime.retrieval import RetrievalResult, RetrievedChunk, StubRetriever
+from zhideck.security import hash_password
+from zhideck.worker.queue import claim_jobs, execute_job
 
 PASSWORD = "correct horse battery"
 
@@ -433,7 +433,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len(self.events(run_id)), before)
 
     def test_worker_job_runs_the_registered_handler(self) -> None:
-        from beework.runtime import jobs  # noqa: F401  registers runtime.execute
+        from zhideck.runtime import jobs  # noqa: F401  registers runtime.execute
 
         headers = self.login("admin@example.com")
         run_id = self.start_run(headers).json()["run_id"]
@@ -488,7 +488,7 @@ class RuntimeTests(unittest.TestCase):
         with self.session_factory.begin() as db:
             run = db.get(Run, UUID(run_id))
             run.config = {**run.config, "limits": {"timeout_seconds": 5, "max_tokens": 64, "max_input_chars": 100}}
-        from beework.runtime import executor
+        from zhideck.runtime import executor
 
         real_monotonic = time.monotonic
         clock = {"offset": 0.0}
@@ -620,7 +620,7 @@ class RuntimeTests(unittest.TestCase):
     def test_oc_config_defaults_bounds_and_unknown_keys(self) -> None:
         from pydantic import ValidationError
 
-        from beework.runtime.oc import OCConfig
+        from zhideck.runtime.oc import OCConfig
 
         config = OCConfig()
         self.assertEqual(config.oc_schema_version, 1)

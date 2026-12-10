@@ -10,10 +10,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import test_capability_registry
-from beework.models import Base, Tenant
-from beework.models.tools import ToolInvocation
-from beework.tools import policy as policy_mod
-from beework.tools.executor import (
+from zhideck.models import Base, Tenant
+from zhideck.models.tools import ToolInvocation
+from zhideck.tools import policy as policy_mod
+from zhideck.tools.executor import (
     PROVIDERS,
     ToolContext,
     ToolError,
@@ -21,8 +21,8 @@ from beework.tools.executor import (
     ToolSpec,
     invoke_tool,
 )
-from beework.tools.http import CALL_TIMEOUT, ToolHttpError
-from beework.tools.policy import Breaker, BreakerConfig, MemoryBreaker, Policy
+from zhideck.tools.http import CALL_TIMEOUT, ToolHttpError
+from zhideck.tools.policy import Breaker, BreakerConfig, MemoryBreaker, Policy
 
 SECRET = "sk-SENTINEL-policy-0123456789"
 
@@ -219,7 +219,7 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(self.provider.calls, 1)  # "retry nothing" is not "use the default categories"
 
     def test_a_probe_that_hits_a_provider_bug_or_a_cancel_gives_the_slot_back(self) -> None:
-        with mock.patch("beework.notifications.notify"):
+        with mock.patch("zhideck.notifications.notify"):
             self.trip()
         self.clock.now += 31
         self.provider.script = [RuntimeError("bug")]
@@ -227,7 +227,7 @@ class PolicyTests(unittest.TestCase):
         self.provider.script = ["ok"]
         self.assertEqual(self.call().status, "ok")  # the next call may probe at once, not 30 s later
         self.provider.script = [transient()]
-        with mock.patch("beework.notifications.notify"):
+        with mock.patch("zhideck.notifications.notify"):
             self.trip()
         self.clock.now += 31
 
@@ -261,7 +261,7 @@ class PolicyTests(unittest.TestCase):
             self.call()
 
     def test_consecutive_transient_failures_open_the_circuit_then_a_probe_closes_it(self) -> None:
-        with mock.patch("beework.notifications.notify") as notify:
+        with mock.patch("zhideck.notifications.notify") as notify:
             self.trip()
             self.assertEqual(notify.call_count, 1)  # told once, when it opened
             calls_before = self.provider.calls
@@ -277,7 +277,7 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(self.call().status, "error")  # a single failure does not reopen it
 
     def test_a_failed_probe_reopens_the_circuit_and_a_definite_error_does_not_count(self) -> None:
-        with mock.patch("beework.notifications.notify"):
+        with mock.patch("zhideck.notifications.notify"):
             self.trip()
             self.clock.now += 31
             self.call()  # the probe fails
@@ -295,7 +295,7 @@ class PolicyTests(unittest.TestCase):
             self.call()
             self.clock.now += 500  # beyond the observation window
         self.assertEqual(self.call().code, "tool.timeout")  # never opened
-        with mock.patch("beework.notifications.notify"):
+        with mock.patch("zhideck.notifications.notify"):
             self.trip(5)
         self.provider.script = ["ok"]
         self.assertEqual(self.call("connection:flow").status, "ok")  # another tool is unaffected
@@ -341,7 +341,7 @@ class CategoryTests(unittest.TestCase):
         self.assertIsNone(category(ToolError("tool.invalid_arguments", "x")))
 
     def test_retry_after_reads_seconds_and_ignores_anything_else(self) -> None:
-        from beework.tools.http import retry_after_of
+        from zhideck.tools.http import retry_after_of
 
         self.assertEqual(retry_after_of({"Retry-After": "7"}), 7.0)
         self.assertEqual(retry_after_of({"retry-after": "500"}), 60.0)

@@ -12,18 +12,18 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 
 import test_open_api
-from beework import conversations as conversation_service
-from beework import entitlements, file_store, malware, object_store
-from beework.config import settings
-from beework.errors import ApiError
-from beework.models import AuditEvent, Membership, Organization, Tenant, User
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, EndUser, TenantCompliancePolicy
-from beework.models.jobs import RunEvent
-from beework.models.portal_attachments import PortalAttachment
-from beework.models.portal_seats import PortalSeatAssignment
-from beework.models.runtime import Run
-from beework.security import hash_password
+from zhideck import conversations as conversation_service
+from zhideck import entitlements, file_store, malware, object_store
+from zhideck.config import settings
+from zhideck.errors import ApiError
+from zhideck.models import AuditEvent, Membership, Organization, Tenant, User
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation, EndUser, TenantCompliancePolicy
+from zhideck.models.jobs import RunEvent
+from zhideck.models.portal_attachments import PortalAttachment
+from zhideck.models.portal_seats import PortalSeatAssignment
+from zhideck.models.runtime import Run
+from zhideck.security import hash_password
 
 PASSWORD = test_open_api.PASSWORD
 SETTINGS = ("portal_name", "input_placeholder", "default_audience", "answer_style", "nav_search", "nav_projects", "nav_app_library",
@@ -88,7 +88,7 @@ class PortalChatTests(test_open_api.OpenApiTests):
         self.assertEqual(self.client.put("/api/v1/portal/settings", json=body, headers=admin).status_code, 200)
 
     def set_app(self, **values) -> None:
-        from beework.models.portal import PortalApp
+        from zhideck.models.portal import PortalApp
 
         with self.session_factory.begin() as db:
             app = db.get(PortalApp, UUID(self.app_id))
@@ -101,7 +101,7 @@ class PortalChatTests(test_open_api.OpenApiTests):
         )
 
     def clean_scanner(self):
-        return mock.patch("beework.portal_attachments.malware.scan", return_value=malware.ScanResult("clean"))
+        return mock.patch("zhideck.portal_attachments.malware.scan", return_value=malware.ScanResult("clean"))
 
     # -- the real runtime ---------------------------------------------------------------------------
 
@@ -178,7 +178,7 @@ class PortalChatTests(test_open_api.OpenApiTests):
 
     def freeze_questions(self, items, *, shown: bool = True) -> None:
         """Set the questions on the agent's draft and publish it again, so the live version carries them."""
-        from beework.models.assistants import Assistant
+        from zhideck.models.assistants import Assistant
 
         with self.session_factory.begin() as db:
             assistant = db.get(Assistant, UUID(self.assistant_id))
@@ -262,7 +262,7 @@ class PortalChatTests(test_open_api.OpenApiTests):
         missing_decision = self.client.post(f"/api/v1/portal/me/chat/{run_id}/confirm", json={}, headers=headers)
         self.assertEqual(missing_decision.status_code, 422)
         # This test seeds the pending state without a checkpoint. The real worker resume is covered by AgentRuntimeTests.
-        with mock.patch("beework.run_confirmation.enqueue") as enqueue_resume:
+        with mock.patch("zhideck.run_confirmation.enqueue") as enqueue_resume:
             approved = self.client.post(
                 f"/api/v1/portal/me/chat/{run_id}/confirm", json={"approved": True, "confirmation_seq": 0}, headers=headers,
             )
@@ -320,7 +320,7 @@ class PortalChatTests(test_open_api.OpenApiTests):
     def test_usage_counts_the_portal_source(self) -> None:
         self.send(self.emp())
         with self.session_factory() as db:
-            from beework.usage import month_conversations
+            from zhideck.usage import month_conversations
 
             self.assertEqual(month_conversations(db, self.ids["tenant"]), 1)  # portal is billable, unlike debug / test
 
@@ -392,17 +392,17 @@ class PortalChatTests(test_open_api.OpenApiTests):
             uploaded = self.upload_attachment(headers)
         self.assertEqual(uploaded.status_code, 201, uploaded.text)
         with mock.patch(
-            "beework.portal_attachments.malware.scan", return_value=malware.ScanResult("infected"),
+            "zhideck.portal_attachments.malware.scan", return_value=malware.ScanResult("infected"),
         ):
             infected = self.upload_attachment(headers, "infected.txt", b"malware")
         self.assertEqual((infected.status_code, infected.json()["code"]), (422, "portal.attachment_scan_rejected"))
         with mock.patch(
-            "beework.portal_attachments.malware.scan", return_value=malware.ScanResult("skipped"),
+            "zhideck.portal_attachments.malware.scan", return_value=malware.ScanResult("skipped"),
         ):
             unscanned = self.upload_attachment(headers, "unscanned.txt", b"not scanned")
         self.assertEqual((unscanned.status_code, unscanned.json()["code"]), (503, "portal.attachment_scan_unavailable"))
         with self.clean_scanner(), mock.patch(
-            "beework.portal_attachments.file_store.save", side_effect=object_store.ObjectStoreError("unavailable"),
+            "zhideck.portal_attachments.file_store.save", side_effect=object_store.ObjectStoreError("unavailable"),
         ):
             unavailable = self.upload_attachment(headers, "storage.txt", b"storage failure")
         self.assertEqual((unavailable.status_code, unavailable.json()["code"]), (503, "portal.attachment_storage_unavailable"))
@@ -516,12 +516,12 @@ class PortalChatTests(test_open_api.OpenApiTests):
             self.assertEqual(audit.details["attachments"], "1")
 
     def test_docx_extraction_caps_actual_xml_size_not_only_zip_metadata(self) -> None:
-        from beework.portal_attachments import extract_text
+        from zhideck.portal_attachments import extract_text
 
         xml = b"<document>" + b"<empty/>" * 10 + b"</document>"
         with (
-            mock.patch("beework.portal_attachments.MAX_FILE_BYTES", 32),
-            mock.patch("beework.portal_attachments.zipfile.ZipFile") as zip_file,
+            mock.patch("zhideck.portal_attachments.MAX_FILE_BYTES", 32),
+            mock.patch("zhideck.portal_attachments.zipfile.ZipFile") as zip_file,
         ):
             archive = zip_file.return_value.__enter__.return_value
             archive.getinfo.return_value.file_size = 1
@@ -741,7 +741,7 @@ class PortalChatTests(test_open_api.OpenApiTests):
     def test_conversation_continuation_must_use_the_same_app(self) -> None:
         conversation = self.send(self.emp()).json()["conversation_id"]
         with self.session_factory.begin() as db:
-            from beework.models.portal import PortalApp
+            from zhideck.models.portal import PortalApp
 
             other = PortalApp(tenant_id=self.ids["tenant"], source_type="agent", source_id=UUID(self.assistant_id), name="Other", status="listed")
             db.add(other)

@@ -6,11 +6,11 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_versions
-from beework.approvals import ensure_policies
-from beework.models import AuditEvent, Membership, Organization, User
-from beework.models.glossary import Industry, IndustryGlossary, PlatformTerm
-from beework.models.tenant_glossary import TenantGlossarySettings, TenantTerm
-from beework.security import hash_password
+from zhideck.approvals import ensure_policies
+from zhideck.models import AuditEvent, Membership, Organization, User
+from zhideck.models.glossary import Industry, IndustryGlossary, PlatformTerm
+from zhideck.models.tenant_glossary import TenantGlossarySettings, TenantTerm
+from zhideck.security import hash_password
 
 URL = "/api/v1/tenant/glossary"
 
@@ -223,7 +223,7 @@ class TenantGlossaryTests(test_versions.VersionTests):
     # -- platform changes flow down -------------------------------------------------
 
     def test_deleting_a_platform_term_turns_overrides_into_own_terms_and_drops_markers(self) -> None:
-        from beework import glossary as service
+        from zhideck import glossary as service
 
         self.select("retail")
         sku, gmv = self.items()["SKU"]["key"], self.items()["GMV"]["key"]
@@ -240,7 +240,7 @@ class TenantGlossaryTests(test_versions.VersionTests):
 
     def test_deleting_a_glossary_removes_it_from_the_selection(self) -> None:
         self.select("retail", "insurance")
-        from beework import glossary as service
+        from zhideck import glossary as service
 
         with self.session_factory.begin() as db:
             for hook in service.PLATFORM_GLOSSARY_DELETE_HOOKS:
@@ -436,8 +436,8 @@ class TenantGlossaryTests(test_versions.VersionTests):
         self.assertEqual(self.save_oc_glossary({"industry_ids": [self.glossary["retail"], self.glossary["insurance"], "00000000-0000-0000-0000-000000000009"]}).status_code, 422)
 
     def test_the_runtime_dictionary_follows_the_choice(self) -> None:
-        from beework.governance.glossary_runtime import dictionary
-        from beework.runtime.oc import GlossaryConfig
+        from zhideck.governance.glossary_runtime import dictionary
+        from zhideck.runtime.oc import GlossaryConfig
 
         self.select("retail", "insurance")
         with self.session_factory() as db:

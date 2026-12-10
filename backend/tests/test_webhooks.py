@@ -15,15 +15,15 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
 import test_channels
-from beework import events, webhooks
-from beework.db import get_db
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
-from beework.models.jobs import Job
-from beework.models.notifications import InAppNotification
-from beework.models.webhooks import DomainEvent, WebhookDelivery, WebhookEndpoint
-from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
+from zhideck import events, webhooks
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, User
+from zhideck.models.jobs import Job
+from zhideck.models.notifications import InAppNotification
+from zhideck.models.webhooks import DomainEvent, WebhookDelivery, WebhookEndpoint
+from zhideck.security import hash_password
 
 PASSWORD = "correct horse battery"
 PUBLIC = lambda _host: ["93.184.216.34"]  # noqa: E731
@@ -458,7 +458,7 @@ class EmittedEventTests(test_channels.ChannelBase):
     """The events the platform emits, from the real code paths that cause them (PRD 5.8)."""
 
     def require_approval(self) -> None:
-        from beework.approvals import ensure_policies
+        from zhideck.approvals import ensure_policies
 
         with self.session_factory.begin() as db:
             ensure_policies(db, self.ids["tenant"])["channel"].enabled = True
@@ -494,8 +494,8 @@ class EmittedEventTests(test_channels.ChannelBase):
         chat = self.chat(key, "我的手机号是 13800138000，请帮我查订单")
         self.assertEqual(chat.status_code, 200, chat.text)
         conversation_id = chat.json()["conversation_id"]
-        from beework.conversations import end_conversation
-        from beework.models.conversations import Conversation
+        from zhideck.conversations import end_conversation
+        from zhideck.models.conversations import Conversation
 
         with self.session_factory.begin() as db:
             end_conversation(db, db.get(Conversation, UUID(conversation_id)), datetime.now(UTC))

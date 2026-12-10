@@ -51,7 +51,7 @@ const script = window.document.createElement('script')
 script.setAttribute('data-site-key', 'bw_site_test')
 script.setAttribute('data-api-base', 'http://api.test')
 Object.defineProperty(window.document, 'currentScript', { value: script, configurable: true })
-window.eval(await readFile(resolve('backend/src/beework/static/widget.js'), 'utf8'))
+window.eval(await readFile(resolve('backend/src/zhideck/static/widget.js'), 'utf8'))
 
 const root = window.document.querySelector('[data-beework-widget]').shadowRoot
 const until = async (predicate, label) => { for (let i = 0; i < 100; i += 1) { if (predicate()) return; await new Promise((r) => setTimeout(r, 20)) } assert.fail(label) }

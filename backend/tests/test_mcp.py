@@ -10,19 +10,19 @@ import httpx
 from sqlalchemy import select
 
 import test_assistants
-from beework import capability_service as svc
-from beework.approvals import ensure_policies
-from beework.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS
-from beework.config import settings
-from beework.models import AuditEvent, Membership, Tenant, User
-from beework.models.approvals import ApprovalRequest
-from beework.models.capabilities import Capability, McpConnection
-from beework.models.notifications import InAppNotification
-from beework.models.tools import ToolInvocation
-from beework.tools import mcp_client
-from beework.tools.executor import PROVIDERS, ToolConfirmationRequired, ToolContext, invoke_tool
-from beework.tools.mcp_client import McpClient, McpError
-from beework.worker.runner import run_once
+from zhideck import capability_service as svc
+from zhideck.approvals import ensure_policies
+from zhideck.capabilities import CANDIDATE_LISTERS, MOUNT_RESOLVERS
+from zhideck.config import settings
+from zhideck.models import AuditEvent, Membership, Tenant, User
+from zhideck.models.approvals import ApprovalRequest
+from zhideck.models.capabilities import Capability, McpConnection
+from zhideck.models.notifications import InAppNotification
+from zhideck.models.tools import ToolInvocation
+from zhideck.tools import mcp_client
+from zhideck.tools.executor import PROVIDERS, ToolConfirmationRequired, ToolContext, invoke_tool
+from zhideck.tools.mcp_client import McpClient, McpError
+from zhideck.worker.runner import run_once
 
 PUBLIC = "93.184.216.34"
 SECRET = "tok-SENTINEL-987654321"
@@ -327,7 +327,7 @@ class McpTests(test_assistants.AssistantTests):
         self.assertEqual((retried["capability"]["status"], retried["capability"]["approval_warning"]), ("available", None))
 
     def test_a_plan_without_the_mcp_entitlement_is_locked(self) -> None:
-        from beework.models.plans import TenantSubscription
+        from zhideck.models.plans import TenantSubscription
 
         with self.session_factory.begin() as db:
             db.get(Tenant, UUID(self.ids["tenant"])).plan = "standard"
@@ -406,7 +406,7 @@ class McpTests(test_assistants.AssistantTests):
         return {"name": "Local docs", "description": "stdio", "transport": "stdio", "command": "/nonexistent/mcp-server", "args": ["--flag"], **extra}
 
     def test_only_a_platform_admin_can_configure_a_stdio_command(self) -> None:
-        from beework.models.capabilities import Capability
+        from zhideck.models.capabilities import Capability
 
         settings.mcp_stdio_enabled = True
         self.addCleanup(setattr, settings, "mcp_stdio_enabled", False)
@@ -599,8 +599,8 @@ class McpTests(test_assistants.AssistantTests):
         self.assertEqual(self.server.requests, [])
 
     def test_the_job_is_scheduled_every_five_minutes(self) -> None:
-        from beework.models.jobs import Job
-        from beework.worker.scheduler import enqueue_scheduled_jobs
+        from zhideck.models.jobs import Job
+        from zhideck.worker.scheduler import enqueue_scheduled_jobs
 
         with self.session_factory.begin() as db:
             enqueue_scheduled_jobs(db, now=datetime(2026, 11, 12, 10, 7, tzinfo=UTC))

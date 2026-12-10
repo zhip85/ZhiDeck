@@ -29,4 +29,4 @@ USER 101
 
 EXPOSE 8000
 
-CMD ["uvicorn", "beework.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "zhideck.main:app", "--host", "0.0.0.0", "--port", "8000"]

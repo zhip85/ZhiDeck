@@ -2,7 +2,7 @@
 
 import unittest
 
-from beework.governance.inheritance import Rule, Switches, effective_count, effective_rules
+from zhideck.governance.inheritance import Rule, Switches, effective_count, effective_rules
 
 
 def platform(rule_id: str, *, enforced: bool = False, enabled: bool = True, **fields) -> Rule:

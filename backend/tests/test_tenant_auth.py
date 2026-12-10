@@ -10,13 +10,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework.audit_maintenance import prune_expired_audit_events, verify_audit_chain
-from beework.auth import ACCESS_COOKIE
-from beework.config import Settings, settings
-from beework.db import get_db
-from beework.main import app
-from beework.model_secrets import decrypt_secret
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from zhideck.audit_maintenance import prune_expired_audit_events, verify_audit_chain
+from zhideck.auth import ACCESS_COOKIE
+from zhideck.config import Settings, settings
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.model_secrets import decrypt_secret
+from zhideck.models import (
     AuditEvent,
     Base,
     MemberInvitation,
@@ -28,20 +29,19 @@ from beework.models import (
     TenantModelEnvironment,
     User,
 )
-from beework.models.app_registry import AppCredential, RegisteredApp
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation, Message
-from beework.models.device_tasks import DeviceTask, WorkbenchDevice
-from beework.models.glossary import IndustryGlossary, PlatformTerm
-from beework.models.jobs import Job, RunEvent
-from beework.models.knowledge import KnowledgeBase
-from beework.models.mail import MailDelivery
-from beework.models.runtime import Run
-from beework.models.tenant_provisioning import TenantProvisioning
-from beework.models.workbench_policy import PolicyCeiling
-from beework.models.workbench_release import WorkbenchHandshake
-from beework.security import hash_password
-from isolation import disable_external_integrations, stub_public_dns
+from zhideck.models.app_registry import AppCredential, RegisteredApp
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation, Message
+from zhideck.models.device_tasks import DeviceTask, WorkbenchDevice
+from zhideck.models.glossary import IndustryGlossary, PlatformTerm
+from zhideck.models.jobs import Job, RunEvent
+from zhideck.models.knowledge import KnowledgeBase
+from zhideck.models.mail import MailDelivery
+from zhideck.models.runtime import Run
+from zhideck.models.tenant_provisioning import TenantProvisioning
+from zhideck.models.workbench_policy import PolicyCeiling
+from zhideck.models.workbench_release import WorkbenchHandshake
+from zhideck.security import hash_password
 
 
 class TenantAuthTests(unittest.TestCase):
@@ -791,7 +791,7 @@ class TenantAuthTests(unittest.TestCase):
         )
         self.assertEqual(standard_staging.status_code, 403, standard_staging.text)
         with self.session_factory.begin() as db:
-            from beework.entitlements import change_subscription
+            from zhideck.entitlements import change_subscription
 
             change_subscription(db, db.get(Tenant, UUID(self.tenant_id)), "enterprise")
         enterprise_staging = self.client.get(

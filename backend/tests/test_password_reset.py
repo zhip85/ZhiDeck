@@ -9,15 +9,15 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from beework import mail as mail_service
-from beework.db import get_db
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
-from beework.models.login_policy import PasswordResetToken
-from beework.security import hash_password, verify_password
-from beework.worker.queue import claim_jobs, execute_job
 from isolation import disable_external_integrations
 from test_mail import RecordingTransport
+from zhideck import mail as mail_service
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, User
+from zhideck.models.login_policy import PasswordResetToken
+from zhideck.security import hash_password, verify_password
+from zhideck.worker.queue import claim_jobs, execute_job
 
 OLD = "the old password 123"
 NEW = "a brand new password 456"

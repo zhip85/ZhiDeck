@@ -9,7 +9,7 @@ import { resolve } from 'node:path'
 
 const require = createRequire(resolve(process.env.NODE_PATH ?? '.', 'x.js'))
 const { JSDOM } = require('jsdom')
-const source = await readFile(resolve('backend/src/beework/static/widget.js'), 'utf8')
+const source = await readFile(resolve('backend/src/zhideck/static/widget.js'), 'utf8')
 const frame = (name, payload) => `event: ${name}\ndata: ${JSON.stringify(payload)}\n\n`
 const TABLE = '| 订单 | 状态 |\n|---|---|\n| A1 | 已发货 |'
 

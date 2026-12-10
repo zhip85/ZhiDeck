@@ -13,10 +13,10 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
 
 import test_assistants  # noqa: F401
-from beework import portal_agent_settings as service
-from beework.errors import ApiError
-from beework.models import Base, Tenant, User
-from beework.models.portal_agent import PortalAgentSettings
+from zhideck import portal_agent_settings as service
+from zhideck.errors import ApiError
+from zhideck.models import Base, Tenant, User
+from zhideck.models.portal_agent import PortalAgentSettings
 
 
 @unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"), "requires disposable PostgreSQL database")
@@ -62,8 +62,8 @@ class PortalAgentPostgresTests(unittest.TestCase):
     def test_downgrade_refuses_to_orphan_an_internal_identity(self):
         # Guard must execute before dropping any schema, even when no portal conversation exists yet.
         with self.factory.begin() as db:
-            from beework.models import Organization
-            from beework.models.assistants import Assistant
+            from zhideck.models import Organization
+            from zhideck.models.assistants import Assistant
             organization = Organization(tenant_id=self.tenant_id, name="Root")
             db.add(organization)
             db.flush()
@@ -84,9 +84,9 @@ class PortalAgentPostgresTests(unittest.TestCase):
     def test_migration_preserves_legacy_mode_and_protects_published_rows(self):
         from sqlalchemy.exc import DBAPIError
 
-        from beework.models import Organization
-        from beework.models.assistants import Assistant
-        from beework.models.portal import PortalSettings
+        from zhideck.models import Organization
+        from zhideck.models.assistants import Assistant
+        from zhideck.models.portal import PortalSettings
         with self.factory.begin() as db:
             root = Organization(tenant_id=self.tenant_id, name="Root")
             db.add(root)

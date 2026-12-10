@@ -1,15 +1,15 @@
 import json
 import time
 from uuid import UUID
-import beework.main  # noqa: F401 - initialize application
+import zhideck.main  # noqa: F401 - initialize application
 from sqlalchemy import select
-from beework.db import SessionLocal
-from beework.models import Membership
-from beework.models.runtime import Run
-from beework.api.runs import create_debug_run
-from beework.schemas.runs import CreateRunRequest
-from beework.runtime.executor import execute_run
-from beework.integrations.langfuse import fetch_observations
+from zhideck.db import SessionLocal
+from zhideck.models import Membership
+from zhideck.models.runtime import Run
+from zhideck.api.runs import create_debug_run
+from zhideck.schemas.runs import CreateRunRequest
+from zhideck.runtime.executor import execute_run
+from zhideck.integrations.langfuse import fetch_observations
 
 with SessionLocal() as db:
     member = db.scalar(

@@ -2,6 +2,16 @@
 
 > 当前任务状态以最新 `origin/main` 的 [任务看板](./tasks/README.md) 为准；下文日期记录是阶段快照，不应把旧记录中的“开发中 / 待验收 / 未合入”作为当前结论。分支与工作树盘点见看板“当前状态与分支核对”。
 
+### B-1 ZhiDeck Python 包改名（2026-12-10，收尾验证待验收）
+
+- 已复核 `zhideck` 包、导入与启动入口。Ruff、前端 tsc/lint/build/i18n、Compose 配置及 PostgreSQL 迁移与 schema 检查通过。后端分组复验 2,375/2,375 项通过，含独立原样运行的年度查询 P95 用例。此前单进程全量每轮有 1 项年度概览 P95 超阈值。
+- 隔离网关 E2E 标记「未验（环境）」。改名分支和未改名 `origin/main` 对照均为 LiteLLM 因 Docker 虚拟机全局 OOM 退出 137，首项均报 `ConnectError`，通过 0 项。改名变更仅在任务分支本地提交。参见 [B-1 完成情况](./tasks/B-1-zhideck-python-package.md#完成情况)。
+
+### B-1 ZhiDeck Python 包改名（2026-12-10，阻塞）
+
+- 包目录及调用入口已在 `task/rename-zhideck-package` 工作区改为 `zhideck`。Ruff、前端 tsc/lint/build 和 i18n、PostgreSQL 迁移升降级及 schema 检查通过。
+- 隔离网关 e2e 首项连通性检查失败，LiteLLM 容器退出。后端全量在 111 项通过时中止。本轮未提交。参见 [B-1 完成记录](./tasks/B-1-zhideck-python-package.md#完成记录)。
+
 ### T-203／BC-01-C 管理界面与审计隔离（2026-12-08，待验收）
 
 - 140b 从 `c4edce5` 续跑，验证租户管理、设备许可、Workbench 授权策略、组织角色和分层审计。45 条平台 GET、25 个 L1 页面或页签、153 条浏览器 API 响应的标记串均为零。L2 策略、角色和租户审计经浏览器实跑。

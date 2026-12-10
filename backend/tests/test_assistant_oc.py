@@ -6,10 +6,10 @@ from unittest import mock
 from sqlalchemy import select
 
 import test_versions
-from beework.approvals import ensure_policies
-from beework.models import AuditEvent
-from beework.models.assistants import Assistant
-from beework.runtime.oc import OCConfig
+from zhideck.approvals import ensure_policies
+from zhideck.models import AuditEvent
+from zhideck.models.assistants import Assistant
+from zhideck.runtime.oc import OCConfig
 
 
 class OCTests(test_versions.VersionTests):
@@ -57,8 +57,8 @@ class OCTests(test_versions.VersionTests):
         self.assertEqual(state["approval"]["approver_role"], "security_officer")  # default of “智能体规则变更”
 
     def test_the_pii_summary_counts_baseline_tenant_and_assistant_input_rules(self) -> None:
-        from beework.models.governance import SecurityBaselineRule
-        from beework.models.tenant_rules import TenantPiiRule
+        from zhideck.models.governance import SecurityBaselineRule
+        from zhideck.models.tenant_rules import TenantPiiRule
 
         with self.session_factory.begin() as db:
             db.add(SecurityBaselineRule(name="内容安全", category="content_safety", stage="output", level="enforced", scope="all", status="enabled", action="block", match_type="keyword", pattern="x"))
@@ -71,8 +71,8 @@ class OCTests(test_versions.VersionTests):
         self.assertEqual(row["summary"], "3 条生效规则 · PII 关闭 · 平台强制基线不受开关影响")  # + the assistant's enabled input rule
 
     def test_the_pii_preview_folds_the_layers_without_saving(self) -> None:
-        from beework.models.governance import PlatformPiiRule
-        from beework.models.tenant_rules import TenantPiiRule
+        from zhideck.models.governance import PlatformPiiRule
+        from zhideck.models.tenant_rules import TenantPiiRule
 
         with self.session_factory.begin() as db:
             db.add_all([
@@ -125,7 +125,7 @@ class OCTests(test_versions.VersionTests):
         self.assertEqual(self.client.post(url, json={"pii": {}}).status_code, 401)
 
     def test_a_registered_stage_summary_shows_up(self) -> None:
-        from beework import assistant_oc
+        from zhideck import assistant_oc
 
         previous = assistant_oc.STAGE_SUMMARIES.get("memory")
         assistant_oc.register_summary("memory", lambda db, assistant, oc: f"短期 {'开' if oc.memory.short_term.enabled else '关'}")
@@ -179,7 +179,7 @@ class OCTests(test_versions.VersionTests):
         self.assertIn("短期 3 轮", stages["memory"]["summary"])
         info = self.client.get(self.oc_url("/memory/info"), headers=self.admin).json()
         self.assertEqual(set(info), {"tier", "long_term_allowed", "shared_profile_allowed"})
-        with mock.patch("beework.memory.memory_tier", lambda *_: "short"):
+        with mock.patch("zhideck.memory.memory_tier", lambda *_: "short"):
             self.assertIn("专业版", {s["stage"]: s for s in self.get_oc().json()["stages"]}["memory"]["summary"])
             self.assertEqual(self.client.get(self.oc_url("/memory/info"), headers=self.admin).json()["long_term_allowed"], False)
         self.save_oc({"memory": {"long_term": {"enabled": False}}})

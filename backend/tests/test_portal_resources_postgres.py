@@ -13,17 +13,17 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select
 
-from beework import portal_resources as service
-from beework.errors import ApiError
-from beework.models import Membership, Organization
-from beework.models.assistants import Assistant
-from beework.models.conversations import Conversation
-from beework.models.portal_resources import PortalResourceBudget, PortalResourceVersion
-from beework.models.runtime import Run
-from beework.portal_resource_runtime import reserve_call
-from beework.schemas.portal_resources import ResourcePolicy
-from beework.tools.executor import ToolContext
 from test_portal_agent_postgres import PortalAgentPostgresTests
+from zhideck import portal_resources as service
+from zhideck.errors import ApiError
+from zhideck.models import Membership, Organization
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Conversation
+from zhideck.models.portal_resources import PortalResourceBudget, PortalResourceVersion
+from zhideck.models.runtime import Run
+from zhideck.portal_resource_runtime import reserve_call
+from zhideck.schemas.portal_resources import ResourcePolicy
+from zhideck.tools.executor import ToolContext
 
 
 @unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"), "requires disposable PostgreSQL")
@@ -96,8 +96,8 @@ class PortalResourcePostgresTests(PortalAgentPostgresTests):
 
         principal = ({}, SimpleNamespace(user_id=self.actor_id), {})
         with (
-            patch("beework.portal_resource_runtime.context", return_value=principal),
-            patch("beework.portal_resources.policy", return_value=ResourcePolicy(max_tool_calls=1)),
+            patch("zhideck.portal_resource_runtime.context", return_value=principal),
+            patch("zhideck.portal_resources.policy", return_value=ResourcePolicy(max_tool_calls=1)),
         ):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 self.assertCountEqual(list(pool.map(reserve, [1, 2])), [200, "tool.limit_reached"])

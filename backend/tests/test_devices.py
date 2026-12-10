@@ -16,20 +16,20 @@ from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
 import test_assistants
-from beework import device_service, device_task_service, rbac
-from beework.api import device_channel
-from beework.config import settings
-from beework.models import AuditEvent, Membership, User
-from beework.models.cross_end import CrossEndConfirmation
-from beework.models.device_tasks import DeviceTask, WorkbenchDevice
-from beework.models.devices import DeviceCA, DeviceCertificate
-from beework.models.workbench_release import (
+from zhideck import device_service, device_task_service, rbac
+from zhideck.api import device_channel
+from zhideck.config import settings
+from zhideck.models import AuditEvent, Membership, User
+from zhideck.models.cross_end import CrossEndConfirmation
+from zhideck.models.device_tasks import DeviceTask, WorkbenchDevice
+from zhideck.models.devices import DeviceCA, DeviceCertificate
+from zhideck.models.workbench_release import (
     WorkbenchHandshake,
     WorkbenchRelease,
     WorkbenchVersionPolicy,
 )
-from beework.schemas.device_tasks import TaskAction, TaskSubmitRequest
-from beework.security import hash_password
+from zhideck.schemas.device_tasks import TaskAction, TaskSubmitRequest
+from zhideck.security import hash_password
 
 PASSWORD = test_assistants.PASSWORD
 ADMIN = "admin@example.com"
@@ -634,7 +634,7 @@ class DeviceTests(test_assistants.AssistantTests):
         self.assertNotIn("set-cookie", wrong.headers)
         outsider = self.device_login(ADMIN, str(self.other))  # a workspace the user does not belong to
         self.assertEqual(outsider.status_code, 403)
-        with mock.patch("beework.login_policy.has_mfa", return_value=True):  # two-step account: the code is required
+        with mock.patch("zhideck.login_policy.has_mfa", return_value=True):  # two-step account: the code is required
             need_code = self.device_login()
         self.assertEqual((need_code.status_code, need_code.json()["code"]), (401, "device.mfa_required"))
         for bad in (None, "", "not-a-jwt"):

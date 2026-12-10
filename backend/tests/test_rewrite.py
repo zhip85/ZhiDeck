@@ -8,14 +8,14 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_runtime
-from beework.governance.glossary_runtime import DictEntry, expand, prompt_section, retrieval_query
-from beework.models.assistants import Assistant
-from beework.models.conversations import Message
-from beework.models.glossary import Industry, IndustryGlossary, PlatformTerm
-from beework.models.tenant_glossary import TenantGlossarySettings, TenantTerm
-from beework.runtime.oc import OCConfig, RewriteConfig
-from beework.runtime.rewrite import TIMEOUT_SECONDS, active_steps, build_messages, rewrite
 from test_runtime import RecordingRetriever, ScriptedChat
+from zhideck.governance.glossary_runtime import DictEntry, expand, prompt_section, retrieval_query
+from zhideck.models.assistants import Assistant
+from zhideck.models.conversations import Message
+from zhideck.models.glossary import Industry, IndustryGlossary, PlatformTerm
+from zhideck.models.tenant_glossary import TenantGlossarySettings, TenantTerm
+from zhideck.runtime.oc import OCConfig, RewriteConfig
+from zhideck.runtime.rewrite import TIMEOUT_SECONDS, active_steps, build_messages, rewrite
 
 SKU = DictEntry("SKU", ("库存单位", "商品编码"), "Stock Keeping Unit，最小库存管理单元。")
 GMV = DictEntry("GMV", ("成交总额",), "")
@@ -154,7 +154,7 @@ class RewriteRuntimeTests(test_runtime.RuntimeTests):
         llm = llm or ScriptedChat(chunks=["好的"], seen_messages=[])
         retriever = RecordingRetriever()
         run_id = self.start_run(self.headers, message).json()["run_id"]
-        from beework.runtime.executor import execute_run
+        from zhideck.runtime.executor import execute_run
 
         with self.session_factory() as db:
             execute_run(db, UUID(run_id), llm_factory=lambda _r, _d: llm, retriever=retriever, rewrite_llm_factory=(lambda _r, _d: rewrite_llm) if rewrite_llm else None)
@@ -252,7 +252,7 @@ class RewriteRuntimeTests(test_runtime.RuntimeTests):
         self.assertEqual(self.stage_event(run_id)["rewrite_failure"], "error")
 
     def test_a_blocked_input_skips_the_glossary_and_rewrite(self) -> None:
-        from beework.models.governance import PlatformPiiRule
+        from zhideck.models.governance import PlatformPiiRule
 
         with self.session_factory.begin() as db:
             db.add(PlatformPiiRule(name="禁词", match_type="keyword", pattern="违禁", stage="input", action="block", enabled=True))
@@ -266,7 +266,7 @@ class RewriteRuntimeTests(test_runtime.RuntimeTests):
     def rewrite_test(self, body: dict, headers=None, assistant_id=None):
         from unittest import mock
 
-        from beework.api import assistant_oc_glossary as api
+        from zhideck.api import assistant_oc_glossary as api
 
         llm = body.pop("_llm", None)
         with mock.patch.object(api, "tenant_gateway_key", return_value="sk-test"), mock.patch.object(api, "REWRITE_MODEL_FACTORY", (lambda *_a: llm) if llm else None):

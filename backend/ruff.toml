@@ -10,7 +10,7 @@ ignore = [
 ]
 
 [lint.isort]
-known-first-party = ["beework"]
+known-first-party = ["zhideck"]
 
 [lint.per-file-ignores]
 # Applied migrations are never rewritten; only import style would differ.

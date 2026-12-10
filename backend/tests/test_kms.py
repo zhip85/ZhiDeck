@@ -13,13 +13,13 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import beework.main  # noqa: F401  (loads the app first: the modules import each other)
-from beework import key_rotation, kms, model_secrets
-from beework.config import settings
-from beework.models import Base
-from beework.models.channels import ChannelInstance
-from beework.models.kms import DataKey
-from beework.models.webhooks import WebhookEndpoint
+import zhideck.main  # noqa: F401  (loads the app first: the modules import each other)
+from zhideck import key_rotation, kms, model_secrets
+from zhideck.config import settings
+from zhideck.models import Base
+from zhideck.models.channels import ChannelInstance
+from zhideck.models.kms import DataKey
+from zhideck.models.webhooks import WebhookEndpoint
 
 PLAINTEXT = "sk-live-very-secret-1234"
 
@@ -162,7 +162,7 @@ class EnvelopeTests(_Db):
 
     def test_nothing_secret_reaches_the_logs(self) -> None:
         with self.assertLogs(level="DEBUG") as logs, self.session_factory() as db:
-            logging.getLogger("beework.test").debug("start")
+            logging.getLogger("zhideck.test").debug("start")
             tenant = uuid4()
             row = self.endpoint(db, tenant, PLAINTEXT, legacy=True)
             key_rotation.reencrypt_job(db, {})  # commits by itself, like every job handler
@@ -221,7 +221,7 @@ class MigrationTests(_Db):
                 self.endpoint(db, tenant, f"s{i}", legacy=True)
         with mock.patch.object(key_rotation, "BATCH", 2), self.session_factory() as db:
             key_rotation.reencrypt_job(db, {})
-        from beework.models.jobs import Job
+        from zhideck.models.jobs import Job
 
         with self.session_factory() as db:
             self.assertEqual([j.kind for j in db.scalars(select(Job))], ["kms.reencrypt"])

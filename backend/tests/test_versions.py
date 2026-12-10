@@ -7,10 +7,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework.approvals import ensure_policies
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from test_runtime import ScriptedChat, make_model
+from zhideck.approvals import ensure_policies
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -20,12 +22,10 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.assistants import Assistant, AssistantVersion
-from beework.models.runtime import Run
-from beework.runtime.executor import execute_run
-from beework.security import hash_password
-from isolation import disable_external_integrations, stub_public_dns
-from test_runtime import ScriptedChat, make_model
+from zhideck.models.assistants import Assistant, AssistantVersion
+from zhideck.models.runtime import Run
+from zhideck.runtime.executor import execute_run
+from zhideck.security import hash_password
 
 PASSWORD = "correct horse battery"
 
@@ -256,7 +256,7 @@ class VersionTests(unittest.TestCase):
         with self.session_factory() as db:
             run = db.get(Run, UUID(response.json()["run_id"]))
             self.assertEqual((str(run.version_id), run.source, run.draft_row_version, run.status), (version["id"], "test", None, "succeeded"))
-            from beework.models.conversations import Conversation
+            from zhideck.models.conversations import Conversation
 
             self.assertEqual(db.get(Conversation, run.conversation_id).assistant_version, "v1.0")
         with self.session_factory.begin() as db:
@@ -404,7 +404,7 @@ class VersionTests(unittest.TestCase):
         return response
 
     def drain(self) -> int:
-        from beework.worker.runner import run_once
+        from zhideck.worker.runner import run_once
 
         return run_once("test-worker", self.session_factory, schedule=False)
 
@@ -435,7 +435,7 @@ class VersionTests(unittest.TestCase):
         version = self.client.get(f"/api/v1/assistants/{self.aid}/versions/{after['live_version_id']}", headers=self.admin).json()
         self.assertEqual((version["version"], version["kind"], version["approval_id"], version["published_by"]), ("1.0", "publish", pending["approval_id"], "admin"))
         with self.session_factory() as db:
-            from beework.models.notifications import InAppNotification
+            from zhideck.models.notifications import InAppNotification
 
             note = db.scalar(select(InAppNotification).where(InAppNotification.type == "assistant.published"))
             self.assertEqual((note.recipient_id, note.link), (self.user_id("admin@example.com"), f"/assistants/{self.aid}/versions"))
@@ -552,7 +552,7 @@ class VersionTests(unittest.TestCase):
         approval = self.client.get(f"/api/v1/approvals/{old['approval_id']}", headers=self.admin).json()
         self.assertEqual(approval["status"], "withdrawn")
         with self.session_factory() as db:
-            from beework.models.notifications import InAppNotification
+            from zhideck.models.notifications import InAppNotification
 
             types = set(db.scalars(select(InAppNotification.type).where(InAppNotification.recipient_id == self.user_id("admin@example.com"))))
         self.assertIn("approval.withdrawn", types)
@@ -607,7 +607,7 @@ class VersionTests(unittest.TestCase):
         self.assertTrue(preview["can_publish"])
 
     def test_registered_resolvers_report_disabled_and_available_mounts(self) -> None:
-        from beework.capabilities import MOUNT_RESOLVERS, MountItem
+        from zhideck.capabilities import MOUNT_RESOLVERS, MountItem
 
         live, off = UUID("00000000-0000-4000-8000-000000000001"), UUID("00000000-0000-4000-8000-000000000002")
         original = MOUNT_RESOLVERS.get("kb")

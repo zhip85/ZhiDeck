@@ -56,9 +56,9 @@ def tenant_key_status(tenant_id: str) -> int:
     """HTTP status LiteLLM gives the tenant's own virtual key (read from the database, as the runtime does)."""
     from sqlalchemy import select
 
-    from beework.db import SessionLocal
-    from beework.gateway_sync import tenant_gateway_key
-    from beework.models import TenantModelEnvironment
+    from zhideck.db import SessionLocal
+    from zhideck.gateway_sync import tenant_gateway_key
+    from zhideck.models import TenantModelEnvironment
 
     with SessionLocal() as db:
         config = db.scalar(select(TenantModelEnvironment).where(

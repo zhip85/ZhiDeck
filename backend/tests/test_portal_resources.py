@@ -6,17 +6,17 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from beework import portal_resources as service
-from beework.errors import ApiError
-from beework.models import AuditEvent, Membership, Organization, User
-from beework.models.capabilities import Capability, Skill
-from beework.models.capability_registry import CapabilityEntry
-from beework.models.conversations import Conversation
-from beework.models.portal_resources import PortalResourceAccess
-from beework.models.runtime import Run
-from beework.portal_resource_runtime import allowed_bindings, authorize_tool, filter_entries
-from beework.tools.executor import PROVIDERS, ToolContext, ToolOutput, ToolSpec, invoke_tool
 from test_portal_chat import PortalChatTests
+from zhideck import portal_resources as service
+from zhideck.errors import ApiError
+from zhideck.models import AuditEvent, Membership, Organization, User
+from zhideck.models.capabilities import Capability, Skill
+from zhideck.models.capability_registry import CapabilityEntry
+from zhideck.models.conversations import Conversation
+from zhideck.models.portal_resources import PortalResourceAccess
+from zhideck.models.runtime import Run
+from zhideck.portal_resource_runtime import allowed_bindings, authorize_tool, filter_entries
+from zhideck.tools.executor import PROVIDERS, ToolContext, ToolOutput, ToolSpec, invoke_tool
 
 PATH = "/api/v1/portal/agent/resources"
 
@@ -109,7 +109,7 @@ class PortalResourceTests(PortalChatTests):
             self.assertFalse(service.available(db, entry.tenant_id, entry, binding, frozen=True))
 
     def test_builtin_skill_content_revision_invalidates_binding(self):
-        from beework.models.capabilities import PlatformSkill
+        from zhideck.models.capabilities import PlatformSkill
 
         binding, _ = self.tool()
         with self.session_factory.begin() as db:
@@ -127,7 +127,7 @@ class PortalResourceTests(PortalChatTests):
     def test_publish_rejects_over_100_tools_on_one_mount(self):
         from types import SimpleNamespace
 
-        from beework.schemas.portal_resources import ResourcePolicy
+        from zhideck.schemas.portal_resources import ResourcePolicy
 
         source = uuid4()
         entries = {
@@ -395,8 +395,8 @@ class PortalResourceTests(PortalChatTests):
             self.assertEqual(filter_entries(db, ctx.tenant_id, ctx.run_id, [entry]), [])
 
     def test_approval_wait_does_not_preserve_revoked_authority(self):
-        from beework.approvals import apply_approved, ensure_policies
-        from beework.models.approvals import ApprovalRequest
+        from zhideck.approvals import apply_approved, ensure_policies
+        from zhideck.models.approvals import ApprovalRequest
 
         b, name = self.tool()
         ctx = self.principal([b])
@@ -434,7 +434,7 @@ class PortalResourceTests(PortalChatTests):
             self.assertEqual(calls, [])
 
     def test_plan_downgrade_and_source_disable_prevent_execution(self):
-        from beework.models.plans import TenantSubscription
+        from zhideck.models.plans import TenantSubscription
 
         b, name = self.tool()
         ctx = self.principal([b])
@@ -465,8 +465,8 @@ class PortalResourceTests(PortalChatTests):
                 authorize_tool(db, ctx, name)
 
     def test_seat_recovery_is_checked_by_background_execution(self):
-        from beework.models.plans import TenantSubscription
-        from beework.models.portal_seats import PortalSeatAssignment
+        from zhideck.models.plans import TenantSubscription
+        from zhideck.models.portal_seats import PortalSeatAssignment
 
         b, name = self.tool()
         ctx = self.principal([b])
@@ -526,8 +526,8 @@ class PortalResourceTests(PortalChatTests):
                 authorize_tool(db, second, name)
 
     def test_global_budget_includes_delegated_tool_calls(self):
-        from beework.models.portal_resources import PortalResourceSettings, PortalResourceVersion
-        from beework.portal_resource_runtime import reserve_call
+        from zhideck.models.portal_resources import PortalResourceSettings, PortalResourceVersion
+        from zhideck.portal_resource_runtime import reserve_call
 
         b, _ = self.tool()
         ctx = self.principal([b])
@@ -578,7 +578,7 @@ class PortalResourceTests(PortalChatTests):
                 authorize_tool(db, ctx, name)
 
     def test_resources_are_visible_in_existing_dependency_checks(self):
-        from beework.capability_catalog import references_to
+        from zhideck.capability_catalog import references_to
 
         b, name = self.tool()
         self.publish([b])
@@ -587,8 +587,8 @@ class PortalResourceTests(PortalChatTests):
             self.assertTrue(any(r.type == "portal_resources" and "live" in r.layers for r in refs))
 
     def knowledge(self):
-        from beework.models.faq import Faq
-        from beework.models.knowledge import KnowledgeBase
+        from zhideck.models.faq import Faq
+        from zhideck.models.knowledge import KnowledgeBase
 
         with self.session_factory.begin() as db:
             root = db.scalar(
@@ -624,9 +624,9 @@ class PortalResourceTests(PortalChatTests):
             }, kb_id
 
     def test_knowledge_rechecks_each_search_and_drops_revoked_results(self):
-        from beework.knowledge_mounts import resolve_knowledge_bases
-        from beework.portal_resource_runtime import PortalRetriever
-        from beework.runtime.retrieval import RetrievalResult, RetrievedChunk
+        from zhideck.knowledge_mounts import resolve_knowledge_bases
+        from zhideck.portal_resource_runtime import PortalRetriever
+        from zhideck.runtime.retrieval import RetrievalResult, RetrievedChunk
 
         binding, kb_id = self.knowledge()
         ctx = self.principal([binding])
@@ -655,8 +655,8 @@ class PortalResourceTests(PortalChatTests):
         self.assertEqual(len(calls), 1)
 
     def test_all_tool_kinds_have_versioned_grants_and_cross_tenant_checks(self):
-        from beework.models.capabilities import ApiPlugin, McpConnection
-        from beework.models.flow_connections import FlowConnection
+        from zhideck.models.capabilities import ApiPlugin, McpConnection
+        from zhideck.models.flow_connections import FlowConnection
 
         source_ids = []
         with self.session_factory.begin() as db:

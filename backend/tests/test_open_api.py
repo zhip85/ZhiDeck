@@ -11,12 +11,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import channel_chat
-from beework.api_keys import generate_key, hash_key
-from beework.approvals import ensure_policies
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from test_runtime import ScriptedChat, make_model
+from zhideck import channel_chat
+from zhideck.api_keys import generate_key, hash_key
+from zhideck.approvals import ensure_policies
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     Base,
     Membership,
@@ -26,14 +28,12 @@ from beework.models import (
     TenantModelSelection,
     User,
 )
-from beework.models.channels import TenantApiKey
-from beework.models.conversations import Conversation, EndUser
-from beework.models.runtime import Run
-from beework.ratelimit import Limiter, MemoryStore
-from beework.security import hash_password
-from beework.worker.runner import run_once
-from isolation import disable_external_integrations, stub_public_dns
-from test_runtime import ScriptedChat, make_model
+from zhideck.models.channels import TenantApiKey
+from zhideck.models.conversations import Conversation, EndUser
+from zhideck.models.runtime import Run
+from zhideck.ratelimit import Limiter, MemoryStore
+from zhideck.security import hash_password
+from zhideck.worker.runner import run_once
 
 PASSWORD = "correct horse battery"
 
@@ -81,7 +81,7 @@ class OpenApiTests(unittest.TestCase):
         Base.metadata.drop_all(self.engine)
         Base.metadata.create_all(self.engine)
         self.client = TestClient(app)
-        patcher = mock.patch("beework.runtime.executor.gateway_llm", fake_gateway_llm)
+        patcher = mock.patch("zhideck.runtime.executor.gateway_llm", fake_gateway_llm)
         patcher.start()
         self.addCleanup(patcher.stop)
         # Every test gets its own rate-limit buckets (the shared Valkey would carry state from test to test).
@@ -370,7 +370,7 @@ class OpenApiTests(unittest.TestCase):
                 result["citations"] = [{"knowledge_base": "产品库", "source_type": "document", "document_title": "manual.pdf"}]
             return result
 
-        with mock.patch("beework.api.open_api.wait_for_reply", side_effect=reply):
+        with mock.patch("zhideck.api.open_api.wait_for_reply", side_effect=reply):
             hidden = self.chat(key, message="same", channel_id=channel_ids[0]).json()
             visible = self.chat(key, message="same", channel_id=channel_ids[1]).json()
         self.assertEqual(hidden["message"], visible["message"])
@@ -400,7 +400,7 @@ class OpenApiTests(unittest.TestCase):
             flags.append(kwargs["show_sources"])
             return original_wait(*args, **kwargs)
 
-        with mock.patch("beework.api.open_api.wait_for_reply", side_effect=capture):
+        with mock.patch("zhideck.api.open_api.wait_for_reply", side_effect=capture):
             hidden = self.chat(key, channel_id=channels[0]).json()
             self.assertEqual(self.chat(key, conversation_id=hidden["conversation_id"]).status_code, 200)
             switched = self.chat(key, conversation_id=hidden["conversation_id"], channel_id=channels[1])
@@ -478,7 +478,7 @@ class OpenApiTests(unittest.TestCase):
         def broken(_db, _run, _dsl):
             return ScriptedChat(error=RuntimeError("upstream down"))
 
-        with mock.patch("beework.runtime.executor.gateway_llm", broken):
+        with mock.patch("zhideck.runtime.executor.gateway_llm", broken):
             response = self.chat(key)
         self.assertEqual((response.status_code, response.json()["error"]["code"]), (502, "run_failed"))
         self.assertNotIn("upstream down", response.text)  # provider details are not leaked
@@ -501,7 +501,7 @@ class OpenApiTests(unittest.TestCase):
     def test_when_valkey_is_down_the_limiter_falls_back_quickly_and_stops_retrying_for_a_while(self) -> None:
         import redis
 
-        from beework.ratelimit import Limiter, MemoryStore
+        from zhideck.ratelimit import Limiter, MemoryStore
 
         calls = []
 

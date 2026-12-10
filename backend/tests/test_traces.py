@@ -14,21 +14,21 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import traces
-from beework.config import settings
-from beework.db import get_db
-from beework.integrations import langfuse as lf
-from beework.main import app
-from beework.models import AuditEvent, Base, Membership, Organization, Tenant, User
-from beework.models.assistants import Assistant
-from beework.models.capability_registry import CapabilityEntry
-from beework.models.conversations import Conversation
-from beework.models.jobs import RunEvent
-from beework.models.runtime import Run
-from beework.models.tools import ToolInvocation
-from beework.models.usage import UsageFact
-from beework.security import hash_password
 from isolation import disable_external_integrations, stub_public_dns
+from zhideck import traces
+from zhideck.config import settings
+from zhideck.db import get_db
+from zhideck.integrations import langfuse as lf
+from zhideck.main import app
+from zhideck.models import AuditEvent, Base, Membership, Organization, Tenant, User
+from zhideck.models.assistants import Assistant
+from zhideck.models.capability_registry import CapabilityEntry
+from zhideck.models.conversations import Conversation
+from zhideck.models.jobs import RunEvent
+from zhideck.models.runtime import Run
+from zhideck.models.tools import ToolInvocation
+from zhideck.models.usage import UsageFact
+from zhideck.security import hash_password
 
 PASSWORD = "correct horse battery"
 NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
@@ -443,13 +443,13 @@ class TraceTests(unittest.TestCase):
             self.assertEqual(traces.purge_expired_traces(db, NOW), {self.ids["standard"]["tenant"]: 1})
 
     def test_the_daily_schedule_includes_trace_retention(self) -> None:
-        from beework.worker import scheduler
-        from beework.worker.queue import HANDLERS
+        from zhideck.worker import scheduler
+        from zhideck.worker.queue import HANDLERS
 
         self.assertIn("traces.retention", HANDLERS)
         with self.session_factory.begin() as db:
             scheduler.enqueue_scheduled_jobs(db, now=NOW)
-        from beework.models.jobs import Job
+        from zhideck.models.jobs import Job
 
         with self.session_factory() as db:
             self.assertIn("traces.retention", {job.kind for job in db.scalars(select(Job))})

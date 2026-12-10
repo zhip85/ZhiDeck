@@ -10,22 +10,22 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import create_engine, select
 
-from beework.approvals import apply_approved, ensure_policies
-from beework.integrations.knowledge_engine import EngineChunk
-from beework.intent_service import faq_direct_decision
-from beework.models import User, utc_now
-from beework.models.approvals import ApprovalRequest
-from beework.models.capability_registry import CapabilityEntry
-from beework.models.conversations import Message
-from beework.models.runtime import Run
-from beework.models.tools import ToolInvocation
-from beework.portal_resource_runtime import PortalRetriever, constrain_approved_execution
-from beework.runtime.dsl import KnowledgeBaseRef
-from beework.runtime.errors import RunTimedOut
-from beework.runtime.retrieval import EngineRetriever
-from beework.tools.executor import PROVIDERS, ToolOutput, ToolSpec, invoke_tool
-from beework.tools.http import CALL_TIMEOUT
 from test_portal_resources import PortalResourceTests
+from zhideck.approvals import apply_approved, ensure_policies
+from zhideck.integrations.knowledge_engine import EngineChunk
+from zhideck.intent_service import faq_direct_decision
+from zhideck.models import User, utc_now
+from zhideck.models.approvals import ApprovalRequest
+from zhideck.models.capability_registry import CapabilityEntry
+from zhideck.models.conversations import Message
+from zhideck.models.runtime import Run
+from zhideck.models.tools import ToolInvocation
+from zhideck.portal_resource_runtime import PortalRetriever, constrain_approved_execution
+from zhideck.runtime.dsl import KnowledgeBaseRef
+from zhideck.runtime.errors import RunTimedOut
+from zhideck.runtime.retrieval import EngineRetriever
+from zhideck.tools.executor import PROVIDERS, ToolOutput, ToolSpec, invoke_tool
+from zhideck.tools.http import CALL_TIMEOUT
 
 
 class PortalApprovalBudgetTests(PortalResourceTests):
@@ -178,7 +178,7 @@ class PortalApprovalBudgetTests(PortalResourceTests):
             actual.deadline = time.monotonic() - 1
 
         with patch(
-            "beework.portal_resource_runtime.constrain_approved_execution", side_effect=expire
+            "zhideck.portal_resource_runtime.constrain_approved_execution", side_effect=expire
         ):
             self.assertEqual(
                 self.apply(ctx, name, lambda actual: executions.append(True)), "failed"
@@ -239,7 +239,7 @@ class PortalFAQPriorityTests(unittest.TestCase):
         for ordered in (bases, list(reversed(bases))):
             calls.clear()
             with patch(
-                "beework.portal_resource_runtime.filter_bases",
+                "zhideck.portal_resource_runtime.filter_bases",
                 side_effect=lambda db, t, r, values: values,
             ):
                 result = PortalRetriever(engine, SimpleNamespace(id=uuid4()), delegate).retrieve(
@@ -273,7 +273,7 @@ class PortalFAQPriorityTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         self.addCleanup(engine.dispose)
         with patch(
-            "beework.portal_resource_runtime.filter_bases",
+            "zhideck.portal_resource_runtime.filter_bases",
             side_effect=lambda db, t, r, values: [
                 base for base in values if base.kb_id not in revoked
             ],

@@ -21,13 +21,13 @@ from sqlalchemy import create_engine, select  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-import beework.main  # noqa: E402,F401  (imports the application in the order it expects)
-from beework import memory as mem  # noqa: E402
-from beework.models import Base, Tenant  # noqa: E402
-from beework.models.assistants import Assistant  # noqa: E402
-from beework.models.conversations import Conversation, EndUser, Message  # noqa: E402
-from beework.models.memory import EndUserMemory  # noqa: E402
-from beework.models.runtime import Run  # noqa: E402
+import zhideck.main  # noqa: E402,F401  (imports the application in the order it expects)
+from zhideck import memory as mem  # noqa: E402
+from zhideck.models import Base, Tenant  # noqa: E402
+from zhideck.models.assistants import Assistant  # noqa: E402
+from zhideck.models.conversations import Conversation, EndUser, Message  # noqa: E402
+from zhideck.models.memory import EndUserMemory  # noqa: E402
+from zhideck.models.runtime import Run  # noqa: E402
 from memory_eval_cases import SEQUENCES, SINGLE  # noqa: E402
 
 

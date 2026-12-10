@@ -63,13 +63,13 @@ def cleanup_data(assistant_id: str, channel_ids: list[str]) -> None:
 
     from sqlalchemy import delete, select
 
-    from beework.db import SessionLocal
-    from beework.models.assistants import AssistantVersion
-    from beework.models.channels import ChannelInstance, TenantApiKey
-    from beework.models.conversations import Conversation, EndUser, Message
-    from beework.models.jobs import RunEvent
-    from beework.models.memory import EndUserMemory
-    from beework.models.runtime import Run
+    from zhideck.db import SessionLocal
+    from zhideck.models.assistants import AssistantVersion
+    from zhideck.models.channels import ChannelInstance, TenantApiKey
+    from zhideck.models.conversations import Conversation, EndUser, Message
+    from zhideck.models.jobs import RunEvent
+    from zhideck.models.memory import EndUserMemory
+    from zhideck.models.runtime import Run
 
     target = UUID(assistant_id)
     time.sleep(3)  # let queued memory jobs for the test conversations finish first

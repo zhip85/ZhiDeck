@@ -2,10 +2,10 @@
 from sqlalchemy import func, select
 
 import test_assistants
-from beework import portal_agent_settings as service
-from beework.errors import ApiError
-from beework.models import User
-from beework.models.portal_agent import PortalAgentSettings, PortalAgentVersion
+from zhideck import portal_agent_settings as service
+from zhideck.errors import ApiError
+from zhideck.models import User
+from zhideck.models.portal_agent import PortalAgentSettings, PortalAgentVersion
 
 
 class PortalAgentSettingsTests(test_assistants.AssistantTests):
@@ -97,7 +97,7 @@ class PortalAgentSettingsTests(test_assistants.AssistantTests):
         first = self.client.post(path + "/publish", headers=headers, json={"row_version": 1})
         self.assertEqual(first.status_code, 200, first.text)
         self.assertEqual(self.client.post(path + "/publish", headers=headers, json={"row_version": 1}).status_code, 409)
-        from beework.models import AuditEvent
+        from zhideck.models import AuditEvent
         with self.session_factory() as db:
             records = list(db.scalars(select(AuditEvent).where(AuditEvent.action.like("portal_agent.%"))))
             self.assertEqual(len(records), 2)
@@ -108,7 +108,7 @@ class PortalAgentSettingsTests(test_assistants.AssistantTests):
             self.assertEqual(published_audit.details["mode"], "platform")
 
     def test_preview_rejects_disabled_model_with_the_same_error_as_publish(self):
-        from beework.models import PlatformModel
+        from zhideck.models import PlatformModel
         headers = self.login("admin@example.com")
         with self.session_factory.begin() as db:
             model = db.scalar(select(PlatformModel))

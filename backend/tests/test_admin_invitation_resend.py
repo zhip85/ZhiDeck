@@ -16,16 +16,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.orm import sessionmaker
 
-from beework.db import get_db
-from beework.mail import hash_email, mask_email
-from beework.main import app
-from beework.model_secrets import decrypt_secret
-from beework.models import AuditEvent, MemberInvitation, Membership, Organization, Tenant, User
-from beework.models.jobs import Job
-from beework.models.mail import MailDelivery
-from beework.security import hash_password
 from isolation import disable_external_integrations
 from test_assistants import PASSWORD, AssistantTests
+from zhideck.db import get_db
+from zhideck.mail import hash_email, mask_email
+from zhideck.main import app
+from zhideck.model_secrets import decrypt_secret
+from zhideck.models import AuditEvent, MemberInvitation, Membership, Organization, Tenant, User
+from zhideck.models.jobs import Job
+from zhideck.models.mail import MailDelivery
+from zhideck.security import hash_password
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 ADMIN_EMAIL = "alex@invited.example"

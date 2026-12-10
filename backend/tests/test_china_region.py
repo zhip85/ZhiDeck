@@ -6,13 +6,13 @@ from unittest import mock
 
 from sqlalchemy import select
 
-import beework.main  # noqa: F401  (loads the app first: the modules import each other)
 import test_open_api
-from beework import ai_label
-from beework.models import PlatformModel, Tenant, TenantModelEnvironment, TenantModelSelection, User
-from beework.models.conversations import Message
-from beework.regions import CHINA_REGIONS, is_china_region
-from beework.security import hash_password
+import zhideck.main  # noqa: F401  (loads the app first: the modules import each other)
+from zhideck import ai_label
+from zhideck.models import PlatformModel, Tenant, TenantModelEnvironment, TenantModelSelection, User
+from zhideck.models.conversations import Message
+from zhideck.regions import CHINA_REGIONS, is_china_region
+from zhideck.security import hash_password
 
 PLATFORM_PASSWORD = "platform admin safe password"
 
@@ -132,7 +132,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
         self.assertIn(plain["id"], {m["id"] for m in environment["models"]})
 
     def test_a_model_that_loses_its_filing_stops_being_usable_by_a_china_tenant(self) -> None:
-        from beework import model_catalog
+        from zhideck import model_catalog
 
         headers = self.platform()
         filed = self.create_model(headers, "CN filed", domestic_filed=True, filing_number="F-1").json()
@@ -157,7 +157,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
     def test_a_model_that_loses_its_filing_is_no_longer_enabled_for_a_china_tenant(self) -> None:
         from uuid import UUID
 
-        from beework.api.assistants import _enabled_chat_models
+        from zhideck.api.assistants import _enabled_chat_models
 
         headers = self.platform()
         filed = self.create_model(headers, "CN filed", domestic_filed=True, filing_number="F-1").json()
@@ -173,7 +173,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
     def test_a_tenant_moved_into_a_china_region_loses_models_that_are_not_filed(self) -> None:
         from uuid import UUID
 
-        from beework.api.assistants import _enabled_chat_models
+        from zhideck.api.assistants import _enabled_chat_models
 
         headers = self.platform()
         model = self.create_model(headers, "CN unfiled").json()
@@ -186,7 +186,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
     def test_the_gateway_scope_of_a_china_tenant_leaves_out_models_that_are_not_filed(self) -> None:
         from unittest import mock
 
-        from beework import gateway_sync
+        from zhideck import gateway_sync
 
         class Gateway:
             def __init__(self) -> None:
@@ -228,7 +228,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
     def test_changing_model_filing_queues_rescope_but_direct_region_edit_is_locked(self) -> None:
         from uuid import UUID
 
-        from beework.models.jobs import Job
+        from zhideck.models.jobs import Job
 
         headers = self.platform()
         filed = self.create_model(headers, "CN filed", domestic_filed=True, filing_number="F-1").json()
@@ -236,7 +236,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
         with self.session_factory.begin() as db:
             for job in db.scalars(select(Job)):
                 db.delete(job)
-        with mock.patch("beework.gateway_sync.gateway_configured", return_value=True), mock.patch("beework.api.platform_models.gateway_configured", return_value=True, create=True):
+        with mock.patch("zhideck.gateway_sync.gateway_configured", return_value=True), mock.patch("zhideck.api.platform_models.gateway_configured", return_value=True, create=True):
             changed = self.client.put(f"/api/v1/platform/models/{filed['id']}", json=self.model_body("CN filed", domestic_filed=False), headers=headers)
             self.assertEqual(changed.status_code, 200, changed.text)
             with self.session_factory() as db:
@@ -303,7 +303,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
         self.assertIsNone(rows[0].generator)
 
     def test_a_website_session_hands_the_page_the_label_for_a_china_tenant(self) -> None:
-        from beework.models.channels import ChannelInstance
+        from zhideck.models.channels import ChannelInstance
 
         self.make_china()
         with self.session_factory() as db:
@@ -312,7 +312,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
             self.assertIsNone(ai_label.label_for_tenant(db, self.ids["other"]))
             self.assertIsNone(db.scalar(select(ChannelInstance.id).limit(1)))  # no channel is needed to check the rule itself
         # the widget schema carries the label through
-        from beework.schemas.channels import WidgetConfig
+        from zhideck.schemas.channels import WidgetConfig
 
         config = WidgetConfig(assistant_name="A", welcome="w", primary_color="#000", ai_label={"zh": "AI 生成", "en": "AI-generated", "position": "bubble_footer"})
         self.assertEqual(config.model_dump()["ai_label"]["zh"], "AI 生成")

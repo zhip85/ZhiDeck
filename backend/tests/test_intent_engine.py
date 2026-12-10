@@ -8,8 +8,8 @@ from unittest import mock
 
 from pydantic import ValidationError
 
-from beework.runtime import intent
-from beework.runtime.intent import (
+from zhideck.runtime import intent
+from zhideck.runtime.intent import (
     Candidate,
     ClassifyResult,
     LlmJsonClassifier,
@@ -18,7 +18,7 @@ from beework.runtime.intent import (
     extract_arguments,
     parse_classification,
 )
-from beework.runtime.oc import IntentConfig
+from zhideck.runtime.oc import IntentConfig
 
 POLICY = Candidate("e1", "mcp_tool", "search_policy", "Search the refund policy", "用户问退款政策时用", ("退货要几天",), direct=True, input_schema={"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]})
 TICKET = Candidate("e2", "api_tool", "create_ticket", "Open a ticket", direct=True, writes=True, input_schema={"type": "object"})

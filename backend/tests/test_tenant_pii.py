@@ -6,12 +6,12 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_versions
-from beework import governance
-from beework.approvals import ensure_policies
-from beework.models import AuditEvent, Membership, Organization, User
-from beework.models.governance import PlatformPiiRule
-from beework.models.tenant_rules import TenantPiiRule
-from beework.security import hash_password
+from zhideck import governance
+from zhideck.approvals import ensure_policies
+from zhideck.models import AuditEvent, Membership, Organization, User
+from zhideck.models.governance import PlatformPiiRule
+from zhideck.models.tenant_rules import TenantPiiRule
+from zhideck.security import hash_password
 
 URL = "/api/v1/tenant/pii-rules"
 

@@ -36,9 +36,9 @@ ANSWER = "用量计量端到端检查的回答。"
 def main() -> None:
     from sqlalchemy import select
 
-    from beework import usage
-    from beework.db import SessionLocal
-    from beework.models.usage import UsageRecord
+    from zhideck import usage
+    from zhideck.db import SessionLocal
+    from zhideck.models.usage import UsageRecord
 
     platform = session(*PLATFORM)
     tenant_admin = session(*TENANT_ADMIN)

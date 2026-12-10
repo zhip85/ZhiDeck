@@ -68,9 +68,9 @@ def ensure_users(secrets_by_role: dict[str, str]) -> None:
     """The three QA accounts exist with the stored passwords (the tenant admin and the employee are completed later)."""
     from sqlalchemy import select
 
-    from beework.db import SessionLocal
-    from beework.models import User
-    from beework.security import hash_password
+    from zhideck.db import SessionLocal
+    from zhideck.models import User
+    from zhideck.security import hash_password
 
     with SessionLocal() as db:
         for role, email in EMAILS.items():
@@ -105,9 +105,9 @@ def main() -> None:
     else:
         from sqlalchemy import select
 
-        from beework.db import SessionLocal
-        from beework.models import User
-        from beework.security import hash_password
+        from zhideck.db import SessionLocal
+        from zhideck.models import User
+        from zhideck.security import hash_password
 
         with SessionLocal() as db:  # keep the stored password valid
             admin = db.scalar(select(User).where(User.email == EMAILS["admin"]))
@@ -151,9 +151,9 @@ def main() -> None:
     # -- publishing without an approval round trip ------------------------------------------------------------
     from sqlalchemy import select
 
-    from beework.approvals import ensure_policies
-    from beework.db import SessionLocal
-    from beework.models import Membership, Organization, User
+    from zhideck.approvals import ensure_policies
+    from zhideck.db import SessionLocal
+    from zhideck.models import Membership, Organization, User
 
     with SessionLocal() as db:
         for policy in ensure_policies(db, uuid.UUID(tenant_id)).values():

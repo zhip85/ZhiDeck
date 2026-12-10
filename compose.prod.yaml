@@ -115,7 +115,7 @@ services:
       context: ./backend
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
-    command: sh -c "alembic upgrade head && python -m beework.bootstrap_production"
+    command: sh -c "alembic upgrade head && python -m zhideck.bootstrap_production"
     environment: *app-environment
     volumes:
       - uploads:/data/uploads
@@ -133,7 +133,7 @@ services:
       context: ./backend
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
-    command: uvicorn beework.main:app --host 0.0.0.0 --port 8000 --workers ${API_WORKERS:-2}
+    command: uvicorn zhideck.main:app --host 0.0.0.0 --port 8000 --workers ${API_WORKERS:-2}
     environment: *app-environment
     expose:
       - "8000"
@@ -161,7 +161,7 @@ services:
       context: ./backend
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
-    command: python -m beework.worker
+    command: python -m zhideck.worker
     environment: *app-environment
     volumes:
       - uploads:/data/uploads

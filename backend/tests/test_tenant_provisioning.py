@@ -11,17 +11,17 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import sessionmaker
 
 import test_tenant_auth
-from beework.entitlements import change_subscription, create_subscription, get_subscription
-from beework.errors import ApiError
-from beework.mail import MailRateLimited
-from beework.models import MemberInvitation, Organization, Tenant, User
-from beework.models.components import TenantComponent
-from beework.models.jobs import Job
-from beework.models.plans import TenantSubscription
-from beework.models.tenant_provisioning import TenantProvisioning
-from beework.security import hash_password
-from beework.tenant_provisioning import apply_step, provision_tenant, safe_failure
-from beework.worker.queue import claim_jobs, execute_job
+from zhideck.entitlements import change_subscription, create_subscription, get_subscription
+from zhideck.errors import ApiError
+from zhideck.mail import MailRateLimited
+from zhideck.models import MemberInvitation, Organization, Tenant, User
+from zhideck.models.components import TenantComponent
+from zhideck.models.jobs import Job
+from zhideck.models.plans import TenantSubscription
+from zhideck.models.tenant_provisioning import TenantProvisioning
+from zhideck.security import hash_password
+from zhideck.tenant_provisioning import apply_step, provision_tenant, safe_failure
+from zhideck.worker.queue import claim_jobs, execute_job
 
 
 class ProvisioningTests(unittest.TestCase):
@@ -56,7 +56,7 @@ class ProvisioningTests(unittest.TestCase):
                 raise RuntimeError("secret failure detail")
             apply_step(db, row, tenant, step)
 
-        with self.session_factory() as db, mock.patch("beework.tenant_provisioning.apply_step", side_effect=fail_subscription):
+        with self.session_factory() as db, mock.patch("zhideck.tenant_provisioning.apply_step", side_effect=fail_subscription):
             with self.assertRaises(RuntimeError):
                 provision_tenant(db, {"provision_id": body["id"]})
         progress = self.client.get(f"/api/v1/platform/tenant-provisionings/{body['id']}").json()
@@ -120,7 +120,7 @@ class ProvisioningTests(unittest.TestCase):
                     if step == "administrator":
                         raise RuntimeError("pause after subscription")
                     apply_step(db, row, tenant, step)
-                with self.session_factory() as db, mock.patch("beework.tenant_provisioning.apply_step", side_effect=pause_administrator):
+                with self.session_factory() as db, mock.patch("zhideck.tenant_provisioning.apply_step", side_effect=pause_administrator):
                     with self.assertRaises(RuntimeError):
                         provision_tenant(db, {"provision_id": body["id"]})
             self.assertEqual(self.client.get(url).status_code, 409)
@@ -142,14 +142,14 @@ class ProvisioningTests(unittest.TestCase):
             self.assertEqual(db.scalar(select(func.count()).select_from(TenantSubscription).where(TenantSubscription.tenant_id == tenant_id)), 1)
 
     def test_failure_category_is_available_in_progress_jobs_and_audit_without_secrets(self):
-        from beework.models import AuditEvent
+        from zhideck.models import AuditEvent
 
         body = self.request(admin_password=None, send_admin_invitation=True).json()
         secret = "private@example.com password=secret token=sk-secret"
         with self.session_factory() as db:
             job = next(j for j in claim_jobs(db, "failure-test") if j.kind == "tenant.provision")
             db.commit()
-            with mock.patch("beework.tenant_provisioning.send_mail", side_effect=MailRateLimited(secret)), self.assertLogs("beework.worker.queue", level="ERROR") as logs:
+            with mock.patch("zhideck.tenant_provisioning.send_mail", side_effect=MailRateLimited(secret)), self.assertLogs("zhideck.worker.queue", level="ERROR") as logs:
                 finished = execute_job(db, job.id)
             self.assertIn("mail_rate_limited", finished.last_error)
             self.assertIn("一分钟", finished.last_error)
@@ -175,7 +175,7 @@ class ProvisioningTests(unittest.TestCase):
 
     def test_lock_timeout_is_recorded_and_manual_retry_resumes_saved_steps(self):
         body = self.request().json()
-        from beework.api.common import lock_tenant
+        from zhideck.api.common import lock_tenant
 
         with self.session_factory() as db:
             job = next(j for j in claim_jobs(db, "lock-timeout") if j.kind == "tenant.provision")
@@ -190,7 +190,7 @@ class ProvisioningTests(unittest.TestCase):
                     raise OperationalError("lock tenant", {}, RuntimeError("private lock error"))
                 return lock_tenant(session, tenant_id)
 
-            with mock.patch("beework.tenant_provisioning.lock_tenant", side_effect=fail_third_lock), self.assertLogs("beework.worker.queue", level="ERROR"):
+            with mock.patch("zhideck.tenant_provisioning.lock_tenant", side_effect=fail_third_lock), self.assertLogs("zhideck.worker.queue", level="ERROR"):
                 self.assertEqual(execute_job(db, job.id).status, "dead")
         url = f"/api/v1/platform/tenant-provisionings/{body['id']}"
         progress = self.client.get(url).json()
@@ -276,7 +276,7 @@ class ProvisioningFailureTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"), "requires disposable PostgreSQL database")
 class ProvisioningConcurrencyTests(unittest.TestCase):
     def test_real_tenant_lock_timeout_persists_failure_and_can_resume(self):
-        from beework.api.common import lock_tenant
+        from zhideck.api.common import lock_tenant
 
         engine = create_engine(os.environ["TEST_DATABASE_URL"])
         factory = sessionmaker(bind=engine, expire_on_commit=False)

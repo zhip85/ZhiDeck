@@ -4,8 +4,8 @@ from uuid import uuid4
 
 import httpx
 
-from beework.integrations.litellm import NO_MODELS_ALIAS, GatewayError, LiteLLMClient, model_alias
-from beework.integrations.ragflow import KnowledgeEngineError, RAGFlowClient
+from zhideck.integrations.litellm import NO_MODELS_ALIAS, GatewayError, LiteLLMClient, model_alias
+from zhideck.integrations.ragflow import KnowledgeEngineError, RAGFlowClient
 
 
 class RecordingTransport(httpx.MockTransport):

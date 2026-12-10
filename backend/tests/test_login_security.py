@@ -8,11 +8,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from beework import login_security
-from beework.config import Settings, settings
-from beework.db import get_db
-from beework.main import app
-from beework.models import (
+from isolation import disable_external_integrations, stub_public_dns
+from zhideck import login_security
+from zhideck.config import Settings, settings
+from zhideck.db import get_db
+from zhideck.main import app
+from zhideck.models import (
     AuditEvent,
     AuthSession,
     Base,
@@ -22,10 +23,9 @@ from beework.models import (
     Tenant,
     User,
 )
-from beework.models.notifications import InAppNotification
-from beework.security import hash_password
-from beework.worker.scheduler import auth_release_locks
-from isolation import disable_external_integrations, stub_public_dns
+from zhideck.models.notifications import InAppNotification
+from zhideck.security import hash_password
+from zhideck.worker.scheduler import auth_release_locks
 
 PASSWORD = "correct horse battery"
 START = datetime(2026, 11, 4, 9, 0, tzinfo=UTC)

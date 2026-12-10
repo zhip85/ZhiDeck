@@ -8,17 +8,17 @@ from uuid import UUID, uuid4
 import httpx
 from sqlalchemy import select
 
-from beework import events, notification_catalog, notify_rules, sms
-from beework.config import settings
-from beework.model_secrets import decrypt_secret
-from beework.models import Membership, User
-from beework.models.channels import TenantApiKey
-from beework.models.jobs import Job
-from beework.models.mail import MailDelivery
-from beework.models.notification_rules import NotificationQueueItem, NotificationRule
-from beework.models.webhooks import DomainEvent, WebhookDelivery, WebhookEndpoint
-from beework.security import hash_password
 from test_webhooks import PASSWORD, Base_
+from zhideck import events, notification_catalog, notify_rules, sms
+from zhideck.config import settings
+from zhideck.model_secrets import decrypt_secret
+from zhideck.models import Membership, User
+from zhideck.models.channels import TenantApiKey
+from zhideck.models.jobs import Job
+from zhideck.models.mail import MailDelivery
+from zhideck.models.notification_rules import NotificationQueueItem, NotificationRule
+from zhideck.models.webhooks import DomainEvent, WebhookDelivery, WebhookEndpoint
+from zhideck.security import hash_password
 
 PUBLIC = lambda _host: ["93.184.216.34"]  # noqa: E731
 SLACK = "https://hooks.slack.com/services/T000/B000/abcdefgh1234"
@@ -329,9 +329,9 @@ class EmitterTests(Setup):
         self.created(event=event, recipients={"emails": ["ops@example.com"]})
 
     def test_an_unhealthy_channel_emits_channel_unhealthy(self) -> None:
-        from beework.channel_health import check_channel
-        from beework.models.assistants import Assistant
-        from beework.models.channels import ChannelInstance
+        from zhideck.channel_health import check_channel
+        from zhideck.models.assistants import Assistant
+        from zhideck.models.channels import ChannelInstance
 
         self.listening("channel.unhealthy")
         with self.session_factory.begin() as db:
@@ -349,7 +349,7 @@ class EmitterTests(Setup):
             self.assertEqual((event.payload["name"], event.payload["type"]), ("官网", "website"))
 
     def test_a_key_that_expires_within_a_week_is_announced_once(self) -> None:
-        from beework.api_keys import announce_expiring_keys
+        from zhideck.api_keys import announce_expiring_keys
 
         self.listening("key.expiring")
         with self.session_factory.begin() as db:
@@ -367,7 +367,7 @@ class EmitterTests(Setup):
             self.assertNotIn("h1", json.dumps(payload))
 
     def test_a_locked_account_emits_a_security_event_for_each_of_its_tenants(self) -> None:
-        from beework import login_security
+        from zhideck import login_security
 
         self.listening("security.event")
         with self.session_factory.begin() as db:

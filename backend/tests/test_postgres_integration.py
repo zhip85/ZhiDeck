@@ -18,20 +18,21 @@ from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
-from beework.api.common import lock_tenant
-from beework.approvals import decide, ensure_policies, load_for_update, submit_change
-from beework.audit_maintenance import verify_audit_chain
-from beework.conversations import end_conversation, end_inactive_conversations, start_conversation
-from beework.dashboard_stats import (
+from isolation import disable_external_integrations
+from zhideck.api.common import lock_tenant
+from zhideck.approvals import decide, ensure_policies, load_for_update, submit_change
+from zhideck.audit_maintenance import verify_audit_chain
+from zhideck.conversations import end_conversation, end_inactive_conversations, start_conversation
+from zhideck.dashboard_stats import (
     _lock_day,
     apply_dashboard_usage_facts,
     refresh_daily_assistant_stats,
     update_historical_conversation_status,
 )
-from beework.db import get_db
-from beework.errors import ApiError
-from beework.main import app
-from beework.models import (
+from zhideck.db import get_db
+from zhideck.errors import ApiError
+from zhideck.main import app
+from zhideck.models import (
     AuditChainCheckpoint,
     AuditEvent,
     AuthSession,
@@ -44,16 +45,15 @@ from beework.models import (
     TenantRole,
     User,
 )
-from beework.models.approvals import ApprovalRequest
-from beework.models.assistants import Assistant, AssistantVersion
-from beework.models.conversations import Conversation, EndUser, Message
-from beework.models.dashboard import DailyAssistantActiveUser, DailyAssistantStat
-from beework.models.jobs import Job
-from beework.models.usage import UsageFact, UsageRecord
-from beework.security import hash_password
-from beework.worker.events import publish_run_event, stream_run_events
-from beework.worker.queue import claim_jobs, enqueue
-from isolation import disable_external_integrations
+from zhideck.models.approvals import ApprovalRequest
+from zhideck.models.assistants import Assistant, AssistantVersion
+from zhideck.models.conversations import Conversation, EndUser, Message
+from zhideck.models.dashboard import DailyAssistantActiveUser, DailyAssistantStat
+from zhideck.models.jobs import Job
+from zhideck.models.usage import UsageFact, UsageRecord
+from zhideck.security import hash_password
+from zhideck.worker.events import publish_run_event, stream_run_events
+from zhideck.worker.queue import claim_jobs, enqueue
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
@@ -217,9 +217,9 @@ class PostgresIntegrationTests(unittest.TestCase):
         self.assertEqual(len(pending), 2)
 
     def test_concurrent_portal_seat_assignments_cannot_exceed_the_assignable_limit(self) -> None:
-        from beework import entitlements
-        from beework.models.portal_seats import PortalSeatAssignment
-        from beework.portal_seat_service import assigned_count
+        from zhideck import entitlements
+        from zhideck.models.portal_seats import PortalSeatAssignment
+        from zhideck.portal_seat_service import assigned_count
 
         with self.session_factory.begin() as db:
             tenant = db.get(Tenant, self.tenant_id)
@@ -249,7 +249,7 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(len(db.scalars(select(PortalSeatAssignment).where(PortalSeatAssignment.status == "assigned")).all()), 5)
 
     def test_concurrent_first_reads_of_the_seat_policy_create_a_single_row(self) -> None:
-        from beework.models.portal_seats import PortalSeatPolicy
+        from zhideck.models.portal_seats import PortalSeatPolicy
 
         def read(_: int) -> int:
             client = TestClient(app)
@@ -263,7 +263,7 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(len(db.scalars(select(PortalSeatPolicy).where(PortalSeatPolicy.tenant_id == self.tenant_id)).all()), 1)
 
     def test_concurrent_first_sign_ins_with_auto_assignment_never_exceed_the_limit(self) -> None:
-        from beework import entitlements, portal_seat_service
+        from zhideck import entitlements, portal_seat_service
 
         with self.session_factory.begin() as db:
             entitlements.create_subscription(db, db.get(Tenant, self.tenant_id), seats=20, portal_mode="named", portal_seats=3, portal_overage="hard")
@@ -291,8 +291,8 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(portal_seat_service.assigned_count(db, self.tenant_id), 3)
 
     def test_two_concurrent_batches_are_applied_whole_or_not_at_all(self) -> None:
-        from beework import entitlements
-        from beework.portal_seat_service import assigned_count
+        from zhideck import entitlements
+        from zhideck.portal_seat_service import assigned_count
 
         with self.session_factory.begin() as db:
             entitlements.create_subscription(db, db.get(Tenant, self.tenant_id), seats=20, portal_mode="named", portal_seats=5, portal_overage="hard")
@@ -352,9 +352,9 @@ class PostgresIntegrationTests(unittest.TestCase):
         import tempfile
         from unittest.mock import patch
 
-        from beework import malware, portal_attachments
-        from beework.config import settings
-        from beework.models.portal_attachments import PortalAttachment
+        from zhideck import malware, portal_attachments
+        from zhideck.config import settings
+        from zhideck.models.portal_attachments import PortalAttachment
 
         with self.session_factory.begin() as db:
             membership = db.scalar(select(Membership).where(
@@ -384,7 +384,7 @@ class PostgresIntegrationTests(unittest.TestCase):
                     return exc.status_code
 
         try:
-            with patch("beework.portal_attachments.malware.scan", return_value=malware.ScanResult("clean")):
+            with patch("zhideck.portal_attachments.malware.scan", return_value=malware.ScanResult("clean")):
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     results = list(pool.map(lambda _: upload(), range(2)))
             self.assertCountEqual(results, ["stored", 409])
@@ -396,8 +396,8 @@ class PostgresIntegrationTests(unittest.TestCase):
             shutil.rmtree(storage, ignore_errors=True)
 
     def test_concurrent_attachment_use_prevents_pending_delete(self) -> None:
-        from beework.api.portal_attachments import delete_attachment
-        from beework.models.portal_attachments import PortalAttachment
+        from zhideck.api.portal_attachments import delete_attachment
+        from zhideck.models.portal_attachments import PortalAttachment
 
         with self.session_factory.begin() as db:
             membership = db.scalar(select(Membership).where(
@@ -477,7 +477,7 @@ class PostgresIntegrationTests(unittest.TestCase):
     def test_database_trigger_rejects_channel_snapshot_updates(self) -> None:
         from sqlalchemy.exc import DBAPIError
 
-        from beework.models.channels import ChannelInstance, ChannelSnapshot
+        from zhideck.models.channels import ChannelInstance, ChannelSnapshot
 
         with self.session_factory.begin() as db:
             assistant = Assistant(tenant_id=self.tenant_id, organization_id=self.organization_id, name="Channel bot", draft_config={})
@@ -498,7 +498,7 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(db.get(ChannelSnapshot, snapshot_id).snapshot, {"k": "v"})
 
     def _approval_fixture(self, approvers: int = 4) -> tuple[UUID, UUID, list[UUID]]:
-        from beework.approvals import approval_action
+        from zhideck.approvals import approval_action
 
         try:
             approval_action("pg.noop")(lambda _db, _context: None)
@@ -571,9 +571,9 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(len(pending), 1)
 
     def test_concurrent_test_run_starts_create_a_single_batch(self) -> None:
-        from beework.models import TenantModelSelection
-        from beework.models.testcases import AssistantTestCase, AssistantTestRun
         from test_runtime import make_model
+        from zhideck.models import TenantModelSelection
+        from zhideck.models.testcases import AssistantTestCase, AssistantTestRun
 
         with self.session_factory.begin() as db:
             db.get(Tenant, self.tenant_id).plan = "enterprise"
@@ -615,8 +615,8 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(len(list(db.scalars(select(Job).where(Job.kind == "testcases.run")))), 1)
 
     def test_concurrent_failed_logins_lock_the_account_exactly_once(self) -> None:
-        from beework.models import LoginThrottle
-        from beework.models.notifications import InAppNotification
+        from zhideck.models import LoginThrottle
+        from zhideck.models.notifications import InAppNotification
 
         with self.session_factory.begin() as db:
             victim = User(email="pg-victim@example.com", display_name="Victim", password_hash=hash_password("the right password"))
@@ -647,8 +647,8 @@ class PostgresIntegrationTests(unittest.TestCase):
         from datetime import UTC, datetime, timedelta
         from decimal import Decimal
 
-        from beework import usage
         from test_usage import FakeSpendLogs, spend_row
+        from zhideck import usage
 
         now = datetime.now(UTC).replace(microsecond=0)
         gateway = FakeSpendLogs()
@@ -800,7 +800,7 @@ class PostgresIntegrationTests(unittest.TestCase):
 
         from unittest.mock import patch
 
-        with patch("beework.conversations.end_conversation", side_effect=finish):
+        with patch("zhideck.conversations.end_conversation", side_effect=finish):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(worker)
                 try:
@@ -872,7 +872,7 @@ class PostgresIntegrationTests(unittest.TestCase):
     def test_idle_workers_lock_historical_days_in_the_same_order(self) -> None:
         from unittest.mock import patch
 
-        from beework.dashboard_stats import lock_historical_conversation_days
+        from zhideck.dashboard_stats import lock_historical_conversation_days
 
         now = datetime.now(UTC)
         with self.session_factory.begin() as db:
@@ -900,7 +900,7 @@ class PostgresIntegrationTests(unittest.TestCase):
                 db.execute(text("SET LOCAL lock_timeout = '8s'"))
                 return end_inactive_conversations(db, now, batch=2)
 
-        with patch("beework.dashboard_stats.lock_historical_conversation_days", side_effect=lock_days):
+        with patch("zhideck.dashboard_stats.lock_historical_conversation_days", side_effect=lock_days):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(worker)
                 self.assertTrue(first_selected.wait(10))
@@ -1063,8 +1063,8 @@ class PostgresIntegrationTests(unittest.TestCase):
     def test_the_valkey_token_bucket_is_shared_and_exact_under_concurrency(self) -> None:
         import redis
 
-        from beework.config import settings
-        from beework.ratelimit import Limiter, ValkeyStore
+        from zhideck.config import settings
+        from zhideck.ratelimit import Limiter, ValkeyStore
 
         try:
             client = redis.Redis.from_url(settings.valkey_url)
@@ -1092,7 +1092,7 @@ class PostgresIntegrationTests(unittest.TestCase):
     def test_stream_receives_live_events_through_real_valkey(self) -> None:
         import redis
 
-        from beework.config import settings
+        from zhideck.config import settings
 
         try:
             probe = redis.Redis.from_url(settings.valkey_url)

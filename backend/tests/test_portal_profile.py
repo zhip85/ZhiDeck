@@ -8,16 +8,16 @@ from uuid import UUID
 from sqlalchemy import select
 
 import test_portal_chat
-from beework import entitlements, portal_profile_service
-from beework import memory as mem
-from beework.models import AuditEvent, Tenant, User
-from beework.models.conversations import EndUser
-from beework.models.memory import EndUserMemory
-from beework.models.notifications import (
+from test_runtime import ScriptedChat
+from zhideck import entitlements, portal_profile_service
+from zhideck import memory as mem
+from zhideck.models import AuditEvent, Tenant, User
+from zhideck.models.conversations import EndUser
+from zhideck.models.memory import EndUserMemory
+from zhideck.models.notifications import (
     InAppNotification,  # noqa: F401  (keeps the model registered)
 )
-from beework.security import verify_password
-from test_runtime import ScriptedChat
+from zhideck.security import verify_password
 
 PASSWORD = test_portal_chat.PASSWORD
 NEW_PASSWORD = "an entirely new password 456"
@@ -111,7 +111,7 @@ class PortalProfileTests(test_portal_chat.PortalChatTests):
             calls.append(1)
             return []
 
-        with mock.patch("beework.runtime.executor.load_memory_context", fake):
+        with mock.patch("zhideck.runtime.executor.load_memory_context", fake):
             self.assertEqual(self.send(self.emp(), "你好").status_code, 200)
         return calls
 
@@ -180,7 +180,7 @@ class PortalProfileTests(test_portal_chat.PortalChatTests):
         # a second device signs in, then this session changes the password
         from fastapi.testclient import TestClient
 
-        from beework.main import app
+        from zhideck.main import app
 
         second = TestClient(app)
         self.assertEqual(second.post("/api/v1/auth/login", json={"email": "emp1@example.com", "password": PASSWORD}).status_code, 200)

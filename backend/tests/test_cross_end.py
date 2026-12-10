@@ -12,18 +12,18 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, select, update
 
-import beework.api  # noqa: F401  (load the api package first: avoids the beework.schemas import cycle)
 import test_portal_chat
-from beework import conversations as conversation_service
-from beework import cross_end_service as service
-from beework import device_task_service
-from beework.api import cross_end as cross_end_api
-from beework.errors import ApiError
-from beework.models import AuditEvent, Membership
-from beework.models.conversations import Conversation, Message
-from beework.models.cross_end import CrossEndConfirmation, CrossEndMessageKey, TaskAuditLink
-from beework.models.device_tasks import DeviceTask, WorkbenchDevice
-from beework.schemas.device_tasks import DeviceEventRequest, TaskAction, TaskSubmitRequest
+import zhideck.api  # noqa: F401  (load the api package first: avoids the zhideck.schemas import cycle)
+from zhideck import conversations as conversation_service
+from zhideck import cross_end_service as service
+from zhideck import device_task_service
+from zhideck.api import cross_end as cross_end_api
+from zhideck.errors import ApiError
+from zhideck.models import AuditEvent, Membership
+from zhideck.models.conversations import Conversation, Message
+from zhideck.models.cross_end import CrossEndConfirmation, CrossEndMessageKey, TaskAuditLink
+from zhideck.models.device_tasks import DeviceTask, WorkbenchDevice
+from zhideck.schemas.device_tasks import DeviceEventRequest, TaskAction, TaskSubmitRequest
 
 BASE = '/api/v1/cross-end'
 
@@ -554,7 +554,7 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
     def test_a_send_interrupted_after_the_runtime_took_it_is_recovered_and_never_run_twice(self):
         headers = self.emp('emp1')
         key = 'crash-key-00001'
-        with mock.patch('beework.api.portal_chat.wait_for_reply', side_effect=RuntimeError('process died')):
+        with mock.patch('zhideck.api.portal_chat.wait_for_reply', side_effect=RuntimeError('process died')):
             try:
                 self.start(headers, '会中断', key=key)
             except RuntimeError:
@@ -580,7 +580,7 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
     # -- 055 F04: freeing a stale key must be exclusive with the key being accepted --------------------
 
     def left_pending(self, headers, message, key):
-        with mock.patch('beework.api.portal_chat.run_chat', side_effect=RuntimeError('process died')):
+        with mock.patch('zhideck.api.portal_chat.run_chat', side_effect=RuntimeError('process died')):
             try:
                 self.start(headers, message, key=key)
             except RuntimeError:
@@ -604,7 +604,7 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
                         status='accepted', run_id=uuid4(), user_seq=1))
             return real_aware(value)
 
-        with mock.patch.object(cross_end_api, '_aware', aware_after_original_accepts), mock.patch('beework.api.portal_chat.run_chat') as runtime:
+        with mock.patch.object(cross_end_api, '_aware', aware_after_original_accepts), mock.patch('zhideck.api.portal_chat.run_chat') as runtime:
             response = self.start(headers, '会竞争', key=key)
         self.assertEqual((response.status_code, response.json()['code']), (409, 'cross_end.send_accepted'))
         runtime.assert_not_called()  # the runtime is never started a second time
@@ -622,7 +622,7 @@ class CrossEndTests(test_portal_chat.PortalChatTests):
             on_user_message(SimpleNamespace(conversation_id=uuid4(), run_id=uuid4(), seq=1))
             raise AssertionError('the runtime must not go on once its key was freed')
 
-        with mock.patch('beework.api.portal_chat.run_chat', side_effect=runtime):
+        with mock.patch('zhideck.api.portal_chat.run_chat', side_effect=runtime):
             response = self.start(headers, '被回收', key=key)
         self.assertEqual((response.status_code, response.json()['code']), (409, 'cross_end.send_in_progress'))
         self.assertEqual(self.count(CrossEndMessageKey, CrossEndMessageKey.client_message_id == key), 0)

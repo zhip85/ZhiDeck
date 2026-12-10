@@ -130,7 +130,7 @@ export function WebhooksPage({ tenantId, canEdit }: { tenantId: string; canEdit:
       {canEdit && listing && (
         <form className="detail-card api-key-form" onSubmit={(event) => void create(event)}>
           <h2><Webhook size={16} /> {t('webhooks.add')}</h2>
-          <label>{t('webhooks.url')}<input maxLength={500} onChange={(event) => setUrl(event.target.value)} placeholder="https://hooks.example.com/beework" required type="url" value={url} /></label>
+          <label>{t('webhooks.url')}<input maxLength={500} onChange={(event) => setUrl(event.target.value)} placeholder="https://hooks.example.com/zhideck" required type="url" value={url} /></label>
           <fieldset><legend>{t('webhooks.events')}</legend>
             {listing.events.map((name) => (
               <label className="wizard-radio" key={name}>

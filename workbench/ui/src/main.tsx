@@ -27,7 +27,7 @@ type TauriWindow = Window & {
 
 function invoke<T>(command: string, args?: Record<string, unknown>) {
   const ipc = (window as TauriWindow).__TAURI_INTERNALS__
-  return ipc ? ipc.invoke<T>(command, args) : Promise.reject(new Error('Open BeeWork Workbench in the desktop app.'))
+  return ipc ? ipc.invoke<T>(command, args) : Promise.reject(new Error('Open ZhiDeck Workbench in the desktop app.'))
 }
 
 const en = !navigator.language.toLowerCase().startsWith('zh')
@@ -133,7 +133,7 @@ function DeviceLogin({ connecting, message }: { connecting: boolean; message?: s
 
   return <>
     <h1 id="screen-title">{tr('登录 Workbench', 'Sign in to Workbench')}</h1>
-    <p>{tr('使用企业提供的设备服务地址和 BeeWork 账号登录。', 'Use the device service address provided by your organization and your BeeWork account.')}</p>
+    <p>{tr('使用企业提供的设备服务地址和 ZhiDeck 账号登录。', 'Use the device service address provided by your organization and your ZhiDeck account.')}</p>
     <form className="device-login" onSubmit={signIn} aria-busy={busy}>
       <label>{tr('设备服务 HTTPS 地址', 'Device service HTTPS address')}
         <input type="url" value={origin} onChange={event => setOrigin(event.target.value)} disabled={busy} required />
@@ -181,7 +181,7 @@ function App() {
     return () => { cancelAnimationFrame(frame); cancelAnimationFrame(secondFrame) }
   }, [disabled])
   return <main>
-    <header>BeeWork Workbench</header>
+    <header>ZhiDeck Workbench</header>
     <section aria-labelledby={state?.screen === 'activation' ? undefined : 'screen-title'}>
       {error ? <p role="alert">{error}</p>
         : !state ? <p role="status">{tr('正在读取设备状态…', 'Checking device status…')}</p>

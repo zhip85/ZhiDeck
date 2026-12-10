@@ -6,7 +6,7 @@
   },
   "subtitle": "{{tenant}} · Bring company knowledge and AI together.",
   "create": "Create agent",
-  "footer": "BeeWork TAP · Workspace time: {{timezone}}",
+  "footer": "ZhiDeck TAP · Workspace time: {{timezone}}",
   "footerReport": "View the full report",
   "refresh": "Refresh metrics",
   "refreshing": "Updating",

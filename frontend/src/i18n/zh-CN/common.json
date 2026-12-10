@@ -1,6 +1,6 @@
 {
   "requestFailed": "请求失败，请稍后重试",
-  "connectingWorkspace": "正在连接 BeeWork 工作区",
+  "connectingWorkspace": "正在连接 ZhiDeck 工作区",
   "logout": "退出登录",
   "logoutFailed": "退出登录失败",
   "search": "搜索",

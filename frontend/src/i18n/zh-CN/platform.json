@@ -57,7 +57,7 @@
       "administrator": "开通管理员与发送邀请"
     }
   },
-  "brandHome": "BeeWork 平台总览",
+  "brandHome": "ZhiDeck 平台总览",
   "identityTitle": "SaaS 平台",
   "identitySub": "平台管理员控制台",
   "navLabel": "平台导航",
@@ -75,7 +75,7 @@
   "boundaryBody": "平台账号负责平台与租户生命周期，不自动获得企业工作区权限。",
   "logoutTitle": "退出平台管理",
   "adminRole": "SaaS 平台管理员",
-  "breadcrumbRoot": "BeeWork 平台",
+  "breadcrumbRoot": "ZhiDeck 平台",
   "adminBadge": "平台管理员",
   "enterWorkspace": "进入企业工作区",
   "plans": {

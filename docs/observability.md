@@ -83,4 +83,4 @@ docker compose --profile observability up -d prometheus grafana
 # Prometheus: http://127.0.0.1:9090
 ```
 
-看板"BeeWork platform"自动加载（`config/grafana/dashboards/beework.json`）：请求量与 5xx、延迟分位、最慢路由、队列、Worker 任务、依赖延迟与错误率、首 token、探测、30 天可用率、分租户请求。
+看板"ZhiDeck platform"自动加载（`config/grafana/dashboards/zhideck.json`）：请求量与 5xx、延迟分位、最慢路由、队列、Worker 任务、依赖延迟与错误率、首 token、探测、30 天可用率、分租户请求。

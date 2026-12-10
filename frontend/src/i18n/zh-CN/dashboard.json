@@ -6,7 +6,7 @@
   },
   "subtitle": "{{tenant}} · 让企业知识与 AI 能力协同起来。",
   "create": "创建智能体",
-  "footer": "BeeWork TAP · 工作区时区：{{timezone}}",
+  "footer": "ZhiDeck TAP · 工作区时区：{{timezone}}",
   "footerReport": "查看完整报告",
   "refresh": "刷新指标",
   "refreshing": "正在更新",

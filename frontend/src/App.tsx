@@ -385,7 +385,7 @@ function App() {
     // Two-step enrolment or an expired password has to be dealt with first (T-093): nothing else is reachable until then.
     return (
       <div className="restricted-shell">
-        <header className="restricted-bar"><span className="brand-word">BeeWork</span><button className="secondary-button" onClick={handleLogout} type="button">{t('common:logout')}</button></header>
+        <header className="restricted-bar"><span className="brand-word">ZhiDeck</span><button className="secondary-button" onClick={handleLogout} type="button">{t('common:logout')}</button></header>
         <ProfilePage onChanged={refreshUser} user={user} />
       </div>
     )
@@ -424,7 +424,7 @@ function App() {
             <Hexagon size={22} strokeWidth={2.2} />
             <span />
           </span>
-          <span className="brand-word">BeeWork</span>
+          <span className="brand-word">ZhiDeck</span>
           <span className="brand-edition">TAP</span>
         </Link>
 
@@ -556,7 +556,7 @@ function App() {
       <main className={location.pathname === '/settings/workbench' ? 'main-area workbench-console' : 'main-area'}>
         <header className="topbar">
           <div className="breadcrumbs">
-            <span>{activeTenant?.name ?? 'BeeWork'}</span><span className="crumb-slash">/</span><strong>{currentPage}</strong>
+            <span>{activeTenant?.name ?? 'ZhiDeck'}</span><span className="crumb-slash">/</span><strong>{currentPage}</strong>
           </div>
           <div className="topbar-actions">
             {activeTenant && <EnvironmentSwitcher onChange={handleEnvironmentChange} tenantId={activeTenant.id} value={environment} />}

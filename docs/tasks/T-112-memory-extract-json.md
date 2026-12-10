@@ -110,3 +110,17 @@
 - 147d 的 `[2026年 记忆总结]` 与 156 的 `Options [A/B]`、`Result: … 例如：{示例}.` 三条历史反例均在一次请求后写入摘要 `ok`。额外的开头方括号标签与嵌套方括号标签也在一次请求后写入。拒绝用例确认会请求纠错一次并在纠错失败后保持无写入。
 - 隔离 Valkey 环境中用 `PYTHONPATH=src:tests VALKEY_URL=<隔离 Valkey URL> python -m unittest -v test_memory test_worker test_runtime` 运行 142b 指定回归，记忆 43 项、Worker 18 项、运行时 28 项，共 89 项通过。Ruff 0.14.0 与 `git diff --check` 通过。
 - 本轮使用合成模型响应。真实 LiteLLM 主备模型、网关 E2E、PostgreSQL 全量与 Compose 前端检查未重跑。无迁移或接口改动。
+
+### 第 7 轮
+
+- 阶段：复验（178 重跑，M-01 第四次复验）
+- 执行者：GitHub Copilot CLI（mai-code-2-flash）
+- 日期：2026-12-10
+- 结论：通过。高危 0，中-01 已修复并关闭。看板标为「已完成」。
+- 记录：复验提交 `bfb1d83`。以下三条历史反例均在一次模型请求后写入摘要，且从数据库读回 `ok`。第二条使用中文句号原文补验。
+  1. `Options [A/B]: {"session_summary":"ok"}.`
+  2. `Result: {"session_summary":"ok"}. 例如：{示例}。`
+  3. `[2026年 记忆总结]: {"session_summary":"ok"}.`
+- Findings：高 0、中 0、低 0。开头及嵌套方括号标签、普通花括号说明通过。同类拒绝用例中的数组外层、多对象、畸形外层及多余分隔符触发一次纠错，纠错失败时无写入。未发现新问题。
+- 回归：在隔离 Valkey 网络内以只读挂载运行 `PYTHONPATH=src:tests python -m unittest -v test_memory test_worker test_runtime`，记忆 43 项、Worker 18 项、运行时 28 项，共 89 项通过。
+- 未验：Copilot 将真实 LiteLLM 主备模型、网关 E2E、PostgreSQL 全量迁移测试及 Compose 前端检查标为「未验（沙箱限制）」。本轮使用合成模型响应。共消耗 1.364917 AI Credits。

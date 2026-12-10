@@ -172,18 +172,15 @@ class GatewayBusy(RuntimeError):
 
 
 class ScriptedLLM:
-    """Plays the calls listed in ``plan`` in order — a number sleeps that long, an exception is raised — then answers ``reply``."""
+    """Raises the exceptions in ``plan`` in order, then answers with ``reply``."""
 
     def __init__(self, reply, plan=()) -> None:
         self.reply, self.plan, self.calls = reply, list(plan), []
 
     def invoke(self, messages, config=None):
         self.calls.append(messages)
-        step = self.plan.pop(0) if self.plan else 0
-        if isinstance(step, BaseException):
-            raise step
-        if step:
-            time.sleep(step)
+        if self.plan:
+            raise self.plan.pop(0)
         return SimpleNamespace(content=json.dumps(self.reply))
 
 
@@ -200,27 +197,46 @@ class ClassifierBudgetTests(unittest.TestCase):
             result = LlmJsonClassifier(llm, config(), timeout=budget).classify("退货要几天", [], ALL)
         return result, len(llm.calls)
 
+    def classify_with_expiring_waits(self, *, budget: float):
+        elapsed = 0.0
+        waits = []
+
+        def expire_wait(*, timeout: float):
+            nonlocal elapsed
+            waits.append(timeout)
+            elapsed += timeout
+            raise TimeoutError
+
+        with mock.patch.object(intent, "time", SimpleNamespace(monotonic=lambda: elapsed)), \
+                mock.patch.object(intent, "ThreadPoolExecutor") as executor:
+            executor.return_value.submit.return_value.result.side_effect = expire_wait
+            result, _ = self.classify(ScriptedLLM(ANSWER), budget=budget)
+        return result, waits
+
     def test_a_retryable_failure_is_retried_once_and_the_answer_is_used(self) -> None:
         result, calls = self.classify(ScriptedLLM(ANSWER, plan=[GatewayBusy("busy")]), budget=1.0)
         self.assertEqual((result.failure, [(s.id, s.confidence) for s in result.scored], result.attempts, calls), (None, [("e1", 0.9)], 2, 2))
 
-    def test_a_timeout_is_retried_with_the_budget_that_is_left(self) -> None:
-        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[0.3]), budget=1.0)
+    def test_a_model_timeout_is_retried_and_the_answer_is_used(self) -> None:
+        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[TimeoutError()]), budget=1.0)
         self.assertEqual((result.failure, result.attempts, calls), (None, 2, 2))
+        self.assertEqual([(s.id, s.confidence) for s in result.scored], [("e1", 0.9)])
 
     def test_two_timeouts_fail_within_the_budget(self) -> None:
-        started = time.monotonic()
-        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[0.3, 0.3]), budget=1.0)
-        self.assertEqual((result.failure, result.attempts, calls), ("timeout", 2, 2))
-        self.assertLess(time.monotonic() - started, 1.5)  # the second attempt is capped by the budget, not by the 12 s attempt cap
+        result, waits = self.classify_with_expiring_waits(budget=0.32)
+        self.assertEqual((result.failure, result.attempts), ("timeout", 2))
+        first_wait, retry_wait = waits
+        self.assertAlmostEqual(first_wait, 0.2)
+        self.assertAlmostEqual(retry_wait, 0.12)
 
     def test_a_bad_request_is_not_retried(self) -> None:
         result, calls = self.classify(ScriptedLLM(ANSWER, plan=[ValueError("bad request")]), budget=1.0)
         self.assertEqual((result.failure, result.attempts, calls), ("error", 1, 1))
 
     def test_no_retry_when_the_first_attempt_used_the_whole_budget(self) -> None:
-        result, calls = self.classify(ScriptedLLM(ANSWER, plan=[0.3]), budget=0.15, attempt=0.2)
-        self.assertEqual((result.failure, result.attempts, calls), ("timeout", 1, 1))
+        result, waits = self.classify_with_expiring_waits(budget=0.15)
+        self.assertEqual((result.failure, result.attempts), ("timeout", 1))
+        self.assertEqual(waits, [0.15])
 
     def test_the_budget_is_a_setting_with_sane_bounds(self) -> None:
         self.assertEqual(config().timeout_seconds, 15.0)

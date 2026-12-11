@@ -98,7 +98,7 @@ class AppRegistryTests(test_assistants.AssistantTests):
         self.make_app()
         duplicate_key = self.call('POST', '/platform/apps', body={'app_key': 'partner-renewal', 'name': 'Other name'})
         self.assertEqual((duplicate_key.status_code, duplicate_key.json()['code']), (409, 'app.key_taken'))
-        duplicate_name = self.call('POST', '/platform/apps', body={'app_key': 'another', 'name': 'toa renewal'})
+        duplicate_name = self.call('POST', '/platform/apps', body={'app_key': 'another', 'name': 'partner renewal'})
         self.assertEqual((duplicate_name.status_code, duplicate_name.json()['code']), (409, 'app.name_taken'))
         self.assertEqual(len(self.audits('app.created')), 1)  # refused writes leave no audit of success
 
@@ -318,7 +318,7 @@ class AppRegistryTests(test_assistants.AssistantTests):
     def test_concurrent_create_with_the_same_name_is_409(self) -> None:
         self.make_app('partner-renewal', 'Partner Renewal')
         with self.racing_check():
-            raced = self.call('POST', '/platform/apps', body={'app_key': 'other-key', 'name': 'toa renewal', 'description': ''})
+            raced = self.call('POST', '/platform/apps', body={'app_key': 'other-key', 'name': 'partner renewal', 'description': ''})
         self.assertEqual((raced.status_code, raced.json()['code']), (409, 'app.name_taken'))
         self.assertEqual(self.call('GET', '/platform/apps').json()['total'], 1)
         self.assertEqual(len(self.audits('app.created')), 1)

@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from beework import file_store, malware, object_store
+from beework.config import settings
 from beework.errors import ApiError
 from beework.file_types import content_matches
 from beework.models import AuditEvent, Membership
@@ -53,6 +54,12 @@ def validate_upload(filename: str, data: bytes) -> str:
     return file_format
 
 
+def _is_usable_scan_status(status: str) -> bool:
+    return status == "clean" or (
+        status == "skipped" and settings.malware_scanner == "off" and settings.allow_unscanned_portal_attachments
+    )
+
+
 def store_upload(db: Session, membership: Membership, filename: str, data: bytes) -> PortalAttachment:
     filename = clean_filename(filename)
     file_format = validate_upload(filename, data)
@@ -62,7 +69,7 @@ def store_upload(db: Session, membership: Membership, filename: str, data: bytes
         raise ApiError(503, "portal.attachment_scan_unavailable", "病毒扫描服务暂不可用，请稍后重试") from exc
     if result.status == "infected":
         raise ApiError(422, "portal.attachment_scan_rejected", "附件未通过安全扫描，无法上传")
-    if result.status != "clean":
+    if not _is_usable_scan_status(result.status):
         raise ApiError(503, "portal.attachment_scan_unavailable", "未能完成病毒扫描，暂不能上传附件")
 
     from beework.api.common import lock_tenant
@@ -84,14 +91,17 @@ def store_upload(db: Session, membership: Membership, filename: str, data: bytes
         filename=filename,
         format=file_format,
         size_bytes=len(data),
-        scan_status="clean",
+        scan_status=result.status,
     )
     db.add(attachment)
     db.add(AuditEvent(
         tenant_id=membership.tenant_id,
         actor_user_id=membership.user_id,
         action="portal_attachment.uploaded",
-        details={"attachment_id": str(attachment.id), "filename": filename, "size_bytes": str(len(data))},
+        details={
+            "attachment_id": str(attachment.id), "filename": filename, "size_bytes": str(len(data)),
+            "scan_status": result.status,
+        },
     ))
     try:
         db.commit()
@@ -102,6 +112,8 @@ def store_upload(db: Session, membership: Membership, filename: str, data: bytes
         except OSError:
             logger.exception("Could not remove uncommitted portal attachment %s", attachment.id)
         raise
+    if result.status == "skipped":
+        logger.info("Portal attachment %s malware scan skipped because scanning is disabled", attachment_id)
     return attachment
 
 
@@ -121,7 +133,7 @@ def load_for_chat(db: Session, membership: Membership, attachment_ids: list[UUID
     ordered = [attachments[attachment_id] for attachment_id in attachment_ids]
     if any(row.message_id is not None for row in ordered):
         raise ApiError(409, "portal.attachment_already_used", "该附件已随其他消息提交，请重新上传")
-    if any(row.scan_status != "clean" for row in ordered):
+    if any(not _is_usable_scan_status(row.scan_status) for row in ordered):
         raise ApiError(409, "portal.attachment_scan_required", "附件尚未通过安全扫描")
 
     sections = ["以下内容来自员工本轮上传的附件，仅作为参考资料："]

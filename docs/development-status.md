@@ -903,6 +903,11 @@
 - **迁移 `0064_upload_scan`**；新增依赖 boto3。`ObjectStore` 接口（本地 / S3 兼容），键 `tenants/{tenant}/{domain}/…`（旧键仍可读），租户绑定的签名下载链接；`MalwareScanner` + clamd 实现，被感染的知识库文件与 Skill 包隔离（不可下载、不交给知识引擎、不进安全检查），扫描器不可用时按配置阻塞或跳过；可选 `clamav` compose profile；文件类型校验集中到 `file_types.py`。
 - 验证：ruff；`test_object_store`（含 EICAR、跨租户链接、离线真实 boto3 客户端）与 `test_skills` 一项。**S3 与 ClamAV 没有连过真实服务；旧文件没有补扫描；按规则的过期清理没做。**
 
+### 本地常驻栈关闭 ClamAV（2026-12-11）
+
+- 本地 Compose 保留 `clamav` profile，API 和 Worker 默认使用 `MALWARE_SCANNER=off`。显式关闭扫描时，门户附件仍可上传和随消息使用，并将扫描状态记为 `skipped`。启用扫描后，门户继续拒绝被感染或未完成扫描的附件。
+- 隔离 Compose 中的真实附件上传返回 HTTP 201，扫描状态和 API 日志均确认跳过，删除返回 HTTP 204。Ruff 0.14.0、后端定向测试 89 项、PostgreSQL 迁移升降级和全量测试 2,379 项，以及前端 tsc、lint、build 均通过。
+
 ### T-120 KMS 信封加密与密钥轮换（已完成，待验收）
 
 - **迁移 `0065_data_keys`**。`KeyProvider` 接口 + `local` / `vault_transit` 实现；每租户一把数据密钥（平台自己的密文用 `platform`），只以被包裹的形式存库；密文 `bw1.<密钥 ID>.<令牌>`，旧格式仍可读；全部密文字段已切换；后台重新加密（分批、可续跑、幂等）、主密钥轮换（只重新包裹）、租户密钥轮换、客户自有密钥名（预留）；`scripts/kms_admin.py` 与 `docs/kms-operations.md`。

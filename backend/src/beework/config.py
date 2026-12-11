@@ -123,6 +123,7 @@ class Settings(BaseSettings):
     clamd_host: str = "clamav"
     clamd_port: int = 3310
     scan_unavailable: str = "skip"
+    allow_unscanned_portal_attachments: bool = False
     # The region this deployment serves; stamped on health probes (T-123) and later on regional views (T-131).
     region: str = "cn-beijing"
     # How long finished background jobs stay in the queue table before the daily cleanup removes them.

@@ -393,7 +393,7 @@ class MonitoringConfigTests(unittest.TestCase):
             self.assertIn(f"alert: {needed}", text)
 
     def test_the_dashboard_is_valid_json_and_queries_defined_metrics(self) -> None:
-        dashboard = json.loads((self.ROOT / "grafana" / "dashboards" / "beework.json").read_text())
+        dashboard = json.loads((self.ROOT / "grafana" / "dashboards" / "zhideck.json").read_text())
         self.assertGreaterEqual(len(dashboard["panels"]), 10)
         recorded = {"beework:http_error_ratio:rate5m", "beework:availability:30d"}
         for panel in dashboard["panels"]:

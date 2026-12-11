@@ -16,7 +16,7 @@ ZhiDeck 是面向企业的多租户、多智能体 AI 平台。团队可以在�
 
 ## 快速开始
 
-安装 Git、Docker Desktop 和 Docker Compose 插件，然后在终端克隆并启动 ZhiDeck。
+安装 Git、Docker Desktop 和 Docker Compose 插件。默认部署需要本机的 4000、5173、5432、6379、8000 和 8025 端口。如果本机已在运行一套服务，请先按[第二套部署说明（英文）](./docs/quick-start.md#start-the-development-stack)配置隔离项目。
 
 ```bash
 git clone https://github.com/zhip85/ZhiDeck.git

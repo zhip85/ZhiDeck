@@ -16,7 +16,7 @@ See the [task board](./docs/tasks/README.md) and [development status](./docs/dev
 
 ## Quick start
 
-Install Git, Docker Desktop, and the Docker Compose plugin. Clone and start ZhiDeck from a terminal.
+Install Git, Docker Desktop, and the Docker Compose plugin. The default stack needs local ports 4000, 5173, 5432, 6379, 8000, and 8025. If another stack is already running, follow the [second-stack setup](./docs/quick-start.md#start-the-development-stack) before starting ZhiDeck.
 
 ```bash
 git clone https://github.com/zhip85/ZhiDeck.git

@@ -612,8 +612,8 @@ class DeviceTests(test_assistants.AssistantTests):
         self.set_license(self.tenant, 1)
         pem = self.issue().json()["certificate_pem"]
         portal = self.login(ADMIN)  # a portal session with its CSRF cookie, exactly what the device domain never receives
-        self.assertTrue(self.client.cookies.get("beework_session") and self.client.cookies.get("beework_csrf"))
-        session_token = self.client.cookies.get("beework_session")
+        self.assertTrue(self.client.cookies.get("zhideck_session") and self.client.cookies.get("zhideck_csrf"))
+        session_token = self.client.cookies.get("zhideck_session")
         portal["X-Device-Proxy-Token"], portal["X-Device-Cert"] = PROXY_TOKEN, der_header(pem)
         refused = self.client.post("/api/v1/devices/handshake", headers=portal)  # the portal session is no identity here
         self.assertEqual((refused.status_code, refused.json()["code"]), (401, "device.login_required"))

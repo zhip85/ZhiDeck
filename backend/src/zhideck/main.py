@@ -22,7 +22,7 @@ from zhideck.api.h5 import api_router as h5_api_router
 from zhideck.api.h5 import page_router as h5_page_router
 from zhideck.api.open_api import router as open_api_router
 from zhideck.api.widget import router as widget_router
-from zhideck.auth import get_current_user
+from zhideck.auth import get_current_user, migrate_session_cookies
 from zhideck.config import settings
 from zhideck.db import get_db
 from zhideck.models import User, audit_source_ip
@@ -71,8 +71,9 @@ _SECURITY_HEADERS = {
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    """Browser baseline for API and visitor pages; route-specific CSP (notably H5 frame ancestors) wins."""
+    """Finalize browser cookies and apply baseline headers. Route-specific CSP takes precedence."""
     response = await call_next(request)
+    migrate_session_cookies(request, response)
     for name, value in _SECURITY_HEADERS.items():
         if name == "X-Frame-Options" and request.url.path.startswith("/h5/"):
             continue

@@ -7,10 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from zhideck import login_security
-from zhideck.auth import (
-    ACCESS_COOKIE,
-    CSRF_COOKIE,
-)
+from zhideck.auth import set_session_cookies
 from zhideck.config import settings
 from zhideck.deployment import deployment_capabilities
 from zhideck.entitlements import environments_for
@@ -42,15 +39,7 @@ def create_login_session(db: Session, user: User, response: Response, restricted
     db.add(AuthSession(user_id=user.id, token_id=token_id, expires_at=expires_at, last_active_at=now, restricted_reason=restricted_reason))
     db.flush()
     session_token = create_access_token(user.id, token_id)
-    csrf_token = secrets.token_urlsafe(32)
-    cookie_options = {
-        "max_age": settings.session_max_minutes * 60,
-        "secure": settings.auth_cookie_secure,
-        "samesite": "strict",
-        "path": "/",
-    }
-    response.set_cookie(ACCESS_COOKIE, session_token, httponly=True, **cookie_options)
-    response.set_cookie(CSRF_COOKIE, csrf_token, httponly=False, **cookie_options)
+    set_session_cookies(response, session_token, secrets.token_urlsafe(32), max_age=settings.session_max_minutes * 60)
 
 
 def record_user_activity(

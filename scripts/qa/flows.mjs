@@ -29,7 +29,7 @@ async function login(browser, who) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
   const response = await context.request.post(`${BASE}/api/v1/auth/login`, { data: { email: accounts[who].email, password: accounts[who].password } })
   if (!response.ok()) throw new Error(`login ${who}: ${response.status()}`)
-  if (who !== 'platform') await context.addInitScript((id) => { try { localStorage.setItem('beework.activeTenant', id) } catch { /* ignore */ } }, accounts.tenant.id)
+  if (who !== 'platform') await context.addInitScript((id) => { try { localStorage.setItem('zhideck.activeTenant', id) } catch { /* ignore */ } }, accounts.tenant.id)
   return context
 }
 
@@ -175,7 +175,7 @@ async function adminFlows(browser) {
   await step(page, 'delete the agent this run created', async () => {
     const id = page.url().match(/assistants\/([0-9a-f-]{36})/)?.[1]
     const cookies = await context.cookies(BASE)
-    const csrf = cookies.find((c) => c.name === 'beework_csrf')?.value ?? ''
+    const csrf = cookies.find((c) => c.name === 'zhideck_csrf')?.value ?? ''
     const response = await context.request.delete(`${BASE}/api/v1/assistants/${createdAgent}`, { headers: { 'X-CSRF-Token': csrf, 'X-Tenant-ID': accounts.tenant.id } })
     if (!response.ok()) throw new Error(`delete failed: ${response.status()}`)
     return id ? 'removed' : 'removed (by recorded id)'

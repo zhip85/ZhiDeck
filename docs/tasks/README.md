@@ -84,6 +84,7 @@ Code Review / 验收 findings 格式：
 | ID | 任务 | 状态 | 负责人 |
 |---|---|---|---|
 | [B-1](./B-1-zhideck-python-package.md) | Python 包改名 | 待验收（网关未验，环境） | Codex / GPT-6 |
+| [B-rest-2](./B-rest-2-zhideck-browser-state.md) | 环境变量、Cookie 与浏览器存储迁移 | 待验收 | Codex / GPT-6 |
 | [B-rest-1](./B-rest-1-zhideck-identifiers.md) | 改名收尾第一批：内部标识及 Webhook / Widget 兼容 | 待验收 | Codex / GPT-6 |
 
 ## 试点版 V0.1 任务

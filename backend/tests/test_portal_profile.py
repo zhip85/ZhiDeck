@@ -186,7 +186,7 @@ class PortalProfileTests(test_portal_chat.PortalChatTests):
         self.assertEqual(second.post("/api/v1/auth/login", json={"email": "emp1@example.com", "password": PASSWORD}).status_code, 200)
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/api/v1/auth/login", json={"email": "emp1@example.com", "password": PASSWORD}).status_code, 200)
-        headers = {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(self.ids["tenant"])}
+        headers = {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(self.ids["tenant"])}
         self.assertEqual(self.change_password(headers).status_code, 204)
         self.assertEqual(self.client.get("/api/v1/portal/me/profile", headers=headers).status_code, 200)  # this session stays
         self.assertEqual(second.get("/api/v1/auth/me").status_code, 401)  # the other one ended

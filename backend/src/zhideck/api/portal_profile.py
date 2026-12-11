@@ -5,12 +5,12 @@ the administrator's switches (profile editing, personal memory, task notificatio
 """
 
 import jwt
-from fastapi import APIRouter, Cookie, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from zhideck import login_policy, login_security, portal_profile_service, portal_service
-from zhideck.auth import ACCESS_COOKIE, require_csrf
+from zhideck.auth import get_session_cookie, require_csrf
 from zhideck.db import get_db
 from zhideck.errors import ApiError
 from zhideck.memory import delete_end_user_memories
@@ -173,7 +173,7 @@ def change_my_password(
     request: Request,
     membership: Membership = seat,
     _: None = Depends(require_csrf),
-    session_cookie: str | None = Cookie(default=None, alias=ACCESS_COOKIE),
+    session_cookie: str | None = Depends(get_session_cookie),
     db: Session = Depends(get_db),
 ) -> Response:
     """Local accounts only. Wrong attempts count like failed sign-ins (so this cannot be used to guess the password), and

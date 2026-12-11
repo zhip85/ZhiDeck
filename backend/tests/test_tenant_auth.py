@@ -12,13 +12,14 @@ from sqlalchemy.pool import StaticPool
 
 from isolation import disable_external_integrations, stub_public_dns
 from zhideck.audit_maintenance import prune_expired_audit_events, verify_audit_chain
-from zhideck.auth import ACCESS_COOKIE
+from zhideck.auth import ACCESS_COOKIE, CSRF_COOKIE, LEGACY_ACCESS_COOKIE, LEGACY_CSRF_COOKIE
 from zhideck.config import Settings, settings
 from zhideck.db import get_db
 from zhideck.main import app
 from zhideck.model_secrets import decrypt_secret
 from zhideck.models import (
     AuditEvent,
+    AuthSession,
     Base,
     MemberInvitation,
     Membership,
@@ -170,12 +171,90 @@ class TenantAuthTests(unittest.TestCase):
         self.assertEqual(response.json()["memberships"][0]["slug"], "acme")
         self.assertIn(ACCESS_COOKIE, self.client.cookies)
 
+    def legacy_login(self) -> tuple[str, str]:
+        self.login()
+        session = self.client.cookies[ACCESS_COOKIE]
+        csrf = self.client.cookies[CSRF_COOKIE]
+        self.client.cookies.clear()
+        self.client.cookies.set(LEGACY_ACCESS_COOKIE, session, domain="testserver.local")
+        self.client.cookies.set(LEGACY_CSRF_COOKIE, csrf, domain="testserver.local")
+        return session, csrf
+
+    def test_legacy_cookie_pair_migrates_without_new_session_or_extended_lifetime(self) -> None:
+        session, csrf = self.legacy_login()
+        with self.session_factory() as db:
+            auth_session = db.scalar(select(AuthSession))
+            auth_session.expires_at = datetime.now(UTC) + timedelta(minutes=3)
+            db.commit()
+
+        with mock.patch.object(settings, "auth_cookie_secure", True):
+            response = self.client.get("/api/v1/auth/me")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        headers = response.headers.get_list("set-cookie")
+        access_header = next(header for header in headers if header.startswith(f"{ACCESS_COOKIE}="))
+        csrf_header = next(header for header in headers if header.startswith(f"{CSRF_COOKIE}="))
+        self.assertIn(f"{ACCESS_COOKIE}={session}", access_header)
+        self.assertIn(f"{CSRF_COOKIE}={csrf}", csrf_header)
+        for header in (access_header, csrf_header):
+            self.assertIn("Path=/", header)
+            self.assertIn("SameSite=strict", header)
+            self.assertIn("Secure", header)
+            self.assertLessEqual(int(header.split("Max-Age=")[1].split(";")[0]), 180)
+        self.assertIn("HttpOnly", access_header)
+        self.assertNotIn("HttpOnly", csrf_header)
+        self.assertNotIn(LEGACY_ACCESS_COOKIE, self.client.cookies)
+        self.assertNotIn(LEGACY_CSRF_COOKIE, self.client.cookies)
+        with self.session_factory() as db:
+            self.assertEqual(len(db.scalars(select(AuthSession)).all()), 1)
+
+    def test_legacy_cookie_pair_can_write_before_migration(self) -> None:
+        session, csrf = self.legacy_login()
+        path = "/api/v1/auth/me/preferences"
+        denied = self.client.patch(path, json={"locale": "en"}, headers={"X-CSRF-Token": "wrong"})
+        self.assertEqual(denied.status_code, 403)
+        self.assertNotIn("set-cookie", denied.headers)
+
+        saved = self.client.patch(path, json={"locale": "en"}, headers={"X-CSRF-Token": csrf})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(self.client.cookies[ACCESS_COOKIE], session)
+        self.assertEqual(self.client.cookies[CSRF_COOKIE], csrf)
+        self.assertEqual(self.client.get("/api/v1/auth/me").json()["locale"], "en")
+
+    def test_new_cookie_pair_prevents_fallback_to_old_session_or_csrf(self) -> None:
+        self.legacy_login()
+        self.client.cookies.set(ACCESS_COOKIE, "invalid-new-session", domain="testserver.local")
+        response = self.client.get("/api/v1/auth/me")
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("set-cookie", response.headers)
+
+        self.login()
+        self.client.cookies.set(LEGACY_CSRF_COOKIE, "old-csrf", domain="testserver.local")
+        response = self.client.patch(
+            "/api/v1/auth/me/preferences", json={"locale": "en"}, headers={"X-CSRF-Token": "old-csrf"}
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_legacy_logout_revokes_session_and_clears_both_cookie_pairs(self) -> None:
+        session, csrf = self.legacy_login()
+        response = self.client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
+        self.assertEqual(response.status_code, 204, response.text)
+        headers = response.headers.get_list("set-cookie")
+        for name in (ACCESS_COOKIE, CSRF_COOKIE, LEGACY_ACCESS_COOKIE, LEGACY_CSRF_COOKIE):
+            self.assertTrue(any(header.startswith(f"{name}=") and "Max-Age=0" in header for header in headers))
+            self.assertNotIn(name, self.client.cookies)
+        self.client.cookies.set(LEGACY_ACCESS_COOKIE, session, domain="testserver.local")
+        self.client.cookies.set(LEGACY_CSRF_COOKIE, csrf, domain="testserver.local")
+        response = self.client.get("/api/v1/auth/me")
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("set-cookie", response.headers)
+
     def test_locale_preference_is_saved_audited_and_validated(self) -> None:
         anonymous = self.client.patch("/api/v1/auth/me/preferences", json={"locale": "en"})
         self.assertEqual(anonymous.status_code, 403)
         self.login()
         self.assertIsNone(self.client.get("/api/v1/auth/me").json()["locale"])
-        csrf = {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        csrf = {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
         missing_csrf = self.client.patch("/api/v1/auth/me/preferences", json={"locale": "en"})
         self.assertEqual(missing_csrf.status_code, 403)
@@ -199,7 +278,7 @@ class TenantAuthTests(unittest.TestCase):
 
     def test_sidebar_preference_is_per_user_and_preserves_locale(self) -> None:
         self.login()
-        csrf = {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        csrf = {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
         self.assertFalse(self.client.get("/api/v1/auth/me").json()["sidebar_collapsed"])
         for invalid in ({}, {"sidebar_collapsed": None}, {"sidebar_collapsed": "true"}):
             response = self.client.patch("/api/v1/auth/me/preferences", json=invalid, headers=csrf)
@@ -1790,7 +1869,7 @@ class TenantAuthTests(unittest.TestCase):
             self.login(email="platform@example.com", password="platform admin safe password")
 
     def csrf_headers(self) -> dict[str, str]:
-        csrf_token = self.client.cookies.get("beework_csrf")
+        csrf_token = self.client.cookies.get("zhideck_csrf")
         self.assertIsNotNone(csrf_token)
         return {"X-CSRF-Token": csrf_token}
 

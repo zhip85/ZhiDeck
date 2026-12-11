@@ -89,7 +89,7 @@ class GovernanceTests(unittest.TestCase):
 
     @property
     def csrf(self) -> dict[str, str]:
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def pii(self, **overrides):
         body = {"name": "手机号", "match_type": "regex", "pattern": r"1[3-9]\d{9}", "stage": "output", "action": "mask", **overrides}

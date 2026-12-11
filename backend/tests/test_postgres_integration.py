@@ -198,7 +198,7 @@ class PostgresIntegrationTests(unittest.TestCase):
                 },
                 headers={
                     "X-Tenant-ID": str(self.tenant_id),
-                    "X-CSRF-Token": client.cookies.get("beework_csrf"),
+                    "X-CSRF-Token": client.cookies.get("zhideck_csrf"),
                 },
             )
             return response.status_code
@@ -237,7 +237,7 @@ class PostgresIntegrationTests(unittest.TestCase):
             client.post("/api/v1/auth/login", json={"email": "pg-admin@example.com", "password": "postgres admin password"})
             response = client.post(
                 "/api/v1/portal/seats/assign", json={"user_ids": [user_id]},
-                headers={"X-Tenant-ID": str(self.tenant_id), "X-CSRF-Token": client.cookies.get("beework_csrf")},
+                headers={"X-Tenant-ID": str(self.tenant_id), "X-CSRF-Token": client.cookies.get("zhideck_csrf")},
             )
             return response.status_code
 
@@ -309,7 +309,7 @@ class PostgresIntegrationTests(unittest.TestCase):
             client.post("/api/v1/auth/login", json={"email": "pg-admin@example.com", "password": "postgres admin password"})
             return client.post(
                 "/api/v1/portal/seats/assign", json={"user_ids": group},
-                headers={"X-Tenant-ID": str(self.tenant_id), "X-CSRF-Token": client.cookies.get("beework_csrf")},
+                headers={"X-Tenant-ID": str(self.tenant_id), "X-CSRF-Token": client.cookies.get("zhideck_csrf")},
             ).status_code
 
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -331,7 +331,7 @@ class PostgresIntegrationTests(unittest.TestCase):
                 json={"name": f"Concurrent {index}", "draft": True},
                 headers={
                     "X-Tenant-ID": str(self.tenant_id),
-                    "X-CSRF-Token": client.cookies.get("beework_csrf"),
+                    "X-CSRF-Token": client.cookies.get("zhideck_csrf"),
                 },
             )
             return response.status_code
@@ -603,7 +603,7 @@ class PostgresIntegrationTests(unittest.TestCase):
             barrier.wait()
             response = client.post(
                 f"/api/v1/assistants/{assistant_id}/test-runs", json={},
-                headers={"X-Tenant-ID": str(self.tenant_id), "X-CSRF-Token": client.cookies.get("beework_csrf")},
+                headers={"X-Tenant-ID": str(self.tenant_id), "X-CSRF-Token": client.cookies.get("zhideck_csrf")},
             )
             return response.status_code
 

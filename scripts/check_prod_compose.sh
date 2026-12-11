@@ -2,8 +2,6 @@
 set -eu
 
 compose="docker compose --env-file .env.prod -f compose.prod.yaml"
-domain=$(sed -n 's/^BEEWORK_DOMAIN=//p' .env.prod | tail -n 1)
-domain=${domain:-localhost}
 if grep -Eq '^[A-Z0-9_]+=.*CHANGE_ME' .env.prod; then
   echo "production environment still contains CHANGE_ME placeholders" >&2
   exit 1
@@ -18,6 +16,14 @@ curl_https() {
   esac
 }
 
+# Use the same environment resolution and new-name precedence as Compose.
+compose_env=$($compose config --environment)
+domain=$(printf '%s\n' "$compose_env" | awk '
+  /^ZHIDECK_DOMAIN=/ { current = substr($0, length("ZHIDECK_DOMAIN=") + 1) }
+  /^BEEWORK_DOMAIN=/ { legacy = substr($0, length("BEEWORK_DOMAIN=") + 1) }
+  END { print (current != "" ? current : legacy) }
+')
+unset compose_env
 $compose config --quiet
 $compose up -d --build
 

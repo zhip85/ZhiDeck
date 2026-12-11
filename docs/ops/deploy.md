@@ -30,7 +30,7 @@ Local validation serves `https://localhost` using Caddy's internal CA. The smoke
 Set your production hostname and Caddy configuration in `.env.prod`.
 
 ```dotenv
-BEEWORK_DOMAIN=ai.example.com
+ZHIDECK_DOMAIN=ai.example.com
 CADDYFILE_PATH=./config/caddy/Caddyfile.prod
 ```
 
@@ -66,6 +66,18 @@ curl --fail https://ai.example.com/
 Recreating the container mounts the current Caddyfile. Git can replace the file's inode, which can leave the original mount stale. In a Docker Desktop test on macOS, the mounted file disappeared from the running container after replacement. On Linux, normal bind-mount semantics suggest the old contents may remain visible, a case still to be verified. `--no-deps` limits recreation to the proxy. Expect a few seconds of downtime on ports 80 and 443. Certificates persist in `caddy_data`.
 
 The one-time `uploads-init` service runs as root and runs `chown -R 101:101 /data/uploads` in the `uploads` volume. The API, Worker, and migration run as UID 101 and wait for that step to succeed. Docker copies image ownership when it first mounts an empty volume. The initializer also fixes volumes written by older root-based images (BUG-016). It traverses the entire volume at each startup and can refresh inode change times (ctime), including for files that already belong to 101:101. File contents and modification times (mtime) are preserved. Account for this if backups or audits depend on ctime. Startup cost on large volumes has yet to be measured. Development uses the same pattern for its `knowledge_uploads` volume.
+
+### Environment variable aliases
+
+| Current name | Legacy fallback | Used by |
+|---|---|---|
+| `ZHIDECK_DOMAIN` | `BEEWORK_DOMAIN` | Production Compose application URLs and Caddy console hostname |
+| `ZHIDECK_DEVICE_DOMAIN` | `BEEWORK_DEVICE_DOMAIN` | Production Compose and Caddy device mTLS hostname |
+| `ZHIDECK_API` | `BEEWORK_API` | E2E scripts and QA seed script, via their process environment |
+| `ZHIDECK_DROP_FLOW_CANVAS` | `BEEWORK_DROP_FLOW_CANVAS` | Alembic revision `0051`, via Compose or its process environment |
+| `ZHIDECK_WORKBENCH_DATA_DIR` | `BEEWORK_WORKBENCH_DATA_DIR` | Workbench data directory override, via its process environment |
+
+Existing env files can retain their legacy names. The domain and API URL settings use the first nonempty value, preferring the current name. For the migration confirmation and Workbench override, the current name takes precedence whenever it is set. An empty migration confirmation disables it even when the legacy name is set to `1`. Only set the confirmation to `1` after exporting any legacy canvases you need to keep. The released migration otherwise refuses to remove live canvases. Docker Compose supplies both domain spellings to custom Caddyfiles mounted during an upgrade.
 
 ## Kubernetes and Helm
 

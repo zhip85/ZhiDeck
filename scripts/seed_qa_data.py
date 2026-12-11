@@ -20,7 +20,7 @@ import uuid
 
 import httpx
 
-API = os.environ.get("BEEWORK_API", "http://localhost:8000")
+API = os.getenv("ZHIDECK_API") or os.getenv("BEEWORK_API") or "http://localhost:8000"
 LITELLM = os.environ.get("LITELLM_BASE_URL", "http://litellm:4000")
 LITELLM_KEY = os.environ.get("LITELLM_MASTER_KEY", "")
 ORIGIN = os.environ.get("APP_ORIGIN", "http://localhost:5173")
@@ -42,7 +42,7 @@ def password() -> str:
 def client(email: str, secret: str, tenant_id: str | None = None) -> httpx.Client:
     http = httpx.Client(base_url=API, timeout=90)
     http.post("/api/v1/auth/login", json={"email": email, "password": secret}).raise_for_status()
-    http.headers["X-CSRF-Token"] = http.cookies.get("beework_csrf")
+    http.headers["X-CSRF-Token"] = http.cookies.get("zhideck_csrf")
     if tenant_id:
         http.headers["X-Tenant-ID"] = tenant_id
     return http

@@ -129,7 +129,7 @@ class _Harness(unittest.TestCase):
     def login(self, email: str, tenant_id: UUID | None = None) -> dict[str, str]:
         response = self.client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(tenant_id or self.tenant_id)}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(tenant_id or self.tenant_id)}
 
     def create(self, headers, **overrides):
         return self.client.post("/api/v1/knowledge-bases", headers=headers, json={"name": "产品知识库", **overrides})

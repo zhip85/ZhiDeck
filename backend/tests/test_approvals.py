@@ -121,7 +121,7 @@ class ApprovalTests(unittest.TestCase):
         self.client.cookies.clear()
         response = self.client.post("/api/v1/auth/login", json={"email": f"{name}@example.com", "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(tenant or self.ids["tenant"])}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(tenant or self.ids["tenant"])}
 
     def set_policy(self, event_name: str = "publish", **fields) -> None:
         with self.session_factory.begin() as db:

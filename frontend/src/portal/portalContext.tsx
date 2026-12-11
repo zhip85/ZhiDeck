@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
-import { ApiRequestError, apiRequest } from '../api'
+import { ApiRequestError, apiRequest, readCsrfToken } from '../api'
 import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject, PortalResourceEntry } from './portalTypes'
 
 type FailedChatDraft = { conversationId: string; text: string; restore?: string }
@@ -48,12 +48,12 @@ export function PortalProvider({ value, onSeatLost, children }: {
   }, [tenantId, onSeatLost])
 
   const streamChat = useCallback(async (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void, signal?: AbortSignal) => {
-    const csrf = document.cookie.split('; ').find((cookie) => cookie.startsWith('beework_csrf='))?.split('=').slice(1).join('=')
+    const csrf = readCsrfToken()
     const response = await fetch('/api/v1/portal/me/chat', {
       method: 'POST',
       signal,
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-Tenant-ID': tenantId, ...(csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf) } : {}) },
+      headers: { 'Content-Type': 'application/json', 'X-Tenant-ID': tenantId, ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
       body: JSON.stringify({ ...body, stream: true }),
     })
     if (!response.ok || !response.body) {

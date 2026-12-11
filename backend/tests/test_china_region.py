@@ -28,7 +28,7 @@ class ChinaRegionTests(test_open_api.OpenApiTests):
     def platform(self) -> dict[str, str]:
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/api/v1/auth/login", json={"email": "platform@example.com", "password": PLATFORM_PASSWORD}).status_code, 200)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def model_body(self, name: str, **overrides) -> dict:
         body = {

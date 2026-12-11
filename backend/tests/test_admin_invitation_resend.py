@@ -53,7 +53,7 @@ class AdminInvitationResendTests(AssistantTests):
             json={"email": "platform@example.com", "password": PASSWORD},
         )
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def provision(self, headers: dict[str, str], **overrides) -> dict:
         payload = {
@@ -196,7 +196,7 @@ class AdminInvitationResendTests(AssistantTests):
         tenant = self.provision(headers)
         response = self.client.post(self.url(tenant["id"], self.invitation_id()))
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(headers["X-CSRF-Token"], self.client.cookies.get("beework_csrf"))
+        self.assertEqual(headers["X-CSRF-Token"], self.client.cookies.get("zhideck_csrf"))
 
     def test_another_tenants_invitation_or_an_unknown_id_is_a_404(self) -> None:
         headers = self.platform_login()
@@ -329,7 +329,7 @@ class PostgresAdminInvitationResendTests(unittest.TestCase):
                     json={"email": "pg-platform@example.com", "password": PASSWORD},
                 )
                 assert login.status_code == 200, login.text
-                headers = {"X-CSRF-Token": client.cookies.get("beework_csrf")}
+                headers = {"X-CSRF-Token": client.cookies.get("zhideck_csrf")}
                 return client.post(url, headers=headers).status_code
 
         with ThreadPoolExecutor(max_workers=2) as pool:

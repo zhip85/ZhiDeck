@@ -88,7 +88,7 @@ class PolicyBase(Base_):
         client.cookies.clear()
         response = client.post("/api/v1/auth/login", json={"email": f"{role}@{code}.example.com", "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": client.cookies.get("beework_csrf"), "X-Tenant-ID": str(self.ids[code])}
+        return {"X-CSRF-Token": client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(self.ids[code])}
 
     def put(self, headers, **fields):
         return self.client.put("/api/v1/tenant/login-policy", json=fields, headers=headers)
@@ -205,7 +205,7 @@ class MfaTests(PolicyBase):
         self.assertEqual(step_one.status_code, 200)
         challenge = step_one.json()
         self.assertEqual(set(challenge), {"mfa_required", "mfa_token"})  # no name, no tenants: nobody is signed in yet
-        self.assertIsNone(self.client.cookies.get("beework_session"))
+        self.assertIsNone(self.client.cookies.get("zhideck_session"))
         self.assertEqual(self.client.get("/api/v1/auth/me").status_code, 401)
         wrong = self.client.post("/api/v1/auth/login/mfa", json={"mfa_token": challenge["mfa_token"], "code": "000000"})
         self.assertEqual((wrong.status_code, wrong.json()["code"]), (401, "auth.mfa_invalid"))
@@ -235,7 +235,7 @@ class MfaTests(PolicyBase):
         again = self.login().json()
         self.assertEqual(self.client.post("/api/v1/auth/login/mfa", json={"mfa_token": again["mfa_token"], "recovery_code": codes[0]}).status_code, 401)
         self.assertEqual(self.client.post("/api/v1/auth/login/mfa", json={"mfa_token": again["mfa_token"], "recovery_code": codes[1]}).status_code, 200)
-        headers = {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        headers = {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
         self.assertEqual(self.client.get("/api/v1/auth/me/security", headers=headers).json()["recovery_codes_left"], 8)
         self.assertEqual(self.client.post("/api/v1/auth/login/mfa", json={"mfa_token": again["mfa_token"]}).status_code, 422)  # neither a code nor a recovery code
 

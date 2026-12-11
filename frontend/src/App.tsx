@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from './browserStorage'
 import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useSidebarCollapsed } from './useSidebarCollapsed'
 import { useSidebarScroll } from './useSidebarScroll'
@@ -113,7 +114,7 @@ function App() {
   const [sessionLoading, setSessionLoading] = useState(true)
   const [sessionError, setSessionError] = useState('')
   const [activeTenantId, setActiveTenantId] = useState(
-    () => localStorage.getItem('beework.activeTenant') ?? '',
+    () => readPreference('activeTenant') ?? '',
   )
   const location = useLocation()
   const activeTenant = useMemo(
@@ -124,7 +125,7 @@ function App() {
   const navigate = useNavigate()
   const sidebarPreferenceVersion = useRef(0)
   const [environmentChoice, setEnvironmentChoice] = useState<Record<string, TenantEnvironmentName>>(() => {
-    try { return JSON.parse(localStorage.getItem('beework.environments') ?? '{}') } catch { return {} }
+    try { return JSON.parse(readPreference('environments') ?? '{}') } catch { return {} }
   })
   // Only an environment the plan offers is ever used; anything stale falls back to production.
   const environment: TenantEnvironmentName =
@@ -137,7 +138,7 @@ function App() {
     if (!activeTenant) return
     const updated = { ...environmentChoice, [activeTenant.id]: next }
     setEnvironmentChoice(updated)
-    try { localStorage.setItem('beework.environments', JSON.stringify(updated)) } catch { /* private mode */ }
+    writePreference('environments', JSON.stringify(updated))
   }
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar, saving: sidebarSaving, error: sidebarError } =
     useSidebarCollapsed(user, (id, value) => {
@@ -249,16 +250,16 @@ function App() {
         if (isLocale(currentUser.locale) && currentUser.locale !== currentLocale()) {
           void applyLocale(currentUser.locale)
         }
-        const storedTenant = localStorage.getItem('beework.activeTenant')
+        const storedTenant = readPreference('activeTenant')
         // A white-label host belongs to one tenant: open it, whatever workspace this browser used last (T-124).
         const hostMember = hostTenant && currentUser.memberships.some((item) => item.id === hostTenant) ? hostTenant : ''
         if (hostMember) {
           setActiveTenantId(hostMember)
-          localStorage.setItem('beework.activeTenant', hostMember)
+          writePreference('activeTenant', hostMember)
         } else if (!storedTenant || !currentUser.memberships.some((item) => item.id === storedTenant)) {
           const firstTenant = currentUser.memberships[0]?.id ?? ''
           setActiveTenantId(firstTenant)
-          if (firstTenant) localStorage.setItem('beework.activeTenant', firstTenant)
+          if (firstTenant) writePreference('activeTenant', firstTenant)
         }
       })
       .catch((error: Error) => {
@@ -314,7 +315,7 @@ function App() {
     const hostMember = hostTenant && currentUser.memberships.some((item) => item.id === hostTenant) ? hostTenant : ''
     const firstTenant = hostMember || (currentUser.memberships[0]?.id ?? '')
     setActiveTenantId(firstTenant)
-    if (firstTenant) localStorage.setItem('beework.activeTenant', firstTenant)
+    if (firstTenant) writePreference('activeTenant', firstTenant)
   }
 
   async function refreshUser() {
@@ -341,7 +342,7 @@ function App() {
 
   function handleTenantChange(tenantId: string) {
     setActiveTenantId(tenantId)
-    localStorage.setItem('beework.activeTenant', tenantId)
+    writePreference('activeTenant', tenantId)
     navigate('/')
   }
 
@@ -357,7 +358,7 @@ function App() {
         setUser(acceptedUser)
         const firstTenant = acceptedUser.memberships[0]?.id ?? ''
         setActiveTenantId(firstTenant)
-        if (firstTenant) localStorage.setItem('beework.activeTenant', firstTenant)
+        if (firstTenant) writePreference('activeTenant', firstTenant)
       }} />
     }
     if (location.pathname.startsWith('/portal')) {

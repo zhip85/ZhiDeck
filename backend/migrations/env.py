@@ -1,6 +1,8 @@
+import os
 from logging.config import fileConfig
 
 from alembic import context
+from alembic.util import CommandError
 from sqlalchemy import engine_from_config, pool
 
 from zhideck.config import settings
@@ -43,7 +45,23 @@ def run_migrations_online() -> None:
             context.run_migrations()
 
 
-if context.is_offline_mode():
-    run_migrations_offline()
-else:
-    run_migrations_online()
+# The released 0051 revision still reads the old name. An explicitly empty new value disables confirmation.
+legacy_confirmation = os.getenv("BEEWORK_DROP_FLOW_CANVAS")
+new_confirmation = os.getenv("ZHIDECK_DROP_FLOW_CANVAS")
+if new_confirmation is not None:
+    os.environ["BEEWORK_DROP_FLOW_CANVAS"] = new_confirmation
+try:
+    if context.is_offline_mode():
+        run_migrations_offline()
+    else:
+        run_migrations_online()
+except RuntimeError as exc:
+    if "BEEWORK_DROP_FLOW_CANVAS=1" not in str(exc):
+        raise
+    raise CommandError(str(exc).replace("BEEWORK_DROP_FLOW_CANVAS", "ZHIDECK_DROP_FLOW_CANVAS")) from None
+finally:
+    if new_confirmation is not None:
+        if legacy_confirmation is None:
+            os.environ.pop("BEEWORK_DROP_FLOW_CANVAS", None)
+        else:
+            os.environ["BEEWORK_DROP_FLOW_CANVAS"] = legacy_confirmation

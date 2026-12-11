@@ -3,11 +3,12 @@ from datetime import UTC, timedelta
 from uuid import UUID
 
 import jwt
-from fastapi import Cookie, Depends, Header, HTTPException, Request, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from zhideck import logging_setup, login_policy, login_security
+from zhideck.config import settings
 from zhideck.custom_domain_service import custom_domain_tenant_for_request, origin_is_allowed
 from zhideck.db import get_db
 from zhideck.errors import ApiError
@@ -19,13 +20,55 @@ from zhideck.tenant_access import READ_METHODS, tenant_access_mode
 # A session that has to enrol in two-step sign-in or replace an expired password may only call the account endpoints until it has.
 RESTRICTED_ALLOWED_PREFIX = "/api/v1/auth/"
 RESTRICTION_MESSAGES = {"mfa_enroll": "企业要求开启两步验证，请先在个人资料里完成绑定", "password_expired": "密码已过期，请先修改密码"}
-ACCESS_COOKIE = "beework_session"
-CSRF_COOKIE = "beework_csrf"
+ACCESS_COOKIE = "zhideck_session"
+CSRF_COOKIE = "zhideck_csrf"
+LEGACY_ACCESS_COOKIE = "beework_session"
+LEGACY_CSRF_COOKIE = "beework_csrf"
+
+
+def get_session_cookie(
+    request: Request,
+    session_cookie: str | None = Cookie(default=None, alias=ACCESS_COOKIE),
+) -> str | None:
+    if ACCESS_COOKIE in request.cookies:
+        return session_cookie
+    return request.cookies.get(LEGACY_ACCESS_COOKIE)
+
+
+def set_session_cookies(response: Response, session_token: str, csrf_token: str, *, max_age: int) -> None:
+    options = {"max_age": max_age, "secure": settings.auth_cookie_secure, "samesite": "strict", "path": "/"}
+    response.set_cookie(ACCESS_COOKIE, session_token, httponly=True, **options)
+    response.set_cookie(CSRF_COOKIE, csrf_token, **options)
+    clear_session_cookies(response, legacy_only=True)
+
+
+def clear_session_cookies(response: Response, *, legacy_only: bool = False) -> None:
+    names = [LEGACY_ACCESS_COOKIE, LEGACY_CSRF_COOKIE]
+    if not legacy_only:
+        names += [ACCESS_COOKIE, CSRF_COOKIE]
+    for name in names:
+        response.delete_cookie(
+            name, path="/", samesite="strict", secure=settings.auth_cookie_secure,
+            httponly=name in (ACCESS_COOKIE, LEGACY_ACCESS_COOKIE),
+        )
+
+
+def migrate_session_cookies(request: Request, response: Response) -> None:
+    credentials = getattr(request.state, "legacy_session_cookies", None)
+    if credentials is None or response.status_code >= 400:
+        return
+    if any(cookie.startswith(f"{ACCESS_COOKIE}=") for cookie in response.headers.getlist("set-cookie")):
+        return  # The route already changed the session.
+    session_token, csrf_token, expires_at = credentials
+    max_age = int((expires_at - login_security.now()).total_seconds())
+    if max_age > 0:
+        set_session_cookies(response, session_token, csrf_token, max_age=max_age)
+        response.headers["Cache-Control"] = "no-store"
 
 
 def get_current_user(
     request: Request,
-    session_cookie: str | None = Cookie(default=None, alias=ACCESS_COOKIE),
+    session_cookie: str | None = Depends(get_session_cookie),
     db: Session = Depends(get_db),
 ) -> User:
     if not session_cookie:
@@ -73,6 +116,8 @@ def get_current_user(
     request.state.auth_session = auth_session
     if auth_session.restricted_reason and not request.url.path.startswith(RESTRICTED_ALLOWED_PREFIX):
         raise ApiError(403, "auth.restricted", RESTRICTION_MESSAGES.get(auth_session.restricted_reason, "请先完成账号安全设置"))
+    if ACCESS_COOKIE not in request.cookies and (csrf := request.cookies.get(LEGACY_CSRF_COOKIE)):
+        request.state.legacy_session_cookies = (session_cookie, csrf, login_policy.aware(auth_session.expires_at))
     return user
 
 
@@ -82,6 +127,10 @@ def require_csrf(
     csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
     db: Session = Depends(get_db),
 ) -> None:
+    # Select the matching pair before comparing the token. A new session must never accept a stale legacy token.
+    legacy_session = ACCESS_COOKIE not in request.cookies and LEGACY_ACCESS_COOKIE in request.cookies
+    if legacy_session:
+        csrf_cookie = request.cookies.get(LEGACY_CSRF_COOKIE)
     if not csrf_cookie or not csrf_header or not secrets.compare_digest(
         csrf_cookie, csrf_header
     ):

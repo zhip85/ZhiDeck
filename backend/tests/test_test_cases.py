@@ -130,7 +130,7 @@ class TestCaseTests(unittest.TestCase):
     def login(self, name: str, tenant: UUID | None = None) -> dict[str, str]:
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/api/v1/auth/login", json={"email": f"{name}@example.com", "password": PASSWORD}).status_code, 200)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(tenant or self.ids["tenant"])}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(tenant or self.ids["tenant"])}
 
     def url(self, suffix: str = "", assistant: str | None = None) -> str:
         return f"/api/v1/assistants/{assistant or self.aid}/{suffix}"

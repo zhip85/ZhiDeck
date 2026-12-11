@@ -14,7 +14,7 @@ import uuid
 
 import httpx
 
-API = os.environ.get("BEEWORK_API", "http://localhost:8000")
+API = os.getenv("ZHIDECK_API") or os.getenv("BEEWORK_API") or "http://localhost:8000"
 MAILPIT = os.environ.get("MAILPIT_URL", "http://mailpit:8025")
 ORIGIN = os.environ.get("APP_ORIGIN", "http://localhost:5173")
 PLATFORM_PASSWORD = os.environ.get("BOOTSTRAP_PLATFORM_ADMIN_PASSWORD", "BeeWork-Platform-2026!")
@@ -47,7 +47,7 @@ login = client.post(
     json={"email": "platform@beework.dev", "password": PLATFORM_PASSWORD},
 )
 check("platform admin login", login.status_code == 200, login.text[:200])
-client.headers["X-CSRF-Token"] = client.cookies["beework_csrf"]
+client.headers["X-CSRF-Token"] = client.cookies["zhideck_csrf"]
 
 created = client.post(
     "/api/v1/platform/tenants",

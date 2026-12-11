@@ -42,11 +42,14 @@ class RetireFlowCanvasMigrationTests(unittest.TestCase):
             connection.execute(text(f'DROP DATABASE IF EXISTS "{self.name}" WITH (FORCE)'))
         self.admin.dispose()
 
-    def alembic(self, *args: str, confirm: bool = False) -> subprocess.CompletedProcess:
+    def alembic(self, *args: str, confirmation: str | None = None, legacy_confirmation: str | None = None) -> subprocess.CompletedProcess:
         env = {**os.environ, "DATABASE_URL": self.url, "PYTHONPATH": str(BACKEND / "src")}
-        env.pop("BEEWORK_DROP_FLOW_CANVAS", None)
-        if confirm:
-            env["BEEWORK_DROP_FLOW_CANVAS"] = "1"
+        for name, value in (
+            ("ZHIDECK_DROP_FLOW_CANVAS", confirmation), ("BEEWORK_DROP_FLOW_CANVAS", legacy_confirmation),
+        ):
+            env.pop(name, None)
+            if value is not None:
+                env[name] = value
         return subprocess.run([sys.executable, "-m", "alembic", *args], cwd=BACKEND, env=env, capture_output=True, text=True)
 
     def canvas(self, deleted: bool) -> None:
@@ -72,7 +75,7 @@ class RetireFlowCanvasMigrationTests(unittest.TestCase):
         result = self.alembic("upgrade", AFTER)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("发现 2 个未删除的流程画布", result.stderr + result.stdout)
-        self.assertIn("BEEWORK_DROP_FLOW_CANVAS", result.stderr + result.stdout)
+        self.assertIn("ZHIDECK_DROP_FLOW_CANVAS", result.stderr + result.stdout)
         self.assertEqual((self.current(), self.scalar("SELECT count(*) FROM agents")), (BEFORE, 2))  # nothing was dropped
 
     def test_it_runs_when_there_is_no_live_canvas_even_if_deleted_ones_remain(self) -> None:
@@ -100,7 +103,7 @@ class RetireFlowCanvasMigrationTests(unittest.TestCase):
                 ),
                 {"i": uuid.uuid4(), "t": self.tenant},
             )
-        result = self.alembic("upgrade", AFTER, confirm=True)
+        result = self.alembic("upgrade", AFTER, confirmation="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.scalar("SELECT to_regclass('agents')"), None)
         self.assertEqual(self.scalar("SELECT count(*) FROM resource_references WHERE referrer_type = 'flow' OR target_type = 'flow'"), 0)
@@ -109,6 +112,16 @@ class RetireFlowCanvasMigrationTests(unittest.TestCase):
         with self.engine.connect() as connection:
             columns = {row[0] for row in connection.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name = 'flow_connections'"))}
         self.assertNotIn("flow_id", columns)
+
+    def test_new_confirmation_overrides_legacy_and_unset_falls_back(self) -> None:
+        self.canvas(False)
+        blocked = self.alembic("upgrade", AFTER, confirmation="", legacy_confirmation="1")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertEqual((self.current(), self.scalar("SELECT count(*) FROM agents")), (BEFORE, 1))
+
+        confirmed = self.alembic("upgrade", AFTER, legacy_confirmation="1")
+        self.assertEqual(confirmed.returncode, 0, confirmed.stderr)
+        self.assertEqual(self.current(), AFTER)
 
     def test_the_migration_can_be_downgraded_and_run_again(self) -> None:
         self.assertEqual(self.alembic("upgrade", AFTER).returncode, 0)

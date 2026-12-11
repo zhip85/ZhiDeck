@@ -97,7 +97,7 @@ class TraceTests(unittest.TestCase):
         self.client.cookies.clear()
         response = self.client.post("/api/v1/auth/login", json={"email": f"{code}@example.com", "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(self.ids[tenant or code]["tenant"])}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(self.ids[tenant or code]["tenant"])}
 
     def make_run(self, code: str = "enterprise", *, source: str = "api", status: str = "succeeded", latency: int | None = 800, linked: bool = True,
             created: datetime | None = None, conversation: Conversation | None = None, **extra) -> Run:

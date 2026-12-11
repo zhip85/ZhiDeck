@@ -67,7 +67,7 @@ class PlanManagementTests(unittest.TestCase):
     def login(self, email: str) -> dict[str, str]:
         response = self.client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(self.tenant_id)}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(self.tenant_id)}
 
     def plan(self, headers, code):
         plans = self.client.get("/api/v1/platform/plans", headers=headers).json()

@@ -95,7 +95,7 @@ class CustomDomainTests(unittest.TestCase):
         self.client.cookies.clear()
         response = self.client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": tenant}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": tenant}
 
     def put(
         self,

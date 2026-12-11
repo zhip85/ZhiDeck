@@ -19,6 +19,14 @@ export class ApiRequestError extends Error {
   }
 }
 
+export function readCsrfToken(): string | undefined {
+  const cookies = document.cookie.split(';').map((cookie) => cookie.trim())
+  const current = cookies.find((cookie) => cookie.startsWith('zhideck_csrf='))
+  const legacy = cookies.find((cookie) => cookie.startsWith('beework_csrf='))
+  const token = (current ?? legacy)?.split('=').slice(1).join('=')
+  return token ? decodeURIComponent(token) : undefined
+}
+
 export async function apiRequestWithStatus<T>(
   path: string,
   options: RequestInit = {},
@@ -34,13 +42,8 @@ export async function apiRequestWithStatus<T>(
   if (background) headers.set('X-Background-Request', '1')
   if (currentEnvironment && !headers.has('X-Environment')) headers.set('X-Environment', currentEnvironment)
   if (options.method && !['GET', 'HEAD', 'OPTIONS'].includes(options.method.toUpperCase())) {
-    const csrfToken = document.cookie
-      .split('; ')
-      .find((cookie) => cookie.startsWith('beework_csrf='))
-      ?.split('=')
-      .slice(1)
-      .join('=')
-    if (csrfToken) headers.set('X-CSRF-Token', decodeURIComponent(csrfToken))
+    const csrfToken = readCsrfToken()
+    if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
   }
 
   const response = await fetch(path, {

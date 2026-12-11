@@ -133,7 +133,7 @@ class ModelCatalogCompletionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
 
     def csrf(self) -> dict[str, str]:
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf") or ""}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf") or ""}
 
     def payload(self, name: str, **overrides: object) -> dict:
         values: dict = {

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 import jwt
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,9 +12,9 @@ from zhideck.api.common import (
     record_user_activity,
 )
 from zhideck.auth import (
-    ACCESS_COOKIE,
-    CSRF_COOKIE,
+    clear_session_cookies,
     get_current_user,
+    get_session_cookie,
     require_csrf,
 )
 from zhideck.db import get_db
@@ -165,7 +165,7 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
 def logout(
     response: Response,
     _: None = Depends(require_csrf),
-    session_cookie: str | None = Cookie(default=None, alias=ACCESS_COOKIE),
+    session_cookie: str | None = Depends(get_session_cookie),
     db: Session = Depends(get_db),
 ) -> Response:
     if session_cookie:
@@ -183,8 +183,7 @@ def logout(
                 if user:
                     record_user_activity(db, user, "auth.logout")
                 db.commit()
-    response.delete_cookie(ACCESS_COOKIE, path="/", samesite="strict")
-    response.delete_cookie(CSRF_COOKIE, path="/", samesite="strict")
+    clear_session_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 

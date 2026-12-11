@@ -1,4 +1,4 @@
-https://{$BEEWORK_DOMAIN:localhost} {
+https://{$ZHIDECK_DOMAIN:localhost} {
     tls internal
     encode zstd gzip
     # A caller can never supply the device certificate or proxy token itself (T-203/BC-01-A, 055 A01).

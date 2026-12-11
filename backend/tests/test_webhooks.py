@@ -130,7 +130,7 @@ class Base_(unittest.TestCase):
     def login(self, role: str = "admin", code: str = "mine") -> dict[str, str]:
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/api/v1/auth/login", json={"email": f"{role}@{code}.example.com", "password": PASSWORD}).status_code, 200)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(self.ids[code])}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(self.ids[code])}
 
 
 class Helpers(Base_):

@@ -4,7 +4,7 @@
 	}
 }
 
-{$BEEWORK_DOMAIN} {
+{$ZHIDECK_DOMAIN} {
 	encode zstd gzip
 	# A caller can never supply the device certificate or proxy token itself (T-203/BC-01-A, 055 A01).
 	request_header -X-Device-Cert
@@ -47,7 +47,7 @@ https:// {
 # Workbench device host (T-203/BC-01-A, 055 A01): the device must present a client certificate. The TLS handshake makes it sign with its
 # private key, so holding the certificate alone is not enough. Caddy does not judge the certificate: the API checks the chain against the
 # tenant's own CA, validity, revocation and owner, and trusts the forwarded certificate only together with DEVICE_PROXY_TOKEN.
-{$BEEWORK_DEVICE_DOMAIN:device.invalid} {
+{$ZHIDECK_DEVICE_DOMAIN:device.invalid} {
 	tls {
 		client_auth {
 			mode require

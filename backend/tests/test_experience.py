@@ -182,7 +182,7 @@ class ExperienceApiTests(test_components.ComponentBase):
     def test_the_platform_default_is_validated_and_only_reaches_what_nothing_overrides(self) -> None:
         platform = TestClient(app)
         self.assertEqual(platform.post("/api/v1/auth/login", json={"email": "platform@example.com", "password": "correct horse battery"}).status_code, 200)
-        headers = {"X-CSRF-Token": platform.cookies.get("beework_csrf")}
+        headers = {"X-CSRF-Token": platform.cookies.get("zhideck_csrf")}
         self.assertEqual(platform.patch("/api/v1/platform/channel-types/website", json={"default_experience": {"radius": 10}}, headers=headers).status_code, 422)
         self.put("/api/v1/channel-types/website/tenant-experience", {"primary_color": "#111111"})
         ok = platform.patch("/api/v1/platform/channel-types/website", json={"default_experience": {"primary_color": "#999999", "radius": 16}}, headers=headers)

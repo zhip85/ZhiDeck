@@ -88,7 +88,7 @@ class EntitlementTests(unittest.TestCase):
     def login(self, email: str, password: str) -> dict[str, str]:
         response = self.client.post("/api/v1/auth/login", json={"email": email, "password": password})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def test_snapshot_is_created_from_tenant_plan_and_seat_limit(self) -> None:
         with self.session_factory.begin() as db:

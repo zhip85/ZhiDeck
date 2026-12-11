@@ -236,9 +236,10 @@ See `gateway_sync.py`. Commit business data and the queued sync job, then use th
   3. Store backend enum labels in `enums`. Use `enumLabel('group', value)` for display and `enumOptions('group')` for dropdowns. Show unknown values as received.
   4. Use `i18n/format.ts` for dates and numbers. It provides `formatRelativeTime`, `formatDateTime(value, tenantTimeZone)`, `formatCompactNumber`, and `formatPercent` (one decimal place).
   5. Run `npm run i18n:check` before submitting. Both languages must have the same namespaces and keys.
-  6. Resolve the locale from the user's `locale` in `/auth/me` (saved via `PATCH /auth/me/preferences`), then `beework.locale` in `localStorage`, then `zh-CN`. Backend error messages currently come from the API. Translation by error `code` is planned.
+  6. Resolve the locale from the user's `locale` in `/auth/me` (saved via `PATCH /auth/me/preferences`), then `zhideck.locale` in `localStorage`, then `zh-CN`. Backend error messages currently come from the API. Translation by error `code` is planned.
 - Follow the [design system](./design-system.md) and existing `App.css` classes. Append new styles with a domain prefix.
-- Keep business state on the server. Use `localStorage` only for preferences such as the selected tenant.
+- Keep business state on the server. The console reads `zhideck.activeTenant`, `zhideck.environments`, and `zhideck.locale` from `localStorage`. A read copies an existing `beework.*` value when the new key is absent and removes the old key after a successful copy. Widget and H5 use the same policy for `bw_visitor_*` and `bw_conversation_*`, moving them to `zhideck_visitor_*` and `zhideck_conversation_*` for the same site key or H5 path.
+- The session cookies are `zhideck_session` and `zhideck_csrf`. A successful authenticated request with the legacy `beework_session` and `beework_csrf` pair reissues the same values under the new names within the existing session lifetime. The API prefers the new pair when both are present and clears both pairs on logout.
 
 ## 5. Tests and definition of done
 

@@ -73,7 +73,7 @@ class WorkbenchReleaseTests(unittest.TestCase):
     def login(self, email: str, tenant: str = "acme") -> dict[str, str]:
         response = self.client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(self.tenants[tenant])}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(self.tenants[tenant])}
 
     def register(self, headers, version, **extra):
         body = {"version": version, "download_url": f"https://downloads.example.com/workbench-{version}.dmg", **extra}

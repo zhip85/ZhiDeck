@@ -71,7 +71,7 @@ class MailSettingsTests(unittest.TestCase):
         self.client.cookies.clear()
         response = self.client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def save(self, headers, **overrides):
         return self.client.put("/api/v1/platform/mail/settings", json={**GOOD, **overrides}, headers=headers)

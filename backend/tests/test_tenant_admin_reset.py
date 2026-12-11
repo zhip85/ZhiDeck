@@ -54,7 +54,7 @@ class TenantAdminResetTests(unittest.TestCase):
 
     def platform_headers(self) -> dict[str, str]:
         self.assertEqual(self.login("platform@example.com", PLATFORM_PASSWORD).status_code, 200)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def create_tenant(self, headers, password: str = "initial admin password 1") -> dict:
         slug = f"co-{uuid4().hex[:6]}"

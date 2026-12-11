@@ -23,7 +23,7 @@ class FrameworkTests(test_channels.ChannelBase):
             db.add(User(email="platform@example.com", display_name="Platform", password_hash=hash_password(test_channels.PASSWORD), is_platform_admin=True))
         self.platform_client = TestClient(app)  # its own cookie jar: logging in as someone else must not end the admin's session
         self.assertEqual(self.platform_client.post("/api/v1/auth/login", json={"email": "platform@example.com", "password": test_channels.PASSWORD}).status_code, 200)
-        self.platform = {"X-CSRF-Token": self.platform_client.cookies.get("beework_csrf")}
+        self.platform = {"X-CSRF-Token": self.platform_client.cookies.get("zhideck_csrf")}
 
     # -- helpers ------------------------------------------------------------------------------------------------
 

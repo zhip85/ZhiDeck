@@ -3,13 +3,13 @@
 from datetime import timedelta
 
 import jwt
-from fastapi import APIRouter, Cookie, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from zhideck import login_policy, login_security, totp
 from zhideck.api.common import make_current_user_response, record_user_activity
-from zhideck.auth import ACCESS_COOKIE, get_current_user, require_csrf
+from zhideck.auth import get_current_user, get_session_cookie, require_csrf
 from zhideck.db import get_db
 from zhideck.errors import ApiError
 from zhideck.model_secrets import encrypt_secret
@@ -81,7 +81,7 @@ def change_password(
     payload: PasswordChangeRequest,
     request: Request,
     _: None = Depends(require_csrf),
-    session_cookie: str | None = Cookie(default=None, alias=ACCESS_COOKIE),
+    session_cookie: str | None = Depends(get_session_cookie),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:

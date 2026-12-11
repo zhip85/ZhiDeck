@@ -2,6 +2,11 @@
 
 > 当前任务状态以最新 `origin/main` 的 [任务看板](./tasks/README.md) 为准；下文日期记录是阶段快照，不应把旧记录中的“开发中 / 待验收 / 未合入”作为当前结论。分支与工作树盘点见看板“当前状态与分支核对”。
 
+### B-rest-2 ZhiDeck 环境变量与浏览器状态迁移（2026-12-11，待验收）
+
+- 五个运行时变量切换为 `ZHIDECK_*` 并回退旧名。已鉴权的旧 Cookie 对沿用原会话及剩余有效期迁移，控制台偏好和 Widget/H5 访客存储按读取迁移。数据库配置、历史数据和既有迁移文件沿用原值。
+- PostgreSQL 迁移与 schema 检查 4 项、后端全量 2,386 项、网关 21 项、Open API / H5 42 项通过。前端类型检查、lint、构建及三个视口旧登录态续接通过。遗留包括既有前端样式警告和 Rust 设备 mTLS 忽略项。详见 [任务记录](./tasks/B-rest-2-zhideck-browser-state.md#完成记录)。
+
 ### B-rest-1 ZhiDeck 标识改名（2026-12-11，待验收）
 
 - Web / Workbench 包、Tauri identity、镜像、Helm、指标和日志已更名。Webhook 四个旧请求头及 Widget 的旧全局名和选择器作为弃用别名兼容。Grafana 原 UID 在已有数据卷验证可继续访问。
@@ -753,7 +758,7 @@
 
 ### T-169 下线自研画布（已完成）
 
-- 自研画布取消（2026-11-12）：移除“流程画布”导航与页面、`/api/v1/agents*`、`agent_service`、`agents` / `flow_versions` 表（迁移 0051：有未删除的画布时拒绝并报数量，设 `BEEWORK_DROP_FLOW_CANVAS=1` 确认后才删；同时清掉画布的引用记录与 `flow_connections.flow_id`；可降级）；流程连接去掉 `native` 来源（遗留的 native 连接显示为失效，可改成 Dify 连接；这是 T-163 第 1 项的一部分，已在此完成）；`agents:*` 权限码保留为已弃用（角色矩阵不再显示）。
+- 自研画布取消（2026-11-12）：移除“流程画布”导航与页面、`/api/v1/agents*`、`agent_service`、`agents` / `flow_versions` 表（迁移 0051：有未删除的画布时拒绝并报数量，设 `ZHIDECK_DROP_FLOW_CANVAS=1`（兼容 `BEEWORK_DROP_FLOW_CANVAS=1`）确认后才删；同时清掉画布的引用记录与 `flow_connections.flow_id`；可降级）；流程连接去掉 `native` 来源（遗留的 native 连接显示为失效，可改成 Dify 连接；这是 T-163 第 1 项的一部分，已在此完成）；`agents:*` 权限码保留为已弃用（角色矩阵不再显示）。
 - 验证：ruff；PostgreSQL 迁移升级 → `alembic check` → 降级 → 升级；迁移测试 4 项（有 / 无活画布、确认后删除与引用清理、降级重建）；前端 tsc / lint / i18n / style / build；全量后端。
 - **开发库里如有画布数据，执行迁移前要先确认丢弃**（见上）。
 

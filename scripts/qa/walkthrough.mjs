@@ -32,7 +32,7 @@ async function login(browser, who, portal = false) {
   const context = await browser.newContext({ viewport: VIEWPORTS.desktop, locale: 'zh-CN' })
   const response = await context.request.post(`${BASE}/api/v1/auth/login`, { data: { email: accounts[who].email, password: accounts[who].password } })
   if (!response.ok()) throw new Error(`login ${who}: ${response.status()} ${(await response.text()).slice(0, 200)}`)
-  if (who === 'admin' || who === 'employee') await context.addInitScript((id) => { try { localStorage.setItem('beework.activeTenant', id) } catch { /* ignore */ } }, accounts.tenant.id)
+  if (who === 'admin' || who === 'employee') await context.addInitScript((id) => { try { localStorage.setItem('zhideck.activeTenant', id) } catch { /* ignore */ } }, accounts.tenant.id)
   return context
 }
 

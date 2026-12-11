@@ -150,7 +150,7 @@ class TenantLifecycleTests(unittest.TestCase):
     def login(self, email: str) -> dict[str, str]:
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD}).status_code, 200)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def tenant(self, tenant_id: UUID) -> Tenant:
         with self.session_factory() as db:

@@ -10,6 +10,7 @@
 import { JSDOM } from 'jsdom'
 
 const fixture = JSON.parse(process.argv[2])
+const legacyVisitor = 'v_legacy_widget_storage'
 const api = process.env.WIDGET_API ?? 'http://localhost:8000'
 const log = (ok, label, detail = '') => { console.log(`[${ok ? 'OK' : 'FAIL'}] ${label}${detail ? ` — ${detail}` : ''}`); if (!ok) process.exit(1) }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -28,6 +29,7 @@ const dom = new JSDOM(
     resources: 'usable',
     pretendToBeVisual: true,
     beforeParse(window) {
+      window.localStorage.setItem(`bw_visitor_${fixture.site_key}`, legacyVisitor)
       window.TextDecoder = TextDecoder
       window.fetch = (url, options = {}) => {
         const headers = Object.fromEntries(new Headers(options.headers ?? {}))
@@ -47,6 +49,8 @@ window.ZhiDeckWidget.open()
 await until(() => root.querySelector('.bw-msg.bot'), 'welcome message appears')
 log(root.querySelector('.bw-msg.bot').textContent === fixture.welcome, 'welcome message comes from the published channel', root.querySelector('.bw-msg.bot').textContent)
 log(root.querySelector('.bw-head').textContent.includes('×'), 'panel header rendered')
+log(window.localStorage.getItem(`zhideck_visitor_${fixture.site_key}`) === legacyVisitor
+  && window.localStorage.getItem(`bw_visitor_${fixture.site_key}`) === null, 'legacy visitor id migrated')
 
 const input = root.querySelector('.bw-input')
 input.value = '你好，请问你们几点开门？'
@@ -57,14 +61,14 @@ await until(() => !send.disabled && replies().length === 1, 'streamed reply appe
 const messages = [...root.querySelectorAll('.bw-msg')].map((node) => [node.className.replace('bw-msg ', ''), node.textContent])
 log(true, 'real conversation through the widget', JSON.stringify(messages))
 log(messages.some(([kind, text]) => kind === 'user' && text === input.value || kind === 'user'), 'visitor message shown')
-log(Boolean(window.localStorage.getItem(`bw_conversation_${fixture.site_key}`)), 'conversation id remembered for the next visit')
+log(Boolean(window.localStorage.getItem(`zhideck_conversation_${fixture.site_key}`)), 'conversation id remembered for the next visit')
 
 // A second message continues the same conversation.
-const conversation = window.localStorage.getItem(`bw_conversation_${fixture.site_key}`)
+const conversation = window.localStorage.getItem(`zhideck_conversation_${fixture.site_key}`)
 input.value = '再问一个问题'
 root.querySelector('.bw-form').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }))
 await until(() => !send.disabled && replies().length === 2, 'second reply appears')
-log(window.localStorage.getItem(`bw_conversation_${fixture.site_key}`) === conversation, 'the second message continued the same conversation')
+log(window.localStorage.getItem(`zhideck_conversation_${fixture.site_key}`) === conversation, 'the second message continued the same conversation')
 
 // Replies are rendered as text, never as markup.
 const reply = root.querySelectorAll('.bw-msg.bot')[1]

@@ -423,7 +423,7 @@ class PlatformTenantInvitationTests(AssistantTests):
         self.client.cookies.clear()
         response = self.client.post("/api/v1/auth/login", json={"email": "platform@example.com", "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def payload(self, **overrides) -> dict:
         body = {

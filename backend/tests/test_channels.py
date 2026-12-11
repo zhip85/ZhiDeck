@@ -134,7 +134,7 @@ class ChannelBase(unittest.TestCase):
     def login(self, name: str, tenant: UUID | None = None) -> dict[str, str]:
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/api/v1/auth/login", json={"email": f"{name}@example.com", "password": PASSWORD}).status_code, 200)
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf"), "X-Tenant-ID": str(tenant or self.ids["tenant"])}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf"), "X-Tenant-ID": str(tenant or self.ids["tenant"])}
 
     def make_assistant(self, headers: dict, name: str, prompt: str) -> str:
         created = self.client.post(
@@ -434,7 +434,7 @@ class ChannelTests(ChannelBase):
             expired = issue_token(row, "v_x", self.ORIGIN, now=time.time() - 7200)
         self.assertEqual(self.widget_chat(expired).json()["error"]["code"], "expired_token")
         # A console session token is not a widget token.
-        self.assertEqual(self.widget_chat(self.client.cookies.get("beework_session") or "console-token").status_code, 401)
+        self.assertEqual(self.widget_chat(self.client.cookies.get("zhideck_session") or "console-token").status_code, 401)
 
     def test_a_visitor_chats_with_the_published_assistant_version(self) -> None:
         channel, opened = self.open_widget()

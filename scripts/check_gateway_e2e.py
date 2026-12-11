@@ -18,7 +18,7 @@ import uuid
 
 import httpx
 
-API = os.environ.get("BEEWORK_API", "http://localhost:8000")
+API = os.getenv("ZHIDECK_API") or os.getenv("BEEWORK_API") or "http://localhost:8000"
 PLATFORM = ("platform@beework.dev", os.environ.get("BOOTSTRAP_PLATFORM_ADMIN_PASSWORD", "BeeWork-Platform-2026!"))
 TENANT_ADMIN = ("admin@beework.dev", os.environ.get("BOOTSTRAP_ADMIN_PASSWORD", "Beework-Dev-2026!"))
 REVIEWER = ("reviewer@beework.dev", os.environ.get("BOOTSTRAP_PLATFORM_REVIEWER_PASSWORD", "BeeWork-Reviewer-2026!"))
@@ -31,7 +31,7 @@ def session(email: str, password: str) -> httpx.Client:
     client = httpx.Client(base_url=API, timeout=60, headers={"Origin": ORIGIN})
     response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
     response.raise_for_status()
-    client.headers["X-CSRF-Token"] = client.cookies["beework_csrf"]
+    client.headers["X-CSRF-Token"] = client.cookies["zhideck_csrf"]
     return client
 
 

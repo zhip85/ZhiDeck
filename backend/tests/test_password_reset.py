@@ -80,7 +80,7 @@ class PasswordResetTests(unittest.TestCase):
         return self.client.post("/api/v1/auth/login", json={"email": f"{name}@example.com", "password": password})
 
     def csrf(self) -> dict[str, str]:
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def token_from_mail(self) -> str:
         body = self.transport.sent[-1]["body_text"]

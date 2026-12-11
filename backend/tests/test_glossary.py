@@ -150,7 +150,7 @@ class GlossaryApiTests(unittest.TestCase):
 
     @property
     def csrf(self) -> dict[str, str]:
-        return {"X-CSRF-Token": self.client.cookies.get("beework_csrf")}
+        return {"X-CSRF-Token": self.client.cookies.get("zhideck_csrf")}
 
     def glossary(self, name: str = "保险", industry: str = "insurance", **extra):
         return self.client.post(GLOSSARIES, json={"name": name, "industry_code": industry, "description": "d", **extra}, headers=self.csrf)

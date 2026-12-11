@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from '../browserStorage'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import enCapabilities from './en/capabilities.json'
@@ -66,20 +67,14 @@ import zhSettings from './zh-CN/settings.json'
 export const LOCALES = ['zh-CN', 'en'] as const
 export type Locale = (typeof LOCALES)[number]
 export const DEFAULT_LOCALE: Locale = 'zh-CN'
-const STORAGE_KEY = 'beework.locale'
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && (LOCALES as readonly string[]).includes(value)
 }
 
 function storedLocale(): Locale {
-  try {
-    const value = localStorage.getItem(STORAGE_KEY)
-    if (isLocale(value)) return value
-  } catch {
-    // localStorage can be unavailable (private mode); fall back to the default.
-  }
-  return DEFAULT_LOCALE
+  const value = readPreference('locale')
+  return isLocale(value) ? value : DEFAULT_LOCALE
 }
 
 void i18n.use(initReactI18next).init({
@@ -111,11 +106,7 @@ export function currentLocale(): Locale {
 
 /** Apply a locale in the UI and remember it in this browser. */
 export function applyLocale(locale: Locale) {
-  try {
-    localStorage.setItem(STORAGE_KEY, locale)
-  } catch {
-    // Preference still applies for this page view.
-  }
+  writePreference('locale', locale)
   return i18n.changeLanguage(locale)
 }
 

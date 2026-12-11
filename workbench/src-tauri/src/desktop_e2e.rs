@@ -29,7 +29,7 @@ impl PortalSession {
             .send().await.unwrap().error_for_status().unwrap();
         let cookies: Vec<_> = response.headers().get_all("set-cookie").iter()
             .map(|value| value.to_str().unwrap().split(';').next().unwrap().to_string()).collect();
-        let csrf = cookies.iter().find_map(|cookie| cookie.strip_prefix("beework_csrf=")).unwrap().to_string();
+        let csrf = cookies.iter().find_map(|cookie| cookie.strip_prefix("zhideck_csrf=")).unwrap().to_string();
         Self { cookies: cookies.join("; "), csrf, user: response.json().await.unwrap() }
     }
 

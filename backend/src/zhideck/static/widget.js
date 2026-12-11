@@ -25,14 +25,32 @@
   var storeId = siteKey || 'h5_' + h5Target
   var apiBase = (script.getAttribute('data-api-base') || new URL(script.src, window.location.href).origin).replace(/\/$/, '')
 
-  var STORE = { visitor: 'bw_visitor_' + storeId, conversation: 'bw_conversation_' + storeId }
-  function read(key) { try { return window.localStorage.getItem(key) } catch (e) { return null } }
-  function write(key, value) {
-    try { if (value === null) window.localStorage.removeItem(key); else window.localStorage.setItem(key, value) } catch (e) { /* private mode */ }
+  function read(kind) {
+    var key = 'zhideck_' + kind + '_' + storeId
+    var legacyKey = 'bw_' + kind + '_' + storeId
+    try {
+      var value = window.localStorage.getItem(key)
+      var legacy = window.localStorage.getItem(legacyKey)
+      if (legacy !== null) {
+        try {
+          if (value === null) window.localStorage.setItem(key, legacy)
+          window.localStorage.removeItem(legacyKey)
+        } catch (e) { /* keep the existing value if storage is full or read-only */ }
+      }
+      return value !== null ? value : legacy
+    } catch (e) { return null }
+  }
+  function write(kind, value) {
+    var key = 'zhideck_' + kind + '_' + storeId
+    try {
+      if (value === null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, value)
+      window.localStorage.removeItem('bw_' + kind + '_' + storeId)
+    } catch (e) { /* private mode */ }
   }
 
   var session = null // { token, visitorId, expiresAt, config }
-  var conversationId = read(STORE.conversation)
+  var conversationId = read('conversation')
   var busy = false
 
   // -- API ------------------------------------------------------------------------------------------------
@@ -42,11 +60,11 @@
     var response = await fetch(apiBase + (h5 ? '/v1/h5/session' : '/v1/widget/session'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(h5 ? { tenant: h5.tenant, path: h5.path, visitor_id: read(STORE.visitor) || undefined } : { site_key: siteKey, visitor_id: read(STORE.visitor) || undefined }),
+      body: JSON.stringify(h5 ? { tenant: h5.tenant, path: h5.path, visitor_id: read('visitor') || undefined } : { site_key: siteKey, visitor_id: read('visitor') || undefined }),
     })
     var body = await response.json().catch(function () { return {} })
     if (!response.ok) throw new Error((body.error && body.error.message) || '无法连接客服')
-    write(STORE.visitor, body.visitor_id)
+    write('visitor', body.visitor_id)
     session = { token: body.token, visitorId: body.visitor_id, expiresAt: Date.now() + (body.expires_in - 60) * 1000, config: body.config }
     return session
   }
@@ -68,7 +86,7 @@
       var failure = await response.json().catch(function () { return {} })
       var code = failure.error && failure.error.code
       if (!retried && code === 'expired_token') { session = null; return streamChat(request, handlers, true) }
-      if (code === 'conversation_not_found') { conversationId = null; write(STORE.conversation, null); return streamChat(request, handlers, true) }
+      if (code === 'conversation_not_found') { conversationId = null; write('conversation', null); return streamChat(request, handlers, true) }
       throw new Error(response.status === 429 ? '消息发送太频繁，请稍后再试' : (failure.error && failure.error.message) || '发送失败')
     }
     var reader = response.body.getReader()
@@ -90,7 +108,7 @@
         })
         if (!name || !data) continue
         var payload = JSON.parse(data)
-        if (name === 'start') { conversationId = payload.conversation_id; write(STORE.conversation, conversationId) }
+        if (name === 'start') { conversationId = payload.conversation_id; write('conversation', conversationId) }
         else if (name === 'delta') handlers.delta(payload.text)
         else if (name === 'done') { handlers.done(payload.message.content, payload.widgets || [], payload.message_id || null, payload.citations || []); return }
         else if (name === 'error') throw new Error(payload.message || '智能体暂时无法回答')

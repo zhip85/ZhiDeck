@@ -89,11 +89,13 @@ impl Sealer {
 }
 
 /// Where this installation keeps its state (identity, seal, execution records). Overridable with
-/// ``BEEWORK_WORKBENCH_DATA_DIR`` for tests, so that no test touches a real profile.
+/// ``ZHIDECK_WORKBENCH_DATA_DIR`` for tests, so that no test touches a real profile.
 pub fn data_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        if let Some(dir) = std::env::var_os("BEEWORK_WORKBENCH_DATA_DIR") {
+        if let Some(dir) = std::env::var_os("ZHIDECK_WORKBENCH_DATA_DIR")
+            .or_else(|| std::env::var_os("BEEWORK_WORKBENCH_DATA_DIR"))
+        {
             return PathBuf::from(dir);
         }
         directories::ProjectDirs::from("dev", "beework", "BeeWork Workbench")

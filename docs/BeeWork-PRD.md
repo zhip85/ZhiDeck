@@ -631,7 +631,7 @@ BeeWork 是 To B 多租户 AI 智能体平台，分为源码可用版和平台�
 
 | 触发 | 默认 | 配置 |
 | --- | --- | --- |
-| API | 开 | 「通过 HTTP 请求发起一次运行。」开启后显示调用示例：POST https://api.beework.ai/v1/workflows/{id}/runs，Header「Authorization: Bearer $BEEWORK\_API\_KEY」，Body 按输入字段生成示例值（number → 0，boolean → true，object → {}，array → \[\]，其余 → <字段名>） |
+| API | 开 | 「通过 HTTP 请求发起一次运行。」开启后显示调用示例：POST https://api.beework.ai/v1/workflows/{id}/runs，Header「Authorization: Bearer $ZHIDECK\_API\_KEY」，Body 按输入字段生成示例值（number → 0，boolean → true，object → {}，array → \[\]，其余 → <字段名>） |
 | 定时 | 关 | 「按 cron 计划使用默认输入运行。」；Cron（默认 0 9 \* \* 1-5）、时区（Asia/Shanghai / Asia/Singapore / Asia/Bangkok / UTC）；预设：工作日 09:00（0 9 \* \* 1-5）、每小时（0 \* \* \* \*）、每天 02:00（0 2 \* \* \*），当前匹配的预设高亮 |
 | 作为工具 | 开 | 「Agent 与 Chatflow 可调用，输入字段即工具参数。」；工具名（默认由名称转为小写下划线，无法转换时为 run\_workflow；不合规时红框）、调用时机（占位「例如：用户申请退款时调用」） |
 

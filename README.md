@@ -53,6 +53,10 @@ docker compose ps
 
 例如 `docker compose --profile observability up -d`。
 
+本地 Compose 默认关闭病毒扫描，上传会标记为 `skipped`。如需恢复扫描，运行
+`DEV_MALWARE_SCANNER=clamav docker compose --profile clamav up -d clamav api worker`，
+并为 ClamAV 病毒库预留约 1 GB 内存。
+
 开发和生产前端分别使用 `beework-web-dev` 与 `beework-web-prod` 镜像，避免两种构建互相覆盖。生产验证仍需使用独立的 Compose 项目，见 [生产部署](docs/ops/deploy.md)。
 
 | 地址 | 说明 |

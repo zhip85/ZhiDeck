@@ -377,6 +377,34 @@ class PortalChatTests(test_open_api.OpenApiTests):
         self.assertEqual(history["messages"][0]["content"], "Summarize this")
         self.assertEqual(history["messages"][0]["attachments"][0]["filename"], "policy.md")
 
+    def test_attachment_can_be_uploaded_and_used_when_scanning_is_explicitly_disabled(self) -> None:
+        headers = self.emp()
+        with (
+            mock.patch.object(settings, "malware_scanner", "off"),
+            mock.patch.object(settings, "allow_unscanned_portal_attachments", True),
+            self.assertLogs("zhideck.portal_attachments", level="INFO") as logs,
+        ):
+            uploaded = self.upload_attachment(headers)
+            self.assertEqual(uploaded.status_code, 201, uploaded.text)
+            self.assertIn("malware scan skipped", logs.output[0])
+            attachment_id = uploaded.json()["id"]
+            with self.session_factory() as db:
+                row = db.get(PortalAttachment, UUID(attachment_id))
+                self.assertEqual(row.scan_status, "skipped")
+                audit = db.scalar(select(AuditEvent).where(AuditEvent.action == "portal_attachment.uploaded"))
+                self.assertEqual(audit.details["scan_status"], "skipped")
+
+            with mock.patch.object(settings, "malware_scanner", "clamav"), mock.patch.object(
+                malware.ClamdScanner, "scan", side_effect=malware.ScannerUnavailable("offline"),
+            ):
+                unavailable = self.upload_attachment(headers)
+                self.assertEqual(unavailable.status_code, 503, unavailable.text)
+                blocked = self.send(headers, "Try the attachment", attachment_ids=[attachment_id])
+                self.assertEqual((blocked.status_code, blocked.json()["code"]), (409, "portal.attachment_scan_required"))
+
+            reply = self.send(headers, "Summarize this", attachment_ids=[attachment_id])
+            self.assertEqual(reply.status_code, 200, reply.text)
+
     def test_upload_rejects_bad_type_size_and_a_disabled_feature(self) -> None:
         headers = self.emp()
         for filename, data, expected in (
@@ -396,7 +424,7 @@ class PortalChatTests(test_open_api.OpenApiTests):
         ):
             infected = self.upload_attachment(headers, "infected.txt", b"malware")
         self.assertEqual((infected.status_code, infected.json()["code"]), (422, "portal.attachment_scan_rejected"))
-        with mock.patch(
+        with mock.patch.object(settings, "allow_unscanned_portal_attachments", False), mock.patch(
             "zhideck.portal_attachments.malware.scan", return_value=malware.ScanResult("skipped"),
         ):
             unscanned = self.upload_attachment(headers, "unscanned.txt", b"not scanned")

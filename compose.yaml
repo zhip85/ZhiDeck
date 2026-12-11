@@ -51,8 +51,9 @@ services:
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
       HELP_CENTER_URL: ${HELP_CENTER_URL:-}
-      MALWARE_SCANNER: ${MALWARE_SCANNER:-}
-      CLAMD_HOST: ${CLAMD_HOST:-}
+      MALWARE_SCANNER: ${DEV_MALWARE_SCANNER:-off}
+      ALLOW_UNSCANNED_PORTAL_ATTACHMENTS: "true"
+      CLAMD_HOST: ${CLAMD_HOST:-clamav}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       BOOTSTRAP_TENANT_NAME: ${BOOTSTRAP_TENANT_NAME:-Acme 科技}
       BOOTSTRAP_TENANT_SLUG: ${BOOTSTRAP_TENANT_SLUG:-acme}
@@ -120,8 +121,8 @@ services:
       VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
       # Runs execute here (LangGraph -> LiteLLM, Langfuse traces) and decrypt the tenant gateway keys.
       MODEL_CREDENTIALS_SECRET: ${MODEL_CREDENTIALS_SECRET:-local-only-model-credentials-secret}
-      MALWARE_SCANNER: ${MALWARE_SCANNER:-}
-      CLAMD_HOST: ${CLAMD_HOST:-}
+      MALWARE_SCANNER: ${DEV_MALWARE_SCANNER:-off}
+      CLAMD_HOST: ${CLAMD_HOST:-clamav}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://litellm:4000}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-beework-local-only-master}
@@ -177,9 +178,8 @@ services:
     ports:
       - "127.0.0.1:5002:3000"
 
-  # Optional upload malware scanner (T-121): `docker compose --profile clamav up -d clamav`, then set
-  # MALWARE_SCANNER=clamav CLAMD_HOST=clamav for api and worker (SCAN_UNAVAILABLE=block in production). ClamAV is GPL-2.0:
-  # it runs as its own container and is not distributed with BeeWork. Needs ~1 GB RAM and a minute to load signatures.
+  # Optional upload malware scanner (T-121), excluded from the default stack due to its ~1 GB RAM use.
+  # Opt in with DEV_MALWARE_SCANNER=clamav docker compose --profile clamav up -d clamav api worker.
   clamav:
     profiles: ["clamav"]
     image: clamav/clamav:1.4

@@ -1,7 +1,7 @@
 fastapi>=0.115,<1
 alembic>=1.14,<2
 langgraph>=1.0,<2
-langgraph-checkpoint-postgres==3.2.1
+langgraph-checkpoint-postgres==3.3.0
 psycopg[binary]>=3.2,<4
 pydantic-settings>=2.7,<3
 pwdlib[argon2]>=0.2,<1

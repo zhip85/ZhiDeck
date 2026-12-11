@@ -1,9 +1,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "beework.fullname" . }}-worker
+  name: {{ include "zhideck.fullname" . }}-worker
   labels:
-    {{- include "beework.labels" . | nindent 4 }}
+    {{- include "zhideck.labels" . | nindent 4 }}
     app.kubernetes.io/component: worker
 spec:
   replicas: {{ if .Values.autoscaling.worker.enabled }}{{ .Values.autoscaling.worker.minReplicas }}{{ else }}{{ .Values.replicaCount.worker }}{{ end }}
@@ -15,17 +15,17 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      {{- include "beework.selectorLabels" . | nindent 6 }}
+      {{- include "zhideck.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: worker
   template:
     metadata:
       labels:
-        {{- include "beework.selectorLabels" . | nindent 8 }}
+        {{- include "zhideck.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: worker
       annotations:
-        checksum/config: {{ include "beework.configData" . | sha256sum }}
+        checksum/config: {{ include "zhideck.configData" . | sha256sum }}
     spec:
-      serviceAccountName: {{ include "beework.fullname" . }}
+      serviceAccountName: {{ include "zhideck.fullname" . }}
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -35,7 +35,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: worker
-          image: {{ include "beework.image" (dict "image" .Values.images.worker "root" .) }}
+          image: {{ include "zhideck.image" (dict "image" .Values.images.worker "root" .) }}
           imagePullPolicy: {{ .Values.images.worker.pullPolicy }}
           command: ["python", "-m", "zhideck.worker"]
           ports:
@@ -46,9 +46,9 @@ spec:
               value: {{ .Values.service.worker.metricsPort | quote }}
           envFrom:
             - configMapRef:
-                name: {{ include "beework.fullname" . }}-config
+                name: {{ include "zhideck.fullname" . }}-config
             - secretRef:
-                name: {{ include "beework.secretName" . }}
+                name: {{ include "zhideck.secretName" . }}
           livenessProbe:
             tcpSocket:
               port: metrics
@@ -75,15 +75,15 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "beework.fullname" . }}-worker
+  name: {{ include "zhideck.fullname" . }}-worker
   labels:
-    {{- include "beework.labels" . | nindent 4 }}
+    {{- include "zhideck.labels" . | nindent 4 }}
     app.kubernetes.io/component: worker
 spec:
   type: ClusterIP
   clusterIP: None
   selector:
-    {{- include "beework.selectorLabels" . | nindent 4 }}
+    {{- include "zhideck.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: worker
   ports:
     - name: metrics

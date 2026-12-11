@@ -1,8 +1,8 @@
-{{- define "beework.name" -}}
+{{- define "zhideck.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "beework.fullname" -}}
+{{- define "zhideck.fullname" -}}
 {{- if .Values.fullnameOverride -}}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
@@ -15,19 +15,19 @@
 {{- end -}}
 {{- end -}}
 
-{{- define "beework.labels" -}}
-app.kubernetes.io/name: {{ include "beework.name" . }}
+{{- define "zhideck.labels" -}}
+app.kubernetes.io/name: {{ include "zhideck.name" . }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
-{{- define "beework.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "beework.name" . }}
+{{- define "zhideck.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "zhideck.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
-{{- define "beework.image" -}}
+{{- define "zhideck.image" -}}
 {{- $image := .image -}}
 {{- $registry := .root.Values.global.imageRegistry -}}
 {{- if $registry -}}
@@ -37,11 +37,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- end -}}
 
-{{- define "beework.secretName" -}}
+{{- define "zhideck.secretName" -}}
 {{- required "secrets.existingSecret is required" .Values.secrets.existingSecret -}}
 {{- end -}}
 
-{{- define "beework.configData" -}}
+{{- define "zhideck.configData" -}}
 ENVIRONMENT: {{ .Values.config.environment | quote }}
 REGION: {{ .Values.config.region | quote }}
 APP_ORIGIN: {{ .Values.config.appOrigin | quote }}

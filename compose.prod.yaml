@@ -82,7 +82,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: beework-web-prod
+    image: zhideck-web-prod
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod

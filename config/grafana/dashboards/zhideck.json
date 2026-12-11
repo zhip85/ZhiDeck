@@ -2,7 +2,7 @@
   "uid": "beework-overview",
   "title": "ZhiDeck platform",
   "tags": [
-    "beework"
+    "zhideck"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -36,7 +36,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (status_class) (rate(beework_http_requests_total[5m]))",
+          "expr": "sum by (status_class) (rate(zhideck_http_requests_total[5m]))",
           "legendFormat": "{{status_class}}",
           "datasource": {
             "type": "prometheus",
@@ -68,7 +68,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "beework:http_error_ratio:rate5m",
+          "expr": "zhideck:http_error_ratio:rate5m",
           "legendFormat": "5xx / all",
           "datasource": {
             "type": "prometheus",
@@ -100,7 +100,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(beework_http_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(zhideck_http_request_duration_seconds_bucket[5m])))",
           "legendFormat": "p50",
           "datasource": {
             "type": "prometheus",
@@ -109,7 +109,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(beework_http_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(zhideck_http_request_duration_seconds_bucket[5m])))",
           "legendFormat": "p95",
           "datasource": {
             "type": "prometheus",
@@ -118,7 +118,7 @@
         },
         {
           "refId": "C",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(beework_http_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(zhideck_http_request_duration_seconds_bucket[5m])))",
           "legendFormat": "p99",
           "datasource": {
             "type": "prometheus",
@@ -150,7 +150,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(8, histogram_quantile(0.95, sum by (le, route) (rate(beework_http_request_duration_seconds_bucket[5m]))))",
+          "expr": "topk(8, histogram_quantile(0.95, sum by (le, route) (rate(zhideck_http_request_duration_seconds_bucket[5m]))))",
           "legendFormat": "{{route}}",
           "datasource": {
             "type": "prometheus",
@@ -182,7 +182,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "beework_queue_jobs",
+          "expr": "zhideck_queue_jobs",
           "legendFormat": "{{status}}",
           "datasource": {
             "type": "prometheus",
@@ -214,7 +214,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "beework_queue_oldest_ready_age_seconds",
+          "expr": "zhideck_queue_oldest_ready_age_seconds",
           "legendFormat": "seconds",
           "datasource": {
             "type": "prometheus",
@@ -246,7 +246,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(beework_worker_jobs_total[5m]))",
+          "expr": "sum by (outcome) (rate(zhideck_worker_jobs_total[5m]))",
           "legendFormat": "{{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -278,7 +278,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (kind) (rate(beework_worker_jobs_total{outcome=\"failed\"}[15m])) / clamp_min(sum by (kind) (rate(beework_worker_jobs_total[15m])), 0.01)",
+          "expr": "sum by (kind) (rate(zhideck_worker_jobs_total{outcome=\"failed\"}[15m])) / clamp_min(sum by (kind) (rate(zhideck_worker_jobs_total[15m])), 0.01)",
           "legendFormat": "{{kind}}",
           "datasource": {
             "type": "prometheus",
@@ -310,7 +310,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, dependency) (rate(beework_dependency_call_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, dependency) (rate(zhideck_dependency_call_duration_seconds_bucket[5m])))",
           "legendFormat": "{{dependency}}",
           "datasource": {
             "type": "prometheus",
@@ -342,7 +342,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (dependency) (rate(beework_dependency_calls_total{outcome=\"error\"}[5m])) / clamp_min(sum by (dependency) (rate(beework_dependency_calls_total[5m])), 0.01)",
+          "expr": "sum by (dependency) (rate(zhideck_dependency_calls_total{outcome=\"error\"}[5m])) / clamp_min(sum by (dependency) (rate(zhideck_dependency_calls_total[5m])), 0.01)",
           "legendFormat": "{{dependency}}",
           "datasource": {
             "type": "prometheus",
@@ -374,7 +374,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(beework_model_first_token_seconds_bucket[10m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(zhideck_model_first_token_seconds_bucket[10m])))",
           "legendFormat": "p50",
           "datasource": {
             "type": "prometheus",
@@ -383,7 +383,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(beework_model_first_token_seconds_bucket[10m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(zhideck_model_first_token_seconds_bucket[10m])))",
           "legendFormat": "p95",
           "datasource": {
             "type": "prometheus",
@@ -415,7 +415,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "beework_probe_up",
+          "expr": "zhideck_probe_up",
           "legendFormat": "{{check}}",
           "datasource": {
             "type": "prometheus",
@@ -447,7 +447,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "beework:availability:30d",
+          "expr": "zhideck:availability:30d",
           "legendFormat": "availability",
           "datasource": {
             "type": "prometheus",
@@ -479,7 +479,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (tenant) (rate(beework_http_tenant_requests_total[5m])))",
+          "expr": "topk(10, sum by (tenant) (rate(zhideck_http_tenant_requests_total[5m])))",
           "legendFormat": "{{tenant}}",
           "datasource": {
             "type": "prometheus",

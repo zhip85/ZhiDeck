@@ -131,7 +131,7 @@
     "copyNow": "Copy the signing secret now (it cannot be shown again):",
     "copyClose": "Copy and close",
     "failed": "Action failed",
-    "verifyHint": "Each request carries X-BeeWork-Event, X-BeeWork-Delivery (unchanged on retries, use it to de-duplicate), X-BeeWork-Timestamp and X-BeeWork-Signature (HMAC-SHA256 of “timestamp.body”). See docs/webhooks.md for how to verify.",
+    "verifyHint": "Each request carries X-ZhiDeck-Event, X-ZhiDeck-Delivery (unchanged on retries, use it to de-duplicate), X-ZhiDeck-Timestamp and X-ZhiDeck-Signature (HMAC-SHA256 of “timestamp.body”). See docs/webhooks.md for how to verify.",
     "status": {
       "pending": "Pending",
       "retrying": "Retrying",

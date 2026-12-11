@@ -38,12 +38,12 @@ const dom = new JSDOM(
 )
 const { window } = dom
 
-await until(() => window.BeeWorkWidget, 'widget.js loaded and registered window.BeeWorkWidget')
-log(true, 'widget.js loaded from the API')
-const host = window.document.querySelector('[data-beework-widget]')
+await until(() => window.ZhiDeckWidget, 'widget.js loaded and registered window.ZhiDeckWidget')
+log(window.BeeWorkWidget === window.ZhiDeckWidget, 'legacy and current widget globals share the same instance')
+const host = window.document.querySelector('[data-zhideck-widget]')
 log(Boolean(host?.shadowRoot), 'widget host with an isolated shadow root is on the page')
 const root = host.shadowRoot
-window.BeeWorkWidget.open()
+window.ZhiDeckWidget.open()
 await until(() => root.querySelector('.bw-msg.bot'), 'welcome message appears')
 log(root.querySelector('.bw-msg.bot').textContent === fixture.welcome, 'welcome message comes from the published channel', root.querySelector('.bw-msg.bot').textContent)
 log(root.querySelector('.bw-head').textContent.includes('×'), 'panel header rendered')
@@ -51,7 +51,9 @@ log(root.querySelector('.bw-head').textContent.includes('×'), 'panel header ren
 const input = root.querySelector('.bw-input')
 input.value = '你好，请问你们几点开门？'
 root.querySelector('.bw-form').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }))
-await until(() => [...root.querySelectorAll('.bw-msg.bot')].some((node) => node.textContent === fixture.answer), 'streamed reply appears in the panel')
+const send = root.querySelector('.bw-send')
+const replies = () => [...root.querySelectorAll('.bw-msg.bot')].filter((node) => node.textContent === fixture.answer)
+await until(() => !send.disabled && replies().length === 1, 'streamed reply appears in the panel')
 const messages = [...root.querySelectorAll('.bw-msg')].map((node) => [node.className.replace('bw-msg ', ''), node.textContent])
 log(true, 'real conversation through the widget', JSON.stringify(messages))
 log(messages.some(([kind, text]) => kind === 'user' && text === input.value || kind === 'user'), 'visitor message shown')
@@ -61,7 +63,7 @@ log(Boolean(window.localStorage.getItem(`bw_conversation_${fixture.site_key}`)),
 const conversation = window.localStorage.getItem(`bw_conversation_${fixture.site_key}`)
 input.value = '再问一个问题'
 root.querySelector('.bw-form').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }))
-await until(() => root.querySelectorAll('.bw-msg.bot').length >= 3, 'second reply appears')
+await until(() => !send.disabled && replies().length === 2, 'second reply appears')
 log(window.localStorage.getItem(`bw_conversation_${fixture.site_key}`) === conversation, 'the second message continued the same conversation')
 
 // Replies are rendered as text, never as markup.

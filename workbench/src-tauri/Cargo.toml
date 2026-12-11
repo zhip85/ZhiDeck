@@ -1,13 +1,13 @@
 [package]
-name = "beework-workbench"
+name = "zhideck-workbench"
 version = "0.1.0"
-description = "BeeWork Workbench desktop client (PLAN WB-01)"
+description = "ZhiDeck Workbench desktop client (PLAN WB-01)"
 edition = "2021"
 rust-version = "1.77"
-default-run = "beework-workbench"
+default-run = "zhideck-workbench"
 
 [lib]
-name = "beework_workbench_lib"
+name = "zhideck_workbench_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

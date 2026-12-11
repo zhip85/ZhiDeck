@@ -1,9 +1,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "beework.fullname" . }}-web
+  name: {{ include "zhideck.fullname" . }}-web
   labels:
-    {{- include "beework.labels" . | nindent 4 }}
+    {{- include "zhideck.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
 spec:
   replicas: {{ if .Values.autoscaling.web.enabled }}{{ .Values.autoscaling.web.minReplicas }}{{ else }}{{ .Values.replicaCount.web }}{{ end }}
@@ -15,15 +15,15 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      {{- include "beework.selectorLabels" . | nindent 6 }}
+      {{- include "zhideck.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: web
   template:
     metadata:
       labels:
-        {{- include "beework.selectorLabels" . | nindent 8 }}
+        {{- include "zhideck.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: web
     spec:
-      serviceAccountName: {{ include "beework.fullname" . }}
+      serviceAccountName: {{ include "zhideck.fullname" . }}
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -32,7 +32,7 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: web
-          image: {{ include "beework.image" (dict "image" .Values.images.web "root" .) }}
+          image: {{ include "zhideck.image" (dict "image" .Values.images.web "root" .) }}
           imagePullPolicy: {{ .Values.images.web.pullPolicy }}
           ports:
             - name: http
@@ -73,14 +73,14 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "beework.fullname" . }}-web
+  name: {{ include "zhideck.fullname" . }}-web
   labels:
-    {{- include "beework.labels" . | nindent 4 }}
+    {{- include "zhideck.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
 spec:
   type: {{ .Values.service.web.type }}
   selector:
-    {{- include "beework.selectorLabels" . | nindent 4 }}
+    {{- include "zhideck.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: web
   ports:
     - name: http

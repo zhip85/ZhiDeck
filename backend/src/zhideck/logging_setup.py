@@ -18,7 +18,7 @@ from typing import Any
 from zhideck.config import settings
 
 CONTEXT_FIELDS = ("tenant_id", "run_id", "trace_id", "request_id")
-_context: ContextVar[dict[str, str | None] | None] = ContextVar("beework_log_context", default=None)
+_context: ContextVar[dict[str, str | None] | None] = ContextVar("zhideck_log_context", default=None)
 
 # Record attributes that are standard, or ours; anything else passed with ``extra=`` is a custom field.
 _STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime", "taskName", *CONTEXT_FIELDS}
@@ -124,9 +124,9 @@ def configure_logging(level: str | None = None, stream: Any = None) -> None:
         handler.setFormatter(
             logging.Formatter("%(asctime)s %(levelname)s %(name)s [req=%(request_id)s tenant=%(tenant_id)s] %(message)s")
         )
-    handler._beework = True  # type: ignore[attr-defined]
+    handler._zhideck = True  # type: ignore[attr-defined]
     root = logging.getLogger()
-    for existing in [h for h in root.handlers if getattr(h, "_beework", False)]:
+    for existing in [h for h in root.handlers if getattr(h, "_zhideck", False)]:
         root.removeHandler(existing)
     root.addHandler(handler)
     root.setLevel((level or settings.log_level).upper())

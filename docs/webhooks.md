@@ -1,6 +1,6 @@
 # Webhook 接收与验签
 
-BeeWork 把平台事件以 HTTPS POST 推送到租户在“设置 → Webhook”里添加的端点。
+ZhiDeck 把平台事件以 HTTPS POST 推送到租户在“设置 → Webhook”里添加的端点。
 
 ## 请求
 
@@ -8,11 +8,13 @@ BeeWork 把平台事件以 HTTPS POST 推送到租户在“设置 → Webhook”
 POST /你的路径 HTTP/1.1
 Content-Type: application/json
 User-Agent: BeeWork-Webhook/1
-X-BeeWork-Event: approval.updated
-X-BeeWork-Delivery: 6f0c1c52-…        # 投递 ID：同一条事件的所有重试都用同一个，可用来去重
-X-BeeWork-Timestamp: 1763121600       # 发送时间（Unix 秒）
-X-BeeWork-Signature: sha256=3f5a…     # HMAC-SHA256
+X-ZhiDeck-Event: approval.updated
+X-ZhiDeck-Delivery: 6f0c1c52-…        # 投递 ID：同一条事件的所有重试都用同一个，可用来去重
+X-ZhiDeck-Timestamp: 1763121600       # 发送时间（Unix 秒）
+X-ZhiDeck-Signature: sha256=3f5a…     # HMAC-SHA256
 ```
+
+每次投递同时发送四个已弃用的 `X-BeeWork-*` 别名，对应新旧头的值完全相同。现有接收端可继续验签，更新集成时请读取 `X-ZhiDeck-*`。
 
 正文是紧凑 JSON（键按字母排序），只含 ID 与必要摘要，不含会话正文和密钥：
 
@@ -45,11 +47,11 @@ import time
 
 def verify(secret: str, headers: dict, body: bytes, tolerance: int = 300) -> bool:
     """headers 的键用小写；body 是收到的原始字节。"""
-    timestamp = headers["x-beework-timestamp"]
+    timestamp = headers["x-zhideck-timestamp"]
     if abs(time.time() - int(timestamp)) > tolerance:
         return False
     expected = "sha256=" + hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, headers["x-beework-signature"])
+    return hmac.compare_digest(expected, headers["x-zhideck-signature"])
 ```
 
 Node.js：
@@ -58,10 +60,10 @@ Node.js：
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export function verify(secret, headers, body, toleranceSeconds = 300) {
-  const timestamp = headers['x-beework-timestamp']
+  const timestamp = headers['x-zhideck-timestamp']
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > toleranceSeconds) return false
   const expected = 'sha256=' + createHmac('sha256', secret).update(`${timestamp}.`).update(body).digest('hex')
-  const received = headers['x-beework-signature']
+  const received = headers['x-zhideck-signature']
   return expected.length === received.length && timingSafeEqual(Buffer.from(expected), Buffer.from(received))
 }
 ```
@@ -70,7 +72,7 @@ export function verify(secret, headers, body, toleranceSeconds = 300) {
 
 - 返回 **2xx** 表示收到；其他状态码、连接错误或 **10 秒内没有应答**都算失败。
 - 失败后按 **1 分钟、5 分钟、30 分钟**，之后**每小时**重试，从事件产生起最多 **24 小时**，然后放弃。
-- 重试时 `X-BeeWork-Delivery` 与正文不变（`X-BeeWork-Timestamp` 与签名随发送时间更新），请用投递 ID 去重。
+- 重试时 `X-ZhiDeck-Delivery` 与正文不变（`X-ZhiDeck-Timestamp` 与签名随发送时间更新），请用投递 ID 去重。
 - 端点**连续 24 小时一直失败**（中间没有成功过）会被自动停用，并通知租户管理员；修好后在页面重新启用即可。
 - 页面上可以看到每个端点最近 100 次投递，并可对任意一条“重发”。
 - 地址必须是公网 https；解析到内网、回环或保留地址的端点会被拒绝（保存时和每次发送时都会检查），不跟随重定向。

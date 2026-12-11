@@ -1,11 +1,11 @@
 apiVersion: v2
-name: beework
-description: BeeWork control plane (API, worker, static console and migrations) for Kubernetes
+name: zhideck
+description: ZhiDeck control plane (API, worker, static console and migrations) for Kubernetes
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
 keywords:
   - ai
   - agents
-  - beework
+  - zhideck
 home: https://beework.ai

@@ -53,9 +53,9 @@ script.setAttribute('data-api-base', 'http://api.test')
 Object.defineProperty(window.document, 'currentScript', { value: script, configurable: true })
 window.eval(await readFile(resolve('backend/src/zhideck/static/widget.js'), 'utf8'))
 
-const root = window.document.querySelector('[data-beework-widget]').shadowRoot
+const root = window.document.querySelector('[data-zhideck-widget]').shadowRoot
 const until = async (predicate, label) => { for (let i = 0; i < 100; i += 1) { if (predicate()) return; await new Promise((r) => setTimeout(r, 20)) } assert.fail(label) }
-window.BeeWorkWidget.open()
+window.ZhiDeckWidget.open()
 await until(() => root.querySelector('.bw-msg.bot'), 'welcome')
 root.querySelector('.bw-input').value = '推荐一款耳机'
 root.querySelector('.bw-form').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }))

@@ -9,18 +9,20 @@ API 在 `GET /metrics` 暴露，Worker 在 `WORKER_METRICS_PORT`（默认 9101�
 
 | 指标 | 类型 | 标签 | 说明 |
 | --- | --- | --- | --- |
-| `beework_http_requests_total` | counter | method, route, status_class | 请求数。`route` 是路由模板（如 `/api/v1/assistants/{id}`），未匹配的请求统一为 `unmatched`，原始路径永不入标签 |
-| `beework_http_request_duration_seconds` | histogram | route | 请求延迟，可算 p50/p95/p99 |
-| `beework_http_tenant_requests_total` | counter | tenant, status_class | 按租户的请求与错误。只有前 `METRICS_TENANT_LABEL_LIMIT`（默认 50）个租户有独立标签，其余并入 `other`；更细的租户明细看日志 |
-| `beework_worker_jobs_total` / `beework_worker_job_duration_seconds` | counter / histogram | kind, outcome(succeeded/failed) | Worker 任务数与耗时 |
-| `beework_queue_jobs` | gauge | status | 队列中各状态任务数（抓取时从库里算，仅 API 进程输出） |
-| `beework_queue_oldest_ready_age_seconds` | gauge | — | 最老的"已到期但没开始"的任务等了多久，队列堆积的直接信号 |
-| `beework_dependency_calls_total` / `beework_dependency_call_duration_seconds` | counter / histogram | dependency(litellm, dify, ragflow, langfuse), outcome | 外部依赖调用；5xx 和连接失败算 error |
-| `beework_model_first_token_seconds` | histogram | — | 从运行开始到第一个模型 token |
-| `beework_probe_up` | gauge | check | 最近一次合成探测结果（仅 Worker 进程输出） |
-| `beework_process_start_time_seconds` | gauge | service | 进程启动时间 |
+| `zhideck_http_requests_total` | counter | method, route, status_class | 请求数。`route` 是路由模板（如 `/api/v1/assistants/{id}`），未匹配的请求统一为 `unmatched`，原始路径永不入标签 |
+| `zhideck_http_request_duration_seconds` | histogram | route | 请求延迟，可算 p50/p95/p99 |
+| `zhideck_http_tenant_requests_total` | counter | tenant, status_class | 按租户的请求与错误。只有前 `METRICS_TENANT_LABEL_LIMIT`（默认 50）个租户有独立标签，其余并入 `other`；更细的租户明细看日志 |
+| `zhideck_worker_jobs_total` / `zhideck_worker_job_duration_seconds` | counter / histogram | kind, outcome(succeeded/failed) | Worker 任务数与耗时 |
+| `zhideck_queue_jobs` | gauge | status | 队列中各状态任务数（抓取时从库里算，仅 API 进程输出） |
+| `zhideck_queue_oldest_ready_age_seconds` | gauge | — | 最老的"已到期但没开始"的任务等了多久，队列堆积的直接信号 |
+| `zhideck_dependency_calls_total` / `zhideck_dependency_call_duration_seconds` | counter / histogram | dependency(litellm, dify, ragflow, langfuse), outcome | 外部依赖调用；5xx 和连接失败算 error |
+| `zhideck_model_first_token_seconds` | histogram | — | 从运行开始到第一个模型 token |
+| `zhideck_probe_up` | gauge | check | 最近一次合成探测结果（仅 Worker 进程输出） |
+| `zhideck_process_start_time_seconds` | gauge | service | 进程启动时间 |
 
 注意：指标是**进程内**计数，进程重启会归零，Prometheus 的 `rate()` 会正确处理。多个 API 实例各自暴露，由 Prometheus 汇总。
+
+改名前的 `beework_*` 指标和抓取标签仍可在历史数据中查询。新的抓取结果使用 `zhideck_*` 指标和 `zhideck-*` job，图表与告警按新序列计算。Grafana 沿用现有仪表盘和数据源 UID，已有链接和面板引用可继续使用。
 
 ### 暴露与访问控制
 
@@ -48,16 +50,16 @@ API 在 `GET /metrics` 暴露，Worker 在 `WORKER_METRICS_PORT`（默认 9101�
 
 | 告警 | 触发 | 严重度 |
 | --- | --- | --- |
-| BeeWorkApiDown / WorkerDown | 抓取失败 2 分钟 | critical |
-| BeeWorkApi5xxRatioHigh | 5xx 占比 > 2%，持续 5 分钟 | critical |
-| BeeWorkApiLatencyHigh | p95 > 2s，持续 10 分钟 | warning |
-| BeeWorkQueueBacklog | 最老可运行任务等待 > 5 分钟 | warning |
-| BeeWorkDeadJobs / JobFailureRatioHigh | 有任务重试耗尽 / 失败率 > 20% | warning |
-| BeeWorkDependencyProbeFailing | 合成探测失败 10 分钟 | critical |
-| BeeWorkDependencyErrorRateHigh | 某依赖调用错误率 > 25% | warning |
-| BeeWorkFirstTokenSlow | 首 token p95 > 5s | warning |
-| BeeWorkCertificateExpiresSoon / VerySoon | 证书 < 14 天 / < 3 天 | warning / critical |
-| BeeWorkErrorBudgetFastBurn / SlowBurn | 误差预算消耗过快（多窗口燃烧率） | critical / warning |
+| ZhiDeckApiDown / WorkerDown | 抓取失败 2 分钟 | critical |
+| ZhiDeckApi5xxRatioHigh | 5xx 占比 > 2%，持续 5 分钟 | critical |
+| ZhiDeckApiLatencyHigh | p95 > 2s，持续 10 分钟 | warning |
+| ZhiDeckQueueBacklog | 最老可运行任务等待 > 5 分钟 | warning |
+| ZhiDeckDeadJobs / JobFailureRatioHigh | 有任务重试耗尽 / 失败率 > 20% | warning |
+| ZhiDeckDependencyProbeFailing | 合成探测失败 10 分钟 | critical |
+| ZhiDeckDependencyErrorRateHigh | 某依赖调用错误率 > 25% | warning |
+| ZhiDeckFirstTokenSlow | 首 token p95 > 5s | warning |
+| ZhiDeckCertificateExpiresSoon / VerySoon | 证书 < 14 天 / < 3 天 | warning / critical |
+| ZhiDeckErrorBudgetFastBurn / SlowBurn | 误差预算消耗过快（多窗口燃烧率） | critical / warning |
 
 **证书到期告警需要 blackbox_exporter**（它提供 `probe_ssl_earliest_cert_expiry`），开发 profile 没带，部署时要加并让它探测对外域名。
 

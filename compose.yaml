@@ -1,6 +1,6 @@
 services:
   web:
-    image: beework-web-dev
+    image: zhideck-web-dev
     build:
       context: ./frontend
     command: npm run dev -- --host 0.0.0.0

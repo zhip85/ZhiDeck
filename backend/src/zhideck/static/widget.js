@@ -1,11 +1,21 @@
-/*! BeeWork website widget and H5 page — one self-contained script, no dependencies.
+/*! ZhiDeck website widget and H5 page — one self-contained script, no dependencies.
  *  Embed:  <script src="https://API_HOST/v1/widget.js" data-site-key="bw_site_..." async></script>
  *  H5:     the page served at /h5/{tenant}/{path} loads it with data-h5="{tenant}/{path}" (full screen or bottom drawer).
  *  Optional attributes: data-api-base (override the API address).
+ *  API: window.ZhiDeckWidget.open() / .close(). The BeeWorkWidget global and
+ *  data-beework-widget selector are deprecated aliases.
  */
 (function () {
   'use strict'
-  if (window.BeeWorkWidget) return
+  // Reuse the existing instance if a cached legacy script already initialized it.
+  var existingWidget = window.ZhiDeckWidget || window.BeeWorkWidget
+  if (existingWidget) {
+    window.ZhiDeckWidget = existingWidget
+    window.BeeWorkWidget = existingWidget // Deprecated alias.
+    var existingHost = document.querySelector('[data-beework-widget]')
+    if (existingHost) existingHost.setAttribute('data-zhideck-widget', '')
+    return
+  }
 
   var script = document.currentScript || document.querySelector('script[data-site-key], script[data-h5]')
   if (!script) return
@@ -91,7 +101,8 @@
   // -- UI -----------------------------------------------------------------------------------------------------
 
   var host = document.createElement('div')
-  host.setAttribute('data-beework-widget', '')
+  host.setAttribute('data-zhideck-widget', '')
+  host.setAttribute('data-beework-widget', '') // Deprecated selector alias.
   var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host
   var color = '#6558d9'
 
@@ -540,6 +551,7 @@
   })
 
   document.body.appendChild(host)
-  window.BeeWorkWidget = { open: open, close: hide, version: 7 }
+  window.ZhiDeckWidget = { open: open, close: hide, version: 7 }
+  window.BeeWorkWidget = window.ZhiDeckWidget // Deprecated alias.
   if (h5Target) open() // an H5 page is the conversation itself
 })()

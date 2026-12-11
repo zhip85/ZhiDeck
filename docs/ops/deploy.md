@@ -69,14 +69,16 @@ The one-time `uploads-init` service runs as root and runs `chown -R 101:101 /dat
 
 ## Kubernetes and Helm
 
-The chart at `deploy/helm/beework/` contains the API, Worker, Web, migration Job, Services, Ingress, HPA, PDB, and ServiceAccount. The migration Job uses the `pre-install` and `pre-upgrade` hooks.
+The chart at `deploy/helm/zhideck/` contains the API, Worker, Web, migration Job, Services, Ingress, HPA, PDB, and ServiceAccount. The migration Job uses the `pre-install` and `pre-upgrade` hooks.
 
-The commands below use `zhideck` for a new release. For an upgrade, use the existing release name, namespace, and Secret.
+The commands below use `zhideck` for a new release. For an upgrade, keep the existing release name and namespace. If a release used the previous chart name to derive resource names or selectors, set `nameOverride=beework` to retain them. Carry forward the existing `fullnameOverride`, if set, along with `secrets.existingSecret`, `ingress.tls`, and `config.vaultTransitKey` so the release continues to use its current credentials, certificate, and encryption key.
+
+The default image repositories are `ghcr.io/zhip85/zhideck-api`, `ghcr.io/zhip85/zhideck-worker`, and `ghcr.io/zhip85/zhideck-web`. Publish the deployment tags before installing, or set the `images.*.repository` and `images.*.tag` values to images already available to the cluster.
 
 ```bash
-helm lint deploy/helm/beework --set secrets.existingSecret=zhideck-secrets
-helm template zhideck deploy/helm/beework --set secrets.existingSecret=zhideck-secrets > /tmp/zhideck.yaml
-helm upgrade --install zhideck deploy/helm/beework \
+helm lint deploy/helm/zhideck --set secrets.existingSecret=zhideck-secrets
+helm template zhideck deploy/helm/zhideck --set secrets.existingSecret=zhideck-secrets > /tmp/zhideck.yaml
+helm upgrade --install zhideck deploy/helm/zhideck \
   --namespace zhideck --create-namespace \
   --set secrets.existingSecret=zhideck-secrets \
   --set config.appOrigin=https://ai.example.com \

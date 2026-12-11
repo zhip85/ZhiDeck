@@ -5,15 +5,15 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: {{ include "beework.fullname" $ }}-{{ $component }}
+  name: {{ include "zhideck.fullname" $ }}-{{ $component }}
   labels:
-    {{- include "beework.labels" $ | nindent 4 }}
+    {{- include "zhideck.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $component }}
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: {{ include "beework.fullname" $ }}-{{ $component }}
+    name: {{ include "zhideck.fullname" $ }}-{{ $component }}
   minReplicas: {{ $settings.minReplicas }}
   maxReplicas: {{ $settings.maxReplicas }}
   metrics:

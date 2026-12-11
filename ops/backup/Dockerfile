@@ -1,5 +1,5 @@
 # PostgreSQL with WAL-G for base backups and WAL archiving (T-122).
-# Build:  ./fetch-walg.sh && docker build --build-arg PG_VERSION=17 -t beework-postgres-walg:17 .
+# Build:  ./fetch-walg.sh && docker build --build-arg PG_VERSION=17 -t zhideck-postgres-walg:17 .
 # Debian-based on purpose: WAL-G's release binaries are glibc builds (they do not run on the alpine image used for local development),
 # and PostgreSQL data must not move between libc flavours (collations differ). Production and drills use this image; see docs/ops/backup-restore.md.
 # The binary is fetched and checksum-verified outside the build (fetch-walg.sh), so the build needs no network access of its own.

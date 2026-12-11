@@ -124,13 +124,13 @@ jobs:
           exit-code: "1"
       - name: Build production images
         run: |
-          docker build --tag beework-api:ci backend
-          docker build --tag beework-web:ci --file frontend/Dockerfile.prod frontend
+          docker build --tag zhideck-api:ci backend
+          docker build --tag zhideck-web:ci --file frontend/Dockerfile.prod frontend
       - name: Scan API production image
         uses: aquasecurity/trivy-action@v0.33.1
         with:
           version: v0.69.3
-          image-ref: beework-api:ci
+          image-ref: zhideck-api:ci
           severity: HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: true
@@ -138,7 +138,7 @@ jobs:
         uses: aquasecurity/trivy-action@v0.33.1
         with:
           version: v0.69.3
-          image-ref: beework-web:ci
+          image-ref: zhideck-web:ci
           severity: HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: true

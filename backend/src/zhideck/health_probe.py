@@ -24,7 +24,7 @@ from zhideck.worker.queue import job_handler
 
 logger = logging.getLogger(__name__)
 RETENTION = timedelta(days=30)
-PROBE_RESULT = metrics.Gauge("beework_probe_up", "Last synthetic probe result (1 ok, 0 failed).", ("check",))
+PROBE_RESULT = metrics.Gauge("zhideck_probe_up", "Last synthetic probe result (1 ok, 0 failed).", ("check",))
 
 
 def _postgres(db: Session) -> None:

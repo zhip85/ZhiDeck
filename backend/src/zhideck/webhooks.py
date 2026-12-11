@@ -113,10 +113,16 @@ def attempt(db: Session, delivery: WebhookDelivery, endpoint: WebhookEndpoint, n
     """Send once and record the outcome on the delivery. Returns whether it was delivered."""
     body = body_of(delivery)
     timestamp = str(int(now.timestamp()))
-    headers = {
-        "Content-Type": "application/json", "User-Agent": "BeeWork-Webhook/1", "X-BeeWork-Event": delivery.event_type,
-        "X-BeeWork-Delivery": str(delivery.id), "X-BeeWork-Timestamp": timestamp, "X-BeeWork-Signature": sign(signing_secret(endpoint), timestamp, body),
+    delivery_headers = {
+        "Event": delivery.event_type,
+        "Delivery": str(delivery.id),
+        "Timestamp": timestamp,
+        "Signature": sign(signing_secret(endpoint), timestamp, body),
     }
+    headers = {"Content-Type": "application/json", "User-Agent": "BeeWork-Webhook/1"}
+    for name, value in delivery_headers.items():
+        headers[f"X-ZhiDeck-{name}"] = value
+        headers[f"X-BeeWork-{name}"] = value  # Deprecated alias for existing receivers.
     started = time.monotonic()
     delivery.attempts += 1
     delivery.last_attempt_at = now

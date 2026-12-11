@@ -2,9 +2,9 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "beework.fullname" . }}-migrate
+  name: {{ include "zhideck.fullname" . }}-migrate
   labels:
-    {{- include "beework.labels" . | nindent 4 }}
+    {{- include "zhideck.labels" . | nindent 4 }}
     app.kubernetes.io/component: migrate
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
@@ -16,11 +16,11 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "beework.selectorLabels" . | nindent 8 }}
+        {{- include "zhideck.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: migrate
     spec:
       restartPolicy: Never
-      serviceAccountName: {{ include "beework.fullname" . }}
+      serviceAccountName: {{ include "zhideck.fullname" . }}
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -29,14 +29,14 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: migrate
-          image: {{ include "beework.image" (dict "image" .Values.images.api "root" .) }}
+          image: {{ include "zhideck.image" (dict "image" .Values.images.api "root" .) }}
           imagePullPolicy: {{ .Values.images.api.pullPolicy }}
           command: ["sh", "-c", "alembic upgrade head && python -m zhideck.bootstrap_production"]
           envFrom:
             - configMapRef:
-                name: {{ include "beework.fullname" . }}-config
+                name: {{ include "zhideck.fullname" . }}-config
             - secretRef:
-                name: {{ include "beework.secretName" . }}
+                name: {{ include "zhideck.secretName" . }}
           resources:
             {{- toYaml .Values.resources.api | nindent 12 }}
           securityContext:

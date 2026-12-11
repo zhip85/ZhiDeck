@@ -1,4 +1,4 @@
-# BeeWork Helm values. Secrets are never written here: the workloads read them from an existing Secret (see
+# ZhiDeck Helm values. Secrets are never written here: the workloads read them from an existing Secret (see
 # secrets.existingSecret). Create that Secret out-of-band (sealed-secrets, External Secrets, Vault, `kubectl create
 # secret ...`); the required keys are documented in docs/ops/deploy.md.
 
@@ -8,15 +8,15 @@ global:
 
 images:
   api:
-    repository: ghcr.io/beework/api
+    repository: ghcr.io/zhip85/zhideck-api
     tag: "0.1.0"
     pullPolicy: IfNotPresent
   worker:
-    repository: ghcr.io/beework/worker
+    repository: ghcr.io/zhip85/zhideck-worker
     tag: "0.1.0"
     pullPolicy: IfNotPresent
   web:
-    repository: ghcr.io/beework/web
+    repository: ghcr.io/zhip85/zhideck-web
     tag: "0.1.0"
     pullPolicy: IfNotPresent
 
@@ -24,7 +24,7 @@ images:
 # LITELLM_MASTER_KEY, LITELLM_SALT_KEY, METRICS_TOKEN, BOOTSTRAP_PLATFORM_ADMIN_EMAIL, BOOTSTRAP_PLATFORM_ADMIN_PASSWORD,
 # the optional third-party keys, and BOOTSTRAP_ADMIN_PASSWORD when multiTenantEnabled is "false".
 secrets:
-  existingSecret: beework-secrets
+  existingSecret: zhideck-secrets
 
 config:
   environment: production
@@ -49,7 +49,7 @@ config:
   s3AddressingStyle: virtual
   kmsProvider: vault_transit
   vaultAddr: ""
-  vaultTransitKey: beework
+  vaultTransitKey: zhideck
   malwareScanner: clamav
   clamdHost: clamav
   clamdPort: "3310"
@@ -153,7 +153,7 @@ ingress:
           service: api
   customDomains: []
   tls:
-    - secretName: beework-tls
+    - secretName: zhideck-tls
       hosts:
         - beework.ai
         - "*.beework.ai"

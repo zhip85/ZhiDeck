@@ -1,0 +1,42 @@
+# B-rest-1 ZhiDeck 标识改名第一批
+
+以前端包名、Tauri 应用身份与 crate、Docker 镜像名、Helm chart、指标与日志前缀、Webhook 请求头及 Widget 全局名为范围。依据为改名清单 B-2 至 B-9 和本轮执行单。以新仓 `origin/main` 为基线。Webhook 与 Widget 保留旧名作为弃用别名。
+
+验收包括 PostgreSQL 迁移及后端全量回归、前端构建、相关标识与兼容检查，以及常驻 5173 的 HTTP 200。隔离 Compose 项目使用无 `-v` 的 `down` 收尾。
+
+## 改动范围
+
+- npm 包与锁文件使用 `zhideck-web`、`zhideck-workbench-ui`。Tauri 的 productName 与窗口标题使用 ZhiDeck Workbench，bundle identifier 使用 `dev.zhideck.workbench`，crate、lib 与入口同步更新。已有桌面安装会识别为新应用，签名身份和 Tauri 管理的应用数据目录会随 bundle identifier 改变。
+- Compose 的 Web 开发与生产镜像、CI 扫描镜像、WAL-G 演练镜像和 API 默认镜像改用 `zhideck-` 前缀。Helm chart 使用 `deploy/helm/zhideck/` 和 `zhideck.*` helpers，并更新 GHCR 镜像路径、Secret、TLS Secret、Vault Transit Key 的默认值。已有 release 的覆盖值见部署文档。
+- API 与 Worker 的 12 个指标族、Prometheus 抓取 job、SLO 记录与告警，以及 Grafana 查询同步改名。Grafana Dashboard 和数据源 UID 沿用已有值，保证现存数据卷可以更新仪表盘并继续使用已有链接。日志上下文、日志 handler 标记和评测追踪元数据字段使用 ZhiDeck 前缀。
+- Webhook 发送四个 `X-ZhiDeck-*` 请求头及等值的 `X-BeeWork-*` 弃用别名，文档和中英文设置页使用新名。Widget 提供 `window.ZhiDeckWidget`、`data-zhideck-widget` 及弃用别名。同一页面重复加载或混合加载旧缓存脚本时复用原有实例。
+
+## 完成情况
+
+### 第 1 轮
+
+- 阶段：开发
+- 执行者：Codex / GPT-6
+- 日期：2026-12-11
+- 结论：通过，进入自审。
+- 记录：改名和兼容别名已实现。PostgreSQL 迁移、后端全量、前端构建、Workbench Rust 测试及隔离环境端到端检查通过。
+
+### 第 2 轮
+
+- 阶段：Code Review（自审）
+- 执行者：Codex / GPT-6
+- 日期：2026-12-11
+- 结论：通过，转待验收。
+- Findings：无。
+- 记录：复核 Header 同值和验签、Widget 重复加载与旧缓存兼容、Helm 升级资源身份及 Grafana 已有数据卷更新。发布环境镜像拉取待确认。
+
+## 完成记录
+
+- 基线为 `origin/main` 的 `85f04f3`。变更覆盖前端与 Workbench 包配置、Tauri、Compose、CI 镜像扫描、备份演练、Helm、监控配置、后端日志及评测元数据、Webhook 文档与字典、Widget 及回归脚本。数据库迁移 0，新 API 路由 0。
+- Ruff 0.14.0 通过。`./scripts/test-postgres.sh` 的升级、schema 检查、降级到 base 和再次升级全部通过。后端全量 2,381 项通过，0 失败，0 跳过。年度概览 / 报表 P95 为 72.0 / 44.1 ms。
+- Web 的 tsc、lint、生产构建、i18n（31 个命名空间）及 renderer 检查通过。lint 有 10 条 warning，Vite 有体积 warning。补充 `style:check` 在基线与任务分支均报相同 5 处 `App.css` 字号令牌问题。本次界面检查覆盖双语字典、Web 入口和 Widget/H5 行为。Webhook 设置页的多视口目视检查及原生 H5 移动端浏览器检查留待验收。
+- Workbench UI 构建通过。`cargo test --locked --offline` 通过 29 项，0 失败，1 项既有设备 mTLS E2E 被标记为忽略。桌面签名和打包安装待验证。
+- 开发及生产 Compose 配置通过，开发和生产 Web 镜像均成功构建。Helm 1 个 chart lint 通过，渲染 15 个资源，旧 release 覆盖配置保留 15 个资源名和 9 个 selector。Promtool 校验 19 条规则通过。API 与 Worker 实测 12 个新指标族。Grafana 使用已有数据卷更新查询，原 Dashboard / 数据源入口均返回 200。
+- 隔离 LiteLLM 网关 E2E 21 项、Open API / H5 E2E 42 项、运行中的 Widget 9 项检查全部通过，另有 H5 和组件渲染两套 jsdom 检查通过。对真实 LiteLLM 验证了同步、鉴权和访问控制，模型回复由 `mock_response` 提供。Open API 测试按单条 CSP 指令检查 H5 嵌入限制。
+- 隔离 Compose 项目以普通 `docker compose down` 停止，保留测试卷。常驻 `http://localhost:5173/` 在收尾后返回 HTTP 200。
+- 遗留：三份 GHCR 默认标签的镜像清单查询均返回 `denied`，生产部署需确认镜像发布或设置已有镜像路径。清单外残留包括数据库与环境变量名、浏览器状态键、Workbench 设备密钥的现有目录和 AAD、Webhook User-Agent、历史迁移和文档、生产域名和邮件落款、LiteLLM team 名称及 Langfuse 评测数据集标识。

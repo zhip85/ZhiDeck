@@ -45,7 +45,7 @@ try {
 
     await page.locator('.bw-input').fill('你好，请问你们几点开门？')
     await page.locator('.bw-send').tap()
-    await page.waitForFunction((answer) => [...document.querySelectorAll('[data-beework-widget]')].some((host) => [...host.shadowRoot.querySelectorAll('.bw-msg.bot')].some((n) => n.textContent === answer)), fixture.answer, { timeout: 60000 })
+    await page.waitForFunction((answer) => [...document.querySelectorAll('[data-zhideck-widget]')].some((host) => [...host.shadowRoot.querySelectorAll('.bw-msg.bot')].some((n) => n.textContent === answer)), fixture.answer, { timeout: 60000 })
     log(`${name}: the streamed reply appears`, fixture.answer)
     assert.equal(await page.locator('.bw-msg.user').count(), 1)
     assert.deepEqual(problems, [], `no errors in the page: ${problems.join(' | ')}`)

@@ -815,8 +815,8 @@ def sync_langfuse(db: Session, evaluation: Evaluation, client: Any = None) -> bo
                         "index": index,
                         "type": result.get("type"),
                         "evaluation_id": str(evaluation.id),
-                        "beework_run_id": run_id,
-                        "beework_trace_id": trace_id,
+                        "zhideck_run_id": run_id,
+                        "zhideck_trace_id": trace_id,
                     },
                 )
 
@@ -836,8 +836,8 @@ def sync_langfuse(db: Session, evaluation: Evaluation, client: Any = None) -> bo
                 raise ValueError("Langfuse dataset item is not part of this evaluation")
             return {
                 "output": results_by_index[index].get("output"),
-                "beework_run_id": results_by_index[index].get("run_id"),
-                "beework_trace_id": trace_ids_by_index[index],
+                "zhideck_run_id": results_by_index[index].get("run_id"),
+                "zhideck_trace_id": trace_ids_by_index[index],
             }
 
         def persisted_scores(*, metadata: dict[str, Any] | None = None, **_kwargs: Any) -> list[dict[str, Any]]:
@@ -854,8 +854,8 @@ def sync_langfuse(db: Session, evaluation: Evaluation, client: Any = None) -> bo
                     "comment": comment,
                     "metadata": {
                         "evaluation_id": str(evaluation.id),
-                        "beework_run_id": result.get("run_id"),
-                        "beework_trace_id": trace_ids_by_index[index],
+                        "zhideck_run_id": result.get("run_id"),
+                        "zhideck_trace_id": trace_ids_by_index[index],
                     },
                 }
                 for metric in evaluation.metrics

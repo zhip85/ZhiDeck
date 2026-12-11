@@ -5,15 +5,15 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "beework.fullname" $ }}-{{ $component }}
+  name: {{ include "zhideck.fullname" $ }}-{{ $component }}
   labels:
-    {{- include "beework.labels" $ | nindent 4 }}
+    {{- include "zhideck.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $component }}
 spec:
   minAvailable: {{ $settings.minAvailable }}
   selector:
     matchLabels:
-      {{- include "beework.selectorLabels" $ | nindent 6 }}
+      {{- include "zhideck.selectorLabels" $ | nindent 6 }}
       app.kubernetes.io/component: {{ $component }}
 {{- end }}
 {{- end }}

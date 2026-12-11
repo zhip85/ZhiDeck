@@ -33,7 +33,7 @@ async function page(config, widgets = []) {
   script.setAttribute('data-api-base', 'https://api.example.com')
   Object.defineProperty(window.document, 'currentScript', { value: script, configurable: true })
   window.eval(source)
-  const root = window.document.querySelector('[data-beework-widget]').shadowRoot
+  const root = window.document.querySelector('[data-zhideck-widget]').shadowRoot
   const until = async (predicate, label) => { for (let i = 0; i < 100; i += 1) { if (predicate()) return; await new Promise((r) => setTimeout(r, 20)) } assert.fail(label) }
   await until(() => root.querySelector('.bw-msg.bot'), 'welcome message')
   return { window, root, calls, until }
@@ -54,7 +54,7 @@ assert.ok(panel.classList.contains('open') && panel.classList.contains('h5-full'
 assert.equal(h5.root.querySelector('.bw-fab').style.display, 'none', 'no launcher on an H5 page')
 assert.equal(panel.style.borderRadius, '0px', 'a full-screen page has no rounded corners')
 assert.equal(h5.root.querySelector('.bw-msg.bot').textContent, '您好')
-assert.equal(h5.window.BeeWorkWidget.version, 4)
+assert.equal(h5.window.ZhiDeckWidget.version, 7)
 
 // 2. bottom drawer, dark theme, tables off: the table becomes lines, nothing is shown until the whole reply is there when streaming is off
 h5 = await page({ entry: 'drawer', theme: 'dark', radius: 8, tables: false, streaming: false })
@@ -87,7 +87,24 @@ tag.setAttribute('data-site-key', 'bw_site_x')
 tag.setAttribute('data-api-base', 'https://api.example.com')
 Object.defineProperty(site.window.document, 'currentScript', { value: tag, configurable: true })
 site.window.eval(source)
-const siteRoot = site.window.document.querySelector('[data-beework-widget]').shadowRoot
+const widget = site.window.ZhiDeckWidget
+assert.equal(typeof widget?.open, 'function')
+assert.equal(typeof widget?.close, 'function')
+assert.equal(site.window.BeeWorkWidget, widget)
+assert.equal(site.window.document.querySelector('[data-beework-widget]'), site.window.document.querySelector('[data-zhideck-widget]'))
+site.window.eval(source)
+assert.equal(site.window.ZhiDeckWidget, widget)
+assert.equal(site.window.document.querySelectorAll('[data-zhideck-widget]').length, 1)
+
+const cached = new JSDOM('<!doctype html><body><div data-beework-widget></div></body>', { runScripts: 'outside-only' })
+cached.window.BeeWorkWidget = widget
+cached.window.eval(source)
+assert.equal(cached.window.ZhiDeckWidget, widget)
+const cachedHosts = cached.window.document.querySelectorAll('[data-zhideck-widget]')
+assert.equal(cachedHosts.length, 1)
+assert.equal(cachedHosts[0], cached.window.document.querySelector('[data-beework-widget]'))
+
+const siteRoot = site.window.document.querySelector('[data-zhideck-widget]').shadowRoot
 assert.ok(!siteRoot.querySelector('.bw-panel').classList.contains('open'))
 assert.notEqual(siteRoot.querySelector('.bw-fab').style.display, 'none')
 console.log('H5 page check passed')

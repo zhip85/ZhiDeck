@@ -1,9 +1,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "beework.fullname" . }}-api
+  name: {{ include "zhideck.fullname" . }}-api
   labels:
-    {{- include "beework.labels" . | nindent 4 }}
+    {{- include "zhideck.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
 spec:
   replicas: {{ if .Values.autoscaling.api.enabled }}{{ .Values.autoscaling.api.minReplicas }}{{ else }}{{ .Values.replicaCount.api }}{{ end }}
@@ -15,17 +15,17 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      {{- include "beework.selectorLabels" . | nindent 6 }}
+      {{- include "zhideck.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: api
   template:
     metadata:
       labels:
-        {{- include "beework.selectorLabels" . | nindent 8 }}
+        {{- include "zhideck.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: api
       annotations:
-        checksum/config: {{ include "beework.configData" . | sha256sum }}
+        checksum/config: {{ include "zhideck.configData" . | sha256sum }}
     spec:
-      serviceAccountName: {{ include "beework.fullname" . }}
+      serviceAccountName: {{ include "zhideck.fullname" . }}
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -34,7 +34,7 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: api
-          image: {{ include "beework.image" (dict "image" .Values.images.api "root" .) }}
+          image: {{ include "zhideck.image" (dict "image" .Values.images.api "root" .) }}
           imagePullPolicy: {{ .Values.images.api.pullPolicy }}
           command: ["uvicorn", "zhideck.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
           ports:
@@ -42,9 +42,9 @@ spec:
               containerPort: 8000
           envFrom:
             - configMapRef:
-                name: {{ include "beework.fullname" . }}-config
+                name: {{ include "zhideck.fullname" . }}-config
             - secretRef:
-                name: {{ include "beework.secretName" . }}
+                name: {{ include "zhideck.secretName" . }}
           readinessProbe:
             httpGet:
               path: /health/ready
@@ -81,14 +81,14 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "beework.fullname" . }}-api
+  name: {{ include "zhideck.fullname" . }}-api
   labels:
-    {{- include "beework.labels" . | nindent 4 }}
+    {{- include "zhideck.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
 spec:
   type: {{ .Values.service.api.type }}
   selector:
-    {{- include "beework.selectorLabels" . | nindent 4 }}
+    {{- include "zhideck.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: api
   ports:
     - name: http

@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "zhideck.fullname" . }}-config
+  labels:
+    {{- include "zhideck.labels" . | nindent 4 }}
+data:
+  {{- include "zhideck.configData" . | nindent 2 }}

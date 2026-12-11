@@ -2,6 +2,11 @@
 
 > 当前任务状态以最新 `origin/main` 的 [任务看板](./tasks/README.md) 为准；下文日期记录是阶段快照，不应把旧记录中的“开发中 / 待验收 / 未合入”作为当前结论。分支与工作树盘点见看板“当前状态与分支核对”。
 
+### B-rest-1 ZhiDeck 标识改名（2026-12-11，待验收）
+
+- Web / Workbench 包、Tauri identity、镜像、Helm、指标和日志已更名。Webhook 四个旧请求头及 Widget 的旧全局名和选择器作为弃用别名兼容。Grafana 原 UID 在已有数据卷验证可继续访问。
+- PostgreSQL 迁移四项和后端全量 2,381 项通过。Web / Workbench 构建、Rust 29 项、网关 21 项、Open API / H5 42 项、Widget 9 项通过。隔离环境收尾后常驻 5173 返回 HTTP 200。GHCR 默认标签的拉取权限待确认。参见 [任务完成记录](./tasks/B-rest-1-zhideck-identifiers.md#完成记录)。
+
 ### B-1 ZhiDeck Python 包改名（2026-12-10，收尾验证待验收）
 
 - 已复核 `zhideck` 包、导入与启动入口。Ruff、前端 tsc/lint/build/i18n、Compose 配置及 PostgreSQL 迁移与 schema 检查通过。后端分组复验 2,375/2,375 项通过，含独立原样运行的年度查询 P95 用例。此前单进程全量每轮有 1 项年度概览 P95 超阈值。

@@ -8,12 +8,12 @@ rule_files:
   - /etc/prometheus/slo.yml
 
 scrape_configs:
-  - job_name: beework-api
+  - job_name: zhideck-api
     metrics_path: /metrics
     # If METRICS_TOKEN is set, add:  authorization: { credentials_file: /etc/prometheus/metrics_token }
     static_configs:
       - targets: ["api:8000"]
-  - job_name: beework-worker
+  - job_name: zhideck-worker
     metrics_path: /metrics
     static_configs:
       - targets: ["worker:9101"]

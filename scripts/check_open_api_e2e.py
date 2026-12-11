@@ -217,7 +217,8 @@ def main() -> None:
         h5_path = "/h5/" + h5_live.json()["integration"]["code"].split("/h5/", 1)[1]
         page = client.get(h5_path)
         check("H5 page is served", page.status_code == 200 and "data-h5=" in page.text, page.text[:200])
-        check("only the allowed site may embed the page", page.headers.get("content-security-policy") == f"frame-ancestors 'self' {SITE}", page.headers.get("content-security-policy"))
+        csp = page.headers.get("content-security-policy", "")
+        check("only the allowed site may embed the page", f"frame-ancestors 'self' {SITE}" in [directive.strip() for directive in csp.split(";")], csp)
         h5_tenant, h5_route = h5_path[len("/h5/"):].split("/", 1)
         h5_open = client.post("/v1/h5/session", json={"tenant": h5_tenant, "path": "/" + h5_route}, headers={"Origin": API})
         check("H5 session from the page's own origin", h5_open.status_code == 200 and h5_open.json()["config"]["welcome"] == "H5 欢迎", h5_open.text[:200])

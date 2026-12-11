@@ -25,7 +25,7 @@
 
 ## 3. 启用备份
 
-1. 构建镜像：`cd ops/backup && ./fetch-walg.sh && docker build --build-arg PG_VERSION=17 -t beework-postgres-walg:17 .`（GitHub 不通时先设置 `https_proxy`）。
+1. 构建镜像：`cd ops/backup && ./fetch-walg.sh && docker build --build-arg PG_VERSION=17 -t zhideck-postgres-walg:17 .`（GitHub 不通时先设置 `https_proxy`）。
 2. 复制 `ops/backup/wal-g.env.example` 为不入库的环境文件，填好存储位置、访问凭据和 `WALG_LIBSODIUM_KEY`（`openssl rand -hex 32`），作为 postgres 容器的 `env_file`。
 3. **新集群**：镜像第一次初始化时自动在 `postgresql.conf` 里加一行 `include '/etc/postgresql/backup.conf'`（`10-enable-backup.sh`）。**已有集群**：手工加这一行，重启 PostgreSQL。`postgresql.backup.conf` 打开 `archive_mode`，设置 `archive_command = 'wal-g wal-push %p'` 和 `archive_timeout = 300`。
 4. 每天调度一次 `docker compose exec -u postgres postgres /backup/backup.sh`（部署任务 T-124 把它放进调度器）。

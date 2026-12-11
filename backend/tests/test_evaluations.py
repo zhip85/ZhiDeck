@@ -324,8 +324,8 @@ class EvaluationTests(unittest.TestCase):
         with self.session_factory() as db:
             evaluation = db.get(Evaluation, UUID(created["id"]))
             self.assertTrue(sync_langfuse(db, evaluation, client))
-            client.dataset.items[0].metadata.pop("beework_run_id")
-            client.dataset.items[0].metadata.pop("beework_trace_id")
+            client.dataset.items[0].metadata.pop("zhideck_run_id")
+            client.dataset.items[0].metadata.pop("zhideck_trace_id")
             self.assertTrue(sync_langfuse(db, evaluation, client))
         self.assertEqual(len(client.datasets_created), 1)
         self.assertEqual(len(client.items_created), 1)
@@ -339,14 +339,14 @@ class EvaluationTests(unittest.TestCase):
         experiment_output = client.dataset.experiments[1]["task"](item=client.dataset.items[0])
         self.assertEqual(experiment_output, {
             "output": "echo: hello",
-            "beework_run_id": expected_run_id,
-            "beework_trace_id": "abc123",
+            "zhideck_run_id": expected_run_id,
+            "zhideck_trace_id": "abc123",
         })
         experiment_score = client.dataset.experiments[1]["evaluators"][0](
             metadata=client.dataset.items[0].metadata
         )[0]
         self.assertTrue(experiment_score["value"])
-        self.assertEqual(experiment_score["metadata"]["beework_trace_id"], "abc123")
+        self.assertEqual(experiment_score["metadata"]["zhideck_trace_id"], "abc123")
         self.assertEqual(len(client.scores), 1)
         self.assertEqual(next(iter(client.scores.values()))["trace_id"], "abc123")
         self.assertEqual(client.flushed, 2)

@@ -1,8 +1,8 @@
 #!/bin/bash
 # A complete backup/restore drill on one machine with Docker (T-122; quarterly procedure in docs/ops/backup-restore.md).
 #
-#   ./fetch-walg.sh && docker build --build-arg PG_VERSION=17 -t beework-postgres-walg:17 .
-#   ./drill.sh beework-postgres-walg:17 [api-image]
+#   ./fetch-walg.sh && docker build --build-arg PG_VERSION=17 -t zhideck-postgres-walg:17 .
+#   ./drill.sh zhideck-postgres-walg:17 [api-image]
 #
 # What it does: starts PostgreSQL with WAL archiving into a throw-away backup volume (encrypted, as in production), applies the real migrations
 # and bulk data, takes a base backup, keeps writing, then destroys the server and its data and restores into an EMPTY volume, once to a chosen
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 IMAGE="${1:?usage: drill.sh <postgres-walg-image> [api-image]}"
-API_IMAGE="${2:-beework-api:latest}"
+API_IMAGE="${2:-zhideck-api:latest}"
 DATA_MB="${DRILL_DATA_MB:-300}"          # bulk data loaded before the base backup
 WRITE_SECONDS="${DRILL_WRITE_SECONDS:-420}"  # how long writes continue after the base backup before the kill (must exceed archive_timeout)
 NET=bw-drill-net; SRC=bw-drill-src; RES=bw-drill-restored

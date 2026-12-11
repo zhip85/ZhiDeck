@@ -83,9 +83,9 @@ class DependencyMetricTests(unittest.TestCase):
         with self.assertRaises(httpx.ConnectError):
             client.get("/boom")
         text = metrics.render()
-        self.assertIn('beework_dependency_calls_total{dependency="t123dep",outcome="ok"} 1.0', text)
-        self.assertIn('beework_dependency_calls_total{dependency="t123dep",outcome="error"} 2.0', text)
-        self.assertIn('beework_dependency_call_duration_seconds_count{dependency="t123dep"} 3', text)
+        self.assertIn('zhideck_dependency_calls_total{dependency="t123dep",outcome="ok"} 1.0', text)
+        self.assertIn('zhideck_dependency_calls_total{dependency="t123dep",outcome="error"} 2.0', text)
+        self.assertIn('zhideck_dependency_call_duration_seconds_count{dependency="t123dep"} 3', text)
 
 
 class ApiObservabilityTests(unittest.TestCase):
@@ -117,10 +117,10 @@ class ApiObservabilityTests(unittest.TestCase):
         self.client.get("/health/live")
         self.client.get("/api/v1/definitely-missing")
         text = self.client.get("/metrics").text
-        self.assertIn('beework_http_requests_total{method="GET",route="/health/live",status_class="2xx"}', text)
+        self.assertIn('zhideck_http_requests_total{method="GET",route="/health/live",status_class="2xx"}', text)
         self.assertIn('route="unmatched",status_class="4xx"', text)  # a raw path never becomes a label
         self.assertNotIn("definitely-missing", text)
-        self.assertIn("beework_http_request_duration_seconds_bucket", text)
+        self.assertIn("zhideck_http_request_duration_seconds_bucket", text)
 
     def test_every_response_carries_a_request_id_and_a_valid_incoming_one_is_kept(self) -> None:
         generated = self.client.get("/health/live").headers["x-request-id"]
@@ -135,8 +135,8 @@ class ApiObservabilityTests(unittest.TestCase):
             job = enqueue(db, "t123.noop", {})
             job.run_after = datetime.now(UTC) - timedelta(seconds=90)
         text = self.client.get("/metrics").text
-        self.assertRegex(text, r'beework_queue_jobs\{status="queued"\} [1-9]')
-        age = float(lines(text)["beework_queue_oldest_ready_age_seconds"].split(" ")[1])
+        self.assertRegex(text, r'zhideck_queue_jobs\{status="queued"\} [1-9]')
+        age = float(lines(text)["zhideck_queue_oldest_ready_age_seconds"].split(" ")[1])
         self.assertGreaterEqual(age, 89)
 
     def test_the_endpoint_can_be_switched_off_or_protected_with_a_token(self) -> None:
@@ -186,9 +186,9 @@ class WorkerMetricTests(unittest.TestCase):
         self.run_job("t123.ok")
         self.run_job("t123.bad")
         text = metrics.render()
-        self.assertIn('beework_worker_jobs_total{kind="t123.ok",outcome="succeeded"} 1.0', text)
-        self.assertIn('beework_worker_jobs_total{kind="t123.bad",outcome="failed"} 1.0', text)
-        self.assertIn('beework_worker_job_duration_seconds_count{kind="t123.ok"} 1', text)
+        self.assertIn('zhideck_worker_jobs_total{kind="t123.ok",outcome="succeeded"} 1.0', text)
+        self.assertIn('zhideck_worker_jobs_total{kind="t123.bad",outcome="failed"} 1.0', text)
+        self.assertIn('zhideck_worker_job_duration_seconds_count{kind="t123.ok"} 1', text)
 
     def test_the_worker_serves_its_own_metrics_and_zero_turns_it_off(self) -> None:
         self.assertIsNone(start_metrics_server(0))
@@ -198,7 +198,7 @@ class WorkerMetricTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         base = f"http://127.0.0.1:{server.server_address[1]}"
-        self.assertIn('beework_process_start_time_seconds{service="t123worker"} 1.0', httpx.get(f"{base}/metrics").text)
+        self.assertIn('zhideck_process_start_time_seconds{service="t123worker"} 1.0', httpx.get(f"{base}/metrics").text)
         for _ in range(10):
             missing = httpx.get(f"{base}/other")
             self.assertEqual(missing.status_code, 404)
@@ -320,7 +320,7 @@ class HealthProbeTests(unittest.TestCase):
         self.assertEqual(rows["valkey"].detail, "RuntimeError")
         self.assertNotIn(SENTINEL_KEY, str(rows["valkey"].detail))
         self.assertEqual(rows["valkey"].region, settings.region)
-        self.assertIn('beework_probe_up{check="valkey"} 0.0', metrics.render())
+        self.assertIn('zhideck_probe_up{check="valkey"} 0.0', metrics.render())
 
     def test_unconfigured_dependencies_are_not_probed(self) -> None:
         names = [name for name, _ in health_probe.probes()]
@@ -366,7 +366,7 @@ class MonitoringConfigTests(unittest.TestCase):
         return names
 
     def referenced(self, text: str) -> set[str]:
-        return set(re.findall(r"\bbeework_[a-z_]+", text))
+        return set(re.findall(r"\bzhideck_[a-z_]+", text))
 
     def test_alert_and_slo_rules_parse_and_only_use_defined_metrics(self) -> None:
         recorded: set[str] = set()
@@ -385,17 +385,17 @@ class MonitoringConfigTests(unittest.TestCase):
                         self.assertIn(rule["labels"]["severity"], {"warning", "critical"})
                         self.assertTrue(rule["annotations"]["summary"])
             unknown = {n for n in self.referenced(text) if n not in self.defined_names() and n.replace("_", ":", 1) not in recorded}
-            self.assertEqual(unknown, set(), f"{name} references metrics BeeWork does not export")
+            self.assertEqual(unknown, set(), f"{name} references metrics ZhiDeck does not export")
 
     def test_the_required_alerts_exist(self) -> None:
         text = (self.ROOT / "prometheus" / "alerts.yml").read_text()
-        for needed in ("BeeWorkApi5xxRatioHigh", "BeeWorkQueueBacklog", "BeeWorkDependencyProbeFailing", "BeeWorkDependencyErrorRateHigh", "BeeWorkCertificateExpiresSoon"):
+        for needed in ("ZhiDeckApi5xxRatioHigh", "ZhiDeckQueueBacklog", "ZhiDeckDependencyProbeFailing", "ZhiDeckDependencyErrorRateHigh", "ZhiDeckCertificateExpiresSoon"):
             self.assertIn(f"alert: {needed}", text)
 
     def test_the_dashboard_is_valid_json_and_queries_defined_metrics(self) -> None:
         dashboard = json.loads((self.ROOT / "grafana" / "dashboards" / "zhideck.json").read_text())
         self.assertGreaterEqual(len(dashboard["panels"]), 10)
-        recorded = {"beework:http_error_ratio:rate5m", "beework:availability:30d"}
+        recorded = {"zhideck:http_error_ratio:rate5m", "zhideck:availability:30d"}
         for panel in dashboard["panels"]:
             for target in panel["targets"]:
                 for name in self.referenced(target["expr"]):

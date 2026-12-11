@@ -2,9 +2,9 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "beework.fullname" . }}
+  name: {{ include "zhideck.fullname" . }}
   labels:
-    {{- include "beework.labels" . | nindent 4 }}
+    {{- include "zhideck.labels" . | nindent 4 }}
   annotations:
     {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
@@ -37,7 +37,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "beework.fullname" $root }}-{{ .service }}
+                name: {{ include "zhideck.fullname" $root }}-{{ .service }}
                 port:
                   number: {{ if eq .service "web" }}{{ $root.Values.service.web.port }}{{ else }}{{ $root.Values.service.api.port }}{{ end }}
           {{- end }}
@@ -50,28 +50,28 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "beework.fullname" $root }}-web
+                name: {{ include "zhideck.fullname" $root }}-web
                 port:
                   number: {{ $root.Values.service.web.port }}
           - path: /api
             pathType: Prefix
             backend:
               service:
-                name: {{ include "beework.fullname" $root }}-api
+                name: {{ include "zhideck.fullname" $root }}-api
                 port:
                   number: {{ $root.Values.service.api.port }}
           - path: /v1
             pathType: Prefix
             backend:
               service:
-                name: {{ include "beework.fullname" $root }}-api
+                name: {{ include "zhideck.fullname" $root }}-api
                 port:
                   number: {{ $root.Values.service.api.port }}
           - path: /h5
             pathType: Prefix
             backend:
               service:
-                name: {{ include "beework.fullname" $root }}-api
+                name: {{ include "zhideck.fullname" $root }}-api
                 port:
                   number: {{ $root.Values.service.api.port }}
     {{- end }}

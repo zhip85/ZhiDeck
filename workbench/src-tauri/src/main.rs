@@ -3,8 +3,8 @@
 
 fn main() {
     env_logger::init();
-    if let Err(error) = beework_workbench_lib::desktop::run() {
-        eprintln!("无法启动 BeeWork Workbench：{error}");
+    if let Err(error) = zhideck_workbench_lib::desktop::run() {
+        eprintln!("无法启动 ZhiDeck Workbench：{error}");
         std::process::exit(1);
     }
 }

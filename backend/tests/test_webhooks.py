@@ -33,8 +33,8 @@ URL = "https://hooks.example.com/beework"
 
 def verify(secret: str, headers: dict[str, str], body: bytes) -> bool:
     """The receiver's side, exactly as docs/webhooks.md shows it."""
-    expected = "sha256=" + hmac.new(secret.encode(), headers["x-beework-timestamp"].encode() + b"." + body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, headers["x-beework-signature"])
+    expected = "sha256=" + hmac.new(secret.encode(), headers["x-zhideck-timestamp"].encode() + b"." + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, headers["x-zhideck-signature"])
 
 
 class SigningTests(unittest.TestCase):
@@ -68,12 +68,12 @@ class DocumentedVerifierTests(unittest.TestCase):
         verify_documented = self.documented_verify()
         secret, body = webhooks.new_secret(), b'{"data":{"a":1},"event":"approval.updated","id":"x"}'
         stamp = str(int(datetime.now(UTC).timestamp()))
-        headers = {"x-beework-timestamp": stamp, "x-beework-signature": webhooks.sign(secret, stamp, body)}
+        headers = {"x-zhideck-timestamp": stamp, "x-zhideck-signature": webhooks.sign(secret, stamp, body)}
         self.assertTrue(verify_documented(secret, headers, body))
         self.assertFalse(verify_documented(secret, headers, body + b" "))
         self.assertFalse(verify_documented("whsec_other", headers, body))
         old = str(int((datetime.now(UTC) - timedelta(minutes=10)).timestamp()))
-        self.assertFalse(verify_documented(secret, {"x-beework-timestamp": old, "x-beework-signature": webhooks.sign(secret, old, body)}, body))  # replay window
+        self.assertFalse(verify_documented(secret, {"x-zhideck-timestamp": old, "x-zhideck-signature": webhooks.sign(secret, old, body)}, body))  # replay window
 
 
 class Base_(unittest.TestCase):
@@ -172,8 +172,10 @@ class DeliveryTests(Helpers):
         headers = {k.lower(): v for k, v in request.headers.items()}
         # The connection is pinned to the validated address (DNS rebinding); the host and path the receiver sees are the configured ones.
         self.assertEqual((request.method, request.url.path, headers["host"]), ("POST", "/beework", "hooks.example.com"))
-        self.assertEqual((headers["x-beework-event"], headers["x-beework-delivery"], headers["x-beework-timestamp"]), ("approval.updated", str(delivery_id), str(int(NOW.timestamp()))))
+        self.assertEqual((headers["x-zhideck-event"], headers["x-zhideck-delivery"], headers["x-zhideck-timestamp"]), ("approval.updated", str(delivery_id), str(int(NOW.timestamp()))))
         self.assertTrue(verify(secret, headers, request.content))  # recomputed from the secret, the timestamp and the exact bytes received
+        for name in ("event", "delivery", "timestamp", "signature"):
+            self.assertEqual(headers[f"x-beework-{name}"], headers[f"x-zhideck-{name}"])
         self.assertFalse(verify("whsec_wrong", headers, request.content))
         self.assertFalse(verify(secret, headers, request.content + b" "))  # a changed body fails
         body = json.loads(request.content)
@@ -189,8 +191,8 @@ class DeliveryTests(Helpers):
         ids, signatures, bodies = [], [], []
 
         def handler(request: httpx.Request) -> httpx.Response:
-            ids.append(request.headers["x-beework-delivery"])
-            signatures.append(request.headers["x-beework-signature"])
+            ids.append(request.headers["x-zhideck-delivery"])
+            signatures.append(request.headers["x-zhideck-signature"])
             bodies.append(request.content)
             return httpx.Response(500)
 
@@ -441,7 +443,7 @@ class ApiTests(Base_):
         self.assertEqual((again.status_code, again.json()["id"], again.json()["status"]), (202, sent["id"], "pending"))
         seen: list[str] = []
         with self.session_factory() as db:
-            webhooks.deliver(db, UUID(sent["id"]), now=NOW + timedelta(minutes=2), transport=httpx.MockTransport(lambda r: (seen.append(r.headers["x-beework-delivery"]), httpx.Response(200))[1]), resolver=PUBLIC)
+            webhooks.deliver(db, UUID(sent["id"]), now=NOW + timedelta(minutes=2), transport=httpx.MockTransport(lambda r: (seen.append(r.headers["x-zhideck-delivery"]), httpx.Response(200))[1]), resolver=PUBLIC)
         self.assertEqual(seen, [sent["id"]])  # the receiver sees the id it already knows
         self.assertEqual(self.client.post(f"/api/v1/webhooks/{webhook['id']}/deliveries/{uuid4()}/redeliver", headers=admin).status_code, 404)
 

@@ -124,21 +124,21 @@ def render() -> str:
     return "\n".join(lines) + "\n"
 
 
-HTTP_REQUESTS = Counter("beework_http_requests_total", "HTTP requests by route template and status class.", ("method", "route", "status_class"))
-HTTP_LATENCY = Histogram("beework_http_request_duration_seconds", "HTTP request latency by route template.", ("route",))
+HTTP_REQUESTS = Counter("zhideck_http_requests_total", "HTTP requests by route template and status class.", ("method", "route", "status_class"))
+HTTP_LATENCY = Histogram("zhideck_http_request_duration_seconds", "HTTP request latency by route template.", ("route",))
 HTTP_TENANT_REQUESTS = Counter(
-    "beework_http_tenant_requests_total", "HTTP requests per tenant (low-cardinality: overflow tenants are 'other').", ("tenant", "status_class")
+    "zhideck_http_tenant_requests_total", "HTTP requests per tenant (low-cardinality: overflow tenants are 'other').", ("tenant", "status_class")
 )
-JOBS = Counter("beework_worker_jobs_total", "Worker jobs finished, by kind and outcome.", ("kind", "outcome"))
-JOB_LATENCY = Histogram("beework_worker_job_duration_seconds", "Worker job run time by kind.", ("kind",))
-QUEUE_DEPTH = Gauge("beework_queue_jobs", "Jobs in the queue by status (collected at scrape time).", ("status",))
-QUEUE_OLDEST = Gauge("beework_queue_oldest_ready_age_seconds", "Age of the oldest job that is ready to run (collected at scrape time).")
-DEPENDENCY_CALLS = Counter("beework_dependency_calls_total", "Outgoing calls to external dependencies.", ("dependency", "outcome"))
-DEPENDENCY_LATENCY = Histogram("beework_dependency_call_duration_seconds", "Outgoing call latency per dependency.", ("dependency",))
+JOBS = Counter("zhideck_worker_jobs_total", "Worker jobs finished, by kind and outcome.", ("kind", "outcome"))
+JOB_LATENCY = Histogram("zhideck_worker_job_duration_seconds", "Worker job run time by kind.", ("kind",))
+QUEUE_DEPTH = Gauge("zhideck_queue_jobs", "Jobs in the queue by status (collected at scrape time).", ("status",))
+QUEUE_OLDEST = Gauge("zhideck_queue_oldest_ready_age_seconds", "Age of the oldest job that is ready to run (collected at scrape time).")
+DEPENDENCY_CALLS = Counter("zhideck_dependency_calls_total", "Outgoing calls to external dependencies.", ("dependency", "outcome"))
+DEPENDENCY_LATENCY = Histogram("zhideck_dependency_call_duration_seconds", "Outgoing call latency per dependency.", ("dependency",))
 FIRST_TOKEN = Histogram(
-    "beework_model_first_token_seconds", "Time from run start to the first streamed model token.", (), (0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 30.0)
+    "zhideck_model_first_token_seconds", "Time from run start to the first streamed model token.", (), (0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 30.0)
 )
-BUILD_INFO = Gauge("beework_process_start_time_seconds", "Unix time the process started.", ("service",))
+BUILD_INFO = Gauge("zhideck_process_start_time_seconds", "Unix time the process started.", ("service",))
 
 _tenants: set[str] = set()
 

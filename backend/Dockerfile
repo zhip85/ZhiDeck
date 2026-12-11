@@ -9,6 +9,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
+# Upgrade OS packages at build time: the python:3.12-slim base is rebuilt only
+# occasionally, and Debian security updates for glibc/openssl/zstd land in the
+# Debian repos sooner than in a new base image tag.
+USER 0
+RUN apt-get update \
+    && apt-get -y upgrade \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 ARG PIP_INDEX_URL

@@ -7,6 +7,14 @@ COPY . .
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Upgrade OS packages at build time: the alpine base is rebuilt only
+# occasionally, and alpine security updates for musl/openssl/curl/expat etc.
+# land in the apk repos sooner than in a new base image tag.
+USER 0
+RUN apk add --no-cache --upgrade apk-tools \
+    && apk upgrade --no-cache \
+    && rm -rf /var/cache/apk/*
+USER 101
 COPY nginx.prod.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

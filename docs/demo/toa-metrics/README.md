@@ -54,6 +54,6 @@
 ./docs/demo/toa-metrics/smoke.sh
 ```
 
-冒烟命令创建隔离栈，复用同一数据包，并通过 Chromium 检查「指标总览」。Linux 还需要浏览器系统依赖。退出时关闭栈、删除本轮卷和镜像标签，并清理日期前缀的工作目录（含 ToA 源码、Playwright 和 Chromium）。失败时最近的容器日志写入标准错误。需要截图和指标 JSON 时，将 `TOA_DEMO_EVIDENCE_DIR` 指向一个已有目录，脚本会在其中创建本次的证据子目录。
+冒烟命令创建隔离栈，复用同一数据包，并通过 Chromium 检查「指标总览」。Linux 还需要浏览器系统依赖。退出时关闭栈、删除本轮卷和镜像标签，并清理日期前缀的工作目录（含 ToA 源码、Playwright 和 Chromium）。失败时最近的容器日志写入标准错误。需要缺源披露截图（`metrics-disclosure.png`）和指标 JSON 时，将 `TOA_DEMO_EVIDENCE_DIR` 指向一个已有目录，脚本会在其中创建本次的证据子目录。
 
 `seed`、`reset` 和冒烟启动前执行 [15 GiB 磁盘预检](../../ops/test-stacks.md)，要求数据根目录可测量的本机 Linux Docker 引擎。`down` 跳过磁盘预检。用 `python3 docs/demo/toa-metrics/test_demo.py` 复查磁盘守卫、收尾、Docker 连接、目标地址及重置边界。测试使用替代命令，适用于 Python 3.9 及以上版本。

@@ -252,6 +252,15 @@
 - Findings：
   1. **154-01（中，阻塞验收）** · `docs/demo/toa-metrics/smoke.cjs:208–210`、`docs/demo/toa-metrics/demo.sh:192`。冒烟实跑仍用内部编号命名可导出的截图，并在终端输出该编号。演示人员从证据目录取图时仍会带出旧名称。
 
+
+### 第 21 轮
+
+- 阶段：冒烟截图导出返修（派单 154）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：154-01 已处理，讲稿与截图包转待复验。
+- 记录：`smoke.cjs` 生成 `metrics-disclosure.png` 并以「指标总览」报告结果，`demo.sh` 导出同名截图，演示 README 记录该名称，`test_demo.py` 断言导出文件名及内容。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。

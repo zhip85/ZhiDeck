@@ -121,6 +121,7 @@ elif name == "node" and args[1] == "smoke":
     output = Path(args[2])
     assert Path(os.environ["PLAYWRIGHT_BROWSERS_PATH"]) == output / "browsers"
     (output / "metrics.json").write_text("{}")
+    (output / "metrics-disclosure.png").write_bytes(b"demo screenshot")
 
 """
 
@@ -260,7 +261,10 @@ class DemoIsolationTests(unittest.TestCase):
         result, calls = self.run_demo("smoke", TOA_DEMO_EVIDENCE_DIR=self.root)
         self.assert_smoke_cleaned(result, calls, 0)
         [evidence] = self.root.glob("*-toa-evidence.*")
-        self.assertEqual(sorted(path.name for path in evidence.iterdir()), ["metrics.json"])
+        self.assertEqual(
+            sorted(path.name for path in evidence.iterdir()), ["metrics-disclosure.png", "metrics.json"],
+        )
+        self.assertEqual((evidence / "metrics-disclosure.png").read_bytes(), b"demo screenshot")
 
     def test_failed_up_still_cleans_smoke(self):
         self.fixture["up_status"] = 7

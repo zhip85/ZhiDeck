@@ -1,4 +1,25 @@
 {
+  "toa": {
+    "title": "ToA application",
+    "binding": "Institution binding",
+    "bound": "Bound to institution {{institution}}",
+    "unbound": "No institution bound",
+    "institution": "Institution ID",
+    "bearer": "Service bearer token",
+    "bearerHelp": "Enter the operations token issued by ToA each time you save. Saved tokens are hidden.",
+    "saved": "Institution binding saved",
+    "saving": "Saving…",
+    "save": "Save binding",
+    "loading": "Loading application status…",
+    "reload": "Reload",
+    "unregistered": "Register the application with the key toa in the app registry first.",
+    "offline": "The ToA application is offline.",
+    "enabled": "The ToA application is enabled for this workspace.",
+    "disabled": "The ToA application is disabled for this workspace.",
+    "enable": "Enable ToA application",
+    "disable": "Disable ToA application",
+    "disableConfirm": "Disabling ToA removes the application entry and metrics access for this workspace and clears its institution binding."
+  },
   "tabs": {
     "models": "Models & environments",
     "privacy": "Data & privacy",

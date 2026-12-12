@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from zhideck import kms, model_secrets
 from zhideck.models import PlatformModel, TenantModelEnvironment
+from zhideck.models.app_management import AppMount
 from zhideck.models.capabilities import ApiPlugin, McpConnection
 from zhideck.models.channels import ChannelInstance
 from zhideck.models.flow_connections import FlowConnection
@@ -49,6 +50,7 @@ COLUMNS = (
     Column(UserMfa, ("secret_encrypted",)),
     Column(WebhookEndpoint, ("secret_encrypted",)),
     Column(MailSetting, ("password_encrypted",)),
+    Column(AppMount, ("bearer_encrypted",)),
 )
 
 
@@ -64,7 +66,11 @@ def _batch(db: Session, limit: int) -> int:
     """Re-encrypt up to `limit` secrets. Returns how many were changed."""
     changed = 0
     for spec in COLUMNS:
-        for row in db.scalars(select(spec.model)):
+        statement = select(spec.model)
+        if spec.model is AppMount:
+            # A binding may be rotated by its tenant or cleared during platform unmount.
+            statement = statement.where(AppMount.bearer_encrypted.is_not(None)).order_by(AppMount.id).with_for_update()
+        for row in db.scalars(statement):
             for name in spec.names:
                 token = getattr(row, name)
                 if not _stale(db, token, _tenant_of(row)):

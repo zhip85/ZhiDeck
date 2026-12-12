@@ -1,0 +1,216 @@
+"""BC-02-C: management tier L1 mounts and management tier L2 ToA access."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from zhideck import model_secrets, rbac
+from zhideck.api.common import lock_tenant
+from zhideck.api.conventions import (
+    ApiError,
+    check_row_version,
+    require_platform_admin,
+    validation_error_handler,
+)
+from zhideck.auth import get_current_user, require_csrf
+from zhideck.db import get_db
+from zhideck.integrations import toa
+from zhideck.models import AuditEvent, Membership, Tenant, User
+from zhideck.models.app_management import TOA_APP_KEY, AppMount
+from zhideck.models.app_registry import RegisteredApp
+from zhideck.schemas.app_management import (
+    InstitutionRef,
+    Month,
+    MountStatus,
+    MountWrite,
+    ToABindingStatus,
+    ToABindingWrite,
+    ToAMetric,
+)
+from zhideck.tenant_access import tenant_access_mode
+
+router = APIRouter()
+PLATFORM_MOUNT = "/platform/tenants/{tenant_id}/app-management/toa"
+TOA_MOUNT = "/app-management/toa"
+DB = Annotated[Session, Depends(get_db)]
+PlatformAdmin = Annotated[User, Depends(require_platform_admin)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
+TenantViewer = Annotated[Membership, Depends(rbac.require_tenant_permission("toa:view", hide_foreign_tenant=True))]
+TenantEditor = Annotated[Membership, Depends(rbac.require_tenant_permission("toa:edit", hide_foreign_tenant=True))]
+CSRF = Annotated[None, Depends(require_csrf)]
+
+
+class WriteOnlyBindingRoute(APIRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def stripped_validation(request: Request) -> Response:
+            try:
+                return await handle(request)
+            except RequestValidationError as exc:
+                # Raw error inputs (including extra fields and malformed JSON) may contain the submitted bearer.
+                issues = [{key: issue[key] for key in ("loc", "msg", "type")} for issue in exc.errors()]
+                # Pydantic locations may also include user-supplied keys.
+                for issue in issues:
+                    issue["loc"] = tuple(
+                        part if part in {"body", "institution_id", "service_bearer", "row_version"} else "field"
+                        for part in issue["loc"]
+                    )
+                return await validation_error_handler(request, RequestValidationError(issues))
+
+        return stripped_validation
+
+
+def _registered_toa(db: Session, *, lock: bool = False) -> RegisteredApp | None:
+    statement = select(RegisteredApp).where(RegisteredApp.app_key == TOA_APP_KEY)
+    return db.scalar(statement.with_for_update() if lock else statement)
+
+
+def _mount(db: Session, app: RegisteredApp, tenant_id: UUID) -> AppMount | None:
+    return db.scalar(select(AppMount).where(AppMount.app_id == app.id, AppMount.tenant_id == tenant_id))
+
+
+def _platform_status(app: RegisteredApp | None, mount: AppMount | None) -> MountStatus:
+    return MountStatus(
+        app_status=app.status if app else "unregistered",
+        enabled=bool(app and app.status == "active" and mount and mount.enabled),
+        row_version=mount.row_version if mount else 0,
+    )
+
+
+def _authorize_tenant(db: DB, user: CurrentUser, membership: Membership) -> None:
+    if user.is_platform_admin:
+        raise ApiError(403, "auth.forbidden", "平台管理身份无法访问 ToA 企业数据")
+    # A ToA institution corresponds to the whole tenant. Scoped custom roles cannot use the institution token.
+    rbac.ensure_organization_scope(membership, None, db)
+
+
+def _visible_mount(db: DB, user: CurrentUser, membership: TenantViewer) -> AppMount:
+    _authorize_tenant(db, user, membership)
+    mount = db.scalar(
+        select(AppMount).join(RegisteredApp, RegisteredApp.id == AppMount.app_id).where(
+            RegisteredApp.app_key == TOA_APP_KEY, RegisteredApp.status == "active",
+            AppMount.tenant_id == membership.tenant_id, AppMount.enabled.is_(True),
+        )
+    )
+    if mount is None:
+        raise ApiError(404, "toa.not_mounted", "当前企业未启用 ToA 应用")
+    return mount
+
+
+@router.get(PLATFORM_MOUNT)
+def platform_mount_status(tenant_id: UUID, _: PlatformAdmin, db: DB) -> MountStatus:
+    if db.get(Tenant, tenant_id) is None:
+        raise ApiError(404, "not_found", "未找到企业工作区")
+    app = _registered_toa(db)
+    return _platform_status(app, _mount(db, app, tenant_id) if app else None)
+
+
+@router.put(PLATFORM_MOUNT)
+def set_platform_mount(
+    tenant_id: UUID, payload: MountWrite, user: PlatformAdmin, _: CSRF, db: DB,
+) -> MountStatus:
+    app = _registered_toa(db, lock=True)
+    tenant = lock_tenant(db, tenant_id)
+    if app is None or app.status != "active":
+        raise ApiError(409, "toa.app_inactive", "请先注册并启用 ToA 应用")
+    if payload.enabled and tenant_access_mode(tenant.status, "tenant_admin") != "full":
+        raise ApiError(409, "toa.tenant_not_writable", "当前企业状态无法启用应用")
+    mount = _mount(db, app, tenant_id)
+    if mount is None:
+        if payload.row_version != 0:
+            raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")
+        if not payload.enabled:
+            return _platform_status(app, None)
+        mount = AppMount(app_id=app.id, tenant_id=tenant_id, enabled=True, row_version=0)
+        db.add(mount)
+    else:
+        if mount.row_version != payload.row_version:
+            raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")
+        if mount.enabled == payload.enabled:
+            return _platform_status(app, mount)
+    if payload.enabled:
+        mount.enabled = True
+    else:
+        mount.disable()
+    mount.row_version += 1
+    mount.updated_by = user.display_name[:64]
+    action = "app_mount.enabled" if payload.enabled else "app_mount.disabled"
+    details = {"app_id": str(app.id), "app_key": app.app_key}
+    db.add_all([
+        AuditEvent(tenant_id=tenant_id, actor_user_id=user.id, action=action, details=details),
+        AuditEvent(actor_user_id=user.id, action=action, details={**details, "target_tenant_id": str(tenant_id)}),
+    ])
+    db.commit()
+    return _platform_status(app, mount)
+
+
+@router.get(TOA_MOUNT)
+def binding_status(response: Response, mount: Annotated[AppMount, Depends(_visible_mount)]) -> ToABindingStatus:
+    response.headers["Cache-Control"] = "no-store"
+    return ToABindingStatus(institution_id=mount.institution_id, row_version=mount.row_version)
+
+
+def set_binding(
+    payload: ToABindingWrite, response: Response, user: CurrentUser, membership: TenantEditor, _: CSRF, db: DB,
+) -> ToABindingStatus:
+    _authorize_tenant(db, user, membership)
+    app = _registered_toa(db, lock=True)
+    tenant = lock_tenant(db, membership.tenant_id)
+    if tenant_access_mode(tenant.status, membership.role) != "full":
+        raise ApiError(403, "auth.forbidden", "企业工作区当前无法修改配置")
+    mount = _mount(db, app, membership.tenant_id) if app and app.status == "active" else None
+    if mount is None or not mount.enabled:
+        raise ApiError(404, "toa.not_mounted", "当前企业未启用 ToA 应用")
+    check_row_version(mount, payload.row_version, db)
+    encrypted = model_secrets.encrypt_secret(db, payload.service_bearer.get_secret_value(), mount.tenant_id)
+    mount.institution_id = payload.institution_id
+    mount.bearer_encrypted = encrypted
+    mount.row_version += 1
+    mount.updated_by = user.display_name[:64]
+    db.add(AuditEvent(
+        tenant_id=mount.tenant_id, actor_user_id=user.id, action="toa.binding.updated",
+        details={"app_id": str(mount.app_id), "app_key": TOA_APP_KEY},
+    ))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        # Report the conflict without identifying any other tenant.
+        raise ApiError(409, "toa.binding_conflict", "无法保存此机构绑定，请核对机构 ID") from None
+    return binding_status(response, mount)
+
+
+router.add_api_route(TOA_MOUNT, set_binding, methods=["PUT"], route_class_override=WriteOnlyBindingRoute)
+
+
+@router.get(f"{TOA_MOUNT}/metrics/{{metric}}")
+def metrics(
+    metric: ToAMetric,
+    response: Response,
+    mount: Annotated[AppMount, Depends(_visible_mount)],
+    db: DB,
+    month: Annotated[Month, Query()],
+    end_month: Annotated[Month | None, Query()] = None,
+    team_id: Annotated[InstitutionRef | None, Query()] = None,
+    agent_id: Annotated[InstitutionRef | None, Query()] = None,
+) -> dict:
+    if mount.institution_id is None or mount.bearer_encrypted is None:
+        raise ApiError(409, "toa.unbound", "当前企业尚未绑定 ToA 机构")
+    try:
+        bearer = model_secrets.decrypt_secret(db, mount.bearer_encrypted)
+    except ValueError:
+        raise ApiError(503, "toa.bearer_unavailable", "ToA 凭证不可用，请重新配置") from None
+    filters = {
+        name: value for name, value in (
+            ("month", month), ("end_month", end_month), ("team_id", team_id), ("agent_id", agent_id),
+        ) if value is not None
+    }
+    response.headers["Cache-Control"] = "no-store"
+    return toa.query_metrics(mount.institution_id, bearer, metric, filters)

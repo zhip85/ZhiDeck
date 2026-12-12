@@ -6,6 +6,7 @@ import type { PlatformTenant } from '../../types'
 import { enumLabel } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { TenantIdentityPanel } from './TenantIdentityPanel'
+import { PlatformToAMountPanel } from '../app-management/PlatformToAMountPanel'
 import { DeviceLicensePanel } from '../workbench/DeviceLicensePanel'
 import { WorkbenchPolicyPanel } from '../workbench/WorkbenchPolicyPanel'
 import { AuditMetadataCells, type AuditMetadata } from '../audit/AuditMetadataCells'
@@ -43,11 +44,11 @@ type Overview = {
   }
 }
 export function TenantDetailPage({ tenantId }: { tenantId: string }) {
-  const { t } = useTranslation('platform')
+  const { t } = useTranslation(['platform', 'nav'])
   const [overview, setOverview] = useState<Overview | null>(null)
   const [params, setParams] = useSearchParams()
   const requestedTab = params.get('tab') ?? 'overview'
-  const tab = ['overview', 'subscription', 'usage', 'contacts', 'workbench', 'operations'].includes(requestedTab)
+  const tab = ['overview', 'subscription', 'usage', 'contacts', 'workbench', 'app-management', 'operations'].includes(requestedTab)
     ? requestedTab
     : 'overview'
   const location = useLocation()
@@ -201,6 +202,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
               ['usage', t('tenantCompletion.usageAndBilling')],
               ['contacts', t('tenantCompletion.administratorsAndContacts')],
               ['workbench', t('workbench.title')],
+              ['app-management', t('nav:appManagement')],
               ['operations', t('tenantCompletion.operationHistory')],
             ].map(([value, label]) => (
               <button
@@ -332,6 +334,8 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
             <DeviceLicensePanel key={tenantId} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
             <WorkbenchPolicyPanel key={`policy-${tenantId}`} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
           </div>}
+          {tab === 'app-management' && <PlatformToAMountPanel key={tenantId} tenantId={tenantId}
+            canEnable={['trial', 'active', 'grace'].includes(tenant.status)} />}
           {tab === 'operations' && (
             <section className="panel">
               <h2>{t('tenantCompletion.operationHistory')}</h2>

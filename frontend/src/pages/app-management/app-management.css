@@ -1,0 +1,80 @@
+.toa-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toa-panel > button,
+.toa-form > button {
+  justify-self: start;
+}
+
+.toa-panel p {
+  margin: 0;
+}
+
+.toa-form {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 480px);
+  min-width: 0;
+}
+
+.toa-form label {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.toa-form small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.toa-form label:not(:first-child) {
+  margin-top: 4px;
+}
+
+.toa-form input {
+  min-width: 0;
+  width: 100%;
+}
+
+.toa-form input,
+.toa-panel .secondary-button {
+  border-color: var(--muted);
+}
+
+.toa-form input:focus,
+.toa-panel .secondary-button:hover:not(:disabled) {
+  border-color: var(--forest);
+}
+
+@media (min-width: 761px) and (max-width: 1050px) {
+  .toa-console .breadcrumbs {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .toa-console .breadcrumbs > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .toa-console .topbar-actions {
+    gap: 8px;
+  }
+
+  .toa-console .search-button {
+    width: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .toa-console .search-button > span,
+  .toa-console .search-button kbd {
+    display: none;
+  }
+}

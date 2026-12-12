@@ -28,16 +28,10 @@
 从仓库根目录执行，将 `T184_PYTHON` 指向按 `backend/requirements.lock` 安装的 Python 环境：
 
 ```bash
-export COMPOSE_FILE="$PWD/docs/qa/t184-2026-11-29/gate-compose.yaml"
-export COMPOSE_PROJECT_NAME=beework-t184-gate
-docker compose up -d --wait postgres
-export T184_PYTHON=/path/to/python
-TZ=UTC VALKEY_URL=redis://127.0.0.1:6379/0 \
-  TEST_PYTHON="$PWD/docs/qa/t184-2026-11-29/native-python.sh" \
-  TEST_DB_NAME=beework_t184_full ./scripts/test-postgres.sh
+T184_PYTHON=/path/to/python ./docs/qa/t184-2026-11-29/run-gate.sh
 ```
 
-该命令仍执行原始升级 / check / 降级 / 升级 / 全量测试链路。500ms 门槛保持不变，独占实例的预检概览 307.1ms、报告 160.2ms 通过。原始各轮结果见最终 `checks.json`，不能把共享实例的失败记录抹成通过。
+入口先检查 [15 GiB 磁盘水位](../../ops/test-stacks.md)，并在退出时移除本轮项目及测试卷。该命令仍执行原始升级 / check / 降级 / 升级 / 全量测试链路。500ms 门槛保持不变，独占实例的预检概览 307.1ms、报告 160.2ms 通过。原始各轮结果见最终 `checks.json`，不能把共享实例的失败记录抹成通过。
 
 性能门禁的实际过程：共享实例两次完整运行分别为 561.5ms、851.6ms；main 对照为 720.2ms。独占 PostgreSQL 预检通过后，首次完整运行仍为 518.3ms，当时其他测试容器尚未结束。其他全量测试容器自然结束后，在单独窗口再次运行完整原始门禁；最终结果见 `checks.json`。没有修改仪表盘业务代码、测试断言或 500ms 门槛。
 

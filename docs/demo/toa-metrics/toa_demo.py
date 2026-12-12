@@ -1,10 +1,15 @@
-"""Supply synthetic identity responses only for the two isolated demo agents."""
+"""Supply synthetic identity responses only for isolated demo agents."""
+
+import json
+import os
+from pathlib import Path
 
 from fastapi import HTTPException
 
 from app.main import create_app
 
-AGENTS = {"A01": "13800000001", "A02": "13800000002"}
+SEED_PATH = Path(__file__).with_name("seed-data.json")
+AGENTS = {agent["name"]: agent["phone"] for agent in json.loads(SEED_PATH.read_text(encoding="utf-8"))["agents"]}
 
 
 class DemoIdentity:
@@ -27,4 +32,12 @@ class DemoIdentity:
 def create_demo_app():
     app = create_app()
     app.state.identity_provider = DemoIdentity()
+
+    @app.middleware("http")
+    async def identify_demo_target(request, call_next):
+        response = await call_next(request)
+        if request.url.path == "/readyz":
+            response.headers["X-ZhiDeck-Demo-Target"] = os.environ["TOA_DEMO_TARGET"]
+        return response
+
     return app

@@ -1,0 +1,23 @@
+{
+  "month": "2026-10",
+  "organization": { "name": "指标演示机构", "code": "metrics-demo" },
+  "team": { "name": "演示团队" },
+  "agents": [
+    { "name": "A01", "phone": "13800000001", "source_ref": "A01" },
+    { "name": "A02", "phone": "13800000002", "source_ref": "A02" }
+  ],
+  "policies": {
+    "kind": "policies",
+    "source_version": "metrics-demo",
+    "data_as_of": "2026-10-01",
+    "rows": [
+      { "policy_ref": "E01", "customer_ref": "demo-E01", "agent_source_ref": "A01", "customer_name": "演示客户 E01", "product_name": "演示保单", "expires_on": "2026-10-31" },
+      { "policy_ref": "E03", "customer_ref": "demo-E03", "agent_source_ref": "A01", "customer_name": "演示客户 E03", "product_name": "演示保单", "expires_on": "2026-10-31" },
+      { "policy_ref": "E04a", "customer_ref": "demo-E04a", "agent_source_ref": "A01", "customer_name": "演示客户 E04a", "product_name": "演示保单", "expires_on": "2026-10-31" },
+      { "policy_ref": "E04c", "customer_ref": "demo-E04c", "agent_source_ref": "A01", "customer_name": "演示客户 E04c", "product_name": "演示保单", "expires_on": "2026-10-31" },
+      { "policy_ref": "E05", "customer_ref": "demo-E05", "agent_source_ref": "A01", "customer_name": "演示客户 E05", "product_name": "演示保单", "expires_on": "2026-10-31" },
+      { "policy_ref": "E06", "customer_ref": "demo-E06", "agent_source_ref": "A01", "customer_name": "演示客户 E06", "product_name": "演示保单", "expires_on": "2026-10-31" },
+      { "policy_ref": "E07", "customer_ref": "demo-E07", "agent_source_ref": "A01", "customer_name": "演示客户 E07", "product_name": "演示保单", "expires_on": "2026-10-31" }
+    ]
+  }
+}

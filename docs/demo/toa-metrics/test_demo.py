@@ -22,6 +22,7 @@ FAKE_COMMAND = r"""
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 
 name = Path(sys.argv[0]).name
@@ -41,7 +42,12 @@ if name == "docker":
     assert args[:2] == ["--host", fixture["socket"]], args
     args = args[2:]
     if args[0] == "info":
-        print("test-t205-144" if args[-1] == "{{.ID}}" else "/nonexistent/docker-root")
+        print({
+            "{{.ID}}": "test-t205-144",
+            "{{.OperatingSystem}}": fixture.get("docker_os", "Fixture Linux"),
+            "{{.Name}}": socket.gethostname(),
+            "{{.DockerRootDir}}": fixture["docker_root"],
+        }[args[-1]])
     elif args[:2] == ["ps", "-aq"]:
         print(fixture.get("containers", ""))
     elif args[:2] == ["container", "inspect"]:
@@ -54,12 +60,22 @@ if name == "docker":
         print(fixture["volumes"])
     elif args[:2] == ["volume", "inspect"]:
         print(fixture["volume_labels"])
-    elif args[:2] in (["volume", "rm"], ["image", "inspect"], ["image", "rm"]):
+    elif args[:2] == ["volume", "rm"]:
         pass
+    elif args[:2] == ["image", "inspect"]:
+        sys.exit(args[-1] in (root / "removed_images").read_text().splitlines())
+    elif args[:2] == ["image", "rm"]:
+        with (root / "removed_images").open("a") as images:
+            images.write(args[-1] + "\n")
     elif args[0] == "compose":
-        assert args[args.index("-p") + 1] == "zhideck-toa-metrics-demo", args
+        project = args[args.index("-p") + 1]
+        run = os.environ["TOA_DEMO_RUN_ID"]
+        assert project in ("zhideck-toa-metrics-demo", f"zhideck-toa-metrics-smoke-{run}"), args
         if "config" in args:
-            print("cached-image")
+            print(os.environ["TOA_DEMO_API_IMAGE"])
+            print(os.environ["TOA_DEMO_WORKER_IMAGE"])
+            print(f"{project}-web:{run}")
+            print(f"{project}-toa:{run}")
         elif "up" in args:
             (root / "nonce").write_text(os.environ["TOA_DEMO_TARGET"])
             if fixture.get("interrupt_up"):
@@ -86,8 +102,11 @@ elif name == "curl":
         print(f"\n{status}")
 elif name == "df":
     path = args[-1]
+    available = 1 if path == fixture.get("low_path") else fixture.get("available", 18000000)
     print("Filesystem 1024-blocks Used Available Capacity Mounted on")
-    print(f"/dev/test 20000000 1000 {fixture.get('available', 18000000)} 1% {path}")
+    print(f"/dev/test 20000000 1000 {available} 1% {path}")
+elif name == "uname":
+    print("Linux")
 elif name == "git":
     if "archive" in args:
         import tarfile
@@ -117,10 +136,13 @@ class DemoIsolationTests(unittest.TestCase):
         self.socket.bind(str(sock_path))
         bin_path = self.root / "bin"
         bin_path.mkdir()
-        for name in ("docker", "curl", "node", "df", "git", "npm"):
+        for name in ("docker", "curl", "node", "df", "git", "npm", "uname"):
             stub = bin_path / name
             stub.write_text(f"#!{sys.executable}\n{FAKE_COMMAND}")
             stub.chmod(0o700)
+        (bin_path / "removed_images").touch()
+        docker_root = self.root / "Docker data"
+        docker_root.mkdir()
         self.output = self.root / "toa-demo-data"
         self.output.mkdir()
         password = "Demo-" + "f" * 32 + "!"
@@ -136,6 +158,7 @@ class DemoIsolationTests(unittest.TestCase):
             path.touch()
         self.fixture = {
             "socket": f"unix://{sock_path}",
+            "docker_root": str(docker_root),
             "volumes": VOLUME + f"\n{PROJECT}_{'b' * 32}_postgres_data\nbeework_postgres_data",
             "volume_labels": f"{RUN}:{PROJECT}:postgres_data",
             "web_binding": "127.0.0.1:15173",
@@ -145,7 +168,7 @@ class DemoIsolationTests(unittest.TestCase):
     def run_demo(self, *args, **overrides):
         (self.root / "bin/fixture").write_text(json.dumps(self.fixture))
         calls_path = self.root / "bin/calls"
-        calls_path.touch()
+        calls_path.write_text("")
         env = {
             "HOME": str(self.root),
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
@@ -170,8 +193,17 @@ class DemoIsolationTests(unittest.TestCase):
         commands = [call for call in calls if "up" in call or "down" in call]
         self.assertEqual(len(commands), 2)
         self.assertIn("up", commands[0])
-        self.assertEqual(commands[1][-4:], ["down", "--volumes", "--rmi", "local"])
-        self.assertEqual(len([call for call in calls if call[3:5] == ["image", "rm"]]), 2)
+        project = commands[0][commands[0].index("-p") + 1]
+        prefix = "zhideck-toa-metrics-smoke-"
+        self.assertTrue(project.startswith(prefix))
+        run = project[len(prefix):]
+        self.assertRegex(run, "^[0-9a-f]{32}$")
+        self.assertEqual(commands[1][commands[1].index("-p") + 1], project)
+        self.assertEqual(commands[1][-2:], ["down", "--volumes"])
+        self.assertEqual(
+            {call[-1] for call in calls if call[3:5] == ["image", "rm"]},
+            {f"{project}-{service}:{run}" for service in ("api", "worker", "web", "toa")},
+        )
 
     def test_low_space_blocks_smoke_before_work_or_compose(self):
         self.fixture["available"] = 15 * 1024 * 1024 - 1
@@ -186,6 +218,42 @@ class DemoIsolationTests(unittest.TestCase):
         result, calls = self.run_demo("reset", self.output)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertFalse(any("compose" in call or "rm" in call for call in calls))
+
+    def test_unknown_docker_storage_blocks_smoke_but_not_down(self):
+        self.fixture["docker_root"] = str(self.root / "missing")
+        result, calls = self.run_demo("smoke")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Docker 数据目录", result.stderr)
+        self.assertFalse(any("compose" in call or call[0] in ("git", "npm") for call in calls))
+        result, calls = self.run_demo("down", self.output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any("down" in call for call in calls))
+
+    def test_low_docker_storage_blocks_smoke_even_when_host_has_space(self):
+        self.fixture["low_path"] = self.fixture["docker_root"]
+        result, calls = self.run_demo("smoke")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(self.fixture["docker_root"], result.stderr)
+        self.assertFalse(any("compose" in call for call in calls))
+
+    def test_smoke_keeps_images_for_reset_of_closed_demo(self):
+        for per_run in (False, True):
+            with self.subTest(per_run=per_run):
+                if per_run:
+                    with (self.output / "state").open("a") as state:
+                        state.write("per-run\n")
+                result, calls = self.run_demo("down", self.output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                result, calls = self.run_demo("smoke")
+                self.assert_smoke_cleaned(result, calls, 0)
+                result, calls = self.run_demo("reset", self.output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                suffix = f":{RUN}" if per_run else ""
+                self.assertEqual(
+                    {call[-1] for call in calls if call[3:5] == ["image", "inspect"]},
+                    {f"{PROJECT}-api{suffix}", f"{PROJECT}-worker{suffix}",
+                     f"{PROJECT}-web:{RUN}", f"{PROJECT}-toa:{RUN}"},
+                )
 
     def test_successful_smoke_cleans_run_and_exports_only_requested_evidence(self):
         self.fixture["available"] = 15 * 1024 * 1024

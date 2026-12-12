@@ -52,3 +52,13 @@
   - F-01（高）`docs/demo/toa-metrics/demo.sh:10,184–191,253–259,271–278`，`compose.yaml:40–41,115–116`。交互演示执行 `seed → down` 后，保留的演示依赖本地镜像。后续 `smoke` 与其共用 Compose 项目名，归属检查只检查容器、网络和本轮命名卷。冒烟退出的 `down --rmi local` 会按项目清理 API / Worker 共用镜像，Compose 5.7.1 还会按项目与服务标签选中前一轮构建的镜像。旧演示的 `reset` 在镜像检查时失败。
   - F-02（中）`scripts/check_prod_compose.sh:8–12`，`docs/qa/t184-2026-11-29/run-gate.sh:8–12`，`docs/demo/toa-metrics/demo.sh:92–100`。Docker 数据根目录无法从宿主机访问时，三个入口都会跳过对应的 `df` 检查。Docker Desktop 或其他独立 Docker 数据文件系统可能低于门槛，而已检查的宿主机路径仍有足够空间，导致无法确认 Docker 实际写入位置的余量时仍可起栈。运维文档已披露 VM 配额限制，脚本仍未对此条件拒启。
 - 记录：验收提交 `2e68431`。Copilot CLI 返回 FAIL。Copilot 提出的交互式 reset 遇到卷删除失败后可能保留卷，属于交互演示保留数据边界，未作为一次性栈清理缺陷。已检查的路径按 15,728,640 KiB 执行比较，等于门槛允许启动，`df` 失败或解析失败时拒启。宿主机可用约 10.6 GiB，本轮仅做只读检查，Shell 语法与 `git diff --check` 通过，常驻 5173 返回 HTTP 200。
+
+### 第 4 轮
+
+- 阶段：返修
+- 执行者：Codex / GPT-6
+- 日期：2026-12-12
+- 结论：F-01、F-02 已修复，转待复验。
+- F-01（已修复）：`docs/demo/toa-metrics/demo.sh` 和 `compose.yaml` 为冒烟分配独立 Compose 项目，并仅移除本轮四个构建标签。新交互演示也使用本轮镜像标签，已有七行状态文件继续使用原有 API/Worker 镜像。回归用例覆盖关闭后冒烟再重置旧、新格式的演示。
+- F-02（已修复）：`scripts/test-stack-lib.sh` 统一确认本机 Docker 数据根目录并执行 `df`。`scripts/check_prod_compose.sh`、T-184 `run-gate.sh` 和 ToA 启动入口均在 Compose 前检查。Docker Desktop、远程引擎、不可测或低水位的数据目录拒启。ToA `down` 可在低水位下执行。
+- 完成记录：更新运维和 ToA 手册。生命周期 12 项、ToA 26 项、Shell 语法、三个 Compose 配置和 `git diff --check` 均通过。实际可用约 11.4 GiB，三个入口均返回 1 并提示至少 15 GiB，Compose 只列出常驻项目，5173 HTTP 200。本轮按磁盘限制未启动真实隔离栈，启动后清理由替身回归覆盖。无接口、迁移、第三方引擎变更，本轮未重跑首轮的 PostgreSQL 全量和网关联验。

@@ -7,7 +7,7 @@ repo="$(cd "$files/../../.." && pwd -P)"
 . "$repo/scripts/test-stack-lib.sh"
 mode="${1:-}"
 toa_revision=23df1ac04c34fb028c89cbda7e3e073402db1348
-readonly project=zhideck-toa-metrics-demo
+readonly demo_project=zhideck-toa-metrics-demo
 readonly owner_label=org.zhideck.toa-demo-run
 readonly volume_keys=(frontend_node_modules knowledge_uploads postgres_data toa_data valkey_data prometheus_data grafana_data)
 started_at=$SECONDS
@@ -30,20 +30,7 @@ done
 # Resolve Docker's context/host precedence, then pin all Docker calls to that socket.
 docker_env=("PATH=$PATH" "HOME=$HOME")
 if [[ -n "${DOCKER_CONFIG:-}" ]]; then docker_env+=("DOCKER_CONFIG=$DOCKER_CONFIG"); fi
-# Docker's special "default" context resolves through DOCKER_HOST.
-if [[ "${DOCKER_CONTEXT:-}" == default && -n "${DOCKER_HOST:-}" ]]; then
-  context=
-elif [[ -n "${DOCKER_CONTEXT:-}" ]]; then
-  context="$DOCKER_CONTEXT"
-elif [[ -z "${DOCKER_HOST:-}" ]]; then
-  context="$(env -i "${docker_env[@]}" docker context show)"
-else
-  context=
-fi
-endpoint="${DOCKER_HOST:-}"
-if [[ -n "$context" ]]; then
-  endpoint="$(env -i "${docker_env[@]}" docker context inspect --format '{{.Endpoints.docker.Host}}' "$context")"
-fi
+endpoint="$(test_stack_docker_endpoint env -i "${docker_env[@]}" docker)"
 if [[ "$endpoint" != unix:///* || ! -S "${endpoint#unix://}" ]]; then
   echo "演示仅支持本机 Docker Unix socket" >&2
   exit 2
@@ -56,6 +43,7 @@ docker_local() {
 daemon="$(docker_local info --format '{{.ID}}')"
 [[ "$daemon" =~ ^[[:alnum:]_.:-]+$ ]] || exit 1
 
+image_layout=per-run
 if [[ "$mode" == seed || "$mode" == smoke ]]; then
   temp_root="${TMPDIR:-/tmp}"
   web_port="${TOA_DEMO_WEB_PORT:-15173}"
@@ -76,9 +64,12 @@ else
     IFS= read -r admin_password
     IFS= read -r platform_password
   } < "$output/state" || usage
+  # The original seven-line state uses the default Compose API/Worker tags.
+  image_layout="$(sed -n '8p' "$output/state")"
   if [[ "$state_path" != "$output" || "$state_repo" != "$repo" || "$state_daemon" != "$daemon" ||
         ! "$run_id" =~ ^[0-9a-f]{32}$ ||
-        ! "$admin_password" =~ ^Demo-[0-9a-f]{32}!$ || ! "$platform_password" =~ ^Demo-[0-9a-f]{32}!$ ]]; then
+        ! "$admin_password" =~ ^Demo-[0-9a-f]{32}!$ || ! "$platform_password" =~ ^Demo-[0-9a-f]{32}!$ ||
+        ( -n "$image_layout" && "$image_layout" != per-run ) ]]; then
     echo "演示目录与当前仓库或 Docker 实例不匹配，或状态文件已损坏" >&2
     exit 2
   fi
@@ -90,18 +81,17 @@ if [[ ! "$web_port" =~ ^[1-9][0-9]{3,4}$ ]] || (( web_port > 65535 || web_port =
 fi
 
 if [[ "$mode" != down ]]; then
-  docker_root="$(docker_local info --format '{{.DockerRootDir}}')"
   space_paths=("$repo" "$HOME")
-  [[ ! -d "$docker_root" ]] || space_paths+=("$docker_root")
   case "$mode" in
     smoke) space_paths+=("$temp_root") ;;
     reset) space_paths+=("$output") ;;
   esac
   require_test_stack_space "${space_paths[@]}"
+  require_test_stack_docker_space "$endpoint" docker_local
 fi
 
-# The Compose project is shared by all runs on this host.
-lock="/tmp/$project-$daemon.lock"
+# Serialize demo commands on this daemon even though smoke has its own project.
+lock="/tmp/$demo_project-$daemon.lock"
 if ! mkdir "$lock"; then
   echo "已有演示命令在执行：$lock" >&2
   exit 2
@@ -116,6 +106,7 @@ compose() {
   env -i "${docker_env[@]}" \
     TOA_DEMO_FILES="$files" TOA_DEMO_SOURCE="$source" TOA_DEMO_WEB_PORT="$web_port" \
     TOA_DEMO_RUN_ID="$run_id" TOA_DEMO_VOLUME_PREFIX="$volume_prefix" TOA_DEMO_TARGET="$target" \
+    TOA_DEMO_API_IMAGE="$api_image" TOA_DEMO_WORKER_IMAGE="$worker_image" \
     TOA_DEMO_BOOTSTRAP_KEY="$bootstrap_key" TOA_DEMO_SESSION_KEY="$session_key" \
     TOA_BASE_URL=http://toa:8080 APP_ORIGIN="$app" AUTH_SECRET="$auth_secret" \
     BOOTSTRAP_ADMIN_PASSWORD="$admin_password" BOOTSTRAP_PLATFORM_ADMIN_PASSWORD="$platform_password" \
@@ -183,8 +174,8 @@ cleanup() {
   fi
   if "$project_touched"; then
     if [[ "$mode" == smoke || ( "$mode" == seed && "$status" != 0 ) ]]; then
-      if compose down --volumes --rmi local; then
-        for image in "$project-web:$run_id" "$project-toa:$run_id"; do
+      if compose down --volumes; then
+        for image in "$api_image" "$worker_image" "$project-web:$run_id" "$project-toa:$run_id"; do
           if docker_local image inspect "$image" >/dev/null 2>&1; then
             docker_local image rm "$image" || status=1
           fi
@@ -238,11 +229,21 @@ if [[ "$mode" == seed || "$mode" == smoke ]]; then
   admin_password="Demo-$(openssl rand -hex 16)!"
   platform_password="Demo-$(openssl rand -hex 16)!"
   if [[ "$mode" == seed ]]; then
-    printf '%s\n' "$output" "$repo" "$daemon" "$run_id" "$web_port" "$admin_password" "$platform_password" > "$output/state"
+    printf '%s\n' "$output" "$repo" "$daemon" "$run_id" "$web_port" "$admin_password" "$platform_password" "$image_layout" > "$output/state"
     printf '%s\n' "$admin_password" > "$output/admin-password"
   fi
 fi
 source="$output/source"
+project="$demo_project"
+if [[ "$mode" == smoke ]]; then
+  project="zhideck-toa-metrics-smoke-$run_id"
+fi
+api_image="$project-api"
+worker_image="$project-worker"
+if [[ "$image_layout" == per-run ]]; then
+  api_image="$api_image:$run_id"
+  worker_image="$worker_image:$run_id"
+fi
 volume_prefix="${project}_${run_id}"
 echo "隔离项目 ${project}，演示目录 $output"
 bootstrap_key="$(openssl rand -hex 32)"

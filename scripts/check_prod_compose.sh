@@ -5,11 +5,9 @@ cd "$(dirname "$0")/.."
 . ./scripts/test-stack-lib.sh
 
 temp_root="${TMPDIR:-/tmp}"
-docker_root=$(docker info --format '{{.DockerRootDir}}')
-if [ -d "$docker_root" ]; then
-  require_test_stack_space "$docker_root"
-fi
 require_test_stack_space "$PWD" "$HOME" "$temp_root"
+docker_endpoint=$(test_stack_docker_endpoint docker)
+require_test_stack_docker_space "$docker_endpoint" docker
 
 if [ ! -r .env.prod ]; then
   echo "missing .env.prod for the local production smoke test" >&2

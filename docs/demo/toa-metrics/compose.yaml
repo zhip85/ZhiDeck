@@ -15,11 +15,13 @@ services:
   uploads-init:
     labels: *demo-labels
   api:
+    image: ${TOA_DEMO_API_IMAGE:?}
     labels: *demo-labels
     healthcheck:
       interval: 2s
     ports: !reset []
   worker:
+    image: ${TOA_DEMO_WORKER_IMAGE:?}
     labels: *demo-labels
   postgres:
     labels: *demo-labels

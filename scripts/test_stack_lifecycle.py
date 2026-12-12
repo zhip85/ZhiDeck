@@ -4,6 +4,7 @@ from datetime import date
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +26,12 @@ class TestStackLifecycle(unittest.TestCase):
         self.temporary_path = self.root / "tmp with spaces"
         self.temporary_path.mkdir()
         self.calls = self.root / "calls"
+        docker_root = self.root / "docker data"
+        docker_root.mkdir()
+        docker_socket = self.root / "docker.sock"
+        listener = socket.socket(socket.AF_UNIX)
+        self.addCleanup(listener.close)
+        listener.bind(str(docker_socket))
         self.env = {
             "HOME": str(self.root),
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -32,6 +39,8 @@ class TestStackLifecycle(unittest.TestCase):
             "CALLS": str(self.calls),
             "T184_PYTHON": "/fixture/python",
             "COMPOSE_PROJECT_NAME": "resident",
+            "DOCKER_HOST": f"unix://{docker_socket}",
+            "DOCKER_ROOT": str(docker_root),
         }
         self.write_script(
             "bin/df",
@@ -52,7 +61,12 @@ fi
             "bin/docker",
             r'''
 if [ "$1" = info ]; then
-  echo /nonexistent/docker-root
+  case "$3" in
+    '{{.OperatingSystem}}') printf '%s\n' "${DOCKER_OS-Fixture Linux}" ;;
+    '{{.Name}}') printf '%s\n' "${DOCKER_NAME-fixture-host}" ;;
+    '{{.DockerRootDir}}') printf '%s\n' "$DOCKER_ROOT" ;;
+    *) exit 9 ;;
+  esac
   exit 0
 fi
 project=${COMPOSE_PROJECT_NAME:-}
@@ -70,6 +84,8 @@ case " $* " in
 esac
 ''',
         )
+        self.write_script("bin/uname", "printf 'Linux\n'\n")
+        self.write_script("bin/hostname", "printf 'fixture-host\n'\n")
         self.write_script("bin/curl", "exit 0\n")
         for relative in ("scripts/test-stack-lib.sh", PRODUCTION, T184):
             destination = self.root / relative
@@ -132,6 +148,24 @@ esac
                 self.assertIn("15 GiB", result.stderr)
                 self.assertEqual(calls, [])
                 self.assertEqual(list(self.temporary_path.iterdir()), [])
+
+    def test_both_entry_points_require_measurable_local_docker_storage(self):
+        checks = (
+            ({"DOCKER_ROOT": str(self.root / "missing")}, "Docker 数据目录"),
+            ({"DOCKER_ROOT": ""}, "Docker 数据目录"),
+            ({"DOCKER_OS": "Docker Desktop"}, "Docker 数据目录"),
+            ({"DOCKER_NAME": "vm-host"}, "Docker 数据目录"),
+            ({"DOCKER_HOST": "ssh://remote.invalid"}, "Docker 数据目录"),
+            ({"LOW_PATH": self.env["DOCKER_ROOT"]}, "15 GiB"),
+        )
+        for entry in (PRODUCTION, T184):
+            for env, message in checks:
+                with self.subTest(entry=entry, env=env):
+                    result, calls = self.run_entry(entry, **env)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual(calls, [])
+                    self.assertEqual(list(self.temporary_path.iterdir()), [])
 
     def assert_cleaned(self, calls):
         [up] = [call for call in calls if " up " in call]

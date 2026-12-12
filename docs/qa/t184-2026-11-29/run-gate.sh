@@ -5,11 +5,9 @@ cd "$(dirname "$0")/../../.."
 
 : "${T184_PYTHON:?Set T184_PYTHON to a Python environment installed from backend/requirements.lock}"
 temp_root="${TMPDIR:-/tmp}"
-docker_root=$(docker info --format '{{.DockerRootDir}}')
-if [ -d "$docker_root" ]; then
-  require_test_stack_space "$docker_root"
-fi
 require_test_stack_space "$PWD" "$HOME" "$temp_root"
+docker_endpoint=$(test_stack_docker_endpoint docker)
+require_test_stack_docker_space "$docker_endpoint" docker
 
 work_dir=
 stack_started=false

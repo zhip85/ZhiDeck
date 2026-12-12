@@ -1,7 +1,6 @@
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: beework-t184-gate-postgres
     environment:
       POSTGRES_USER: beework
       POSTGRES_PASSWORD: beework_local_only

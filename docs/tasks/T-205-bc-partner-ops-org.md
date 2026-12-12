@@ -230,6 +230,17 @@
   2. **152-02（低）** · `docs/demo/toa-metrics/presenter-script.md:26,30,34`。口播以「业务接口」「上报时核验」「去重」「归并」描述计数过程，外部听众需要先理解实现术语才能区分业务记录数和使用人数。可以直接说明如何合并当天的重复记录，以及如何按人统计月度使用。
 - 记录：Copilot 对远端提交 `afbc91f238130a417e92f6845cf6c6bbcb3f9b2a` 的讲稿及两张 PNG 给出 `FAIL`。逐图复核确认上海自然月、使用率 50.0%（1/2）、续保与转化 N/A 及各三项缺源与讲稿相符。讲稿区分有效零值、零分母和缺源，并说明续保差值是观察性比较。Copilot 另将「ZhiDeck 控制台」判为内部代号，复核仓库公开 README 确认 ZhiDeck 是产品名，该项不列为返修发现。提交差异检查通过，常驻 5173 返回 HTTP 200。本轮只读核验交付物，沿用第 16 轮实跑证据。
 
+
+### 第 19 轮
+
+- 阶段：对外演示讲稿与截图包返修（派单 154）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：两项 findings 已处理，讲稿与截图包转待复验。
+- 记录：
+  1. **152-01 已修复**。讲稿正文、两处图片替代文本、对外索引、指标表和冒烟说明统一使用「指标总览」，两张交付图片改名为 `metrics-overview.png` 和 `metrics-disclosure.png`，同步更新链接。演示手册移除其他内部联调与任务编号，保留实际操作命令。
+  2. **152-02 已修复**。讲稿用「同一天查同一张保单的重复记录合并成一条」解释八条记录如何合为七条，并单独说明月度使用人数按人统计。涉及 `docs/demo/toa-metrics/presenter-script.md`。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。
@@ -254,7 +265,7 @@
 
 ## 对外演示讲稿与截图包完成记录
 
-- 交付：[10 分钟讲稿](../demo/toa-metrics/presenter-script.md)、[BC-03 三卡总览](../demo/toa-metrics/screenshots/bc03-overview.png)、[BC-03 缺源披露特写](../demo/toa-metrics/screenshots/bc03-disclosure.png)。在[演示入口](../demo/toa-metrics/README.md)增加材料索引。新增迁移和接口均为 0。
+- 交付：[10 分钟讲稿](../demo/toa-metrics/presenter-script.md)、[指标总览（三张指标卡）](../demo/toa-metrics/screenshots/metrics-overview.png)、[指标总览（缺源披露特写）](../demo/toa-metrics/screenshots/metrics-disclosure.png)。在[演示入口](../demo/toa-metrics/README.md)增加材料索引。新增迁移和接口均为 0。
 - 实跑：`./docs/demo/toa-metrics/smoke.sh /Users/dev/AI/ToA-Agent-Assistant` 通过。真实 ToA `23df1ac`、ZhiDeck 代理及 Chromium 查询结果一致。导入 1 个机构、1 个团队、2 位代理人和 7 张合成保单。8 条查保单上报去重后为 7 条，使用率 50.0%（1/2）。续保与转化为 N/A，各列出三项缺失来源。两位合成代理人的激活沿用演示身份适配器。隔离 LiteLLM 健康检查通过，本次指标链路无模型调用。
 - 演示收尾：`zhideck-toa-metrics-demo` 普通 `docker compose down` 已完成，5 个本轮数据卷均保留。常驻 Web 5173 返回 HTTP 200，7 个常驻容器 ID 前后一致。
 - 完成检查：验证项目 `t205-demo-kit-check` 的 `docker compose up -d --wait` 通过。`./scripts/test-postgres.sh` 升迁、schema 检查、降至 base 与再次升迁通过，全量 2,413 项通过，0 失败，0 跳过。Ruff 0.14.0 `check .`、`docker compose exec -T web sh -c "npx tsc -b && npm run lint && npm run build"`、`python3 docs/demo/toa-metrics/test_demo.py`（18 项）及 `git diff --check` 均通过。Web 有 10 条既有 lint 警告和 Vite 包体积警告。验证项目普通 `down`，保留数据卷，随后复核常驻 5173 HTTP 200。

@@ -31,6 +31,9 @@ with (root / "calls").open("a") as calls:
     calls.write(json.dumps([name, *args]) + "\n")
 
 if name == "docker":
+    if args == ["context", "show"]:
+        print(fixture["active_context"])
+        sys.exit()
     if args[:2] == ["context", "inspect"]:
         print(fixture["context"])
         sys.exit()
@@ -71,9 +74,11 @@ elif name == "curl":
     else:
         assert "--noproxy" in args and "-q" in args, args
         nonce = (root / "nonce").read_text()
-        print("HTTP/1.1 200 OK")
+        status = fixture.get("http_status", {}).get(url, 200)
+        print(f"HTTP/1.1 {status}")
         if url != fixture.get("wrong_target"):
             print(f"X-ZhiDeck-Demo-Target: {nonce}")
+        print(f"\n{status}")
 """
 
 
@@ -143,6 +148,19 @@ class DemoIsolationTests(unittest.TestCase):
         self.assertEqual(calls, [["docker", "context", "inspect", "--format",
                                   "{{.Endpoints.docker.Host}}", "remote-demo"]])
 
+    def test_default_context_respects_remote_host(self):
+        result, calls = self.run_demo(
+            "seed", DOCKER_CONTEXT="default", DOCKER_HOST="tcp://127.0.0.1:2375"
+        )
+        self.assert_rejected(result, calls)
+        self.assertEqual(calls, [])
+
+    def test_saved_remote_context_is_rejected_without_environment_overrides(self):
+        self.fixture.update(active_context="remote-demo", context="ssh://demo.invalid")
+        result, calls = self.run_demo("seed", DOCKER_HOST="")
+        self.assert_rejected(result, calls)
+        self.assertEqual([call[1:3] for call in calls], [["context", "show"], ["context", "inspect"]])
+
     def test_renamed_directory_is_rejected(self):
         moved = self.output.rename(self.root / f"toa-demo-data-{'b' * 20}")
         result, calls = self.run_demo("reset", moved)
@@ -157,6 +175,12 @@ class DemoIsolationTests(unittest.TestCase):
 
     def test_stale_state_without_owned_volumes_is_rejected(self):
         self.fixture["volumes"] = "beework_postgres_data"
+        result, calls = self.run_demo("reset", self.output)
+        self.assert_rejected(result, calls)
+
+    def test_state_from_another_daemon_is_rejected(self):
+        state = self.output / "state"
+        state.write_text(state.read_text().replace(DAEMON, "foreign-daemon"))
         result, calls = self.run_demo("reset", self.output)
         self.assert_rejected(result, calls)
 
@@ -177,7 +201,7 @@ class DemoIsolationTests(unittest.TestCase):
 
     def test_reset_removes_only_the_owned_allowlisted_volume(self):
         self.fixture["volumes"] += f"\n{PROJECT}_{RUN}_extra"
-        result, calls = self.run_demo("reset", self.output)
+        result, calls = self.run_demo("reset", self.output, COMPOSE_PROJECT_NAME="beework")
         self.assertEqual(result.returncode, 0, result.stderr)
         deletes = [call for call in calls if "down" in call or "rm" in call]
         self.assertEqual(len(deletes), 2)
@@ -215,6 +239,13 @@ class DemoIsolationTests(unittest.TestCase):
         self.fixture["wrong_target"] = "http://127.0.0.1:19180/readyz"
         result, calls = self.run_demo("reset", self.output)
         self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertTrue(all(call[0] != "node" for call in calls))
+
+    def test_target_redirect_is_rejected_even_with_correct_nonce(self):
+        self.fixture["http_status"] = {"http://127.0.0.1:15173/": 302}
+        result, calls = self.run_demo("reset", self.output)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("演示地址归属校验失败", result.stderr)
         self.assertTrue(all(call[0] != "node" for call in calls))
 
 

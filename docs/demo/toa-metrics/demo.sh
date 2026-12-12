@@ -29,7 +29,10 @@ done
 # Resolve Docker's context/host precedence, then pin all Docker calls to that socket.
 docker_env=("PATH=$PATH" "HOME=$HOME")
 if [[ -n "${DOCKER_CONFIG:-}" ]]; then docker_env+=("DOCKER_CONFIG=$DOCKER_CONFIG"); fi
-if [[ -n "${DOCKER_CONTEXT:-}" ]]; then
+# Docker's special "default" context resolves through DOCKER_HOST.
+if [[ "${DOCKER_CONTEXT:-}" == default && -n "${DOCKER_HOST:-}" ]]; then
+  context=
+elif [[ -n "${DOCKER_CONTEXT:-}" ]]; then
   context="$DOCKER_CONTEXT"
 elif [[ -z "${DOCKER_HOST:-}" ]]; then
   context="$(env -i "${docker_env[@]}" docker context show)"
@@ -165,9 +168,10 @@ published_port() {
 
 verify_target() {
   local headers
-  headers="$(curl -q --noproxy '*' --fail --silent --show-error --max-time 5 \
-    --dump-header - --output /dev/null "$1")"
-  if ! printf '%s\n' "$headers" | tr -d '\r' | grep -Fxiq "X-ZhiDeck-Demo-Target: $target"; then
+  if ! headers="$(curl -q --noproxy '*' --fail --silent --show-error --max-time 5 \
+    --dump-header - --output /dev/null --write-out '%{http_code}' "$1")" ||
+     [[ "${headers##*$'\n'}" != 200 ]] ||
+     ! printf '%s\n' "$headers" | tr -d '\r' | grep -Fxi "X-ZhiDeck-Demo-Target: $target" >/dev/null; then
     echo "演示地址归属校验失败：$1" >&2
     return 2
   fi

@@ -17,8 +17,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.responses import Response
 
 from isolation import disable_external_integrations
+from zhideck.api.app_management import set_binding
 from zhideck.api.common import lock_tenant
 from zhideck.approvals import decide, ensure_policies, load_for_update, submit_change
 from zhideck.audit_maintenance import verify_audit_chain
@@ -45,12 +47,15 @@ from zhideck.models import (
     TenantRole,
     User,
 )
+from zhideck.models.app_management import AppMount
+from zhideck.models.app_registry import RegisteredApp
 from zhideck.models.approvals import ApprovalRequest
 from zhideck.models.assistants import Assistant, AssistantVersion
 from zhideck.models.conversations import Conversation, EndUser, Message
 from zhideck.models.dashboard import DailyAssistantActiveUser, DailyAssistantStat
 from zhideck.models.jobs import Job
 from zhideck.models.usage import UsageFact, UsageRecord
+from zhideck.schemas.app_management import ToABindingWrite
 from zhideck.security import hash_password
 from zhideck.worker.events import publish_run_event, stream_run_events
 from zhideck.worker.queue import claim_jobs, enqueue
@@ -180,6 +185,41 @@ class PostgresIntegrationTests(unittest.TestCase):
         finally:
             holder.rollback()
             holder.close()
+
+    def test_concurrent_toa_binding_updates_cannot_overwrite_each_other(self) -> None:
+        with self.session_factory.begin() as db:
+            registered = RegisteredApp(app_key="toa", name="ToA concurrency fixture")
+            db.add(registered)
+            db.flush()
+            app_id = registered.id
+            db.add(AppMount(app_id=app_id, tenant_id=self.tenant_id, enabled=True))
+
+        ready = threading.Barrier(2)
+
+        def bind(institution: str) -> int:
+            with self.session_factory() as db:
+                membership = db.scalar(select(Membership).where(Membership.tenant_id == self.tenant_id))
+                user = db.get(User, membership.user_id)
+                payload = ToABindingWrite(institution_id=institution, service_bearer="pg-fixture-token", row_version=1)
+                ready.wait(timeout=5)
+                try:
+                    return set_binding(payload, Response(), user, membership, None, db).row_version
+                except ApiError as error:
+                    self.assertEqual(error.code, "conflict.stale")
+                    return error.status_code
+
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                statuses = list(pool.map(bind, ("institution-A", "institution-B")))
+            self.assertCountEqual(statuses, [2, 409])
+            with self.session_factory() as db:
+                self.assertEqual(db.scalar(select(AppMount).where(AppMount.app_id == app_id)).row_version, 2)
+                self.assertEqual(len(list(db.scalars(select(AuditEvent).where(
+                    AuditEvent.tenant_id == self.tenant_id, AuditEvent.action == "toa.binding.updated",
+                )))), 1)
+        finally:
+            with self.session_factory.begin() as db:
+                db.execute(delete(RegisteredApp).where(RegisteredApp.id == app_id))
 
     def test_concurrent_invitations_cannot_exceed_seat_limit(self) -> None:
         def invite(index: int) -> int:

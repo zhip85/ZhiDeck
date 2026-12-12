@@ -1,4 +1,6 @@
 {
+  "toa": "ToA application",
+  "appManagement": "Application management",
   "billing": "Billing and usage",
   "workspace": "Workspace",
   "manage": "Manage",

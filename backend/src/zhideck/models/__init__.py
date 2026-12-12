@@ -886,6 +886,7 @@ from zhideck.models import (  # noqa: E402,F401
     workbench_policy,  # noqa: E402, F401
     workbench_release,
 )
+from zhideck.models.app_management import AppMount  # noqa: E402,F401
 from zhideck.models.custom_domains import TenantCustomDomain  # noqa: E402,F401
 from zhideck.models.device_tasks import (  # noqa: E402,F401
     DeviceTask,

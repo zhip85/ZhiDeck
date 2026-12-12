@@ -27,6 +27,7 @@ from zhideck.api_keys import SERVING_STATUSES
 from zhideck.auth import require_csrf
 from zhideck.db import get_db
 from zhideck.models import AuditEvent, User, utc_now
+from zhideck.models.app_management import AppMount
 from zhideck.models.app_registry import AppCredential, RegisteredApp, aware
 from zhideck.schemas.app_registry import (
     AppCallVerifyResponse,
@@ -172,7 +173,7 @@ def offline_app(
     _: None = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> RegisteredApp:
-    """AC-BC02-3 (credential part): taking an app offline revokes every credential that is still standing."""
+    """AC-BC02-3: revoke credentials and remove console access in the same transaction."""
     app = _get_app(db, app_id, lock=True)
     if app.status == 'offline':
         raise ApiError(409, 'app.already_offline', '应用已下线')
@@ -190,6 +191,20 @@ def offline_app(
         db.add(AuditEvent(
             tenant_id=tenant_id, actor_user_id=user.id, action='app_credential.revoked',
             details={'app_id': str(app.id), 'app_key': app.app_key, 'reason': 'app_offline', 'count': str(count)},
+        ))
+    mounts = db.scalars(
+        select(AppMount)
+        .where(AppMount.app_id == app.id, AppMount.enabled.is_(True))
+        .order_by(AppMount.id)
+        .with_for_update()
+    )
+    for mount in mounts:
+        mount.disable()
+        mount.row_version += 1
+        mount.updated_by = user.display_name[:64]
+        db.add(AuditEvent(
+            tenant_id=mount.tenant_id, actor_user_id=user.id, action='app_mount.disabled',
+            details={'app_id': str(app.id), 'app_key': app.app_key, 'reason': 'app_offline'},
         ))
     reason = (payload.reason or '').strip()
     _audit_app(db, user, 'app.offline', app, revoked_credentials=str(len(standing)), **({'reason': reason} if reason else {}))

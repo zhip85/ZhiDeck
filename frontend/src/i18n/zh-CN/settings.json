@@ -1,4 +1,25 @@
 {
+  "toa": {
+    "title": "ToA 应用",
+    "binding": "机构绑定",
+    "bound": "已绑定机构 {{institution}}",
+    "unbound": "未绑定机构",
+    "institution": "机构 ID",
+    "bearer": "服务 Bearer 令牌",
+    "bearerHelp": "输入 ToA 签发的运营令牌。每次保存时都需要输入，保存后不可查看。",
+    "saved": "机构绑定已保存",
+    "saving": "正在保存…",
+    "save": "保存绑定",
+    "loading": "正在读取应用状态…",
+    "reload": "重新读取",
+    "unregistered": "请先在应用注册表中注册标识为 toa 的应用。",
+    "offline": "ToA 应用已下线。",
+    "enabled": "当前企业已启用 ToA 应用。",
+    "disabled": "当前企业未启用 ToA 应用。",
+    "enable": "启用 ToA 应用",
+    "disable": "停用 ToA 应用",
+    "disableConfirm": "停用后，本企业将失去 ToA 入口和指标查询权限，已保存的机构绑定也会清除。"
+  },
   "tabs": {
     "models": "模型与环境",
     "privacy": "数据与隐私",

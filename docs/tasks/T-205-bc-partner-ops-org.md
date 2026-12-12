@@ -124,6 +124,15 @@
 - Findings：无。
 - 记录：核对每轮唯一 Compose 项目、回环端口、常驻端口拒用、失败退出后的项目清理、独立数据卷、凭证不回显及截图内容。实跑成功与失败路径均确认常驻 5173 HTTP 200。
 
+### 第 9 轮
+
+- 阶段：指标闭环演示异构验收（派单 136）
+- 执行者：GitHub Copilot CLI（mai-code-2-flash）只读评审，Codex（GPT-6）实跑复核
+- 日期：2026-12-12
+- 结论：通过，演示交付置为已完成。
+- Findings：无。
+- 记录：评审远端任务分支提交 `251e762`。复跑 `./docs/demo/toa-metrics/smoke.sh`，真实 ToA、ZhiDeck 代理和 Chromium 页面三项结果一致。8 条事件去重为 7 条，使用率 50.0%（1/2），续保和转化为 N/A 且各披露 3 项缺源。截图与 JSON 均已生成。隔离项目 `toa-demo-f12e8e3f66` 已关闭，5 个卷保留，常驻 5173 返回 HTTP 200。用 `TOA_DEMO_WEB_PORT=5173` 验证脚本拒绝占用常驻端口，退出码为 2。Shell 和 Node 语法检查及 `git diff --check` 通过。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。

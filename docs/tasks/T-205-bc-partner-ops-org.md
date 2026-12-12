@@ -186,6 +186,17 @@
 - Findings：无新增。
 - 记录：审阅任务分支 `fe73dd7`。141-01 验证远端拒绝和 HTTP 目标归属逻辑，141-02 验证固定项目、状态绑定、逐卷归属与关闭保卷逻辑。两项均认定已修复，原始 verdict 为 `PASS`。
 
+### 第 15 轮
+
+- 阶段：演示数据包与一键重置复验（派单 147 二跑）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：通过，演示数据包已完成。
+- 记录：
+  1. **141-01 已修复**。真实 Docker CLI 在显式 `default` context 与远端 `DOCKER_HOST` 组合下退出 2。定向测试验证绑定、响应标记和重定向异常时业务客户端未启动。真实隔离环境首次导入及 Chromium 冒烟通过。
+  2. **141-02 已修复**。替代命令测试覆盖改名、复制、过期状态、不同 Docker 实例、外来资源、额外卷及环境变量覆盖。真实栈连续两次重置各用 45 秒、42 秒，均生成新机构并清除预置的 PostgreSQL 表、Valkey 键和上传文件。两套演示各用普通 `down` 收尾，各保留 5 个卷。
+  3. 未发现新问题。常驻 5173 HTTP 200，七个常驻容器的 ID 和启动时间与复验前一致。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。
@@ -205,3 +216,5 @@
 - `demo.sh seed`、`demo.sh reset <演示目录>` 连续两次及 `demo.sh down <演示目录>` 在独立项目 `toa-demo-data-1816a1740a3ad86581cc` 通过。首次导入 35 秒，两次重置 41.31 秒、40.71 秒。旧 ToA 引导凭证失效，ZhiDeck 应用挂载对应本轮新机构。收尾关闭服务并保留 5 个卷，常驻 5173 HTTP 200。
 - `smoke.sh` 在独立项目 `toa-demo-data-ee74aeaf14d41c28ddc2` 通过。Chromium、真实 ToA `23df1ac` 及 ZhiDeck 查询结果一致，使用率 50.0%（1/2），8 条上报去重为 7 条。续保及转化各披露 3 项缺源并显示 N/A。身份激活使用先前的演示适配器。真实 LiteLLM 在隔离栈通过健康检查，指标链路不发起模型调用。遗留为 JA-06 的 08-B 权威快照数值级对账。
 - 隔离 Compose 启动、Ruff 0.14.0、Shell 与 Node 语法、JSON 解析、`git diff --check` 均通过。`./scripts/test-postgres.sh` 的迁移升降级、schema 检查及全量 2,413 项通过。Web 容器内 `npx tsc -b && npm run lint && npm run build` 通过，有 10 条既有 lint 警告及 Vite 包体积警告。
+- 派单 147 二跑在演示入口、Compose、目标标记适配器及隔离回归测试补齐安全边界。迁移与接口新增均为 0。隔离 Compose 启动、18 项定向回归、Ruff 0.14.0、Shell 与 Node 语法及 `git diff --check` 均通过。`./scripts/test-postgres.sh` 在独立项目通过迁移升降级、schema 检查及全量 2,413 项（0 失败、0 跳过），验证项目普通 `down`。隔离 Web 容器的 tsc、lint、build 通过，保留 10 条既有 lint 警告及 Vite 包体积警告。
+- 真实 ToA `23df1ac` 及其 PostgreSQL、ZhiDeck 代理与 Chromium 的三项指标一致。8 条上报去重为 7 条，使用率 50.0%（1/2），续保及转化按预期显示 N/A。隔离 LiteLLM 通过健康检查，指标流程未调用模型。JA-06 的 08-B 权威快照对账继续由 JA-06 跟踪。

@@ -1,21 +1,42 @@
+x-demo-labels: &demo-labels
+  org.zhideck.toa-demo-run: ${TOA_DEMO_RUN_ID:?}
+
 services:
   web:
-    image: ${COMPOSE_PROJECT_NAME}-web
+    image: ${COMPOSE_PROJECT_NAME}-web:${TOA_DEMO_RUN_ID}
+    labels: *demo-labels
+    command: npm run dev -- --host 0.0.0.0 --strictPort --config /tmp/toa-demo-vite.mts --configLoader runner
+    environment:
+      TOA_DEMO_TARGET: ${TOA_DEMO_TARGET:?}
+    volumes:
+      - ${TOA_DEMO_FILES}/vite.demo.mts:/tmp/toa-demo-vite.mts:ro
     ports: !override
       - "127.0.0.1:${TOA_DEMO_WEB_PORT}:5173"
+  uploads-init:
+    labels: *demo-labels
   api:
+    labels: *demo-labels
     healthcheck:
       interval: 2s
     ports: !reset []
+  worker:
+    labels: *demo-labels
   postgres:
+    labels: *demo-labels
     ports: !reset []
   valkey:
+    labels: *demo-labels
     ports: !reset []
   mailpit:
+    labels: *demo-labels
     ports: !reset []
   litellm:
+    labels: *demo-labels
     ports: !reset []
+  litellm-db-init:
+    labels: *demo-labels
   toa-db:
+    labels: *demo-labels
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: toa
@@ -30,6 +51,8 @@ services:
     volumes:
       - toa_data:/var/lib/postgresql/data
   toa:
+    image: ${COMPOSE_PROJECT_NAME}-toa:${TOA_DEMO_RUN_ID}
+    labels: *demo-labels
     build:
       context: ${TOA_DEMO_SOURCE}
       dockerfile: ${TOA_DEMO_FILES}/ToA.Dockerfile
@@ -38,6 +61,7 @@ services:
       TOA_DATABASE_URL: postgresql+psycopg://toa:toa_demo_local@toa-db:5432/toa
       TOA_BOOTSTRAP_KEY: ${TOA_DEMO_BOOTSTRAP_KEY}
       TOA_SESSION_SIGNING_KEY: ${TOA_DEMO_SESSION_KEY}
+      TOA_DEMO_TARGET: ${TOA_DEMO_TARGET:?}
     volumes:
       - ${TOA_DEMO_FILES}/toa_demo.py:/app/toa_demo.py:ro
       - ${TOA_DEMO_FILES}/seed-data.json:/app/seed-data.json:ro
@@ -53,4 +77,28 @@ services:
       retries: 30
 
 volumes:
+  frontend_node_modules:
+    name: ${TOA_DEMO_VOLUME_PREFIX:?}_frontend_node_modules
+    labels: *demo-labels
+  knowledge_uploads:
+    name: ${TOA_DEMO_VOLUME_PREFIX:?}_knowledge_uploads
+    labels: *demo-labels
+  postgres_data:
+    name: ${TOA_DEMO_VOLUME_PREFIX:?}_postgres_data
+    labels: *demo-labels
   toa_data:
+    name: ${TOA_DEMO_VOLUME_PREFIX:?}_toa_data
+    labels: *demo-labels
+  valkey_data:
+    name: ${TOA_DEMO_VOLUME_PREFIX:?}_valkey_data
+    labels: *demo-labels
+  prometheus_data:
+    name: ${TOA_DEMO_VOLUME_PREFIX:?}_prometheus_data
+    labels: *demo-labels
+  grafana_data:
+    name: ${TOA_DEMO_VOLUME_PREFIX:?}_grafana_data
+    labels: *demo-labels
+
+networks:
+  default:
+    labels: *demo-labels

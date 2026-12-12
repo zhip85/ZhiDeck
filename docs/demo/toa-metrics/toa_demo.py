@@ -1,6 +1,7 @@
 """Supply synthetic identity responses only for isolated demo agents."""
 
 import json
+import os
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -31,4 +32,12 @@ class DemoIdentity:
 def create_demo_app():
     app = create_app()
     app.state.identity_provider = DemoIdentity()
+
+    @app.middleware("http")
+    async def identify_demo_target(request, call_next):
+        response = await call_next(request)
+        if request.url.path == "/readyz":
+            response.headers["X-ZhiDeck-Demo-Target"] = os.environ["TOA_DEMO_TARGET"]
+        return response
+
     return app

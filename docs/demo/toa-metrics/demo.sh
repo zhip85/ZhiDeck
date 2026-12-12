@@ -6,6 +6,9 @@ files="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repo="$(cd "$files/../../.." && pwd -P)"
 mode="${1:-}"
 toa_revision=23df1ac04c34fb028c89cbda7e3e073402db1348
+readonly project=zhideck-toa-metrics-demo
+readonly owner_label=org.zhideck.toa-demo-run
+readonly volume_keys=(frontend_node_modules knowledge_uploads postgres_data toa_data valkey_data prometheus_data grafana_data)
 started_at=$SECONDS
 
 usage() {
@@ -23,33 +26,53 @@ for command in docker curl openssl; do
   command -v "$command" >/dev/null || { echo "缺少命令 $command" >&2; exit 1; }
 done
 
-# Use the selected Docker connection, but ignore application environment overrides.
+# Resolve Docker's context/host precedence, then pin all Docker calls to that socket.
 docker_env=("PATH=$PATH" "HOME=$HOME")
-for name in DOCKER_CONFIG DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS DOCKER_TLS_VERIFY DOCKER_CERT_PATH SSH_AUTH_SOCK; do
-  if [[ -n "${!name:-}" ]]; then docker_env+=("$name=${!name}"); fi
-done
-daemon="$(env -i "${docker_env[@]}" docker info --format '{{.ID}}')"
-[[ -n "$daemon" ]] || exit 1
+if [[ -n "${DOCKER_CONFIG:-}" ]]; then docker_env+=("DOCKER_CONFIG=$DOCKER_CONFIG"); fi
+if [[ -n "${DOCKER_CONTEXT:-}" ]]; then
+  context="$DOCKER_CONTEXT"
+elif [[ -z "${DOCKER_HOST:-}" ]]; then
+  context="$(env -i "${docker_env[@]}" docker context show)"
+else
+  context=
+fi
+endpoint="${DOCKER_HOST:-}"
+if [[ -n "$context" ]]; then
+  endpoint="$(env -i "${docker_env[@]}" docker context inspect --format '{{.Endpoints.docker.Host}}' "$context")"
+fi
+if [[ "$endpoint" != unix:///* || ! -S "${endpoint#unix://}" ]]; then
+  echo "演示仅支持本机 Docker Unix socket" >&2
+  exit 2
+fi
+
+docker_local() {
+  env -i "${docker_env[@]}" docker --host "$endpoint" "$@"
+}
+
+daemon="$(docker_local info --format '{{.ID}}')"
+[[ "$daemon" =~ ^[[:alnum:]_.:-]+$ ]] || exit 1
 
 if [[ "$mode" == seed || "$mode" == smoke ]]; then
   web_port="${TOA_DEMO_WEB_PORT:-15173}"
   toa_repo="${2:-$repo/../ToA-Agent-Assistant}"
 else
   output="$(cd "$2" && pwd -P)"
-  project="${output##*/}"
-  if [[ ! "$project" =~ ^toa-demo-data-[0-9a-f]{20}$ || ! -O "$output" || ! -f "$output/state" ]] ||
+  if [[ ! -O "$output" || ! -O "$output/state" || ! -f "$output/state" ]] ||
      [[ -L "$output/state" ]]; then
     echo "请传入本命令生成的演示目录" >&2
     exit 2
   fi
   {
+    IFS= read -r state_path
     IFS= read -r state_repo
     IFS= read -r state_daemon
+    IFS= read -r run_id
     IFS= read -r web_port
     IFS= read -r admin_password
     IFS= read -r platform_password
-  } < "$output/state"
-  if [[ "$state_repo" != "$repo" || "$state_daemon" != "$daemon" ||
+  } < "$output/state" || usage
+  if [[ "$state_path" != "$output" || "$state_repo" != "$repo" || "$state_daemon" != "$daemon" ||
+        ! "$run_id" =~ ^[0-9a-f]{32}$ ||
         ! "$admin_password" =~ ^Demo-[0-9a-f]{32}!$ || ! "$platform_password" =~ ^Demo-[0-9a-f]{32}!$ ]]; then
     echo "演示目录与当前仓库或 Docker 实例不匹配，或状态文件已损坏" >&2
     exit 2
@@ -67,33 +90,87 @@ if [[ "$mode" == seed || "$mode" == smoke ]]; then
     exit 2
   }
   temp_root="${TMPDIR:-/tmp}"
-  project="toa-demo-data-$(openssl rand -hex 10)"
-  output="${temp_root%/}/$project"
+  run_id="$(openssl rand -hex 16)"
+  output="${temp_root%/}/toa-demo-data-$run_id"
   mkdir "$output"
   output="$(cd "$output" && pwd -P)"
   admin_password="Demo-$(openssl rand -hex 16)!"
   platform_password="Demo-$(openssl rand -hex 16)!"
-  printf '%s\n' "$repo" "$daemon" "$web_port" "$admin_password" "$platform_password" > "$output/state"
+  printf '%s\n' "$output" "$repo" "$daemon" "$run_id" "$web_port" "$admin_password" "$platform_password" > "$output/state"
   printf '%s\n' "$admin_password" > "$output/admin-password"
 fi
 
-if ! mkdir "$output/lock"; then
-  echo "演示目录已有命令在执行：$output" >&2
+# The Compose project is shared by all runs on this host.
+lock="/tmp/$project-$daemon.lock"
+if ! mkdir "$lock"; then
+  echo "已有演示命令在执行：$lock" >&2
   exit 2
 fi
 
 project_touched=false
 source="$output/source"
 app="http://127.0.0.1:$web_port"
+volume_prefix="${project}_${run_id}"
 
 compose() {
   env -i "${docker_env[@]}" \
     TOA_DEMO_FILES="$files" TOA_DEMO_SOURCE="$source" TOA_DEMO_WEB_PORT="$web_port" \
+    TOA_DEMO_RUN_ID="$run_id" TOA_DEMO_VOLUME_PREFIX="$volume_prefix" TOA_DEMO_TARGET="$target" \
     TOA_DEMO_BOOTSTRAP_KEY="$bootstrap_key" TOA_DEMO_SESSION_KEY="$session_key" \
     TOA_BASE_URL=http://toa:8080 APP_ORIGIN="$app" AUTH_SECRET="$auth_secret" \
     BOOTSTRAP_ADMIN_PASSWORD="$admin_password" BOOTSTRAP_PLATFORM_ADMIN_PASSWORD="$platform_password" \
-    docker compose --env-file /dev/null --project-directory "$repo" -p "$project" \
+    docker --host "$endpoint" compose --env-file /dev/null --project-directory "$repo" -p "$project" \
       -f "$repo/compose.yaml" -f "$files/compose.yaml" "$@"
+}
+
+reject_resources() {
+  echo "演示项目的容器、网络或数据卷归属校验失败" >&2
+  exit 2
+}
+
+check_resources() {
+  local containers networks volumes resource key labels
+  owned_volumes=()
+  containers="$(docker_local ps -aq --filter "label=com.docker.compose.project=$project")"
+  for resource in $containers; do
+    labels="$(docker_local container inspect --format "{{index .Config.Labels \"$owner_label\"}}" "$resource")"
+    [[ "$labels" == "$run_id" ]] || reject_resources
+  done
+  networks="$(docker_local network ls --format '{{.Name}}')"
+  if [[ $'\n'"$networks"$'\n' == *$'\n'"${project}_default"$'\n'* ]]; then
+    labels="$(docker_local network inspect --format "{{index .Labels \"$owner_label\"}}" "${project}_default")"
+    [[ "$labels" == "$run_id" ]] || reject_resources
+  fi
+  volumes="$(docker_local volume ls --format '{{.Name}}')"
+  for key in "${volume_keys[@]}"; do
+    resource="${volume_prefix}_$key"
+    if [[ $'\n'"$volumes"$'\n' == *$'\n'"$resource"$'\n'* ]]; then
+      labels="$(docker_local volume inspect --format "{{index .Labels \"$owner_label\"}}:{{index .Labels \"com.docker.compose.project\"}}:{{index .Labels \"com.docker.compose.volume\"}}" "$resource")"
+      [[ "$labels" == "$run_id:$project:$key" ]] || reject_resources
+      owned_volumes+=("$resource")
+    fi
+  done
+}
+
+published_port() {
+  local binding
+  binding="$(compose port "$1" "$2")"
+  if [[ "$binding" =~ ^127\.0\.0\.1:([1-9][0-9]{0,4})$ ]] && (( BASH_REMATCH[1] <= 65535 )); then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  else
+    echo "演示服务 $1 未发布预期的本机回环端口" >&2
+    return 2
+  fi
+}
+
+verify_target() {
+  local headers
+  headers="$(curl -q --noproxy '*' --fail --silent --show-error --max-time 5 \
+    --dump-header - --output /dev/null "$1")"
+  if ! printf '%s\n' "$headers" | tr -d '\r' | grep -Fxiq "X-ZhiDeck-Demo-Target: $target"; then
+    echo "演示地址归属校验失败：$1" >&2
+    return 2
+  fi
 }
 
 cleanup() {
@@ -109,7 +186,7 @@ cleanup() {
   resident="$(curl --noproxy '*' --max-time 10 -s -o /dev/null -w '%{http_code}' http://localhost:5173/ || true)"
   echo "常驻 5173 HTTP $resident"
   if [[ "$resident" != 200 ]]; then status=1; fi
-  rmdir "$output/lock"
+  rmdir "$lock"
   exit "$status"
 }
 
@@ -120,6 +197,12 @@ echo "隔离项目 ${project}，演示目录 $output"
 bootstrap_key="$(openssl rand -hex 32)"
 session_key="$(openssl rand -hex 32)"
 auth_secret="$(openssl rand -hex 32)"
+target="$(openssl rand -hex 32)"
+
+check_resources
+if [[ "$mode" == down || "$mode" == reset ]]; then
+  [[ ${#owned_volumes[@]} -gt 0 ]] || reject_resources
+fi
 
 if [[ "$mode" == down ]]; then
   compose down
@@ -137,9 +220,10 @@ if [[ "$mode" == reset ]]; then
   # Resolve cached images before deleting this project's volumes.
   images="$(compose config --images)"
   while IFS= read -r image; do
-    env -i "${docker_env[@]}" docker image inspect "$image" >/dev/null
+    docker_local image inspect "$image" >/dev/null
   done <<< "$images"
-  compose down --volumes --timeout 3
+  compose down --timeout 3
+  docker_local volume rm "${owned_volumes[@]}"
   build_flags=(--no-build --pull never)
 else
   mkdir "$source" "$output/tools"
@@ -153,8 +237,17 @@ fi
 
 project_touched=true
 compose up -d "${build_flags[@]}" --wait --wait-timeout 240
-toa="http://$(compose port toa 8080)"
-TOA_DEMO_BOOTSTRAP_KEY="$bootstrap_key" TOA_DEMO_ADMIN_PASSWORD="$admin_password" \
+[[ "$(published_port web 5173)" == "$web_port" ]] || {
+  echo "演示 Web 端口与预期不匹配" >&2
+  exit 2
+}
+toa_port="$(published_port toa 8080)"
+toa="http://127.0.0.1:$toa_port"
+verify_target "$app/"
+verify_target "$toa/readyz"
+env -i "PATH=$PATH" "HOME=$HOME" "NO_PROXY=127.0.0.1" \
+  "PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-}" \
+  TOA_DEMO_BOOTSTRAP_KEY="$bootstrap_key" TOA_DEMO_ADMIN_PASSWORD="$admin_password" \
   TOA_DEMO_PLATFORM_PASSWORD="$platform_password" \
   node "$files/smoke.cjs" "$mode" "$output" "$app" "$toa"
 if [[ "$mode" != smoke ]]; then

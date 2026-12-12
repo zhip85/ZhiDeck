@@ -1,0 +1,52 @@
+services:
+  web:
+    image: ${COMPOSE_PROJECT_NAME}-web
+    ports: !override
+      - "127.0.0.1:${TOA_DEMO_WEB_PORT}:5173"
+  api:
+    ports: !reset []
+  postgres:
+    ports: !reset []
+  valkey:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+  litellm:
+    ports: !reset []
+  toa-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: toa
+      POSTGRES_USER: toa
+      POSTGRES_PASSWORD: toa_demo_local
+    healthcheck:
+      test: [CMD, pg_isready, -U, toa, -d, toa]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - toa_data:/var/lib/postgresql/data
+  toa:
+    build:
+      context: ${TOA_DEMO_SOURCE}
+      dockerfile: ${TOA_DEMO_FILES}/ToA.Dockerfile
+    environment:
+      TOA_ENV: local
+      TOA_DATABASE_URL: postgresql+psycopg://toa:toa_demo_local@toa-db:5432/toa
+      TOA_BOOTSTRAP_KEY: ${TOA_DEMO_BOOTSTRAP_KEY}
+      TOA_SESSION_SIGNING_KEY: ${TOA_DEMO_SESSION_KEY}
+    volumes:
+      - ${TOA_DEMO_FILES}/toa_demo.py:/app/toa_demo.py:ro
+    ports:
+      - "127.0.0.1::8080"
+    depends_on:
+      toa-db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/readyz', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  toa_data:

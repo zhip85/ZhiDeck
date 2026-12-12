@@ -40,6 +40,10 @@
 
 基于已验收的派单 136，将机构、团队、代理人及保单样例作为入仓数据包，通过真实业务接口一键导入独立演示栈。首次准备完成后，一键清除该演示项目的状态并恢复种子基线，目标 60 秒内可重新打开演示。验证须覆盖重复重置、演示期间写入的清除、原冒烟链路及常驻 5173 HTTP 200。
 
+### 对外演示讲稿与截图包
+
+复用已验收的演示数据包，在隔离栈运行指标链路，截取 BC-03 三卡总览与缺源披露视图。交付 10 分钟对外讲稿，按场景、机制、三项指标、披露口径展开。讲稿与截图入仓 docs/demo。关闭隔离栈时保留卷，并复核常驻 Web 5173 返回 HTTP 200。
+
 ## 不在范围
 
 范围以 PLAN 对应期次和第一节 PRD 口径为界。TA-FE / TA-BE 由 合作应用 仓交付。
@@ -197,6 +201,23 @@
   2. **141-02 已修复**。替代命令测试覆盖改名、复制、过期状态、不同 Docker 实例、外来资源、额外卷及环境变量覆盖。真实栈连续两次重置各用 45 秒、42 秒，均生成新机构并清除预置的 PostgreSQL 表、Valkey 键和上传文件。两套演示各用普通 `down` 收尾，各保留 5 个卷。
   3. 未发现新问题。常驻 5173 HTTP 200，七个常驻容器的 ID 和启动时间与复验前一致。
 
+### 第 16 轮
+
+- 阶段：对外演示讲稿与截图包开发
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：通过，对外演示讲稿与截图包进入待验收。
+- 记录：复用演示数据包完成独立实跑，2026-10 的使用率为 50.0%（1/2）。续保与转化均为 N/A，各披露三项缺失来源。已交付 10 分钟讲稿、BC-03 三卡总览截图和缺源披露特写。验证及收尾见下方完成记录。
+
+### 第 17 轮
+
+- 阶段：对外演示讲稿与截图包 Code Review（自审）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：通过，维持对外演示讲稿与截图包待验收。
+- Findings：无。
+- 记录：逐项比对讲稿、两张截图和本轮 08-D 响应。讲稿区分缺源、零分母和有效零值，并将续保差值解释为观察性比较。两张截图均与本轮 Chromium 原图裁切的像素一致，逐图检查未包含账号、机构 ID 或令牌输入区。讲稿与入口文档相对链接通过，四段连续覆盖 10 分钟。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。
@@ -218,3 +239,11 @@
 - 隔离 Compose 启动、Ruff 0.14.0、Shell 与 Node 语法、JSON 解析、`git diff --check` 均通过。`./scripts/test-postgres.sh` 的迁移升降级、schema 检查及全量 2,413 项通过。Web 容器内 `npx tsc -b && npm run lint && npm run build` 通过，有 10 条既有 lint 警告及 Vite 包体积警告。
 - 派单 147 二跑在演示入口、Compose、目标标记适配器及隔离回归测试补齐安全边界。迁移与接口新增均为 0。隔离 Compose 启动、18 项定向回归、Ruff 0.14.0、Shell 与 Node 语法及 `git diff --check` 均通过。`./scripts/test-postgres.sh` 在独立项目通过迁移升降级、schema 检查及全量 2,413 项（0 失败、0 跳过），验证项目普通 `down`。隔离 Web 容器的 tsc、lint、build 通过，保留 10 条既有 lint 警告及 Vite 包体积警告。
 - 真实 ToA `23df1ac` 及其 PostgreSQL、ZhiDeck 代理与 Chromium 的三项指标一致。8 条上报去重为 7 条，使用率 50.0%（1/2），续保及转化按预期显示 N/A。隔离 LiteLLM 通过健康检查，指标流程未调用模型。JA-06 的 08-B 权威快照对账继续由 JA-06 跟踪。
+
+## 对外演示讲稿与截图包完成记录
+
+- 交付：[10 分钟讲稿](../demo/toa-metrics/presenter-script.md)、[BC-03 三卡总览](../demo/toa-metrics/screenshots/bc03-overview.png)、[BC-03 缺源披露特写](../demo/toa-metrics/screenshots/bc03-disclosure.png)。在[演示入口](../demo/toa-metrics/README.md)增加材料索引。新增迁移和接口均为 0。
+- 实跑：`./docs/demo/toa-metrics/smoke.sh /Users/dev/AI/ToA-Agent-Assistant` 通过。真实 ToA `23df1ac`、ZhiDeck 代理及 Chromium 查询结果一致。导入 1 个机构、1 个团队、2 位代理人和 7 张合成保单。8 条查保单上报去重后为 7 条，使用率 50.0%（1/2）。续保与转化为 N/A，各列出三项缺失来源。两位合成代理人的激活沿用演示身份适配器。隔离 LiteLLM 健康检查通过，本次指标链路无模型调用。
+- 演示收尾：`zhideck-toa-metrics-demo` 普通 `docker compose down` 已完成，5 个本轮数据卷均保留。常驻 Web 5173 返回 HTTP 200，7 个常驻容器 ID 前后一致。
+- 完成检查：验证项目 `t205-demo-kit-check` 的 `docker compose up -d --wait` 通过。`./scripts/test-postgres.sh` 升迁、schema 检查、降至 base 与再次升迁通过，全量 2,413 项通过，0 失败，0 跳过。Ruff 0.14.0 `check .`、`docker compose exec -T web sh -c "npx tsc -b && npm run lint && npm run build"`、`python3 docs/demo/toa-metrics/test_demo.py`（18 项）及 `git diff --check` 均通过。Web 有 10 条既有 lint 警告和 Vite 包体积警告。验证项目普通 `down`，保留数据卷，随后复核常驻 5173 HTTP 200。
+- 遗留：续保与转化的数值级对账继续由 JA-06 跟踪，待 08-B 权威快照接入。

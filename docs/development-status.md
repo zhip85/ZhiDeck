@@ -16,6 +16,8 @@
 
 - 派单 147 二跑通过，演示数据包与重置已完成。Docker 连接固定为本机 Unix socket，导入前验证两个回环 HTTP 目标属于本轮环境。Compose 项目名固定，重置只删除白名单内且归属匹配的卷。Copilot CLI（mai-code-2-flash）复验 `PASS`，18 项隔离回归、PostgreSQL 迁移与全量 2,413 项、前端检查和 Chromium 冒烟通过。两次真实重置分别 45 秒和 42 秒，普通 `down` 保留卷，常驻 5173 HTTP 200。见 [T-205 第 15 轮记录](./tasks/T-205-bc-partner-ops-org.md#第-15-轮)。
 
+- 对外演示讲稿与截图包待验收。用合成数据复跑真实服务与 Chromium，使用率 50.0%（1/2），续保和转化各以 N/A 显示并披露三项缺源。交付 [10 分钟讲稿与两张截图](./demo/toa-metrics/README.md#对外演示材料)。演示栈已关闭并保留 5 个卷，常驻 5173 HTTP 200。PostgreSQL 迁移和全量 2,413 项、Ruff、Web tsc／lint／build 及 18 项演示隔离测试通过。见 [T-205 完成记录](./tasks/T-205-bc-partner-ops-org.md#对外演示讲稿与截图包完成记录)。
+
 ### T-204/BC-02-C ToA 控制台挂载与机构映射（2026-12-12，待验收）
 
 - 管理层级 L1 按租户启停已注册的 `toa` 应用。管理层级 L2 使用 `toa:view` 和 `toa:edit` 查看入口和写入绑定。机构 Bearer 采用租户 KMS 信封加密，下线事务同时清除模块绑定。L1 审计保留挂载元数据，机构绑定仅写入 L2 租户审计。

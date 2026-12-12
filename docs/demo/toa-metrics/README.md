@@ -1,5 +1,13 @@
 # ToA 指标闭环演示
 
+## 对外演示材料
+
+- [10 分钟讲稿](./presenter-script.md)
+- [BC-03 指标三卡总览](./screenshots/bc03-overview.png)
+- [BC-03 缺源披露特写](./screenshots/bc03-disclosure.png)
+
+两张图均裁切自同一次 Chromium 实跑截图。缺源披露显示在 BC-03 总览的续保与转化卡内。
+
 ## 导入与重置
 
 在 ZhiDeck 仓库根目录运行。首次导入会构建镜像、加载样例，并保留运行中的隔离栈。请提前完成这一步。

@@ -1,5 +1,38 @@
 {
   "toa": {
+    "metrics": {
+      "title": "Metrics overview",
+      "month": "Reporting month",
+      "query": "Load metrics",
+      "period": "Showing {{month}} ({{timezone}})",
+      "loading": "Loading ToA metrics…",
+      "unbound": "Bind a ToA institution to view its metrics.",
+      "usage": "Agent assistant usage rate",
+      "renewal-difference": "Renewal rate difference",
+      "upsell-conversion": "Coverage add-on and upgrade conversion rate",
+      "na": "N/A",
+      "counts": "{{numerator}} of {{denominator}}",
+      "zeroDenominator": "No eligible records (denominator: 0).",
+      "emptyRenewalGroup": "At least one comparison group has no eligible policies.",
+      "percentagePoints": "{{value}} pp",
+      "observational": "Observational comparison of assistant users and non-users.",
+      "renewalRates": "Users {{used}} · Non-users {{unused}}",
+      "unknownRate": "Unknown renewal outcome: {{value}}",
+      "missingExpiryRate": "Missing expiry date: {{value}}",
+      "unmatchedRate": "Unmatched: {{value}}",
+      "incomplete": "Incomplete data",
+      "unreliable": "Unreliable result",
+      "sourceUnavailable": "Required data sources are unavailable.",
+      "failed": "Could not load this metric. Use Load metrics to retry.",
+      "denied": "Your workspace or ToA authorization no longer grants access to this metric.",
+      "sources": {
+        "policy_ledger_at_expiry": "Policy ledger at expiry",
+        "policy_ownership_snapshot": "Policy ownership snapshot",
+        "renewal_outcomes": "Renewal outcomes",
+        "attributable_touches": "Attributable outreach",
+        "confirmed_upsell_outcomes": "Confirmed add-on and upgrade outcomes"
+      }
+    },
     "title": "ToA application",
     "binding": "Institution binding",
     "bound": "Bound to institution {{institution}}",

@@ -78,3 +78,69 @@
     display: none;
   }
 }
+
+.toa-metrics-overview {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.toa-metrics-overview h2,
+.toa-metrics-overview > p {
+  margin: 0;
+}
+
+.toa-metrics-overview h2,
+.toa-metric-card h3 {
+  color: var(--ink);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.toa-metrics-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.toa-metrics-filter input,
+.toa-metrics-filter .secondary-button {
+  border-color: var(--muted);
+  max-width: 100%;
+}
+
+.toa-metrics-period {
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+}
+
+.toa-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 12px;
+}
+
+.toa-metric-card {
+  align-content: start;
+}
+
+.toa-metric-card h3,
+.toa-metric-card ul {
+  margin: 0;
+}
+
+.toa-metric-card ul {
+  padding-inline-start: 20px;
+}
+
+.toa-metric-value {
+  color: var(--ink);
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-semibold);
+}
+
+.toa-metrics-filter :is(input, button):focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}

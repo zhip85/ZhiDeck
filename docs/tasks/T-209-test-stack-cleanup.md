@@ -62,3 +62,14 @@
 - F-01（已修复）：`docs/demo/toa-metrics/demo.sh` 和 `compose.yaml` 为冒烟分配独立 Compose 项目，并仅移除本轮四个构建标签。新交互演示也使用本轮镜像标签，已有七行状态文件继续使用原有 API/Worker 镜像。回归用例覆盖关闭后冒烟再重置旧、新格式的演示。
 - F-02（已修复）：`scripts/test-stack-lib.sh` 统一确认本机 Docker 数据根目录并执行 `df`。`scripts/check_prod_compose.sh`、T-184 `run-gate.sh` 和 ToA 启动入口均在 Compose 前检查。Docker Desktop、远程引擎、不可测或低水位的数据目录拒启。ToA `down` 可在低水位下执行。
 - 完成记录：更新运维和 ToA 手册。生命周期 12 项、ToA 26 项、Shell 语法、三个 Compose 配置和 `git diff --check` 均通过。实际可用约 11.4 GiB，三个入口均返回 1 并提示至少 15 GiB，Compose 只列出常驻项目，5173 HTTP 200。本轮按磁盘限制未启动真实隔离栈，启动后清理由替身回归覆盖。无接口、迁移、第三方引擎变更，本轮未重跑首轮的 PostgreSQL 全量和网关联验。
+
+### 第 5 轮
+
+- 阶段：异构复验
+- 执行者：Codex / GPT-6，GitHub Copilot CLI / mai-code-2-flash
+- 日期：2026-12-12
+- 结论：通过（`VERDICT: PASS`），转已完成。
+- F-01（复验已修复）：一次性 Compose 项目与四个构建标签均按运行隔离。七行旧状态及八行新状态均可在冒烟收尾后重置。
+- F-02（复验已修复）：三个入口均拒绝数据目录不可确认的 Docker 环境及低水位，ToA `down` 保持可用。
+- 新 Findings：无。
+- 记录：复验对象为任务分支已推送提交 `c0eab6e94ac685ddc658c9837d788640192344d6`。Copilot CLI 审查返修 diff 和回归记录。本轮可用空间低于 15 GiB，未启动真实隔离栈。

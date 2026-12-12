@@ -83,7 +83,7 @@ Code Review / 验收 findings 格式：
 
 | ID | 任务 | 状态 | 负责人 |
 |---|---|---|---|
-| [T-209](./T-209-test-stack-cleanup.md) | 测试栈残留防复发 | 待复验 | Codex / GPT-6 |
+| [T-209](./T-209-test-stack-cleanup.md) | 测试栈残留防复发 | 已完成 | Codex / GPT-6 |
 
 ## ZhiDeck 改名
 

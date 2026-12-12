@@ -49,3 +49,50 @@
 - 结论：通过。高危 0 项，转已完成。
 - Findings：无。
 - 记录：在 `8de42e3` 静态核查第一批改名范围、Webhook 四组新旧头字段等值及签名兼容、Widget 新旧脚本两种加载顺序、Grafana Dashboard 和数据源原 UID、CI / Compose / Helm 镜像命名和既有 Helm release 的升级配置。GHCR 默认标签的实际拉取、桌面签名和打包安装、真实移动浏览器行为本轮未验证。未运行写状态的测试或连接第三方引擎。
+
+## 异构验收 115 的 GHCR 跟进
+
+三份 Helm 默认镜像均使用 `ghcr.io/zhip85/zhideck-{api,worker,web}:0.1.0`。以合入验收记录的远端 `main`（`c7f36da`）为基线。三个 manifest 查询均返回 `denied`，匿名 GHCR token 请求均返回 403。仓库仅有 CI，成功运行 48816888420 的供应链作业构建并扫描本地镜像，没有 GHCR 登录或推送步骤。Actions 的默认 token 权限为 read。GitHub GraphQL 的旧 DOCKER 包查询返回 0，此接口已弃用。当前 GHCR 包列表查询因 CLI 凭据缺少 `read:packages` 返回 403，按包名查询均返回 404。现有证据确认了仓库发布路径缺失，三个包是否已由其他途径创建、是否含 `0.1.0`、可见性和关联仍待包管理员确认。[CI 运行记录](https://github.com/zhip85/ZhiDeck/actions/runs/48816888420)
+
+新增独立的 `Publish Helm images` workflow。合入后只能从本仓库的 `main` 手动运行，发布作业用 `GITHUB_TOKEN` 和作业级 `packages: write`。镜像地址和标签取自 chart，API 和 Worker 共用一次后端构建，Web 使用生产 Dockerfile。OCI 标签记录来源仓库与提交；推送后检查三个 manifest。部署文档补充了发布入口及私有包的 `global.imagePullSecrets` 配置。无迁移、应用接口和第三方引擎接入变更。
+
+### 待 Leo 操作
+
+1. 打开 [zhip85 的 Packages](https://github.com/zhip85?tab=packages)，分别查找 `zhideck-api`、`zhideck-worker` 和 `zhideck-web`，查看包可见性、来源仓库和版本列表中的 `0.1.0`。对已有包，若来源仓库为空，在包详情的版本下方用 **Connect repository** 选择 `zhip85/ZhiDeck`。若来源已指向其他仓库，先确认归属再调整。若本仓库尚无发布权限，在 **Package settings → Manage Actions access → Add repository** 选择 `zhip85/ZhiDeck` 并给 **Write** 权限。[关联仓库](https://docs.github.com/en/packages/learn-github-packages/connecting-a-repository-to-a-package) · [包权限](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+2. 任务分支审查并合入后，在目标提交 CI 通过时进入 **Actions → Publish Helm images → Run workflow → main**。缺少的包会在成功推送时创建，首次发布默认为私有。已有 `0.1.0` 时先核对来源和 digest，再决定是否复用该标签。[GHCR 发布与可见性](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+3. 仅在确认镜像获准对外发布，并且部署需要匿名拉取时，在每个包的 **Package settings → Danger Zone → Change visibility** 选择 **Public**，输入包名确认。公开后无法切回私有。私有包若已独立管理权限，可在 **Package settings → Manage access → Invite teams or people** 给部署凭据对应的账号 **Read** 权限。私有部署通过目标命名空间的 registry pull Secret 和 Helm `global.imagePullSecrets` 使用该凭据。按最终访问方式复验三个 `0.1.0` manifest。[可见性设置](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-your-personal-account)
+
+### 第 4 轮
+
+- 阶段：115 GHCR 跟进开发
+- 执行者：Codex / GPT-6
+- 日期：2026-12-12
+- 结论：仓库改动及本地完成检查通过，转待验收。GHCR 首次发布和实际拉取待复验。
+- 记录：发布 workflow 和部署说明已推送到 `task/ghcr-default-images`。三个目标包的当前可见性和关联状态待 Leo 核对，GitHub 包设置没有改动。
+
+### 第 5 轮
+
+- 阶段：Code Review（自审）
+- 执行者：Codex / GPT-6
+- 日期：2026-12-12
+- 结论：通过，维持待验收。
+- Findings：无。
+- 记录：复核发布作业只可从本仓库 `main` 手动触发、仅发布作业申请 packages 写权限、三份推送引用与 chart 渲染匹配，以及私有拉取配置覆盖 API、Worker、Web 和迁移 Job。首次发布依赖任务分支合入和现有包授权。
+
+### GHCR 完成记录
+
+- 改动文件为 `.github/workflows/publish-images.yml`、`docs/ops/deploy.md`、本任务规格、任务看板和开发进度。无数据库迁移或应用接口变更。隔离 Compose 启动了本地 LiteLLM，未调用真实第三方引擎或模型供应商。
+- `actionlint .github/workflows/publish-images.yml`、`helm lint deploy/helm/zhideck` 和 `git diff --check` 通过。执行 workflow 的镜像读取步骤，输出精确匹配 `helm template` 的三份唯一镜像引用，非预期命名空间被拒绝。带 `global.imagePullSecrets` 渲染时，三个 Deployment 和迁移 Job 均引用指定 Secret。
+- 隔离 `docker compose up -d` 通过，Ruff 0.14.0 `check .` 通过。 `./scripts/test-postgres.sh` 通过完整迁移升降级、schema 检查及 2,386 项测试。Web 容器中的 `npx tsc -b && npm run lint && npm run build` 通过，保留 lint 及 Vite 警告。隔离 Compose 已停止，保留其卷。
+- 遗留为 GHCR 包可见性和关联的仓库端复核、新 workflow 的首次镜像推送，以及以实际部署身份拉取三个默认标签。
+
+### 第 6 轮
+
+- 阶段：121 异构验收
+- 执行者：GitHub Copilot CLI / mai-code-2-flash（独立评审），Codex / GPT-6（复核）
+- 日期：2026-12-12
+- 结论：通过，高危 0 项。代码验收完成，GHCR 首次发布与实际拉取待复验。
+- Findings：
+  - 121-01（低），`deploy/helm/zhideck/values.yaml`、`.github/workflows/publish-images.yml`。重复发布不同提交可覆盖同一标签。既有 Helm 部署重新拉取时可能取得新 digest。部署文档要求新版本先更新 chart 标签。
+  - 121-02（低），`.github/workflows/publish-images.yml`。构建与推送共用 runner，若构建能篡改宿主发布环境，会影响后续推送。当前凭据只在推送步骤注入，checkout 关闭凭据持久化。
+- 记录：以远端任务分支 `3f3c878` 为验收依据。静态复核仅允许仓库 `zhip85/ZhiDeck` 的 `main` 手动运行发布作业，作业权限为 `contents: read`、`packages: write`。镜像读取脚本在本地输出与 Helm 默认值一致的三份 `0.1.0` 引用，并拒绝错误命名空间和含换行的标签。复核三个 Deployment 和迁移 Job 的镜像引用、生产 Dockerfile 入口、推送后的 manifest 检查；`git diff --check` 通过。本轮未执行发布。待 Leo 确认包授权并手动发布，随后用部署身份复验拉取。

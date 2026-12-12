@@ -13,6 +13,8 @@
 
 - Web / Workbench 包、Tauri identity、镜像、Helm、指标和日志已更名。Webhook 四个旧请求头及 Widget 的旧全局名和选择器作为弃用别名兼容。Grafana 原 UID 在已有数据卷验证可继续访问。
 - PostgreSQL 迁移四项和后端全量 2,381 项通过。Web / Workbench 构建、Rust 29 项、网关 21 项、Open API / H5 42 项、Widget 9 项通过。隔离环境收尾后常驻 5173 返回 HTTP 200。GHCR 默认标签的拉取权限待确认。参见 [任务完成记录](./tasks/B-rest-1-zhideck-identifiers.md#完成记录)。
+- 2026-12-12 跟进验收 115。仓库原有 CI 未推送生产镜像，已在 `task/ghcr-default-images` 增加从 Helm values 读取 API、Worker、Web 默认引用的手动发布 workflow。actionlint、Helm 渲染比对、Ruff、PostgreSQL 迁移及 2,386 项全量测试、Web 类型检查和构建通过。待 Leo 核对包关联及可见性，合入后执行首次发布并复验实际拉取。参见 [GHCR 跟进记录](./tasks/B-rest-1-zhideck-identifiers.md#异构验收-115-的-ghcr-跟进)。
+- 2026-12-12 异构验收 121 通过。Copilot CLI（mai-code-2-flash）评审 `3f3c878`，高危 0 项。静态校验确认发布仅可从 `zhip85/ZhiDeck` 的 `main` 手动运行，三份默认镜像与 Helm 引用一致。本轮未运行发布，待 Leo 操作及部署身份拉取复验。
 
 ### B-1 ZhiDeck Python 包改名（2026-12-10，收尾验证待验收）
 

@@ -1,0 +1,146 @@
+.toa-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toa-panel > button,
+.toa-form > button {
+  justify-self: start;
+}
+
+.toa-panel p {
+  margin: 0;
+}
+
+.toa-form {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 480px);
+  min-width: 0;
+}
+
+.toa-form label {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.toa-form small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.toa-form label:not(:first-child) {
+  margin-top: 4px;
+}
+
+.toa-form input {
+  min-width: 0;
+  width: 100%;
+}
+
+.toa-form input,
+.toa-panel .secondary-button {
+  border-color: var(--muted);
+}
+
+.toa-form input:focus,
+.toa-panel .secondary-button:hover:not(:disabled) {
+  border-color: var(--forest);
+}
+
+@media (min-width: 761px) and (max-width: 1050px) {
+  .toa-console .breadcrumbs {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .toa-console .breadcrumbs > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .toa-console .topbar-actions {
+    gap: 8px;
+  }
+
+  .toa-console .search-button {
+    width: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .toa-console .search-button > span,
+  .toa-console .search-button kbd {
+    display: none;
+  }
+}
+
+.toa-metrics-overview {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.toa-metrics-overview h2,
+.toa-metrics-overview > p {
+  margin: 0;
+}
+
+.toa-metrics-overview h2,
+.toa-metric-card h3 {
+  color: var(--ink);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.toa-metrics-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.toa-metrics-filter input,
+.toa-metrics-filter .secondary-button {
+  border-color: var(--muted);
+  max-width: 100%;
+}
+
+.toa-metrics-period {
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+}
+
+.toa-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 12px;
+}
+
+.toa-metric-card {
+  align-content: start;
+}
+
+.toa-metric-card h3,
+.toa-metric-card ul {
+  margin: 0;
+}
+
+.toa-metric-card ul {
+  padding-inline-start: 20px;
+}
+
+.toa-metric-value {
+  color: var(--ink);
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-semibold);
+}
+
+.toa-metrics-filter :is(input, button):focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}

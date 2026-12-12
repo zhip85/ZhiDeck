@@ -56,6 +56,8 @@ import { ForgotPasswordPage, ResetPasswordPage } from './pages/auth/PasswordRese
 import { NoTenantAccessPage } from './pages/auth/NoTenantAccessPage'
 import { Dashboard } from './pages/dashboard/Dashboard'
 import { AssistantPerformanceReport } from './pages/dashboard/AssistantPerformanceReport'
+import { ToAApplicationPage } from './pages/app-management/ToAApplicationPage'
+import { useToABinding } from './pages/app-management/toaBinding'
 import { WorkbenchPage } from './pages/workbench/WorkbenchPage'
 import { MembersPage } from './pages/members/MembersPage'
 import { PlatformConsole } from './pages/platform/PlatformConsole'
@@ -98,12 +100,13 @@ const navigation = [
   { labelKey: 'capabilities', to: '/capabilities', icon: Boxes, permission: 'capabilities:view', group: 'build' },
   { labelKey: 'aiPortal', to: '/ai-portal', icon: Globe2, permission: 'portal:view', group: 'run' },
   { labelKey: 'channels', to: '/channels', icon: Radio, permission: 'channels:view', group: 'run' },
+  { labelKey: 'toa', to: '/app-management/toa', icon: Hexagon, permission: 'toa:view', group: 'run' },
   { labelKey: 'approvals', to: '/approvals', icon: ClipboardCheck, permission: 'approvals:view', group: 'run' },
 ]
 
 // Navigation entries with their own page; every other entry still shows the placeholder (listing them here is what
 // keeps a placeholder route from shadowing the real one at the same path).
-const REAL_PAGES = new Set(['/billing', '/assistants', '/capabilities', '/ai-portal', '/approvals', '/channels', '/knowledge'])
+const REAL_PAGES = new Set(['/billing', '/assistants', '/capabilities', '/ai-portal', '/approvals', '/channels', '/knowledge', '/app-management/toa'])
 
 function App() {
   const { t } = useTranslation(['nav', 'common', 'settings', 'notifications', 'channels'])
@@ -161,8 +164,11 @@ function App() {
     'approvals:view',
     'audit:view',
   ].some(hasPermission)
+  const inAppManagement = location.pathname === '/app-management/toa'
+  const toa = useToABinding(hasPermission('toa:view') && !user?.is_platform_admin ? activeTenant?.id : undefined, inAppManagement)
   const visibleNavigation = navigation.filter((item) =>
     (hasPermission(item.permission) || (item.to === '/approvals' && approvalsInvolved))
+    && (item.to !== '/app-management/toa' || toa.state.status === 'ready')
     && (item.to !== '/billing' || user?.deployment?.billing !== false),
   )
   const returnPage = visibleNavigation[0]
@@ -418,7 +424,7 @@ function App() {
   }
 
   return (
-    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}${inAppManagement ? ' toa-console' : ''}`}>
       <aside className="sidebar">
         <Link className="brand" to="/" aria-label={t('nav:brandHome')}>
           <span className="brand-mark">
@@ -597,6 +603,17 @@ function App() {
             <Route path="/capabilities/chatflow/:connectionId" element={hasPermission('capabilities:view') && activeTenant ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/capabilities/workflow/new" element={hasPermission('capabilities:edit') && activeTenant && activeTenant.access_mode === 'full' ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/capabilities/workflow/:connectionId" element={hasPermission('capabilities:view') && activeTenant ? <FlowConnectionFormPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/app-management" element={<Navigate to="/app-management/toa" replace />} />
+            <Route path="/app-management/toa" element={
+              toa.state.status === 'unavailable' ? deniedPage :
+              toa.state.status === 'loading' ? <p role="status">{t('settings:toa.loading')}</p> :
+              toa.state.status === 'error' ? <section className="panel">
+                <p className="form-error" role="alert">{toa.state.message}</p>
+                <button className="secondary-button" type="button" onClick={toa.retry}>{t('settings:toa.reload')}</button>
+              </section> :
+              activeTenant && <ToAApplicationPage key={activeTenant.id} tenantId={activeTenant.id} binding={toa.state.binding}
+                editable={hasPermission('toa:edit') && activeTenant.access_mode === 'full'} onSaved={toa.saved} />
+            } />
             <Route path="/ai-portal" element={hasPermission('portal:view') && activeTenant ? <PortalAdminPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/knowledge" element={hasPermission('knowledge:view') && activeTenant ? <KnowledgeListPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/knowledge/new" element={hasPermission('knowledge:edit') && activeTenant && activeTenant.access_mode === 'full' ? <KnowledgeCreatePage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />

@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     session_max_minutes: int = 720
     session_idle_minutes: int = 120
     # Third-party engines are integrated over their HTTP APIs; empty URL = not configured.
+    toa_base_url: str = ""
     litellm_base_url: str = ""
     litellm_master_key: str = ""
     # Which engine new knowledge bases use: "dify" (the default) or "ragflow" (optional, unverified); each knowledge base remembers its own.

@@ -85,7 +85,9 @@ The chart at `deploy/helm/zhideck/` contains the API, Worker, Web, migration Job
 
 The commands below use `zhideck` for a new release. For an upgrade, keep the existing release name and namespace. If a release used the previous chart name to derive resource names or selectors, set `nameOverride=beework` to retain them. Carry forward the existing `fullnameOverride`, if set, along with `secrets.existingSecret`, `ingress.tls`, and `config.vaultTransitKey` so the release continues to use its current credentials, certificate, and encryption key.
 
-The default image repositories are `ghcr.io/zhip85/zhideck-api`, `ghcr.io/zhip85/zhideck-worker`, and `ghcr.io/zhip85/zhideck-web`. Publish the deployment tags before installing, or set the `images.*.repository` and `images.*.tag` values to images already available to the cluster.
+The default image repositories are `ghcr.io/zhip85/zhideck-api`, `ghcr.io/zhip85/zhideck-worker`, and `ghcr.io/zhip85/zhideck-web`, all initially tagged `0.1.0`. After CI passes on the commit to deploy, maintainers can run **Actions → Publish Helm images → Run workflow → main**. The workflow uses the repositories and tags from the chart on that commit, publishes Linux amd64 production images, and verifies the three registry manifests. Update the chart tags before publishing a new version so that existing deployments can continue to use their original tags.
+
+For private GHCR packages, create a registry pull Secret in the release namespace with a credential that can read all three packages. For example, pass `--set 'global.imagePullSecrets[0].name=ghcr-pull'` if the Secret is named `ghcr-pull`. If you deploy from another registry, set the `images.*.repository` and `images.*.tag` values to images available to the cluster.
 
 ```bash
 helm lint deploy/helm/zhideck --set secrets.existingSecret=zhideck-secrets

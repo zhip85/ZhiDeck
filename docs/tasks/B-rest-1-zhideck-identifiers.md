@@ -49,3 +49,15 @@
 - 结论：通过。高危 0 项，转已完成。
 - Findings：无。
 - 记录：在 `8de42e3` 静态核查第一批改名范围、Webhook 四组新旧头字段等值及签名兼容、Widget 新旧脚本两种加载顺序、Grafana Dashboard 和数据源原 UID、CI / Compose / Helm 镜像命名和既有 Helm release 的升级配置。GHCR 默认标签的实际拉取、桌面签名和打包安装、真实移动浏览器行为本轮未验证。未运行写状态的测试或连接第三方引擎。
+
+## 异构验收 115 的 GHCR 跟进
+
+三份 Helm 默认镜像均使用 `ghcr.io/zhip85/zhideck-{api,worker,web}:0.1.0`。以合入验收记录的远端 `main`（`c7f36da`）为基线。三个 manifest 查询均返回 `denied`，匿名 GHCR token 请求均返回 403。仓库仅有 CI，成功运行 48816888420 的供应链作业构建并扫描本地镜像，没有 GHCR 登录或推送步骤。Actions 的默认 token 权限为 read。仓库 Packages 查询返回 0，用户命名空间的包列表查询因当前凭据缺少 `read:packages` 返回 403，按包名查询均返回 404。现有证据确认了仓库发布路径缺失，三个包是否已由其他途径创建、是否含 `0.1.0`、可见性和关联仍待包管理员确认。[CI 运行记录](https://github.com/zhip85/ZhiDeck/actions/runs/48816888420)
+
+新增独立的 `Publish Helm images` workflow。合入后只能从本仓库的 `main` 手动运行，发布作业用 `GITHUB_TOKEN` 和作业级 `packages: write`。镜像地址和标签取自 chart，API 和 Worker 共用一次后端构建，Web 使用生产 Dockerfile。OCI 标签记录来源仓库与提交；推送后检查三个 manifest。部署文档补充了发布入口及私有包的 `global.imagePullSecrets` 配置。无迁移、应用接口和第三方引擎接入变更。
+
+### 待 Leo 操作
+
+1. 打开 [zhip85 的 Packages](https://github.com/zhip85?tab=packages)，分别查找 `zhideck-api`、`zhideck-worker` 和 `zhideck-web`，查看包可见性、来源仓库和版本列表中的 `0.1.0`。对已有包，若来源仓库为空，在包详情的版本下方用 **Connect repository** 选择 `zhip85/ZhiDeck`。若来源已指向其他仓库，先确认归属再调整。若本仓库尚无发布权限，在 **Package settings → Manage Actions access → Add repository** 选择 `zhip85/ZhiDeck` 并给 **Write** 权限。[关联仓库](https://docs.github.com/en/packages/learn-github-packages/connecting-a-repository-to-a-package) · [包权限](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+2. 任务分支审查并合入后，在目标提交 CI 通过时进入 **Actions → Publish Helm images → Run workflow → main**。缺少的包会在成功推送时创建，首次发布默认为私有。已有 `0.1.0` 时先核对来源和 digest，再决定是否复用该标签。[GHCR 发布与可见性](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+3. 仅在确认镜像获准对外发布，并且部署需要匿名拉取时，在每个包的 **Package settings → Danger Zone → Change visibility** 选择 **Public**，输入包名确认。公开后无法切回私有。私有部署由目标命名空间的 registry pull Secret 和 Helm `global.imagePullSecrets` 提供读取权限。按最终访问方式复验三个 `0.1.0` manifest。[可见性设置](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-your-personal-account)

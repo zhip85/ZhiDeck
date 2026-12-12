@@ -1,0 +1,63 @@
+name: Publish Helm images
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: publish-helm-images
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'zhip85/ZhiDeck'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read default images from Helm values
+        run: |
+          ruby -ryaml <<'RUBY' >> "$GITHUB_ENV"
+          images = YAML.safe_load(File.read('deploy/helm/zhideck/values.yaml')).fetch('images')
+          owner = Regexp.escape(ENV.fetch('GITHUB_REPOSITORY_OWNER').downcase)
+          %w[api worker web].each do |component|
+            image = images.fetch(component)
+            repository = image.fetch('repository')
+            tag = image.fetch('tag')
+            unless repository.match?(%r{\Aghcr\.io/#{owner}/[a-z0-9]+(?:[._-][a-z0-9]+)*\z}) &&
+                   tag.match?(/\A[\w][\w.-]{0,127}\z/)
+              abort "Invalid GHCR repository or tag for #{component}"
+            end
+            puts "#{component.upcase}_IMAGE=#{repository}:#{tag}"
+          end
+          RUBY
+
+      - name: Build production images
+        run: |
+          source_label="org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          revision_label="org.opencontainers.image.revision=${GITHUB_SHA}"
+          # The chart runs the worker from the same backend image with a different command.
+          docker build --label "$source_label" --label "$revision_label" \
+            --tag "$API_IMAGE" --tag "$WORKER_IMAGE" backend
+          docker build --label "$source_label" --label "$revision_label" \
+            --tag "$WEB_IMAGE" --file frontend/Dockerfile.prod frontend
+
+      - name: Push and verify image manifests
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          for image in "$API_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"; do
+            docker push "$image"
+          done
+          for image in "$API_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"; do
+            docker buildx imagetools inspect "$image"
+          done

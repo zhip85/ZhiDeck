@@ -9,6 +9,8 @@
 
 ### B-rest-1 ZhiDeck 标识改名（2026-12-11，待验收）
 
+- 2026-12-12 异构验收 115 通过。Copilot CLI / mai-code-2-flash 在 `8de42e3` 完成只读核查，findings 为无。GHCR 镜像实际拉取、桌面签名打包和真实移动浏览器行为本轮未验证。参见 [验收记录](./tasks/B-rest-1-zhideck-identifiers.md#第-3-轮)。
+
 - Web / Workbench 包、Tauri identity、镜像、Helm、指标和日志已更名。Webhook 四个旧请求头及 Widget 的旧全局名和选择器作为弃用别名兼容。Grafana 原 UID 在已有数据卷验证可继续访问。
 - PostgreSQL 迁移四项和后端全量 2,381 项通过。Web / Workbench 构建、Rust 29 项、网关 21 项、Open API / H5 42 项、Widget 9 项通过。隔离环境收尾后常驻 5173 返回 HTTP 200。GHCR 默认标签的拉取权限待确认。参见 [任务完成记录](./tasks/B-rest-1-zhideck-identifiers.md#完成记录)。
 

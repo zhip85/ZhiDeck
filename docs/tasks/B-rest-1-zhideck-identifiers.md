@@ -40,3 +40,12 @@
 - 隔离 LiteLLM 网关 E2E 21 项、Open API / H5 E2E 42 项、运行中的 Widget 9 项检查全部通过，另有 H5 和组件渲染两套 jsdom 检查通过。对真实 LiteLLM 验证了同步、鉴权和访问控制，模型回复由 `mock_response` 提供。Open API 测试按单条 CSP 指令检查 H5 嵌入限制。
 - 隔离 Compose 项目以普通 `docker compose down` 停止，保留测试卷。常驻 `http://localhost:5173/` 在收尾后返回 HTTP 200。
 - 遗留：三份 GHCR 默认标签的镜像清单查询均返回 `denied`，生产部署需确认镜像发布或设置已有镜像路径。清单外残留包括数据库与环境变量名、浏览器状态键、Workbench 设备密钥的现有目录和 AAD、Webhook User-Agent、历史迁移和文档、生产域名和邮件落款、LiteLLM team 名称及 Langfuse 评测数据集标识。
+
+### 第 3 轮
+
+- 阶段：异构验收 115
+- 执行者：GitHub Copilot CLI / mai-code-2-flash（只读评审）；Codex / GPT-6 记录
+- 日期：2026-12-12
+- 结论：通过。高危 0 项，转已完成。
+- Findings：无。
+- 记录：在 `8de42e3` 静态核查第一批改名范围、Webhook 四组新旧头字段等值及签名兼容、Widget 新旧脚本两种加载顺序、Grafana Dashboard 和数据源原 UID、CI / Compose / Helm 镜像命名和既有 Helm release 的升级配置。GHCR 默认标签的实际拉取、桌面签名和打包安装、真实移动浏览器行为本轮未验证。未运行写状态的测试或连接第三方引擎。

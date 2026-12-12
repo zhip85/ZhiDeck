@@ -412,7 +412,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | ZhiDeck × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（仅 AC-BC06-4 操作 ID 查询，不含 B9-3 审批）、T-205（仅停用用例） | TA-BE-04-A/S、TA-BE-06-A（操作记录查询接口）、REL-05（先签收）；试点续保包入口与所有者待产品确认 | 待开发 | | MVP |
 | [T-204/REL-03](./T-204-bc-app-registration.md#子交付物登记) | 两仓上线顺序 | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 | | MVP |
 | [T-205](./T-205-bc-partner-ops-org.md) | BC-03 合作应用 管理模块·运营与组织 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-01、TA-BE-06-A、TA-BE-08-D；FX-METRIC-1 v1.1 | 待验收 | Codex（GPT-6） | 指标总览切片已完成；JA-06 完整对账待 08-B |
-| [T-205/JA-06](./T-205-bc-partner-ops-org.md#子交付物登记) | 三项指标端到端联验 | T-205 | TA-BE-02-R、TA-BE-03-A、TA-BE-08-A～D；FX-MATCH-1、FX-METRIC-1 期望待产品确认 | 待开发 | | MVP |
+| [T-205/JA-06](./T-205-bc-partner-ops-org.md#子交付物登记) | 三项指标端到端联验 | T-205 | TA-BE-02-R、TA-BE-03-A、TA-BE-08-A～D；FX-MATCH-1、FX-METRIC-1 期望待产品确认 | 待验收 | | MVP |
 | [T-206](./T-206-bc-partner-matching-data.md) | BC-04 合作应用 管理模块·人单匹配与数据 | T-204/BC-02-A、T-204/BC-02-C | 见子项 | 待开发 | | MVP |
 | [T-206/BC-04-A](./T-206-bc-partner-matching-data.md#子交付物登记) | 人单匹配队列 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-02、TA-BE-02-R、TA-BE-06-A；FX-MATCH-1 待产品确认 | 待开发 | | MVP |
 | [T-206/BC-04-B](./T-206-bc-partner-matching-data.md#子交付物登记) | 保单导入批次与校验报告 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-03-A、TA-BE-06-A；导入契约 | 待开发 | | MVP |

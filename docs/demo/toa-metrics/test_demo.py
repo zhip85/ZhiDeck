@@ -1,5 +1,6 @@
 """Exercise the demo entry point without sending requests or modifying Docker resources."""
 
+from datetime import date
 import json
 import os
 from pathlib import Path
@@ -40,7 +41,7 @@ if name == "docker":
     assert args[:2] == ["--host", fixture["socket"]], args
     args = args[2:]
     if args[0] == "info":
-        print("test-t205-144")
+        print("test-t205-144" if args[-1] == "{{.ID}}" else "/nonexistent/docker-root")
     elif args[:2] == ["ps", "-aq"]:
         print(fixture.get("containers", ""))
     elif args[:2] == ["container", "inspect"]:
@@ -53,7 +54,7 @@ if name == "docker":
         print(fixture["volumes"])
     elif args[:2] == ["volume", "inspect"]:
         print(fixture["volume_labels"])
-    elif args[:2] in (["volume", "rm"], ["image", "inspect"]):
+    elif args[:2] in (["volume", "rm"], ["image", "inspect"], ["image", "rm"]):
         pass
     elif args[0] == "compose":
         assert args[args.index("-p") + 1] == "zhideck-toa-metrics-demo", args
@@ -61,6 +62,10 @@ if name == "docker":
             print("cached-image")
         elif "up" in args:
             (root / "nonce").write_text(os.environ["TOA_DEMO_TARGET"])
+            if fixture.get("interrupt_up"):
+                import signal
+                os.kill(os.getppid(), signal.SIGTERM)
+            sys.exit(fixture.get("up_status", 0))
         elif "port" in args:
             print(fixture["web_binding"] if args[-2] == "web" else fixture["toa_binding"])
         else:
@@ -79,6 +84,25 @@ elif name == "curl":
         if url != fixture.get("wrong_target"):
             print(f"X-ZhiDeck-Demo-Target: {nonce}")
         print(f"\n{status}")
+elif name == "df":
+    path = args[-1]
+    print("Filesystem 1024-blocks Used Available Capacity Mounted on")
+    print(f"/dev/test 20000000 1000 {fixture.get('available', 18000000)} 1% {path}")
+elif name == "git":
+    if "archive" in args:
+        import tarfile
+        with tarfile.open(fileobj=sys.stdout.buffer, mode="w|"):
+            pass
+elif name == "npm":
+    playwright = Path(args[args.index("--prefix") + 1]) / "node_modules/.bin/playwright"
+    playwright.parent.mkdir(parents=True)
+    playwright.write_text("#!/bin/sh\nexit 0\n")
+    playwright.chmod(0o700)
+elif name == "node" and args[1] == "smoke":
+    output = Path(args[2])
+    assert Path(os.environ["PLAYWRIGHT_BROWSERS_PATH"]) == output / "browsers"
+    (output / "metrics.json").write_text("{}")
+
 """
 
 
@@ -93,7 +117,7 @@ class DemoIsolationTests(unittest.TestCase):
         self.socket.bind(str(sock_path))
         bin_path = self.root / "bin"
         bin_path.mkdir()
-        for name in ("docker", "curl", "node"):
+        for name in ("docker", "curl", "node", "df", "git", "npm"):
             stub = bin_path / name
             stub.write_text(f"#!{sys.executable}\n{FAKE_COMMAND}")
             stub.chmod(0o700)
@@ -126,6 +150,7 @@ class DemoIsolationTests(unittest.TestCase):
             "HOME": str(self.root),
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
             "DOCKER_HOST": self.fixture["socket"],
+            "TMPDIR": str(self.root),
         } | overrides
         result = subprocess.run([DEMO, *args], env=env, capture_output=True, text=True, timeout=15)
         calls = [json.loads(line) for line in calls_path.read_text().splitlines()]
@@ -135,6 +160,50 @@ class DemoIsolationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertTrue(all("down" not in call and "rm" not in call for call in calls))
         self.assertTrue(all(call[0] != "node" for call in calls))
+
+    def assert_smoke_cleaned(self, result, calls, status):
+        self.assertEqual(result.returncode, status, result.stderr)
+        output_line = next(line for line in result.stdout.splitlines() if "，演示目录 " in line)
+        output = Path(output_line.split("，演示目录 ", 1)[1])
+        self.assertTrue(output.name.startswith(f"{date.today()}-toa-demo."))
+        self.assertFalse(output.exists())
+        commands = [call for call in calls if "up" in call or "down" in call]
+        self.assertEqual(len(commands), 2)
+        self.assertIn("up", commands[0])
+        self.assertEqual(commands[1][-4:], ["down", "--volumes", "--rmi", "local"])
+        self.assertEqual(len([call for call in calls if call[3:5] == ["image", "rm"]]), 2)
+
+    def test_low_space_blocks_smoke_before_work_or_compose(self):
+        self.fixture["available"] = 15 * 1024 * 1024 - 1
+        result, calls = self.run_demo("smoke")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("15 GiB", result.stderr)
+        self.assertFalse(any("compose" in call or call[0] in ("git", "npm") for call in calls))
+        self.assertEqual(list(self.root.glob("*-toa-demo.*")), [])
+
+    def test_low_space_blocks_reset_before_down_or_volume_removal(self):
+        self.fixture["available"] = 1
+        result, calls = self.run_demo("reset", self.output)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertFalse(any("compose" in call or "rm" in call for call in calls))
+
+    def test_successful_smoke_cleans_run_and_exports_only_requested_evidence(self):
+        self.fixture["available"] = 15 * 1024 * 1024
+        result, calls = self.run_demo("smoke", TOA_DEMO_EVIDENCE_DIR=self.root)
+        self.assert_smoke_cleaned(result, calls, 0)
+        [evidence] = self.root.glob("*-toa-evidence.*")
+        self.assertEqual(sorted(path.name for path in evidence.iterdir()), ["metrics.json"])
+
+    def test_failed_up_still_cleans_smoke(self):
+        self.fixture["up_status"] = 7
+        result, calls = self.run_demo("smoke")
+        self.assert_smoke_cleaned(result, calls, 7)
+        self.assertTrue(any("logs" in call for call in calls))
+
+    def test_terminated_up_still_cleans_smoke(self):
+        self.fixture["interrupt_up"] = True
+        result, calls = self.run_demo("smoke")
+        self.assert_smoke_cleaned(result, calls, 143)
 
     def test_remote_host_is_rejected_before_docker_or_http(self):
         result, calls = self.run_demo("seed", DOCKER_HOST="tcp://127.0.0.1:2375")
@@ -212,6 +281,7 @@ class DemoIsolationTests(unittest.TestCase):
         self.assertEqual(node[0][-2:], ["http://127.0.0.1:15173", "http://127.0.0.1:19180"])
 
     def test_down_preserves_owned_volumes(self):
+        self.fixture["available"] = 1
         result, calls = self.run_demo("down", self.output)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len([call for call in calls if "down" in call]), 1)

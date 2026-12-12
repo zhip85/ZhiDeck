@@ -15,7 +15,7 @@ For a local development installation, see the [quick-start guide](../quick-start
 
 ### Verify locally
 
-Copy the production template and replace every `CHANGE_ME` with a randomly generated value. Use a URL-safe database password and set it in both `POSTGRES_PASSWORD` and `DATABASE_URL`. The template's `COMPOSE_PROJECT_NAME=beework-prod` gives the production validation stack its own project. Development and production also use separate Web image tags.
+Copy the production template and replace every `CHANGE_ME` with a randomly generated value. Use a URL-safe database password and set it in both `POSTGRES_PASSWORD` and `DATABASE_URL`. The template's `COMPOSE_PROJECT_NAME=beework-prod` gives the production validation stack its own project. Development and production also use separate Web image tags. The smoke script uses its own disposable project and image names. It checks the [15 GiB free-space requirement](./test-stacks.md) before starting and removes its stack, volumes, and local image tags on exit.
 
 ```bash
 cp .env.prod.example .env.prod

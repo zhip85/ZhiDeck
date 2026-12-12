@@ -38,6 +38,11 @@ jobs:
           pip install ruff==0.14.0
       - name: Lint
         run: ruff check .
+      - name: Isolated test stack lifecycle
+        working-directory: .
+        run: |
+          python scripts/test_stack_lifecycle.py
+          python docs/demo/toa-metrics/test_demo.py
       - name: Migrations upgrade, schema check and downgrade
         run: |
           alembic upgrade head

@@ -166,6 +166,26 @@
   2. **141-02（中，阻塞验收）** · `docs/demo/toa-metrics/demo.sh:37–56,89–96,124–126,131–142`。状态文件未绑定生成时的项目标识，Docker 删除目标只取当前目录名。将完整演示目录改名为另一个符合格式的名称后，原状态仍通过校验。替代 Docker 捕获到 `down` 和 `down --volumes` 都按新名称执行。如果新名称对应另一个现存项目且匹配该 Compose 配置，可能停止其服务并删除同名项目卷。复验时应覆盖复制、改名和过期状态，并在删除前核验 Docker 资源归属。
 - 记录：评审远端原提交 `6e0a1a6`，Shell 和 Node 语法检查及 `git diff --check` 通过。两项复现均使用替代命令，未执行真实删除或发送业务请求。常驻 5173 HTTP 200，Web 容器 ID 和启动时间与验收前一致。
 
+### 第 13 轮
+
+- 阶段：演示数据包与一键重置返修（派单 144、147 二跑）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：两项已修复，转待复验。
+- 记录：
+  1. **141-01 已修复**。[`demo.sh`](../demo/toa-metrics/demo.sh) 固定 Docker Unix socket，核对本轮发布的两个回环地址以及 HTTP 200 和随机目标响应头，通过后才启动业务客户端。[`compose.yaml`](../demo/toa-metrics/compose.yaml)、[`vite.demo.mts`](../demo/toa-metrics/vite.demo.mts) 和 [`toa_demo.py`](../demo/toa-metrics/toa_demo.py) 注入并返回本轮标记。二跑补齐显式 `default` context 同时指定远端 `DOCKER_HOST` 和探测返回重定向两条拒绝路径。
+  2. **141-02 已修复**。[`demo.sh`](../demo/toa-metrics/demo.sh) 使用固定 Compose 项目名，状态绑定原始绝对目录、仓库和 Docker 实例。重置核验容器、默认网络和白名单卷的归属，只精确删除匹配卷。Compose 覆盖配置声明各资源标签，普通 `down` 保留卷。
+  3. [`test_demo.py`](../demo/toa-metrics/test_demo.py) 18 项通过，覆盖远端、错误目标、改名或复制目录、外来资源和卷白名单等路径。真实 Docker CLI 的远端配置复核返回退出码 2。代码提交 `fe73dd7`。
+
+### 第 14 轮
+
+- 阶段：演示数据包与一键重置 Code Review（派单 147 二跑）
+- 执行者：GitHub Copilot CLI（mai-code-2-flash）只读评审
+- 日期：2026-12-12
+- 结论：通过，继续隔离环境实跑复验。
+- Findings：无新增。
+- 记录：审阅任务分支 `fe73dd7`。141-01 验证远端拒绝和 HTTP 目标归属逻辑，141-02 验证固定项目、状态绑定、逐卷归属与关闭保卷逻辑。两项均认定已修复，原始 verdict 为 `PASS`。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。

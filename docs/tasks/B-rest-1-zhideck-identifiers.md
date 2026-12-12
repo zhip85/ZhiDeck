@@ -85,3 +85,14 @@
 - `actionlint .github/workflows/publish-images.yml`、`helm lint deploy/helm/zhideck` 和 `git diff --check` 通过。执行 workflow 的镜像读取步骤，输出精确匹配 `helm template` 的三份唯一镜像引用，非预期命名空间被拒绝。带 `global.imagePullSecrets` 渲染时，三个 Deployment 和迁移 Job 均引用指定 Secret。
 - 隔离 `docker compose up -d` 通过，Ruff 0.14.0 `check .` 通过。 `./scripts/test-postgres.sh` 通过完整迁移升降级、schema 检查及 2,386 项测试。Web 容器中的 `npx tsc -b && npm run lint && npm run build` 通过，保留 lint 及 Vite 警告。隔离 Compose 已停止，保留其卷。
 - 遗留为 GHCR 包可见性和关联的仓库端复核、新 workflow 的首次镜像推送，以及以实际部署身份拉取三个默认标签。
+
+### 第 6 轮
+
+- 阶段：121 异构验收
+- 执行者：GitHub Copilot CLI / mai-code-2-flash（独立评审），Codex / GPT-6（复核）
+- 日期：2026-12-12
+- 结论：通过，高危 0 项。代码验收完成，GHCR 首次发布与实际拉取待复验。
+- Findings：
+  - 121-01（低），`deploy/helm/zhideck/values.yaml`、`.github/workflows/publish-images.yml`。重复发布不同提交可覆盖同一标签。既有 Helm 部署重新拉取时可能取得新 digest。部署文档要求新版本先更新 chart 标签。
+  - 121-02（低），`.github/workflows/publish-images.yml`。构建与推送共用 runner，若构建能篡改宿主发布环境，会影响后续推送。当前凭据只在推送步骤注入，checkout 关闭凭据持久化。
+- 记录：以远端任务分支 `3f3c878` 为验收依据。静态复核仅允许仓库 `zhip85/ZhiDeck` 的 `main` 手动运行发布作业，作业权限为 `contents: read`、`packages: write`。镜像读取脚本在本地输出与 Helm 默认值一致的三份 `0.1.0` 引用，并拒绝错误命名空间和含换行的标签。复核三个 Deployment 和迁移 Job 的镜像引用、生产 Dockerfile 入口、推送后的 manifest 检查；`git diff --check` 通过。本轮未执行发布。待 Leo 确认包授权并手动发布，随后用部署身份复验拉取。

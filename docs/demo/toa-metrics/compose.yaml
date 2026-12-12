@@ -4,6 +4,8 @@ services:
     ports: !override
       - "127.0.0.1:${TOA_DEMO_WEB_PORT}:5173"
   api:
+    healthcheck:
+      interval: 2s
     ports: !reset []
   postgres:
     ports: !reset []
@@ -20,6 +22,7 @@ services:
       POSTGRES_USER: toa
       POSTGRES_PASSWORD: toa_demo_local
     healthcheck:
+      start_period: 5s
       test: [CMD, pg_isready, -U, toa, -d, toa]
       interval: 2s
       timeout: 3s
@@ -37,6 +40,7 @@ services:
       TOA_SESSION_SIGNING_KEY: ${TOA_DEMO_SESSION_KEY}
     volumes:
       - ${TOA_DEMO_FILES}/toa_demo.py:/app/toa_demo.py:ro
+      - ${TOA_DEMO_FILES}/seed-data.json:/app/seed-data.json:ro
     ports:
       - "127.0.0.1::8080"
     depends_on:

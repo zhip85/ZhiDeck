@@ -2,10 +2,10 @@ const assert = require('node:assert/strict');
 const { readFile, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 
-const [output, app, toa] = process.argv.slice(2);
+const [mode, output, app, toa] = process.argv.slice(2);
 const { chromium, request } = require(join(output, 'tools/node_modules/playwright'));
-const month = '2026-10';
-const organizationCode = 'metrics-demo';
+const seed = require('./seed-data.json');
+const { month } = seed;
 const appPath = '/api/v1/app-management/toa';
 const metrics = ['usage', 'renewal-difference', 'upsell-conversion'];
 const missingSources = {
@@ -34,24 +34,21 @@ async function call(client, method, path, status, options = {}) {
 
 async function provisionToA(client) {
   const post = (path, status, headers, data) => call(client, 'POST', path, status, { headers, data });
-  const org = await post('/v1/ops/organizations', 201, bearer(process.env.TOA_DEMO_BOOTSTRAP_KEY), {
-    name: '指标演示机构', code: organizationCode,
-  });
+  const org = await post('/v1/ops/organizations', 201, bearer(process.env.TOA_DEMO_BOOTSTRAP_KEY), seed.organization);
   const ops = bearer(org.operator_token);
   const orgPath = `/v1/ops/${org.id}`;
-  const team = await post(`${orgPath}/teams`, 201, ops, { name: '演示团队' });
+  const team = await post(`${orgPath}/teams`, 201, ops, seed.team);
   const agents = new Map();
-  for (const [name, phone] of [['A01', '13800000001'], ['A02', '13800000002']]) {
-    const agent = await post(`${orgPath}/agents`, 201, ops, {
-      name, phone, source_ref: name, team_id: team.id,
-    });
+  for (const record of seed.agents) {
+    const { name, phone } = record;
+    const agent = await post(`${orgPath}/agents`, 201, ops, { ...record, team_id: team.id });
     const invite = await post(`${orgPath}/agents/${agent.id}/invite`, 201, ops);
     const login = await post('/v1/auth/login', 200, {}, { code: name });
     const session = bearer(login.access_token);
     const me = () => call(client, 'GET', '/v1/auth/me', 200, { headers: session });
     await post('/v1/auth/privacy', 204, session, { version: (await me()).privacy_version });
     await post('/v1/auth/phone', 204, session, { code: phone });
-    await post('/v1/auth/bind', 204, session, { code: invite.code, organization_code: organizationCode });
+    await post('/v1/auth/bind', 204, session, { code: invite.code, organization_code: seed.organization.code });
     await post('/v1/auth/real-name', 204, session, { request_id: 'b'.repeat(32) });
     await post(`${orgPath}/agents/${agent.id}/review`, 204, ops, { approved: true });
     assert.equal((await me()).status, 'active', `${name} 激活`);
@@ -60,21 +57,9 @@ async function provisionToA(client) {
 
   const fixturePath = join(output, 'source/tests/fixtures/FX-METRIC-1.json');
   const { input } = JSON.parse(await readFile(fixturePath, 'utf8'));
-  // Preserve the fixture's agents, timestamps and dedupe key using verifiable policy lookups.
-  const byDocument = new Map(input.usage.map(([, document, agent]) => [document, agent]));
-  const policyRows = [...byDocument].map(([document, agent]) => ({
-    policy_ref: document,
-    customer_ref: `demo-${document}`,
-    agent_source_ref: agent,
-    customer_name: `演示客户 ${document}`,
-    product_name: '演示保单',
-    expires_on: `${month}-31`,
-  }));
-  const imported = await post(`${orgPath}/imports`, 200, ops, {
-    kind: 'policies', rows: policyRows, source_version: 'metrics-demo', data_as_of: `${month}-01`,
-  });
+  const imported = await post(`${orgPath}/imports`, 200, ops, seed.policies);
   assert.equal(imported.failed, 0, '合成保单导入失败数');
-  assert.equal(imported.accepted, policyRows.length, '合成保单导入数');
+  assert.equal(imported.accepted, seed.policies.rows.length, '合成保单导入数');
   await post(`${orgPath}/matching/run`, 200, ops);
 
   const receipts = new Map();
@@ -196,16 +181,15 @@ async function checkPage(context, results, screenshot) {
 async function main() {
   const toaClient = await request.newContext({ baseURL: toa });
   const platform = await request.newContext({ baseURL: app });
-  const browser = await chromium.launch();
+  const tenant = await request.newContext({ baseURL: app });
   try {
     const { org, ops, orgPath } = await provisionToA(toaClient);
-    const context = await browser.newContext({ baseURL: app, locale: 'zh-CN', viewport: { width: 1440, height: 900 } });
-    const headers = await mountToA(platform, context.request, org);
+    const headers = await mountToA(platform, tenant, org);
     const results = {};
     for (const metric of metrics) {
       const query = `metrics/${metric}?month=${month}`;
       const upstream = await call(toaClient, 'GET', `${orgPath}/${query}`, 200, { headers: ops });
-      const proxy = await context.request.get(`${appPath}/${query}`, { headers, timeout: 15_000 });
+      const proxy = await tenant.get(`${appPath}/${query}`, { headers, timeout: 15_000 });
       assert.equal(proxy.status(), 200, `${metric} 代理 HTTP 状态`);
       assert.equal(proxy.headers()['cache-control'], 'no-store');
       assert.ok(!(await proxy.text()).includes(org.operator_token), '指标代理响应应隐藏运营令牌');
@@ -214,17 +198,29 @@ async function main() {
     }
 
     checkResults(results, org.id);
-    const screenshot = join(output, 'bc03-disclosure.png');
-    await checkPage(context, results, screenshot);
+    if (mode === 'smoke') {
+      const browser = await chromium.launch();
+      try {
+        const context = await browser.newContext({
+          baseURL: app, locale: 'zh-CN', viewport: { width: 1440, height: 900 },
+          storageState: await tenant.storageState(),
+        });
+        const screenshot = join(output, 'bc03-disclosure.png');
+        await checkPage(context, results, screenshot);
+        console.log(`BC-03 页面通过，披露截图 ${screenshot}`);
+      } finally {
+        await browser.close();
+      }
+    }
     const evidence = join(output, 'metrics.json');
     await writeFile(evidence, JSON.stringify(results, null, 2) + '\n');
-    console.log('事件上报 8 条，去重后 7 条；三项 ToA 查询、ZhiDeck 代理和 BC-03 页面均通过');
+    console.log(`导入 1 个机构、1 个团队、${seed.agents.length} 位代理人、${seed.policies.rows.length} 张保单；8 条事件去重为 7 条，ToA 与 ZhiDeck 三项查询一致`);
     console.log('代理人助手使用率 50.0%（1 / 2）');
     console.log('续保率差值 N/A（续保结果、到期时点保单台账、保单归属快照缺失）');
     console.log('加保／升档转化率 N/A（保单归属快照、可归因触达、已确认的加保及升档结果缺失）');
-    console.log(`披露截图 ${screenshot}\n指标证据 ${evidence}`);
+    console.log(`指标证据 ${evidence}`);
   } finally {
-    await browser.close();
+    await tenant.dispose();
     await platform.dispose();
     await toaClient.dispose();
   }

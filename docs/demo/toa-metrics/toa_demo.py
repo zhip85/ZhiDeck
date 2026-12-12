@@ -1,10 +1,14 @@
-"""Supply synthetic identity responses only for the two isolated demo agents."""
+"""Supply synthetic identity responses only for isolated demo agents."""
+
+import json
+from pathlib import Path
 
 from fastapi import HTTPException
 
 from app.main import create_app
 
-AGENTS = {"A01": "13800000001", "A02": "13800000002"}
+SEED_PATH = Path(__file__).with_name("seed-data.json")
+AGENTS = {agent["name"]: agent["phone"] for agent in json.loads(SEED_PATH.read_text(encoding="utf-8"))["agents"]}
 
 
 class DemoIdentity:

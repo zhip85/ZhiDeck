@@ -261,6 +261,18 @@
 - 结论：154-01 已处理，讲稿与截图包转待复验。
 - 记录：`smoke.cjs` 生成 `metrics-disclosure.png` 并以「指标总览」报告结果，`demo.sh` 导出同名截图，演示 README 记录该名称，`test_demo.py` 断言导出文件名及内容。
 
+### 第 22 轮
+
+- 阶段：对外演示讲稿与截图包复验二跑（派单 156）
+- 执行者：GitHub Copilot CLI（mai-code-2-flash）只读复验，Claude（GLM）核对并记录
+- 日期：2026-12-13
+- 结论：通过。152-01、154-01 均已修复，无新增 findings，讲稿与截图包转待验收（合入）。
+- 记录：复验对象为任务分支 tip `d27bc3a`（与 `origin/task/T-205-toa-demo-kit` 一致），纯文档复验，未启动隔离栈。日志 `/private/tmp/beework-156-recheck/copilot.log`。
+  1. **152-01 RESOLVED**：`presenter-script.md` 全文及两处图片替代文本（图 1 `metrics-overview.png`、图 2 `metrics-disclosure.png`）、`demo/toa-metrics/README.md` 材料索引与冒烟说明均使用「指标总览」，无 `BC-xx` 残留。
+  2. **154-01 RESOLVED**：`smoke.cjs:208` 截图名 `metrics-disclosure.png`、`:210` 输出「指标总览」；`demo.sh:192` artifact 列表同名；`test_demo.py:265` 断言导出文件名一致。
+  3. **同类残留扫描**：对外五文件（讲稿、演示 README、`smoke.cjs`、`demo.sh`、`smoke.sh`）无内部编号残留；源码内 ToA fixture 路径及版本串 `FX-METRIC-1 v1.1`、ToA 提交哈希为上游契约必要引用，不计残留。
+  4. 交付截图 `metrics-overview.png`、`metrics-disclosure.png` 与讲稿／README 链接一致。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。

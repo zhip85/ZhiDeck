@@ -273,6 +273,14 @@
   3. **同类残留扫描**：对外五文件（讲稿、演示 README、`smoke.cjs`、`demo.sh`、`smoke.sh`）无内部编号残留；源码内 ToA fixture 路径及版本串 `FX-METRIC-1 v1.1`、ToA 提交哈希为上游契约必要引用，不计残留。
   4. 交付截图 `metrics-overview.png`、`metrics-disclosure.png` 与讲稿／README 链接一致。
 
+### 第 23 轮
+
+- 阶段：AC-BC03-3 停用切片前置核查与 ToA 基线验证
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-13
+- 结论：阻塞。BC-02-C 的代码已在 main，任务看板仍为待验收。ToA 停用后的访问边界通过基线验证，JA-05 用例 4 所需的可查询审计缺失。
+- 记录：ToA 停用／隔离定向回归 3 项通过。追加 API 探测证实停用状态、旧令牌 401、重新登录后业务与助理请求 403、本人历史与导出 200。停用新增 1 条账号历史，读取和导出新增 0 条审计。详见下方停用切片完成记录。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。
@@ -302,3 +310,17 @@
 - 演示收尾：`zhideck-toa-metrics-demo` 普通 `docker compose down` 已完成，5 个本轮数据卷均保留。常驻 Web 5173 返回 HTTP 200，7 个常驻容器 ID 前后一致。
 - 完成检查：验证项目 `t205-demo-kit-check` 的 `docker compose up -d --wait` 通过。`./scripts/test-postgres.sh` 升迁、schema 检查、降至 base 与再次升迁通过，全量 2,413 项通过，0 失败，0 跳过。Ruff 0.14.0 `check .`、`docker compose exec -T web sh -c "npx tsc -b && npm run lint && npm run build"`、`python3 docs/demo/toa-metrics/test_demo.py`（18 项）及 `git diff --check` 均通过。Web 有 10 条既有 lint 警告和 Vite 包体积警告。验证项目普通 `down`，保留数据卷，随后复核常驻 5173 HTTP 200。
 - 遗留：续保与转化的数值级对账继续由 JA-06 跟踪，待 08-B 权威快照接入。
+
+## BC-03 停用切片完成记录
+
+- 本轮更新 T-205 规格、任务看板和开发状态。待交付 BeeWork 控制台停用操作、账号状态、审计及其成功、校验失败、403、跨租户 404 用例。业务代码、迁移、接口均无改动。
+- 对照 BeeWork 远端 main `c42b232`、ToA 远端 main `3cd4f97` 和 M1 缺口盘点 `1fa0607`。在 ToA 执行 `python -m pytest -p no:cacheprovider -q tests/test_toa_workflow.py -k 'disable or agent_ids_are_isolated_across_organizations'`，3 通过、21 未选中。
+- 使用现有测试夹具运行 ToA FastAPI 请求，数据库为独立内存 SQLite，身份核验使用测试适配器。运营停用返回 204，名单可读到 `disabled`。停用前的访问和刷新令牌均返回 401。重新登录返回 200，持新令牌访问客户业务和助理旁聊均返回 403，读本人历史和个人导出返回 200，第二个身份的导出仍只返回第二人资料。读取和导出前后比对 `account_history`，停用新增 1 条记录，两项个人操作均无新增记录。
+- 本次为 ToA 侧基线证据。BeeWork 控制台联跑、真实身份提供方、Runtime、JA-05 及 BeeWork 完成检查待执行。
+
+## 问题
+
+### BC-03 停用切片问题
+
+1. **本仓开发前置。** `080f670` 的挂载与租户机构授权实现已在 `main`。T-204/BC-02-C 在看板和开发状态均为「待验收」。按仓库任务认领规则，需由负责人签收该前置，再开展 BeeWork 控制台切片。
+2. **跨仓联验前置。** ToA `3cd4f97` 的 `app/toa/accounts.py` 将停用写入 `account_history`，但 `/v1/auth/history` 和 `/v1/auth/export` 仅查询。现有服务缺少这两项操作的持久审计和 TA-BE-06-A 的按操作 ID 查询接口。JA-05 用例 4 还须遵循 T-204 规定的 REL-05 先签收及 BC-06-D 操作 ID 查询就绪条件。待 ToA 提供相应契约后完成跨仓审计验证。

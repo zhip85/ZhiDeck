@@ -189,7 +189,7 @@ cleanup() {
     fi
   fi
   if [[ "$mode" == smoke && -n "${evidence:-}" ]]; then
-    for artifact in bc03-disclosure.png metrics.json; do
+    for artifact in metrics-disclosure.png metrics.json; do
       if [[ -f "$output/$artifact" ]]; then
         cp "$output/$artifact" "$evidence/" || status=1
       fi

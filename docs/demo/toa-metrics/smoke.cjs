@@ -205,9 +205,9 @@ async function main() {
           baseURL: app, locale: 'zh-CN', viewport: { width: 1440, height: 900 },
           storageState: await tenant.storageState(),
         });
-        const screenshot = join(output, 'bc03-disclosure.png');
+        const screenshot = join(output, 'metrics-disclosure.png');
         await checkPage(context, results, screenshot);
-        console.log(`BC-03 页面通过，披露截图 ${screenshot}`);
+        console.log(`「指标总览」页面通过，缺源披露截图 ${screenshot}`);
       } finally {
         await browser.close();
       }

@@ -40,6 +40,10 @@
 
 基于已验收的派单 136，将机构、团队、代理人及保单样例作为入仓数据包，通过真实业务接口一键导入独立演示栈。首次准备完成后，一键清除该演示项目的状态并恢复种子基线，目标 60 秒内可重新打开演示。验证须覆盖重复重置、演示期间写入的清除、原冒烟链路及常驻 5173 HTTP 200。
 
+### 对外演示讲稿与截图包
+
+复用已验收的演示数据包，在隔离栈运行指标链路，截取 BC-03 三卡总览与缺源披露视图。交付 10 分钟对外讲稿，按场景、机制、三项指标、披露口径展开。讲稿与截图入仓 docs/demo。关闭隔离栈时保留卷，并复核常驻 Web 5173 返回 HTTP 200。
+
 ## 不在范围
 
 范围以 PLAN 对应期次和第一节 PRD 口径为界。TA-FE / TA-BE 由 合作应用 仓交付。
@@ -197,6 +201,78 @@
   2. **141-02 已修复**。替代命令测试覆盖改名、复制、过期状态、不同 Docker 实例、外来资源、额外卷及环境变量覆盖。真实栈连续两次重置各用 45 秒、42 秒，均生成新机构并清除预置的 PostgreSQL 表、Valkey 键和上传文件。两套演示各用普通 `down` 收尾，各保留 5 个卷。
   3. 未发现新问题。常驻 5173 HTTP 200，七个常驻容器的 ID 和启动时间与复验前一致。
 
+### 第 16 轮
+
+- 阶段：对外演示讲稿与截图包开发
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：通过，对外演示讲稿与截图包进入待验收。
+- 记录：复用演示数据包完成独立实跑，2026-10 的使用率为 50.0%（1/2）。续保与转化均为 N/A，各披露三项缺失来源。已交付 10 分钟讲稿、BC-03 三卡总览截图和缺源披露特写。验证及收尾见下方完成记录。
+
+### 第 17 轮
+
+- 阶段：对外演示讲稿与截图包 Code Review（自审）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：通过，维持对外演示讲稿与截图包待验收。
+- Findings：无。
+- 记录：逐项比对讲稿、两张截图和本轮 08-D 响应。讲稿区分缺源、零分母和有效零值，并将续保差值解释为观察性比较。两张截图均与本轮 Chromium 原图裁切的像素一致，逐图检查未包含账号、机构 ID 或令牌输入区。讲稿与入口文档相对链接通过，四段连续覆盖 10 分钟。
+
+
+### 第 18 轮
+
+- 阶段：对外演示讲稿与截图包异构验收（派单 152）
+- 执行者：GitHub Copilot CLI（mai-code-2-flash）只读评审，Codex（GPT-6）独立复核
+- 日期：2026-12-12
+- 结论：不通过，讲稿与截图包转返修中。
+- Findings：
+  1. **152-01（中，阻塞验收）** · `docs/demo/toa-metrics/presenter-script.md:28,38,52`、`docs/demo/toa-metrics/README.md:6–7`。口播、图片替代文本及对外材料索引使用内部模块编号「BC-03」，外部观众可能误把该编号当成界面入口，实际页面名称为「指标总览」。两张截图画面本身均无该编号。
+  2. **152-02（低）** · `docs/demo/toa-metrics/presenter-script.md:26,30,34`。口播以「业务接口」「上报时核验」「去重」「归并」描述计数过程，外部听众需要先理解实现术语才能区分业务记录数和使用人数。可以直接说明如何合并当天的重复记录，以及如何按人统计月度使用。
+- 记录：Copilot 对远端提交 `afbc91f238130a417e92f6845cf6c6bbcb3f9b2a` 的讲稿及两张 PNG 给出 `FAIL`。逐图复核确认上海自然月、使用率 50.0%（1/2）、续保与转化 N/A 及各三项缺源与讲稿相符。讲稿区分有效零值、零分母和缺源，并说明续保差值是观察性比较。Copilot 另将「ZhiDeck 控制台」判为内部代号，复核仓库公开 README 确认 ZhiDeck 是产品名，该项不列为返修发现。提交差异检查通过，常驻 5173 返回 HTTP 200。本轮只读核验交付物，沿用第 16 轮实跑证据。
+
+
+### 第 19 轮
+
+- 阶段：对外演示讲稿与截图包返修（派单 154）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：两项 findings 已处理，讲稿与截图包转待复验。
+- 记录：
+  1. **152-01 已修复**。讲稿正文、两处图片替代文本、对外索引、指标表和冒烟说明统一使用「指标总览」，两张交付图片改名为 `metrics-overview.png` 和 `metrics-disclosure.png`，同步更新链接。演示手册移除其他内部联调与任务编号，保留实际操作命令。
+  2. **152-02 已修复**。讲稿用「同一天查同一张保单的重复记录合并成一条」解释八条记录如何合为七条，并单独说明月度使用人数按人统计。涉及 `docs/demo/toa-metrics/presenter-script.md`。
+
+
+### 第 20 轮
+
+- 阶段：对外演示讲稿与截图包复验（派单 154）
+- 执行者：GitHub Copilot CLI（mai-code-2-flash）只读评审，Codex（GPT-6）复核
+- 日期：2026-12-12
+- 结论：不通过，讲稿与截图包转返修中。
+- 记录：复验远端提交 `eb82796`。152-01 的对外 Markdown、两张交付截图及其文件名已修复。152-02 已修复。截图中的统计月份、指标数值及缺源说明与讲稿一致。
+- Findings：
+  1. **154-01（中，阻塞验收）** · `docs/demo/toa-metrics/smoke.cjs:208–210`、`docs/demo/toa-metrics/demo.sh:192`。冒烟实跑仍用内部编号命名可导出的截图，并在终端输出该编号。演示人员从证据目录取图时仍会带出旧名称。
+
+
+### 第 21 轮
+
+- 阶段：冒烟截图导出返修（派单 154）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-12
+- 结论：154-01 已处理，讲稿与截图包转待复验。
+- 记录：`smoke.cjs` 生成 `metrics-disclosure.png` 并以「指标总览」报告结果，`demo.sh` 导出同名截图，演示 README 记录该名称，`test_demo.py` 断言导出文件名及内容。
+
+### 第 22 轮
+
+- 阶段：对外演示讲稿与截图包复验二跑（派单 156）
+- 执行者：GitHub Copilot CLI（mai-code-2-flash）只读复验，Claude（GLM）核对并记录
+- 日期：2026-12-13
+- 结论：通过。152-01、154-01 均已修复，无新增 findings，讲稿与截图包转待验收（合入）。
+- 记录：复验对象为任务分支 tip `d27bc3a`（与 `origin/task/T-205-toa-demo-kit` 一致），纯文档复验，未启动隔离栈。日志 `/private/tmp/beework-156-recheck/copilot.log`。
+  1. **152-01 RESOLVED**：`presenter-script.md` 全文及两处图片替代文本（图 1 `metrics-overview.png`、图 2 `metrics-disclosure.png`）、`demo/toa-metrics/README.md` 材料索引与冒烟说明均使用「指标总览」，无 `BC-xx` 残留。
+  2. **154-01 RESOLVED**：`smoke.cjs:208` 截图名 `metrics-disclosure.png`、`:210` 输出「指标总览」；`demo.sh:192` artifact 列表同名；`test_demo.py:265` 断言导出文件名一致。
+  3. **同类残留扫描**：对外五文件（讲稿、演示 README、`smoke.cjs`、`demo.sh`、`smoke.sh`）无内部编号残留；源码内 ToA fixture 路径及版本串 `FX-METRIC-1 v1.1`、ToA 提交哈希为上游契约必要引用，不计残留。
+  4. 交付截图 `metrics-overview.png`、`metrics-disclosure.png` 与讲稿／README 链接一致。
+
 ## 指标闭环演示完成记录
 
 - 改动集中在 [演示目录](../demo/toa-metrics/README.md)，包含入口脚本、Compose 覆盖配置、ToA 镜像构建文件、演示身份适配器及 Playwright 断言。沿用现有保单导入、匹配、08-A、08-D、应用挂载和机构绑定接口，无新增接口或迁移。
@@ -218,3 +294,11 @@
 - 隔离 Compose 启动、Ruff 0.14.0、Shell 与 Node 语法、JSON 解析、`git diff --check` 均通过。`./scripts/test-postgres.sh` 的迁移升降级、schema 检查及全量 2,413 项通过。Web 容器内 `npx tsc -b && npm run lint && npm run build` 通过，有 10 条既有 lint 警告及 Vite 包体积警告。
 - 派单 147 二跑在演示入口、Compose、目标标记适配器及隔离回归测试补齐安全边界。迁移与接口新增均为 0。隔离 Compose 启动、18 项定向回归、Ruff 0.14.0、Shell 与 Node 语法及 `git diff --check` 均通过。`./scripts/test-postgres.sh` 在独立项目通过迁移升降级、schema 检查及全量 2,413 项（0 失败、0 跳过），验证项目普通 `down`。隔离 Web 容器的 tsc、lint、build 通过，保留 10 条既有 lint 警告及 Vite 包体积警告。
 - 真实 ToA `23df1ac` 及其 PostgreSQL、ZhiDeck 代理与 Chromium 的三项指标一致。8 条上报去重为 7 条，使用率 50.0%（1/2），续保及转化按预期显示 N/A。隔离 LiteLLM 通过健康检查，指标流程未调用模型。JA-06 的 08-B 权威快照对账继续由 JA-06 跟踪。
+
+## 对外演示讲稿与截图包完成记录
+
+- 交付：[10 分钟讲稿](../demo/toa-metrics/presenter-script.md)、[指标总览（三张指标卡）](../demo/toa-metrics/screenshots/metrics-overview.png)、[指标总览（缺源披露特写）](../demo/toa-metrics/screenshots/metrics-disclosure.png)。在[演示入口](../demo/toa-metrics/README.md)增加材料索引。新增迁移和接口均为 0。
+- 实跑：`./docs/demo/toa-metrics/smoke.sh /Users/dev/AI/ToA-Agent-Assistant` 通过。真实 ToA `23df1ac`、ZhiDeck 代理及 Chromium 查询结果一致。导入 1 个机构、1 个团队、2 位代理人和 7 张合成保单。8 条查保单上报去重后为 7 条，使用率 50.0%（1/2）。续保与转化为 N/A，各列出三项缺失来源。两位合成代理人的激活沿用演示身份适配器。隔离 LiteLLM 健康检查通过，本次指标链路无模型调用。
+- 演示收尾：`zhideck-toa-metrics-demo` 普通 `docker compose down` 已完成，5 个本轮数据卷均保留。常驻 Web 5173 返回 HTTP 200，7 个常驻容器 ID 前后一致。
+- 完成检查：验证项目 `t205-demo-kit-check` 的 `docker compose up -d --wait` 通过。`./scripts/test-postgres.sh` 升迁、schema 检查、降至 base 与再次升迁通过，全量 2,413 项通过，0 失败，0 跳过。Ruff 0.14.0 `check .`、`docker compose exec -T web sh -c "npx tsc -b && npm run lint && npm run build"`、`python3 docs/demo/toa-metrics/test_demo.py`（18 项）及 `git diff --check` 均通过。Web 有 10 条既有 lint 警告和 Vite 包体积警告。验证项目普通 `down`，保留数据卷，随后复核常驻 5173 HTTP 200。
+- 遗留：续保与转化的数值级对账继续由 JA-06 跟踪，待 08-B 权威快照接入。

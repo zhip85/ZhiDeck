@@ -1,5 +1,22 @@
 {
   "toa": {
+    "audit": {
+      "title": "按操作 ID 查询",
+      "operation": "操作审计",
+      "ai": "AI 调用审计",
+      "id": "操作 ID",
+      "search": "查询",
+      "invalid": "请输入 32 位十六进制操作 ID。",
+      "loading": "正在读取操作记录…",
+      "missing": "当前企业未找到该操作，请核对操作 ID。",
+      "forbidden": "当前账号无权查看 ToA 操作。",
+      "error": "暂时无法读取完整操作记录，请重试。",
+      "noRuntime": "该操作暂无 Runtime 调用记录。",
+      "runtimeAudit": "Runtime 审计",
+      "runtimeTrace": "Runtime 追踪",
+      "callId": "调用 ID",
+      "traceId": "追踪 ID"
+    },
     "metrics": {
       "title": "指标总览",
       "month": "统计月份",

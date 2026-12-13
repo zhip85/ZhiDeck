@@ -1,4 +1,38 @@
 {
+  "toaOperationEvent": {
+    "frontend_renewal": "小程序打开续保",
+    "batch_renewal": "续保批量预生成",
+    "script_review": "话术审核",
+    "frontend_followup": "小程序提交回填",
+    "followup_persisted": "回填已落库",
+    "task_updated": "待办更新",
+    "timeline_updated": "客户时间线更新"
+  },
+  "toaOperationStatus": {
+    "accepted": "已受理",
+    "recorded": "已记录",
+    "ready": "已放行",
+    "blocked": "已拦截",
+    "completed": "已完成",
+    "deferred": "已顺延",
+    "closed": "已关闭",
+    "failed": "失败",
+    "pending": "等待处理",
+    "running": "处理中",
+    "ok": "正常",
+    "error": "异常"
+  },
+  "toaOperationReason": {
+    "draft_schema_rejected": "草稿结构未通过校验",
+    "material_not_approved": "话术素材未获审核",
+    "action_not_approved": "后续动作未获审核",
+    "runtime_failed": "Runtime 调用失败",
+    "runtime_receipt_mismatch": "Runtime 回执不一致",
+    "scene_release_changed": "场景发布状态已变更",
+    "runtime_binding_changed": "Runtime 绑定已变更",
+    "agent_inactive": "代理人不可用",
+    "renewal_task_ineligible": "续保待办已不符合条件"
+  },
   "plan": {
     "standard": "标准版",
     "professional": "专业版",

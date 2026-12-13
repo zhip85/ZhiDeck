@@ -70,27 +70,39 @@ def _check(response: httpx.Response) -> None:
         raise TracingError(f"追踪服务返回 {response.status_code}")
 
 
-def fetch_observations(trace_id: str, transport: httpx.BaseTransport | None = None) -> list[dict]:
+def fetch_observations(
+    trace_id: str, transport: httpx.BaseTransport | None = None, *, summary_only: bool = False,
+) -> list[dict]:
     """All observations of a trace (spans, generations, events), oldest first as Langfuse returns them; ``[]`` when it has none."""
     found: list[dict] = []
     cursor: str | None = None
+    seen_cursors: set[str] = set()
+    fields = "core,basic,time" if summary_only else OBSERVATION_FIELDS
     try:
         with _client(transport) as client:
             while len(found) < MAX_OBSERVATIONS:
-                params = {"traceId": trace_id, "limit": OBSERVATION_PAGE, "fields": OBSERVATION_FIELDS}
+                params = {"traceId": trace_id, "limit": OBSERVATION_PAGE, "fields": fields}
                 if cursor:
                     params["cursor"] = cursor
                 response = client.get("/api/public/v2/observations", params=params)
                 _check(response)
                 body = response.json()
-                found.extend(body.get("data") or [])
+                data = body.get("data")
                 cursor = (body.get("meta") or {}).get("cursor")
+                if summary_only and (not isinstance(data, list) or (
+                    cursor is not None and (not isinstance(cursor, str) or cursor in seen_cursors or not data)
+                )):
+                    raise TracingError("追踪服务返回了无效分页")
+                found.extend(data or [])
                 if not cursor:
                     break
+                seen_cursors.add(cursor)
     except httpx.HTTPError as exc:
         raise TracingError(f"无法连接追踪服务：{exc.__class__.__name__}") from exc
-    except ValueError as exc:
+    except (AttributeError, TypeError, ValueError) as exc:
         raise TracingError("追踪服务返回了无法解析的内容") from exc
+    if summary_only and (cursor or len(found) > MAX_OBSERVATIONS):
+        raise TracingError("追踪记录超过查询上限")
     return found[:MAX_OBSERVATIONS]
 
 

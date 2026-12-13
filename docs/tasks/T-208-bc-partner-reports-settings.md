@@ -33,7 +33,7 @@
 | T-208/BC-06-A | 指标查询与使用分析 | MVP | T-204/BC-02-A、T-204/BC-02-C | TA-BE-08-D；FX-METRIC-1 期望待产品确认 | 待开发 |
 | T-208/BC-06-B | 应用设置 | MVP | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-B 应用设置接口 | 待开发 |
 | T-208/BC-06-C | 报表导出与团队对比 | V1 | T-204/BC-02-A、T-204/BC-02-C、T-208/BC-06-A | TA-BE-08-E；FX-METRIC-1 期望待产品确认 | 待开发 |
-| T-208/BC-06-D | 审计与操作 ID 查询 | MVP | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-A 操作记录查询接口、TA-BE-04 拦截记录；B9-3 审批对象与审批人待产品确认（只影响 AC-BC06-5，不阻塞 AC-BC06-4 与 JA-05） | 待开发 |
+| T-208/BC-06-D | 审计与操作 ID 查询 | MVP | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-A 操作记录查询接口、TA-BE-04 拦截记录；B9-3 审批对象与审批人待产品确认（只影响 AC-BC06-5，不阻塞 AC-BC06-4 与 JA-05） | AC-BC06-4 待试点联验，AC-BC06-5 待开发 |
 
 ## 不在范围
 
@@ -68,3 +68,39 @@
 - 日期：2026-12-05
 - 结论：053-01 的 BeeWork 侧已改，待复验；业务任务状态保持待开发。
 - 记录：BC-06-D 内部拆成两段验收：AC-BC06-4（按操作 ID 查询，JA-05 前置）与 AC-BC06-5（B9-3 导出审批，不阻塞 JA-05）；子交付物登记的外部条件栏同步。未新增子编号。仅文档，无迁移或接口实现，无真实第三方引擎实跑。遗留：B9-3 审批对象与审批人、FX-METRIC-1 期望待产品确认。
+
+### 第 4 轮
+
+- 阶段：M1 缺口 12 开发与本地验证
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-13
+- 结论：AC-BC06-4 查询切片已提交，待试点联验。B9-3 按 AC-BC06-5 跟踪。
+
+#### 接口与运行依赖
+
+- ZhiDeck 在当前租户的 ToA 应用页提供「操作审计」和「AI 调用审计」。两入口使用 `GET /api/v1/app-management/toa/operations/{operation_id}`。查询检查 `toa:view`、全机构范围与挂载，由服务端从机构绑定取得凭证，读取 ToA `GET /v1/ops/{org_id}/operations/{operation_id}`。ToA 需升级至 `0014`，见 [缺口 12 分支记录](https://github.com/zhip85/ToA-Agent-Assistant/blob/task/m1-gap-12-operation-lookup/docs/tasks/m1-gap-12-operation-lookup.md)。
+- Runtime 生产端对接使用现有 `audit_events`，此分支无 ZhiDeck 迁移。BC-02-B 以凭证绑定的 `tenant_id` 写入租户审计，`action=app_call.scene`。审计 `details` 提供注册表 `app_id`、原样 `correlation_id`、生成的 `call_id`、`status` 和可用的 Langfuse `trace_id`。终态为 `completed`、`failed` 或 `blocked`，须关联追踪。查询仅取当前租户、应用和操作的审计，并以审计中的追踪 ID 读 Langfuse v2 observations。响应字段为 `operation_id`、`events`、`runtime_audit`、`runtime_traces`。
+- 权限不足返回 403。未挂载、未绑定、未知 ID 或其他租户的操作返回 404。ToA 服务或 Langfuse 异常、已确认调用缺少审计、已完成调用缺少追踪时返回错误，控制台留存输入供重试。响应只包含受控状态、原因、版本、不透明关联 ID 与时间。调用输入输出、姓名、号码、草稿或回填正文不会进入查询结果。
+- 本仓基于已含 BC-02-C 实现的 `main@c42b232`。该基线的 BC-02-C 尚待验收，BC-02-B 尚无场景调用与生产端证据。开发验证用合成记录和本地 HTTP 对端，试点 AC-BC06-4、REL-02、REL-05 与 JA-05 按各自门槛验收。
+
+#### 验证
+
+- PostgreSQL 17.12 的 Alembic 升级、schema check、降级和再升级通过。后端定向回归 47 项通过，覆盖无模块权限与组织限定角色 403、跨租户和未挂载 404、跨应用排除、字段白名单、拦截原因、纯业务操作以及缺少 Runtime 审计、追踪时的 502。
+- 本地 ToA 和 ZhiDeck 服务经 HTTP 跑通 Chromium 查询。合成续保操作分别走回填落库与违规草稿拦截，查询显示同值操作 ID 和追踪。验证 1440、768、390 视口及 200% 等效布局、390px 英文界面、键盘提交、加载、无结果、无权限与 502 重试。
+- 前端 TypeScript、Lint、Vite 构建、i18n、renderer 通过。复用现有表单、控件和设计令牌，未出现整页横向溢出。全局 `style:check` 仍报告基线 `App.css` 5 处固定字号。本切片新增样式使用字号令牌。Ruff 0.14.0 通过。
+
+### 第 5 轮
+
+- 阶段：派单 171-252 续跑与提交
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-13
+- 结论：AC-BC06-4 查询切片完成本地验证，待试点联验。
+- 记录：沿用 ToA `12cfc41` 和 ZhiDeck 已暂存的改动。复用常驻 PostgreSQL 的既有测试库和本机依赖，未创建隔离测试栈。
+
+#### 续跑验证
+
+- ToA 后端 `python -m pytest -q` 在强制 PostgreSQL 集成模式下 143 项通过。小程序 `npm test` 13 项通过，`typecheck`、`lint`、`build:weapp` 及生成类型检查通过。ToA 后端 Ruff 检查与格式检查通过。
+- ZhiDeck `python -m unittest test_app_management test_traces` 共 47 项通过。验证同值操作 ID、业务落库及待办事件、草稿拦截原因、`toa:view` 和机构范围 403、跨租户 404、字段白名单及审计或追踪缺失 502。
+- ZhiDeck 在 PostgreSQL 17.12 上复核迁移头 `0106_app_management` 与 `alembic check`，通过。设置 `TEST_DATABASE_URL` 后运行 `python -m unittest discover -s tests`，全量 2,415 项通过，0 失败，0 跳过。迁移升降升见第 4 轮记录。
+- ZhiDeck `ruff check .`、`npm run lint`、`npm run build`（含 TypeScript）、`npm run i18n:check`、`npm run test:renderer` 通过。`npm run style:check` 仍报告基线 `App.css` 5 处固定字号。
+- 两仓 HTTP 与 Chromium 沿用第 4 轮验证记录。生产 Runtime 审计依赖 T-204/BC-02-B 交付，正式 AC-BC06-4 试点联验使用真实 Runtime 与 Langfuse。

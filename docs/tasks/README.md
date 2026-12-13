@@ -435,7 +435,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-208/BC-06-A](./T-208-bc-partner-reports-settings.md#子交付物登记) | 指标查询与使用分析 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-08-D；FX-METRIC-1 期望待产品确认 | 待开发 | | MVP |
 | [T-208/BC-06-B](./T-208-bc-partner-reports-settings.md#子交付物登记) | 应用设置 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-B 应用设置接口 | 待开发 | | MVP |
 | [T-208/BC-06-C](./T-208-bc-partner-reports-settings.md#子交付物登记) | 报表导出与团队对比 | T-204/BC-02-A、T-204/BC-02-C、T-208/BC-06-A | TA-BE-08-E；FX-METRIC-1 期望待产品确认 | 待开发 | | V1 |
-| [T-208/BC-06-D](./T-208-bc-partner-reports-settings.md#子交付物登记) | 审计与操作 ID 查询 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-A 操作记录查询接口、TA-BE-04 拦截记录；B9-3 审批对象与审批人待产品确认（只影响 AC-BC06-5，不阻塞 AC-BC06-4 与 JA-05） | 待开发 | | MVP |
+| [T-208/BC-06-D](./T-208-bc-partner-reports-settings.md#子交付物登记) | 审计与操作 ID 查询 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-06-A 操作记录查询接口、TA-BE-04 拦截记录；B9-3 审批对象与审批人待产品确认（只影响 AC-BC06-5，不阻塞 AC-BC06-4 与 JA-05） | 部分待验收 | Codex（GPT-6） | AC-BC06-4 本地已验证，试点验收依 BC-02-B。AC-BC06-5 待开发 |
 
 ## 验收记录
 

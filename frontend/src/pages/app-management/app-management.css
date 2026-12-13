@@ -144,3 +144,32 @@
   outline: 2px solid var(--forest);
   outline-offset: 2px;
 }
+
+.toa-audit-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toa-audit-result {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.toa-audit-events {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toa-audit-events > li {
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.toa-audit-events small {
+  font-size: var(--fs-xs);
+}

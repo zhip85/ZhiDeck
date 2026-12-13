@@ -1,5 +1,22 @@
 {
   "toa": {
+    "audit": {
+      "title": "Operation lookup",
+      "operation": "Operation audit",
+      "ai": "AI call audit",
+      "id": "Operation ID",
+      "search": "Search",
+      "invalid": "Enter a 32-character hexadecimal operation ID.",
+      "loading": "Retrieving operation records…",
+      "missing": "This operation was not found in the current workspace. Check the ID.",
+      "forbidden": "Your account cannot view ToA operations.",
+      "error": "The complete operation record is temporarily unavailable. Try again.",
+      "noRuntime": "There are no Runtime calls recorded for this operation.",
+      "runtimeAudit": "Runtime audit",
+      "runtimeTrace": "Runtime trace",
+      "callId": "Call ID",
+      "traceId": "Trace ID"
+    },
     "metrics": {
       "title": "Metrics overview",
       "month": "Reporting month",

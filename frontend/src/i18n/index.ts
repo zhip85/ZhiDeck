@@ -112,6 +112,7 @@ export function applyLocale(locale: Locale) {
 
 export type EnumGroup =
   | 'plan' | 'region' | 'modelRegion' | 'modelTypeLong' | 'modelType'
+  | 'toaOperationEvent' | 'toaOperationStatus' | 'toaOperationReason'
   | 'modelProvider' | 'modelAvailability' | 'tenantStatus' | 'gatewaySync' | 'role'
 
 /** Label for a backend enum value; unknown values are shown as-is. */

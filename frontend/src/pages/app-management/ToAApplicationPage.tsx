@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
 import { TOA_MOUNT_API, type Binding } from './toaBinding'
+import { ToAOperationAudit } from './ToAOperationAudit'
 import { ToAMetricsOverview } from './ToAMetricsOverview'
 import './app-management.css'
 
@@ -54,6 +55,7 @@ export function ToAApplicationPage({
     <header className="page-heading">
       <h1>{t('toa.title')}</h1>
     </header>
+    {binding.institution_id && <ToAOperationAudit key={binding.row_version} tenantId={tenantId} />}
     <ToAMetricsOverview key={binding.row_version} tenantId={tenantId} bound={binding.institution_id !== null} />
     <section className="panel toa-panel">
       <h2>{t('toa.binding')}</h2>

@@ -223,3 +223,131 @@ class AppManagementTests(test_assistants.AssistantTests):
                     result = self.client.get(path, headers=self.login(ADMIN))
                 self.assertEqual(result.status_code, status if status in (404, 422) else 502)
                 self.assertNotIn(TOKEN, result.text)
+
+    def test_operation_lookup_merges_scoped_evidence_and_redacts_upstream_fields(self):
+        self.mount()
+        self.bind()
+        self.mount(tenant=self.ids["other"])
+        self.bind(institution="institution-B", token="other-token", email="other@example.com", tenant=self.ids["other"])
+
+        operation_id = uuid4().hex
+        trace_id = uuid4().hex
+        marker = "PRIVATE_NAME_13801234567_POLICY"
+        at = "2026-12-13T04:00:00Z"
+        call_id = "call-" + operation_id
+        run = {"app_id": self.app_id, "correlation_id": operation_id}
+        with self.session_factory.begin() as db:
+            for tenant, details in (
+                (self.ids["tenant"], {**run, "call_id": call_id, "status": "completed", "trace_id": trace_id, "draft": marker}),
+                (self.ids["other"], {**run, "call_id": "foreign", "status": "completed"}),
+                (self.ids["tenant"], {**run, "app_id": str(uuid4()), "call_id": "different-app", "status": "completed"}),
+                (self.ids["tenant"], {**run, "correlation_id": uuid4().hex, "call_id": "different-operation", "status": "completed"}),
+            ):
+                db.add(AuditEvent(tenant_id=UUID(tenant), action="app_call.scene", details=details))
+
+        path = f"{TENANT_PATH}/operations/{operation_id}"
+        real_client = httpx.Client
+        upstream_requests = []
+
+        def upstream(request):
+            upstream_requests.append(request)
+            if request.url.host == "langfuse.example.test":
+                self.assertEqual(request.url.params["traceId"], trace_id)
+                self.assertEqual(request.url.params["fields"], "core,basic,time")
+                return httpx.Response(200, json={
+                    "data": [{
+                        "id": "a" * 16, "traceId": trace_id, "startTime": at,
+                        "level": "DEFAULT", "output": marker, "statusMessage": marker, "name": marker,
+                    }], "meta": {"cursor": None},
+                })
+            if request.url.path.startswith("/v1/ops/institution-B/"):
+                return httpx.Response(404, json={"detail": marker})
+            self.assertEqual(request.url.path, f"/v1/ops/institution-A/operations/{operation_id}")
+            self.assertEqual(request.headers["Authorization"], f"Bearer {TOKEN}")
+            return httpx.Response(200, json={"operation_id": operation_id, "events": [
+                {"event_id": uuid4().hex, "event_type": kind, "status": status,
+                 "occurred_at": at, "call_id": call_id, "body": marker, **fields}
+                for kind, status, fields in (
+                    ("frontend_renewal", "accepted", {}),
+                    ("script_review", "blocked", {"reason_code": "draft_schema_rejected"}),
+                    ("followup_persisted", "recorded", {}),
+                    ("task_updated", "completed", {}),
+                )
+            ]})
+
+        transport = httpx.MockTransport(upstream)
+        with (
+            mock.patch.object(settings, "toa_base_url", "https://toa.example.test"),
+            mock.patch.object(settings, "langfuse_host", "https://langfuse.example.test"),
+            mock.patch.object(settings, "langfuse_public_key", "test-pk"),
+            mock.patch.object(settings, "langfuse_secret_key", "test-sk"),
+            mock.patch.object(toa.httpx, "Client", side_effect=lambda **kwargs: real_client(**{**kwargs, "transport": transport})),
+        ):
+            for email in ("viewer@example.com", "sales@example.com", PLATFORM):
+                self.assertEqual(self.client.get(path, headers=self.login(email)).status_code, 403)
+            self.assertEqual(self.client.get(path, headers=self.login(ADMIN, self.ids["other"])).status_code, 404)
+            malformed = self.client.get(f"{TENANT_PATH}/operations/{marker}", headers=self.login(ADMIN))
+            self.assertEqual(malformed.status_code, 422)
+            self.assertNotIn(marker, malformed.text)
+            self.assertFalse(upstream_requests)
+            other_headers = self.login("other@example.com", self.ids["other"])
+            other = self.client.get(path, headers=other_headers)
+            self.assertEqual(other.status_code, 404)
+            self.assertNotIn(marker, other.text)
+            self.assertEqual(len(upstream_requests), 1)
+
+            response = self.client.get(path, headers=self.login(OPERATOR))
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            result = response.json()
+            self.assertEqual(result["operation_id"], operation_id)
+            self.assertEqual([item["event_type"] for item in result["events"]], [
+                "frontend_renewal", "script_review", "followup_persisted", "task_updated",
+            ])
+            self.assertEqual(result["events"][1]["reason_code"], "draft_schema_rejected")
+            audit, = result["runtime_audit"]
+            trace, = result["runtime_traces"]
+            self.assertEqual((audit["call_id"], audit["trace_id"]), (call_id, trace_id))
+            self.assertEqual((trace["call_id"], trace["trace_id"]), (call_id, trace_id))
+            for secret in (marker, TOKEN, "different-app", "foreign", "different-operation"):
+                self.assertNotIn(secret, response.text)
+
+    def test_operation_lookup_returns_explicit_error_for_incomplete_runtime_evidence(self):
+        from zhideck.api import toa_operations
+        from zhideck.schemas.toa_operations import ToAOperation
+
+        self.mount()
+        operation_id = uuid4().hex
+        path = f"{TENANT_PATH}/operations/{operation_id}"
+        headers = self.login(ADMIN)
+        self.assertEqual(self.client.get(path, headers=headers).status_code, 404)
+        self.bind()
+        record = ToAOperation.model_validate({
+            "operation_id": operation_id, "events": [{
+                "event_id": operation_id, "event_type": "frontend_renewal",
+                "status": "accepted", "occurred_at": "2026-12-13T04:00:00Z",
+                "call_id": "call-A",
+            }],
+        })
+        with mock.patch.object(toa, "query_operation", return_value=record):
+            self.assertEqual(self.client.get(path, headers=headers).status_code, 502)
+            with self.session_factory.begin() as db:
+                db.add(AuditEvent(tenant_id=UUID(self.ids["tenant"]), action="app_call.scene", details={
+                    "app_id": self.app_id, "correlation_id": operation_id, "call_id": "call-A",
+                    "status": "completed", "trace_id": uuid4().hex,
+                }))
+            for obs in ([], [{"traceId": uuid4().hex}]):
+                with mock.patch.object(toa_operations, "fetch_observations", return_value=obs):
+                    result = self.client.get(path, headers=headers)
+                    self.assertEqual(result.status_code, 502, result.text)
+                    self.assertEqual(result.json()["code"], "toa.runtime_evidence_unavailable")
+
+            record.events[0].call_id = None
+            other_id = uuid4().hex
+            record.operation_id = other_id
+            with mock.patch.object(toa_operations, "fetch_observations") as fetch:
+                result = self.client.get(f"{TENANT_PATH}/operations/{other_id}", headers=headers)
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertEqual(result.json()["runtime_audit"], [])
+                self.assertEqual(result.json()["runtime_traces"], [])
+                fetch.assert_not_called()

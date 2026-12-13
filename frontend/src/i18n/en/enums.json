@@ -1,4 +1,38 @@
 {
+  "toaOperationEvent": {
+    "frontend_renewal": "Renewal opened in mini program",
+    "batch_renewal": "Renewal batch preparation",
+    "script_review": "Script review",
+    "frontend_followup": "Follow-up submitted in mini program",
+    "followup_persisted": "Follow-up saved",
+    "task_updated": "Task updated",
+    "timeline_updated": "Customer timeline updated"
+  },
+  "toaOperationStatus": {
+    "accepted": "Accepted",
+    "recorded": "Recorded",
+    "ready": "Approved",
+    "blocked": "Blocked",
+    "completed": "Completed",
+    "deferred": "Deferred",
+    "closed": "Closed",
+    "failed": "Failed",
+    "pending": "Pending",
+    "running": "Running",
+    "ok": "OK",
+    "error": "Error"
+  },
+  "toaOperationReason": {
+    "draft_schema_rejected": "Draft failed schema validation",
+    "material_not_approved": "Script material lacks approval",
+    "action_not_approved": "Next action lacks approval",
+    "runtime_failed": "Runtime call failed",
+    "runtime_receipt_mismatch": "Runtime receipts disagree",
+    "scene_release_changed": "Scene release changed",
+    "runtime_binding_changed": "Runtime binding changed",
+    "agent_inactive": "Agent is inactive",
+    "renewal_task_ineligible": "Renewal task is no longer eligible"
+  },
   "plan": {
     "standard": "Standard",
     "professional": "Professional",

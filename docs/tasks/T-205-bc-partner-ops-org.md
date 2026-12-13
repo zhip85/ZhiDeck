@@ -7,7 +7,7 @@
 ## 依赖与外部条件
 
 - 本仓前置：T-204/BC-02-A、T-204/BC-02-C。
-- 外部条件：TA-BE-01、TA-BE-06-A、TA-BE-08-D。指标总览采用 ToA 已交付的 FX-METRIC-1 v1.1 查询契约，JA-06 完整对账仍需 08-B 权威快照。
+- 外部条件：TA-BE-01、TA-BE-06-A、TA-BE-08-D。指标总览采用 ToA 已交付的 FX-METRIC-1 v1.1 查询契约，JA-06 正式对账仍需真实机构关闭月快照。
 
 ## 目标、范围与验收
 
@@ -26,13 +26,17 @@
 
 | 编号 | 交付物 | 期次 | 本仓前置 | 外部条件 | 状态 |
 |---|---|---|---|---|---|
-| T-205/JA-06 | 三项指标端到端联验 | MVP | T-205 | TA-BE-02-R、TA-BE-03-A、TA-BE-08-A～D；FX-MATCH-1 期望待产品确认、FX-METRIC-1 v1.1、08-B 权威快照 | 待验收（08-A→08-D→BC-03 页面链路已通；08-B 数值级对账待权威快照） |
+| T-205/JA-06 | 三项指标端到端联验 | MVP | T-205/AC-BC03-1 | TA-BE-02-R、TA-BE-03-A/C、TA-BE-08-A～D；FX-MATCH-1 金标和真实机构 08-B 快照待签，FX-METRIC-1 v1.1 已定稿 | 待验收（机构合成快照已对账，正式数据待验） |
 
 ### JA-06 三项指标端到端联验
 
 - **JA-06 三项指标端到端**（MVP，跨仓）：样本导入 → 人单匹配 → 使用与业务结果事件 → 指标计算 → BC-03 总览展示，与 FX-METRIC-1 逐项对账。
 
-### 指标闭环演示
+#机构样例三项已对账（使用率 50.0%／1/2，续保差值 −50 个百分点，转化率 50.0%／1/2）。真实 FX-MATCH-1 金标、03-C 对账和正式 08-B 关闭月快照仍待签收。[ToA 162 盘点的 JA-06 样例](https://github.com/zhip85/ToA-Agent-Assistant/blob/1fa0607/docs/tasks/m1-vertical-loop-gaps.md#ja-06-样例对账)。
+
+AC-BC03-3 的本仓前置为 BC-02-C 签收。控制台使用 ToA 脱敏名册和机构绑定执行停用，留存操作者、结果和 ToA 返回的同一操作 ID；本仓成功、非法状态、403 和 404 先签。ToA 的停用底座已存在，仍需补脱敏名册及本人历史读取、个人导出持久审计。JA-05 用例 4 分别留停用、历史读取、个人导出的操作 ID 与结论。[ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/cd4abbcc571348414623ed67cf68ccf9c8ebe543/docs/tasks/m1-cross-repo-contract.md)。
+
+## 指标闭环演示
 
 演示以 JA-06 第三跑已贯通的 08-A → 08-C → 08-D → BC-03 为基线。在隔离环境加载 FX-METRIC-1 v1.1 合成使用事件，打印三项指标并保存页面缺源披露截图。执行后保留隔离卷，复核常驻 Web 5173。
 
@@ -302,3 +306,11 @@
 - 演示收尾：`zhideck-toa-metrics-demo` 普通 `docker compose down` 已完成，5 个本轮数据卷均保留。常驻 Web 5173 返回 HTTP 200，7 个常驻容器 ID 前后一致。
 - 完成检查：验证项目 `t205-demo-kit-check` 的 `docker compose up -d --wait` 通过。`./scripts/test-postgres.sh` 升迁、schema 检查、降至 base 与再次升迁通过，全量 2,413 项通过，0 失败，0 跳过。Ruff 0.14.0 `check .`、`docker compose exec -T web sh -c "npx tsc -b && npm run lint && npm run build"`、`python3 docs/demo/toa-metrics/test_demo.py`（18 项）及 `git diff --check` 均通过。Web 有 10 条既有 lint 警告和 Vite 包体积警告。验证项目普通 `down`，保留数据卷，随后复核常驻 5173 HTTP 200。
 - 遗留：续保与转化的数值级对账继续由 JA-06 跟踪，待 08-B 权威快照接入。
+
+### 缺口 01 · 停用和指标基线回填
+
+- **阶段** 跨仓规格回填，待文档验收。
+- **执行者** Codex。
+- **日期** 2026-12-13。
+- **结论** 分别回填 AC-BC03-3 的控制台与跨仓证据要求、JA-06 合成样例与正式数据要求。
+- **记录** 以 ZhiDeck `c42b232` 与 ToA `1fa0607` 为基线。变更限于文档，运行签收继续按各工单执行。[ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/cd4abbcc571348414623ed67cf68ccf9c8ebe543/docs/tasks/m1-cross-repo-contract.md)。

@@ -411,15 +411,16 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-203/BC-01-E-MVP](./T-203-bc-three-tier-management.md#子交付物登记) | 发布首包与最低版本配置 | — | — | 已完成 | | MVP；055/059 复验通过，已合入 main |
 | [T-203/BC-01-E-V1](./T-203-bc-three-tier-management.md#子交付物登记) | 灰度范围配置 | T-203/BC-01-E-MVP | — | 待开发 | | V1 |
 | [T-203/JA-04](./T-203-bc-three-tier-management.md#子交付物登记) | 撤权与吊销联验 | T-186、T-189/WB-04-A、T-190、T-199、T-203/BC-01-A、T-203/BC-01-B | P-01a/b、P-02、P-03 及离线动作范围待产品确认 | 待开发 | | MVP |
+| [M1 缺口 01 基线](./T-204-bc-app-registration.md#缺口-01--应用接入与发布基线回填) | 两仓依赖、接口 v1 与验收回填 | 对照 BC-02/03/05/06 | v6 HTML 原件与产品范围复核待签收 | 待验收 | Codex | 纯文档，[ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/cd4abbcc571348414623ed67cf68ccf9c8ebe543/docs/tasks/m1-cross-repo-contract.md) |
 | [T-204](./T-204-bc-app-registration.md) | BC-02 应用注册框架 | — | 见子项 | 待开发 | | MVP |
 | [T-204/BC-02-A](./T-204-bc-app-registration.md#子交付物登记) | 应用条目与凭证 | — | — | 已完成 | AWS Quick（Balanced） | MVP；055/059 复验通过，已合入 main |
 | [T-204/BC-02-B](./T-204-bc-app-registration.md#子交付物登记) | 命名空间、计量、审计与数据边界 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/BC-02-C](./T-204-bc-app-registration.md#子交付物登记) | 控制台模块挂载 | T-204/BC-02-A | — | 待验收 | Codex（GPT-6） | MVP；派单 125 前置补齐，PostgreSQL 全量 2,413 项通过 |
 | [T-204/REL-02](./T-204-bc-app-registration.md#子交付物登记) | 控制台注册侧上线 | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 | | MVP |
-| [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | ZhiDeck × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（仅 AC-BC06-4 操作 ID 查询，不含 B9-3 审批）、T-205（仅停用用例） | TA-BE-04-A/S、TA-BE-06-A（操作记录查询接口）、REL-05（先签收）；试点续保包入口与所有者待产品确认 | 待开发 | | MVP |
+| [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | ZhiDeck × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（AC-BC06-4）、T-205（用例 4）、T-207（试点切片） | TA-BE-04-A/S、TA-BE-11、TA-BE-06-A、REL-05（先签收） | 待开发 | | MVP |
 | [T-204/REL-03](./T-204-bc-app-registration.md#子交付物登记) | 两仓上线顺序 | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 | | MVP |
-| [T-205](./T-205-bc-partner-ops-org.md) | BC-03 合作应用 管理模块·运营与组织 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-01、TA-BE-06-A、TA-BE-08-D；FX-METRIC-1 v1.1 | 待验收 | Codex（GPT-6） | 指标总览切片已完成；JA-06 完整对账待 08-B |
-| [T-205/JA-06](./T-205-bc-partner-ops-org.md#子交付物登记) | 三项指标端到端联验 | T-205 | TA-BE-02-R、TA-BE-03-A、TA-BE-08-A～D；FX-MATCH-1、FX-METRIC-1 期望待产品确认 | 待验收 | | MVP |
+| [T-205](./T-205-bc-partner-ops-org.md) | BC-03 合作应用 管理模块·运营与组织 | T-204/BC-02-A、T-204/BC-02-C | TA-BE-01、TA-BE-06-A、TA-BE-08-D；FX-METRIC-1 v1.1 | 待验收 | Codex（GPT-6） | 机构样例已对账；正式 JA-06 与停用联验待验 |
+| [T-205/JA-06](./T-205-bc-partner-ops-org.md#子交付物登记) | 三项指标端到端联验 | T-205 | TA-BE-02-R、TA-BE-03-A/C、TA-BE-08-A～D；FX-MATCH-1 金标及正式快照待签，FX-METRIC-1 v1.1 已定稿 | 待验收 | | MVP |
 | [T-205/演示](./T-205-bc-partner-ops-org.md#指标闭环演示) | ToA 指标闭环演示冒烟 | T-205 指标总览与 JA-06 三跑 | ToA 08-A、08-C、08-D | 已完成 | Codex（GPT-6） | 派单 136 异构验收与隔离实跑通过 |
 | [T-205/演示数据](./T-205-bc-partner-ops-org.md#演示数据包与重置) | ToA 演示数据包与一键重置 | T-205/演示（派单 136） | — | 已完成 | Codex（GPT-6） | 派单 147 二跑，141-01、141-02 异构评审与隔离实跑通过 |
 | [T-205/对外演示](./T-205-bc-partner-ops-org.md#对外演示讲稿与截图包) | To A 指标闭环 10 分钟演示讲稿与截图包 | T-205/演示、T-205/演示数据 | — | 待验收 | Codex（GPT-6） | 派单 156 二跑复验通过，152-01、154-01 均已修复 |

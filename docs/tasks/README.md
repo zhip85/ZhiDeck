@@ -83,7 +83,7 @@ Code Review / 验收 findings 格式：
 
 | ID | 任务 | 状态 | 负责人 |
 |---|---|---|---|
-| [T-210](./T-210-backend-coverage.md) | 后端测试补强 | 待验收 | Codex（GPT-6） |
+| [T-210](./T-210-backend-coverage.md) | 后端测试补强（二轮，接派单 174） | 待验收 | Codex（GPT-6） |
 | [T-209](./T-209-test-stack-cleanup.md) | 测试栈残留防复发 | 已完成 | Codex / GPT-6 |
 | [T-205/发布材料](./T-205-public-release-kit.md) | 双语首发材料、152 截图与官网链接更新脚本 | 已完成 | Codex / GPT-6 |
 

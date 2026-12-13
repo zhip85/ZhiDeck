@@ -74,6 +74,121 @@ class LiteLLMClientTests(unittest.TestCase):
         self.assertEqual(transport.requests[0].headers["Authorization"], "Bearer sk-tenant")
 
 
+    def test_missing_credentials_prevent_client_creation(self) -> None:
+        for url, key in [("", "test-key"), ("https://gateway.example", "")]:
+            with self.subTest(url=url), self.assertRaises(GatewayError) as raised:
+                LiteLLMClient(url, key)
+            self.assertIsNone(raised.exception.status_code)
+
+    def test_connection_failure_excludes_transport_details(self) -> None:
+        def disconnect(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("internal gateway hostname", request=request)
+
+        with (
+            LiteLLMClient("https://gateway.example", "test-key", transport=httpx.MockTransport(disconnect)) as client,
+            self.assertRaises(GatewayError) as raised,
+        ):
+            client.health()
+
+        self.assertIsNone(raised.exception.status_code)
+        self.assertIn("ConnectError", str(raised.exception))
+        self.assertNotIn("internal gateway hostname", str(raised.exception))
+
+    def test_fallback_creation_and_removal_use_general_router_rules(self) -> None:
+        transport = RecordingTransport({
+            ("POST", "/fallback"): httpx.Response(204),
+            ("DELETE", "/fallback/bw-primary"): httpx.Response(404, text="rule absent"),
+        })
+        with LiteLLMClient("https://gateway.example", "test-key", transport=transport) as client:
+            client.set_fallback("bw-primary", ["bw-first", "bw-second"])
+            client.clear_fallback("bw-primary")
+
+        create, delete = transport.requests
+        self.assertEqual(json.loads(create.content), {
+            "model": "bw-primary", "fallback_models": ["bw-first", "bw-second"], "fallback_type": "general",
+        })
+        self.assertEqual(dict(delete.url.params), {"fallback_type": "general"})
+
+    def test_fallback_removal_propagates_gateway_failures(self) -> None:
+        transport = RecordingTransport({
+            ("DELETE", "/fallback/bw-primary"): httpx.Response(503, text="upstream unavailable"),
+        })
+        with (
+            LiteLLMClient("https://gateway.example", "test-key", transport=transport) as client,
+            self.assertRaises(GatewayError) as raised,
+        ):
+            client.clear_fallback("bw-primary")
+
+        self.assertEqual(raised.exception.status_code, 503)
+
+    def test_existing_team_updates_its_allowlist_in_place(self) -> None:
+        transport = RecordingTransport({("POST", "/team/update"): httpx.Response(204)})
+        with LiteLLMClient("https://gateway.example", "test-key", transport=transport) as client:
+            self.assertEqual(client.ensure_team(team_id="team-1", alias="tenant:production", models=["bw-model"]), "team-1")
+
+        request, = transport.requests
+        self.assertEqual(json.loads(request.content), {"team_id": "team-1", "models": ["bw-model"]})
+
+    def test_team_lookup_recognizes_missing_teams_and_propagates_outages(self) -> None:
+        for status, exists in [(200, True), (400, False), (404, False), (503, None)]:
+            with self.subTest(status=status):
+                transport = RecordingTransport({
+                    ("GET", "/team/info"): httpx.Response(status, json={"team_id": "team-1"}),
+                })
+                with LiteLLMClient("https://gateway.example", "test-key", transport=transport) as client:
+                    if exists is None:
+                        with self.assertRaises(GatewayError) as raised:
+                            client.team_exists("team-1")
+                        self.assertEqual(raised.exception.status_code, status)
+                    else:
+                        self.assertIs(client.team_exists("team-1"), exists)
+                request, = transport.requests
+                self.assertEqual(dict(request.url.params), {"team_id": "team-1"})
+
+    def test_key_lookup_distinguishes_blocked_missing_and_gateway_failure(self) -> None:
+        cases = [
+            (200, {"data": [{"id": "bw-model"}]}, True),
+            (403, {"error": {"message": "Key is blocked"}}, True),
+            (401, {"error": "Unknown key"}, False),
+            (403, {"detail": "Key denied"}, False),
+            (404, {"detail": "Key not found"}, False),
+            (503, {"error": "Unavailable"}, None),
+        ]
+        for status, body, exists in cases:
+            with self.subTest(status=status, body=body):
+                transport = RecordingTransport({("GET", "/v1/models"): httpx.Response(status, json=body)})
+                with LiteLLMClient("https://gateway.example", "test-key", transport=transport) as client:
+                    if exists is None:
+                        with self.assertRaises(GatewayError) as raised:
+                            client.key_works("test-virtual-key")
+                        self.assertEqual(raised.exception.status_code, status)
+                    else:
+                        self.assertIs(client.key_works("test-virtual-key"), exists)
+                request, = transport.requests
+                self.assertEqual(request.headers["Authorization"], "Bearer test-virtual-key")
+
+    def test_virtual_key_lifecycle_uses_the_same_team_and_key(self) -> None:
+        transport = RecordingTransport({
+            ("POST", "/key/generate"): httpx.Response(200, json={"key": "test-virtual-key"}),
+            ("POST", "/key/block"): httpx.Response(204),
+            ("POST", "/key/unblock"): httpx.Response(204),
+        })
+        with LiteLLMClient("https://gateway.example", "test-key", transport=transport) as client:
+            key = client.generate_key(team_id="team-1", alias="tenant:production")
+            client.block_key(key)
+            client.unblock_key(key)
+
+        self.assertEqual(key, "test-virtual-key")
+        self.assertEqual(
+            [(request.url.path, json.loads(request.content)) for request in transport.requests],
+            [
+                ("/key/generate", {"team_id": "team-1", "key_alias": "tenant:production", "metadata": {"source": "beework"}}),
+                ("/key/block", {"key": "test-virtual-key"}),
+                ("/key/unblock", {"key": "test-virtual-key"}),
+            ],
+        )
+
+
 class RAGFlowClientTests(unittest.TestCase):
     def test_application_error_code_is_raised_even_with_http_200(self) -> None:
         transport = RecordingTransport(

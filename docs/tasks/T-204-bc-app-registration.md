@@ -35,7 +35,9 @@
 | T-204/JA-05 | BeeWork × 合作应用 接入联验 | MVP | T-204/REL-02、T-208/BC-06-D（仅 AC-BC06-4 操作 ID 查询验收通过，不含 B9-3 导出审批 AC-BC06-5）；用例 4 另需 T-205 的账号停用 | TA-BE-04-A/S、TA-BE-11、TA-BE-06-A；REL-05 先签收；T-207 的试点场景/话术/提醒切片按用例取证 | 待开发 |
 | T-204/REL-03 | 两仓上线顺序 | MVP | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 |
 
-M1 接入以 [ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/cd4abbcc571348414623ed67cf68ccf9c8ebe543/docs/tasks/m1-cross-repo-contract.md) 为准。注册侧现有 `POST /api/v1/app-calls/verify` 只做三元组校验；BC-02-B 的 `POST /api/v1/app-calls/scenes`、向 ToA 回调、Runtime 计量和试点 REL-02 仍待实现或签收。应用凭证采用三元组绑定头；旧凭证在轮换后立即拒绝。联验用两个租户、两个应用验证绑定失败、轮换和吊销，扫描数据库、审计、日志和 Langfuse 的敏感标记应为零。
+M1 接入以 [ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/dae75cc775b797e698de04943b06665b599a455f/docs/tasks/m1-cross-repo-contract.md) 为准。注册侧现有 `POST /api/v1/app-calls/verify` 只做三元组校验；BC-02-B 的 `POST /api/v1/app-calls/scenes`、向 ToA 回调、Runtime 计量和试点 REL-02 仍待实现或签收。应用凭证采用三元组绑定头；旧凭证在轮换后立即拒绝。联验用两个租户、两个应用验证绑定失败、轮换和吊销，扫描数据库、审计、日志和 Langfuse 的敏感标记应为零。
+
+BC-02-B 接收顶层必填的 `step_id`，其值取自版本化场景包的步骤定义，符合 `^[a-z][a-z0-9_]{0,63}$`。按 `(app_id, tenant_id, channel_id, correlation_id, scene_package_id, scene_version, step_id)` 原子登记并分配 `call_id`。同键异参返回 409。同键同参处于受理或执行中时立即返回 202 和原 `call_id`，终态返回 200 和原回执。重送只回执，每个 `call_id` 结算一次。ZhiDeck 发出终态回调，ToA 接收并按原调用对账。
 
 ### REL-02 控制台注册侧上线
 
@@ -46,7 +48,7 @@ M1 接入以 [ToA M1 两仓接口与联合验收基线 v1](https://github.com/zh
 - **运行前置**：REL-05（合作应用 PLAN 二之三登记的试点场景启用验证）已单独签收后，才运行 JA-05；JA-05 不包含启用验证本身，也不替代 REL-05 签收。小程序侧的动作可用开发者工具或体验版执行，不要求 REL-04 的提审与上线。
 - **用例 1 接入链路**（MVP，跨仓）：BC-02 注册 → TA-BE-04 的续保场景调用 → BeeWork 审计与追踪（仅脱敏内容）→ 计量对账 → 控制台模块可见，一个 correlation_id 能串起 partner-app-service 日志、BeeWork 审计、追踪。
 - **用例 2 M1 跟进回填**（对应 合作应用 PLAN 里程碑 M1）：小程序跟进回填动作 → partner-app-service 生成操作 ID 并透传为 correlation_id 调用 Runtime → 回填落库 → 待办与客户时间线即时一致 → 在控制台按该操作 ID 查询，整次回填涉及的小程序动作、Runtime 调用、业务落库与待办更新出现在同一结果里。
-- **用例 2 的控制台查询入口**（046-04）：接口 = 控制台「按操作 ID 查询」接口（BeeWork 侧按 correlation_id 取审计与追踪；合作应用 侧的业务落库与待办更新经 TA-BE-06-A 的操作记录查询接口取回，该接口由 合作应用 补丁 046-04 联动登记）；页面 = 合作应用 应用模块的「操作审计」页（v6 B9-1），支持按操作 ID 检索；工单 = T-208/BC-06-D（MVP）。接口由 T-208 提供 `GET /api/v1/app-management/toa/operations/{operation_id}`，调用 ToA `GET /v1/ops/{org_id}/operations/{operation_id}`。路径和 v1 字段见 [ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/cd4abbcc571348414623ed67cf68ccf9c8ebe543/docs/tasks/m1-cross-repo-contract.md)。
+- **用例 2 的控制台查询入口**（046-04）：接口 = 控制台「按操作 ID 查询」接口（BeeWork 侧按 correlation_id 取审计与追踪；合作应用 侧的业务落库与待办更新经 TA-BE-06-A 的操作记录查询接口取回，该接口由 合作应用 补丁 046-04 联动登记）；页面 = 合作应用 应用模块的「操作审计」页（v6 B9-1），支持按操作 ID 检索；工单 = T-208/BC-06-D（MVP）。接口由 T-208 提供 `GET /api/v1/app-management/toa/operations/{operation_id}`，调用 ToA `GET /v1/ops/{org_id}/operations/{operation_id}`。路径和 v1 字段见 [ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/dae75cc775b797e698de04943b06665b599a455f/docs/tasks/m1-cross-repo-contract.md)。
 - **前置范围**（053-01）：JA-05 登记的 BC-06-D 依赖，只取其中「按操作 ID 查询」部分，以 T-208 的 AC-BC06-4 验收通过为准；这是对本文「依赖点名子编号时，以该子项完成为准」通则的明示例外。BC-06-D 内 B9-3 数据导出审批（AC-BC06-5）的审批对象与审批人待产品确认，不阻塞 JA-05 与 M1 联验，也不得用来替代 AC-BC06-4。
 - **用例 3 违规草稿拦截**：话术类场景产出违规草稿，被 TA-BE-04 的审核拦截点拦下、不出服务；用同一操作 ID 在控制台能查到拦截记录，查询结果中没有已发出的违规内容。
 - **用例 4 代理人停用**（046-02；规则以 合作应用 PLAN TA-BE-01 的统一停用规则为准）：控制台停用一名代理人（T-205 AC-BC03-3）后：① 停用前签发的旧令牌调用任何业务接口都失效；② 该代理人的业务调用与助理场景调用被拒；③ 经身份校验后，本人历史记录可读、个人数据可导出；④ 停用、历史读取与导出均有审计，且可按操作 ID 查询。「拒绝小程序登录」不再作为通过条件。先后：T-205 本仓部分先签收，用例 4 在其完成后执行，结论回填 T-205/AC-BC03-3 的联调栏。
@@ -189,4 +191,21 @@ M1 接入以 [ToA M1 两仓接口与联合验收基线 v1](https://github.com/zh
 - **执行者** Codex。
 - **日期** 2026-12-13。
 - **结论** BC-02、REL-02/03 与 JA-05 的跨仓责任和四用例已登记。Runtime 接入与发布验收另行取证。
-- **记录** 以 ZhiDeck `c42b232` 与 ToA `1fa0607` 为基线。变更限于文档，运行签收继续按各工单执行。[ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/cd4abbcc571348414623ed67cf68ccf9c8ebe543/docs/tasks/m1-cross-repo-contract.md)。
+- **记录** 以 ZhiDeck `c42b232` 与 ToA `1fa0607` 为基线。变更限于文档，运行签收继续按各工单执行。[ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/dae75cc775b797e698de04943b06665b599a455f/docs/tasks/m1-cross-repo-contract.md)。
+
+
+### 派单 167 返修
+
+- **阶段** 180 验收发现返修。
+- **执行者** Codex。
+- **日期** 2026-12-13。
+- **结论** 已补齐 BC-02-B 的步骤传输、去重键、并发回执、异参和计量约定。Runtime 生产提供端仍在 BC-02-B 待开发。
+- **记录** ToA 端专项含 PostgreSQL 真并发验证。ZhiDeck 本轮同步接口规格和验收要求。
+
+### 派单 167 复验
+
+- **阶段** 只读复验。
+- **执行者** Copilot CLI（`mai-code-2-flash`）。
+- **日期** 2026-12-13。
+- **结论** 通过，高危 0 项。
+- **记录** BC-02-B 规格和开发状态与 ToA 的步骤去重及回调契约一致。生产端交付由 BC-02-B 独立验收。

@@ -18,7 +18,7 @@
 
 ### ToA M1 缺口 01 两仓基线（2026-12-13，待文档验收）
 
-- T-204/205/207/208、PLAN 和看板已回填 M1 依赖和验收。REL-05 单独签后跑 JA-05，按 AC-BC06-4 取证操作 ID 查询，AC-BC03-3 停用控制台先签。[ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/cd4abbcc571348414623ed67cf68ccf9c8ebe543/docs/tasks/m1-cross-repo-contract.md)。
+- T-204/205/207/208、PLAN 和看板已回填 M1 依赖和验收。REL-05 单独签后跑 JA-05，按 AC-BC06-4 取证操作 ID 查询，AC-BC03-3 停用控制台先签。[ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/dae75cc775b797e698de04943b06665b599a455f/docs/tasks/m1-cross-repo-contract.md)。
 - 机构样例三项已对账（使用率 50.0%／1/2，续保差值 −50 个百分点，转化率 50.0%／1/2）。真实 FX-MATCH-1 金标、03-C 对账和正式 08-B 关闭月快照仍待签收。[ToA 162 盘点的 JA-06 样例](https://github.com/zhip85/ToA-Agent-Assistant/blob/1fa0607/docs/tasks/m1-vertical-loop-gaps.md#ja-06-样例对账)。
 - 本轮仅做基线文档与既有证据复核。BC-02-B Runtime 接入、按操作 ID 聚合及停用审计仍按各工单开发与联验。
 

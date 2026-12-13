@@ -16,6 +16,12 @@
 - ToA 指标冒烟、本机生产 Compose 冒烟和 T-184 PostgreSQL 门禁使用统一 15 GiB 启动检查。一次性栈在成败和可捕获中断时关闭并清理本轮卷和日期前缀工作目录。构建型冒烟删除本轮镜像标签。复用 ToA 的交互演示时，使用原演示目录关闭或重置。
 - 专项 34 项及 PostgreSQL 迁移、schema 检查和全量 2,413 项通过。Ruff 0.14.0、前端类型检查／Lint／构建、Shell 和 CI 配置检查通过。真实低水位下三个入口均拒绝起栈，常驻 5173 HTTP 200。新栈收尾通过命令替身验证。见 [T-209 完成记录](./tasks/T-209-test-stack-cleanup.md#完成记录)。
 
+### ToA M1 缺口 01 两仓基线（2026-12-13，待文档验收）
+
+- T-204/205/207/208、PLAN 和看板已回填 M1 依赖和验收。REL-05 单独签后跑 JA-05，按 AC-BC06-4 取证操作 ID 查询，AC-BC03-3 停用控制台先签。[ToA M1 两仓接口与联合验收基线 v1](https://github.com/zhip85/ToA-Agent-Assistant/blob/dae75cc775b797e698de04943b06665b599a455f/docs/tasks/m1-cross-repo-contract.md)。
+- 机构样例三项已对账（使用率 50.0%／1/2，续保差值 −50 个百分点，转化率 50.0%／1/2）。真实 FX-MATCH-1 金标、03-C 对账和正式 08-B 关闭月快照仍待签收。[ToA 162 盘点的 JA-06 样例](https://github.com/zhip85/ToA-Agent-Assistant/blob/1fa0607/docs/tasks/m1-vertical-loop-gaps.md#ja-06-样例对账)。
+- 本轮仅做基线文档与既有证据复核。BC-02-B Runtime 接入、按操作 ID 聚合及停用审计仍按各工单开发与联验。
+
 ### T-205／BC-03 指标总览（2026-12-12，待验收）
 
 - 指标总览切片接入 08-D：ToA 应用页新增三项指标卡片（使用率／续保差值／加保升档转化率），按上海自然月查询，遵循 FX-METRIC-1 v1.1 的 N/A、零分母、质量标记与缺失来源披露；数据仅经 ZhiDeck 代理实时透传，不落库，无新迁移。基线含 T-204/BC-02-C 的挂载、权限与租户机构绑定。

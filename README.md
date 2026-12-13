@@ -14,6 +14,24 @@ ZhiDeck is a multi-tenant, multi-agent AI platform for enterprises. Teams build 
 
 See the [task board](./docs/tasks/README.md) and [development status](./docs/development-status.md) for implementation and verification status.
 
+## ToA metrics demo
+
+In the tenant console, open **ToA app → Metrics overview** to query an Asia/Shanghai calendar month. The demo follows synthetic policy records from import and agent assignment through policy lookups, deduplication, monthly aggregation, and display in ZhiDeck.
+
+![ToA metrics overview for October 2026, showing 50.0% usage and N/A for renewal and conversion](./docs/demo/toa-metrics/screenshots/metrics-overview.png)
+
+| Metric | What it measures | October 2026 demo |
+| --- | --- | --- |
+| Agent assistant usage | Share of activated agents who completed a qualifying business action in the month | **50.0% (1 of 2)** |
+| Renewal rate difference | Renewal rate for eligible expiring policies in the assistant-user group minus the rate for the non-user group, in percentage points | **N/A**. Renewal outcomes, the policy ledger at expiry, and policy assignment snapshots are missing. |
+| Add-on or upgrade conversion | Share of unique original policies with a qualifying contact that had an attributable, confirmed add-on or upgrade on or after the contact in the same month | **N/A**. Policy assignment snapshots, attributable contacts, and confirmed add-on or upgrade outcomes are missing. |
+
+The renewal comparison is observational. The overview distinguishes a measured **0%**, **N/A** for a zero denominator, and **N/A** with a list of missing sources.
+
+![Close-up of the missing data sources listed on the renewal and conversion cards](./docs/demo/toa-metrics/screenshots/metrics-disclosure.png)
+
+See the [demo guide](./docs/demo/toa-metrics/README.md) for the sample data and live demo requirements, and the [changelog](./CHANGELOG.md) for release history.
+
 ## Quick start
 
 Install Git, Docker Desktop, and the Docker Compose plugin. Clone and start ZhiDeck from a terminal.

@@ -63,3 +63,28 @@
   - 验证：`actionlint`、YAML 输入断言、`git diff --check`、`python3 scripts/check_security_baseline.py`、前端 `tsc -b`、lint 和 build 通过，前端 lint 与构建有警告。GitHub API 确认 action 标签存在，下载的 Trivy 二进制通过发布校验和。
   - 本地 Trivy 0.69.3 对 `f72e3d2` 复现旧组合扫描的 79 项 LOW 和退出码 1。拆分后的仓库密钥、许可证扫描均退出 0，测试用 AGPL、未知许可证和临时密钥仍触发退出码 1。
   - GitHub Actions 复验需推送分支并触发 PR CI。三个已核对 run 均跳过生产镜像构建、镜像扫描与 SBOM 生成和上传。后端 Compose 全量检查未执行。
+
+### 第 2 轮（API 镜像 CVE 评估与缓解）
+
+- 阶段：开发。
+- 执行者：Codex（GPT-6）。
+- 日期：2026-12-14。
+- 结论：评估与运行时缓解通过，转待验收。Debian 13 的 11 个上游问题继续跟踪。
+- 记录：[逐项报告](../security/api-image-cve-assessment.zh-CN.md)；生产 Compose 的 API、Worker 和迁移以 101:101 运行、全部移除 capabilities 并禁止提权。无接口、数据模型或迁移变更。不涉及模型调用变更。
+
+#### 完成记录
+
+- 文件：`compose.prod.yaml`、评估报告、任务记录、看板、`docs/development-status.md` 和 `.result`。
+- 命令与结果：Trivy 0.77.0 完整扫描 47 条高危（11 个 CVE）、0 个严重，`--ignore-unfixed` 门禁口径 0 条；刷新 Debian 13 源并核查候选，11 项无修复版本。
+- `docker compose config`、隔离生产 Compose 冒烟、Helm 3.16.2 lint/render、离线安全基线、Ruff 0.14.0、前端 `npx tsc -b && npm run lint && npm run build` 通过。`./scripts/test-postgres.sh`：PostgreSQL 迁移升级、schema 检查、降级、再升级通过，全量 2,413/2,413 通过、0 失败、0 跳过（840.423s）。
+- 实际依赖连通：隔离环境使用真实 PostgreSQL、Valkey 和本地 LiteLLM。LiteLLM 健康与 Worker 用量同步通过，无真实模型供应商调用或第三方业务引擎联调。
+- 遗留：线上部署和 amd64 镜像复扫待发布验收；升级触发条件及部分组件在基线镜像缺席的证据见报告。
+
+### 第 3 轮（API 镜像 CVE 评估自审）
+
+- 阶段：Code Review（自审）。
+- 执行者：Codex（GPT-6）。
+- 日期：2026-12-14。
+- 结论：通过。保持待验收。
+- Findings 清单：无。
+- 记录：核对报告 11 项与原始扫描的一一对应、47 条计数、Debian 来源及公开路由和默认部署前提。核对生产 Compose 三个后端服务权限、卷写入和迁移退出状态。现有 Helm 三个后端工作负载均完成渲染检查。

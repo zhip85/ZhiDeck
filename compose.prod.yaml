@@ -1,3 +1,11 @@
+x-app-security: &app-security
+  # Match the Helm backend workloads: deny privilege gain and drop Linux capabilities.
+  user: "101:101"
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
 x-app-environment: &app-environment
   ENVIRONMENT: production
   ZHIDECK_DROP_FLOW_CANVAS: ${ZHIDECK_DROP_FLOW_CANVAS-${BEEWORK_DROP_FLOW_CANVAS-}}
@@ -116,6 +124,7 @@ services:
     restart: "no"
 
   migrate:
+    <<: *app-security
     build:
       context: ./backend
       args:
@@ -134,6 +143,7 @@ services:
     restart: "no"
 
   api:
+    <<: *app-security
     build:
       context: ./backend
       args:
@@ -162,6 +172,7 @@ services:
     restart: unless-stopped
 
   worker:
+    <<: *app-security
     build:
       context: ./backend
       args:

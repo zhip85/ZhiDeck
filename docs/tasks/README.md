@@ -83,6 +83,7 @@ Code Review / 验收 findings 格式：
 
 | ID | 任务 | 状态 | 负责人 |
 |---|---|---|---|
+| [T-126 / API 镜像](./T-126-security-hardening.md) | API 镜像 11 个高危 CVE 评估与缓解 | 待验收 | Codex / GPT-6 |
 | [T-211](./T-211-frontend-tests-security.md) | 前端测试补强与安全审计 | 已完成 | Codex / GPT-6 |
 | [T-212](./T-212-docs-scene-performance.md) | 双语文档、场景包开发模板和本地性能基线 | 已完成 | Codex / GPT-6 |
 | [T-209](./T-209-test-stack-cleanup.md) | 测试栈残留防复发 | 已完成 | Codex / GPT-6 |

@@ -30,6 +30,15 @@
 - 结论：通过，保持待验收。
 - Findings：无本轮交付缺陷。现有 Helm chart 首装 hook 的资源依赖已在中英部署文档和下方遗留问题记录。
 
+### 第 3 轮
+
+- 阶段：验收
+- 执行者：Codex / GPT-6
+- 日期：2026-12-14
+- 结论：通过，转已完成。
+- 记录：合并候选树的 PostgreSQL 迁移升级、schema 检查、降级、再升级均通过。后端全量 2,413/2,413 通过，0 失败、0 跳过。Ruff 0.14.0、Web 类型检查、Lint、国际化与构建通过。双语入口的 67 个相对链接有效，2 个场景包有效，7 个无效输入按预期拒绝。独立复跑性能基线，720/720 计时请求成功，120 次预热无失败。生产 Compose 配置解析、Helm lint 和模板渲染通过。真实 Kubernetes 首装与生产容量仍待目标环境验证。未涉及模型、网关或第三方业务引擎联调。
+- Findings：无本轮交付缺陷。Helm 迁移 hook 的首装前置条件已记录在部署文档中。
+
 ## 完成记录
 
 - 文档：`README.md`、`README.zh-CN.md`、`docs/ops/deploy.md`、`docs/ops/deploy.zh-CN.md`、`docs/scene-pack-guide.md`、`docs/scene-pack-guide.zh-CN.md`、`docs/ops/performance.md`。

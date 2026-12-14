@@ -38,3 +38,13 @@
 - 日期：2026-12-14
 - 结论：通过。本次测试与审计交付待验收，生产镜像风险仍待处置。
 - 记录：自审核对测试隔离、CI 执行入口和审计归类。审计 findings 为完成记录中的 FE-01（低，`frontend/src/api.ts`）和 FE-02（高，`frontend/Dockerfile.prod`、`frontend/nginx.prod.conf`）。
+
+### 第 3 轮
+
+- 阶段：验收
+- 执行者：Codex / GPT-6
+- 日期：2026-12-14
+- 结论：通过，转已完成。
+- 记录：合并候选树的 PostgreSQL 迁移升级、schema 检查、降级、再升级均通过。后端全量 2,413/2,413 通过，0 失败、0 跳过。Ruff 0.14.0、Web 类型检查、Lint、国际化与构建通过。前端新增的浏览器边界回归 20/20、门户聊天 9/9、组件渲染和门户路由／卡片两项专项全部通过。npm 审计 0 项，仓库离线安全基线通过。重建生产 Web 镜像并核对首页、门户深链和缺失静态资源的响应，3/3 通过。未涉及模型、网关或第三方业务引擎联调。
+- [FE-01] 严重度：低。涉及文件：`frontend/src/api.ts`。通用请求助手缺少显式同源地址校验，调用者传入外部地址时会附加请求上下文。现有审查覆盖站内调用，生产 CSP 限制连接目的地。保留为既有审计项。
+- [FE-02] 严重度：高。涉及文件：`frontend/Dockerfile.prod`、`frontend/nginx.prod.conf`。重建后仍为 NGINX 1.27.5 / Alpine 3.21.10，NGINX 版本落入厂商公布的受影响范围，Alpine 3.21 已结束常规支持。静态站配置未启用 NGINX HTTP/2。生产镜像升级和复扫留待发布跟进。本任务的交付范围为测试补强和风险登记。[NGINX 公告](https://nginx.org/en/security_advisories.html) · [Alpine 支持周期](https://alpinelinux.org/releases/)

@@ -1084,6 +1084,10 @@
 - Vite 构建期的 `picomatch` ReDoS 尚无上游修复，通过 advisory 级、带负责人和到期日的显式例外管理；其他新漏洞或例外过期均阻断，详见任务完成记录。
 - 2026-12-08，任务 132：`main` 已运行 Trivy `v0.69.3`。文件系统扫描因低风险许可证命中而退出，本地分支已拆分密钥和许可证门禁。供应链 job 待 GitHub Actions 复验，诊断证据见 [T-126 返修记录](tasks/T-126-security-hardening.md#第-1-轮任务-132)。
 
+- 2026-12-14，API 镜像的 Debian 13 arm64 完整复扫确认 47 条高危匹配（11 个 CVE），严重 0，现有门禁过滤未修复项后为 0。生产 Compose 的 API、Worker、迁移启用 UID/GID 101、capabilities 全部移除及禁止提权。隔离生产冒烟、Helm 渲染、前端检查及 Ruff 通过，PostgreSQL 迁移升级、schema 检查、降级、再升级通过，全量 2,413/2,413 通过、0 失败、0 跳过（840.423s）。逐项暴露面证据见[评估报告](security/api-image-cve-assessment.zh-CN.md)。11 项均等待 Debian 13 修复，发布尚待验收。
+
+- 2026-12-14，T-126 API 镜像 CVE 验收通过。ARM64 和 AMD64 各有 11 个仍待 Debian 13 修复的 CVE、47 条高危匹配、0 条严重，现行镜像门禁均通过。两架构生产 Compose 隔离冒烟确认迁移、API、Worker 和权限限制，Helm lint/render 通过。PostgreSQL 迁移全流程和回归 2,413/2,413、前端 29/29 与构建、Ruff 和离线安全基线均通过。供应链基线 CI 全绿，生产环境待发布验证。详见[任务验收记录](tasks/T-126-security-hardening.md)。
+
 ### T-168 路由评测一致性与点数统计修复（2026-11-24，待验收）
 
 - 分支 `task/T-168-route-evaluation-costs`：运行时与评测共享 FAQ 直答和分类候选过滤；评测保留优先规则、意图开关与参数校验，旧语义评测不能放行发布。保留 FAQ 路由用例，未命中 FAQ 时才分类，知识库不进入分类器。

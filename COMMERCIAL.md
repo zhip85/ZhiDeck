@@ -32,4 +32,4 @@ ZhiDeck 按 [ZhiDeck Open Source License](./LICENSE) 发布：以 Apache License
 
 ## 联系方式
 
-商业授权与合作：zhip85@users.noreply.github.com
+商业授权与合作：zhip85@gmail.com

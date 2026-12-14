@@ -71,4 +71,4 @@ Copyright (c) 2026 LiZhi
 
 使用同一套部署为本组织及其关联机构之外的两个或更多客户提供多租户服务，须获得著作权人明确的书面授权。移除或修改控制台或应用中的标识或版权信息，须取得商业许可证。仓库之外的平台版组件不在本仓库许可证的适用范围内。
 
-商业授权见[商业许可说明](./COMMERCIAL.md)，或联系 <zhip85@users.noreply.github.com>。贡献代码前请阅读[贡献指南](./CONTRIBUTING.md)和[贡献者许可协议](./CLA.md)。
+商业授权见[商业许可说明](./COMMERCIAL.md)，或联系 <zhip85@gmail.com>。贡献代码前请阅读[贡献指南](./CONTRIBUTING.md)和[贡献者许可协议](./CLA.md)。

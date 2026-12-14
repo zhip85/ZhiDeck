@@ -71,4 +71,4 @@ The [ZhiDeck Open Source License](./LICENSE) is a source-available license based
 
 Operating one deployment for two or more customers outside your organization and its affiliates requires explicit written authorization from the copyright holder. Removing or modifying the logo or copyright information in the console or applications requires a commercial license. Platform edition components outside this repository are outside the scope of the repository license.
 
-For commercial authorization, see [commercial licensing](./COMMERCIAL.md) or contact <zhip85@users.noreply.github.com>. For contributions, see the [contribution guide](./CONTRIBUTING.md) and [CLA](./CLA.md).
+For commercial authorization, see [commercial licensing](./COMMERCIAL.md) or contact <zhip85@gmail.com>. For contributions, see the [contribution guide](./CONTRIBUTING.md) and [CLA](./CLA.md).

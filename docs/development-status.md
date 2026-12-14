@@ -1141,3 +1141,8 @@
 - 证据：真实 Caddy mTLS、旧令牌策略 401、9 次默认轮询请求且停用后 5.25 秒未续发。在途文件任务终止，Rust 状态切换距吊销 0.953 秒。断网吊销后恢复的首个请求为握手，返回 401。Rust 29 项、真实 mTLS 集成 2 个场景、PostgreSQL 定向 163 项通过。首次全量 2355 项中 2352 通过，全量中的 3 个失败项已修正并在 6 项追加复验中通过。原生 GUI 启动被自动审批拒绝，实际绘制及停用回执链路、JA-04 和 P-01b 待签收。逐项验收见 [T-186 第 5 轮](./tasks/T-186-wb-client-activation.md#第-5-轮)。
 - Leo 于 2026-12-07/08 裁定 WB-01 采用现有后端企业登录接口交付，无强制 SSO 验收场景，T-091 无需作为验收前置，F-01 通过。F-07 原生停用回执实测和最终快照全量重跑留待后续。裁定见 [T-186 第 6 轮](./tasks/T-186-wb-client-activation.md#第-6-轮)。
 - 127 合并提交 `dd8271f`。独立 PostgreSQL 测试库迁移至 head，后端定向 149 项通过，Rust 29 项通过、1 项真实 mTLS 集成用例跳过，`cargo check --locked` 和 Workbench `npm run build` 通过。
+
+### T-213 企业部署手册与 ERP 对接方案（2026-12-14，待验收）
+
+- [企业部署手册](./ops/enterprise-deployment.zh-CN.md)覆盖单租户 Compose、Helm 首装和升级前置、备份恢复、巡检及上线签收。[ERP 对接方案](./integrations/erp-integration.zh-CN.md)采用厂商中立的采购订单只读试点，给出字段和 OpenAPI 样例，以及二期写回的权限、确认、幂等与对账要求。
+- 生产 Compose 配置、Helm 样例 lint/render、Caddy 配置校验、ERP 工具解析与请求拼装均通过。Ruff、前端类型/Lint/构建及 PostgreSQL 迁移往返和全量 2,413 项通过。实际集群部署与客户 ERP 联调待目标环境验收。[任务完成记录](./tasks/T-213-enterprise-deploy-erp.md#完成记录)

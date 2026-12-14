@@ -59,6 +59,8 @@ curl -fsS http://localhost:8000/health/ready
 
 - [架构与工程规范（英文）](./docs/architecture.md)
 - [生产部署和 Helm 前置条件](./docs/ops/deploy.zh-CN.md)
+- [企业部署手册](./docs/ops/enterprise-deployment.zh-CN.md)
+- [ERP 对接方案](./docs/integrations/erp-integration.zh-CN.md)
 - [场景包开发指南、模板与示例](./docs/scene-pack-guide.zh-CN.md)
 - [本地性能基线与 SQL 耗时](./docs/ops/performance.md)
 - [仓库贡献须知](./AGENTS.md)

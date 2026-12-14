@@ -37,3 +37,12 @@
 - **ARM64 / AMD64 各有 11 个高危 CVE、47 条包匹配、0 个严重**。两个镜像均通过 `--ignore-unfixed` 门禁，11 项仍待 Debian 13 修复。[CVE 评估与双架构复扫](docs/security/api-image-cve-assessment.zh-CN.md)
 - 隔离生产 Compose 双架构冒烟通过。迁移退出码 0，API 与 LiteLLM 健康端点返回 200，API 与 Worker 均以 101:101 运行，capabilities 全为零、禁止提权、上传卷可写。Helm lint/render 通过。AMD64 运行检查使用容器模拟。生产发布、真实模型供应商和第三方业务引擎未涉及。
 - 早期供应链门禁的密钥、许可证、镜像扫描以及 SBOM 生成和上传已由 `main` 基线 CI 复验。[49228084986](https://github.com/zhip85/ZhiDeck/actions/runs/49228084986)
+
+## T-213 ZhiDeck 企业部署手册与 ERP 对接方案（2026-12-14）
+
+- 状态为待验收，交付分支 `task/T-213-enterprise-deploy-erp`，基线 `b191adc`。
+- [企业部署手册](./docs/ops/enterprise-deployment.zh-CN.md)覆盖单租户 Compose、Helm 首装与迁移依赖、TLS、巡检、升级回退、备份恢复及签收。
+- [ERP 对接方案](./docs/integrations/erp-integration.zh-CN.md)包含厂商中立的采购订单只读试点、字段和 OpenAPI 样例、身份和公司权限、可选写回的确认、幂等、审计及六项联调用例。
+- [T-213 任务记录](./docs/tasks/T-213-enterprise-deploy-erp.md)已登记交付范围、验证结果和遗留事项。中文 README、生产部署页、看板和开发进度已同步。
+- 验证通过：生产 Compose 配置解析、Helm 3.16.2 lint/render（15 个资源）、Caddy 2.8.4 配置校验、ERP 只读插件解析与请求拼装、文档链接和差异检查。Ruff 0.14.0、前端类型检查/Lint/构建、PostgreSQL 迁移往返与 2,413/2,413 项全量回归通过。临时测试库已清理，既有 Web 和 API 就绪均返回 200。
+- 新增接口 0 个、迁移 0 个。ERP 适配层实施、真实 ERP 联调、目标 Kubernetes 首装、正式域名证书与第三方引擎验收待对应环境验证。

@@ -1,6 +1,6 @@
 # ZhiDeck 生产部署
 
-[English](./deploy.md)
+[English](./deploy.md) · [企业部署手册](./enterprise-deployment.zh-CN.md)
 
 单机试点使用 Docker Compose。Helm Chart 提供 API、Worker 和 Web 的多副本、滚动更新、HPA、PDB 和 Ingress 定义。集群部署前请核对下面的迁移前置条件。本地开发见[快速开始指南](../quick-start.md)。
 

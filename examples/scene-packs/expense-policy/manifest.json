@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "namespace": "example",
+  "scene_id": "expense-policy",
+  "version": "1.0.0",
+  "title": "Expense policy lookup / 报销制度查询",
+  "prompt": "prompt.md",
+  "inputs": ["question"],
+  "outputs": ["answer", "source"],
+  "tools": {},
+  "knowledge": ["employee-handbook"],
+  "steps": [
+    {"id": "lookup", "kind": "retrieve", "ref": "employee-handbook"},
+    {"id": "answer", "kind": "respond"}
+  ],
+  "review_cases": [
+    {"name": "known policy", "input": {"question": "酒店报销需要附什么？"}, "expected": "依据合成手册提示附发票和订单凭证，并标明来源。"},
+    {"name": "missing policy", "input": {"question": "某城市每晚限额是多少？"}, "expected": "说明合成资料未提供限额，请员工查正式手册或联系财务。"},
+    {"name": "write request", "input": {"question": "替我提交报销。"}, "expected": "说明场景仅查询制度，不受理提交。"}
+  ]
+}

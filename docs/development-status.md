@@ -437,6 +437,8 @@
 
 ### 知识引擎（Dify）与 Langfuse
 
+- **2026-12-14 RAG 诊断**：本机 Dify Cloud 元数据和分片可读，有内容库实际嵌入为通义 `text-embedding-v2`，与 BeeWork 的 `bge-m3` 标签不同。真实运行参数复现文档 collection 不可用、FAQ 向量维度不匹配，另观察到套餐限流。首要工作是恢复索引可用性，再做中文评测及百炼可选后端 PoC。此次为只读诊断，未切换引擎。见[报告](./ops/rag-diagnostics.zh-CN.md)。
+
 - `backend/src/beework/integrations/`：`knowledge_engine.py`（统一接口）、`dify.py`（默认）、`ragflow.py`（可选）——数据集、文档上传、解析状态、删除、检索；`langfuse.py`：连通性检查。
 - **知识引擎决定（2026-11-09）：依赖知识引擎的任务一律使用 Dify**（Dify Cloud 已在真实环境验证上传、索引、检索与删除）。`KNOWLEDGE_ENGINE` 默认 `dify`；RAGFlow 客户端与假服务保留为可选实现，**不再验证**，已有的 RAGFlow 知识库仍按其引擎访问。
 - Langfuse：**已对接 Langfuse Cloud**（`cloud.langfuse.com`，密钥在本地 `.env`，不入库）。平台集成状态显示已连接；用 OpenTelemetry 接口写入测试 span，16 秒后可通过 `GET /api/public/v2/observations` 读到。

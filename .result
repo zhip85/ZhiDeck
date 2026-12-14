@@ -37,3 +37,10 @@
 - **ARM64 / AMD64 各有 11 个高危 CVE、47 条包匹配、0 个严重**。两个镜像均通过 `--ignore-unfixed` 门禁，11 项仍待 Debian 13 修复。[CVE 评估与双架构复扫](docs/security/api-image-cve-assessment.zh-CN.md)
 - 隔离生产 Compose 双架构冒烟通过。迁移退出码 0，API 与 LiteLLM 健康端点返回 200，API 与 Worker 均以 101:101 运行，capabilities 全为零、禁止提权、上传卷可写。Helm lint/render 通过。AMD64 运行检查使用容器模拟。生产发布、真实模型供应商和第三方业务引擎未涉及。
 - 早期供应链门禁的密钥、许可证、镜像扫描以及 SBOM 生成和上传已由 `main` 基线 CI 复验。[49228084986](https://github.com/zhip85/ZhiDeck/actions/runs/49228084986)
+
+## RAG 效果诊断（2026-12-14）
+
+- **优先恢复 Dify 索引可用性，再调中文召回。** 真实 Dify 可读取 4 个数据集、1 份已索引文档及其分片，共 144 片。按运行时语义参数发起检索时，文档与 FAQ 都返回 HTTP 400，文档报底层 `Collection not found`，FAQ 报向量维度不匹配，常规 FAQ 优先链路也复现失败。连续探测另触发套餐限流 HTTP 403。本轮没有成功召回，中文质量和百炼增益待对照评测。
+- 有内容库实际使用通义 `text-embedding-v2`，空库为 OpenAI `text-embedding-3-large`，两库在 BeeWork 都标为 `bge-m3`。文档采用 Dify 自动切片，实测规则为换行 / 500 上限 / 50 重叠。智能体运行时 TopK=5、FAQ 直答探测 TopK=3，BeeWork 显式关闭重排，Dify 有内容库的默认配置为 TopK=2 且开启重排。
+- **百炼作为可选引擎试点。** 复用 `KnowledgeEngine`，按租户和知识库绑定，保留内部引用 ID 和旧索引回滚，按数据处理边界选择北京托管或自托管路径。北京双标准库规格示例为 43.20 元/月，重排按候选切片用量另计。顺序为 P0 修复索引和限流，P1 跑中文基线及分项调参，P2 做重排和百炼同语料对照。
+- [完整报告](./docs/ops/rag-diagnostics.zh-CN.md)。只读检查真实 PostgreSQL 和 Dify，未连百炼或 RAGFlow，未改应用代码、接口、迁移或运行配置。交付分支 `task/rag-diagnostics`。

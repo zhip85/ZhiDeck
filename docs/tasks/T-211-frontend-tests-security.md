@@ -48,3 +48,31 @@
 - 记录：合并候选树的 PostgreSQL 迁移升级、schema 检查、降级、再升级均通过。后端全量 2,413/2,413 通过，0 失败、0 跳过。Ruff 0.14.0、Web 类型检查、Lint、国际化与构建通过。前端新增的浏览器边界回归 20/20、门户聊天 9/9、组件渲染和门户路由／卡片两项专项全部通过。npm 审计 0 项，仓库离线安全基线通过。重建生产 Web 镜像并核对首页、门户深链和缺失静态资源的响应，3/3 通过。未涉及模型、网关或第三方业务引擎联调。
 - [FE-01] 严重度：低。涉及文件：`frontend/src/api.ts`。通用请求助手缺少显式同源地址校验，调用者传入外部地址时会附加请求上下文。现有审查覆盖站内调用，生产 CSP 限制连接目的地。保留为既有审计项。
 - [FE-02] 严重度：高。涉及文件：`frontend/Dockerfile.prod`、`frontend/nginx.prod.conf`。重建后仍为 NGINX 1.27.5 / Alpine 3.21.10，NGINX 版本落入厂商公布的受影响范围，Alpine 3.21 已结束常规支持。静态站配置未启用 NGINX HTTP/2。生产镜像升级和复扫留待发布跟进。本任务的交付范围为测试补强和风险登记。[NGINX 公告](https://nginx.org/en/security_advisories.html) · [Alpine 支持周期](https://alpinelinux.org/releases/)
+
+
+## FE-02 生产镜像安全更新
+
+- 范围：升级生产 Web 镜像中的 NGINX 和 Alpine，重建并复扫镜像，核对静态站响应与应用依赖锁文件。沿用 T-126 供应链门禁。
+- `frontend/Dockerfile.prod` 从 `nginxinc/nginx-unprivileged:1.27-alpine` 切换到维护方当前 Docker Hub 命名空间中的 `nginx/nginx-unprivileged:1.30.9-alpine3.24`，固定多架构摘要 `sha256:4d4a6da0f8f556d28219a23cf9560936a6c340575989adb5446e56847bf74829`。沿用构建时 Alpine 包升级、UID 101 与 8080 健康检查。无新增接口、迁移或第三方业务引擎联调。
+- NGINX 稳定版 1.30.7 修复 CVE-2026-123007 和 CVE-2026-123633，1.30.8 修复 CVE-2026-132779，1.30.9 包含 2026-12-09 的进一步安全修复。Alpine 3.24 的 `main` 仓库支持至 2028-06-01。[NGINX 安全公告](https://nginx.org/en/security_advisories.html) · [NGINX 稳定版变更](https://nginx.org/en/CHANGES-1.30) · [上游镜像发布说明](https://github.com/nginx/docker-nginx-unprivileged#readme) · [Alpine 支持周期](https://alpinelinux.org/releases/)
+- `docker build --pull` 生产 Web 构建在原生 `linux/arm64` 与指定 `--platform linux/amd64` 两种架构均通过。两个镜像均实测 NGINX 1.30.9（APK `1.30.9-r1`）、Alpine 3.24.4、UID 101。两架构均通过 `nginx -T`、`/healthz`、首页和门户深链的安全响应头、构建产物的 immutable 缓存、缺失静态资源 404 和 nosniff 检查。
+- Trivy 0.77.0（漏洞库更新于 2026-12-14 01:16 UTC）识别两个镜像各 70 个 Alpine APK 包，均为 0 HIGH、0 CRITICAL、总计 0，包含无修复版本的扫描结果。前端 `npm audit` 0 项、门禁例外 0 条；后端 `pip-audit` 2.9.0 严格复查 `backend/requirements.lock` 的 93 个锁定包，无已知漏洞。仓库密钥扫描和离线安全基线通过。
+- 前端类型检查、Lint、国际化、Vite 构建、浏览器边界 20/20、门户聊天 9/9、组件渲染与门户路由／卡片专项均通过。保留 10 条既有 Lint 警告及 Vite 大包警告。生产 Compose 配置解析和 Ruff 0.14.0 通过。
+- API 镜像依赖复查（`linux/arm64`，Debian 13.8）：Trivy 完整扫描列出 47 条 Debian 高危包匹配（11 个不同 CVE），均无扫描库标注的修复版本，严重为 0。涉及 util-linux、SQLite、ncurses、ACL、systemd 和 Perl 等系统包。按现有 CI 的 `HIGH,CRITICAL --ignore-unfixed --exit-code 1` 规则通过。镜像自带 pip 25.0.1 另有 5 条中危、1 条低危；该 pip 来自 Python 基础镜像，应用锁文件审计单独通过。这些 API 镜像发现留作供应链后续跟踪。
+- PostgreSQL 17.12 迁移升级、schema 检查、降级和再升级均通过，全量 2,413/2,413 通过、0 失败、0 跳过（765.957s）。`docker compose up -d` 在独立项目启动依赖（含 LiteLLM），`./scripts/test-postgres.sh` 用当前哈希锁文件构建的 API 镜像复跑。模型及网关未变更。
+
+### 第 4 轮（FE-02 跟进）
+
+- 阶段：开发
+- 执行者：Codex / GPT-6
+- 日期：2026-12-14
+- 结论：生产 Web 镜像升级与依赖复查完成，进入自审。
+- 记录：更新 `frontend/Dockerfile.prod` 的生产镜像基础版本与摘要，双架构运行和完整漏洞扫描均通过。版本与验证详情已写入 `.result`，API 镜像遗留依赖见本节完成记录。
+
+### 第 5 轮（FE-02 跟进）
+
+- 阶段：Code Review（自审）
+- 执行者：Codex / GPT-6
+- 日期：2026-12-14
+- 结论：通过，转待验收。
+- Findings：本次变更无新增 findings。核对生产 Compose、发布和 CI 使用同一个 Dockerfile，确认 UID、健康检查和静态站响应。API 依赖复查发现已记入本节完成记录。生产镜像发布与部署待任务合入后执行。

@@ -84,6 +84,7 @@ Code Review / 验收 findings 格式：
 | ID | 任务 | 状态 | 负责人 |
 |---|---|---|---|
 | [T-211](./T-211-frontend-tests-security.md) | 前端测试补强与安全审计 | 已完成 | Codex / GPT-6 |
+| [T-211 / FE-02](./T-211-frontend-tests-security.md#fe-02-生产镜像安全更新) | NGINX 生产镜像安全更新与依赖复查 | 待验收 | Codex / GPT-6 |
 | [T-212](./T-212-docs-scene-performance.md) | 双语文档、场景包开发模板和本地性能基线 | 已完成 | Codex / GPT-6 |
 | [T-209](./T-209-test-stack-cleanup.md) | 测试栈残留防复发 | 已完成 | Codex / GPT-6 |
 | [T-205/发布材料](./T-205-public-release-kit.md) | 双语首发材料、152 截图与官网链接更新脚本 | 已完成 | Codex / GPT-6 |

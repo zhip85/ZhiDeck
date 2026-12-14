@@ -6,7 +6,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginx/nginx-unprivileged:1.30.9-alpine3.24@sha256:4d4a6da0f8f556d28219a23cf9560936a6c340575989adb5446e56847bf74829
 # Upgrade OS packages at build time: the alpine base is rebuilt only
 # occasionally, and alpine security updates for musl/openssl/curl/expat etc.
 # land in the apk repos sooner than in a new base image tag.

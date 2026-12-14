@@ -37,3 +37,9 @@
 - **ARM64 / AMD64 各有 11 个高危 CVE、47 条包匹配、0 个严重**。两个镜像均通过 `--ignore-unfixed` 门禁，11 项仍待 Debian 13 修复。[CVE 评估与双架构复扫](docs/security/api-image-cve-assessment.zh-CN.md)
 - 隔离生产 Compose 双架构冒烟通过。迁移退出码 0，API 与 LiteLLM 健康端点返回 200，API 与 Worker 均以 101:101 运行，capabilities 全为零、禁止提权、上传卷可写。Helm lint/render 通过。AMD64 运行检查使用容器模拟。生产发布、真实模型供应商和第三方业务引擎未涉及。
 - 早期供应链门禁的密钥、许可证、镜像扫描以及 SBOM 生成和上传已由 `main` 基线 CI 复验。[49228084986](https://github.com/zhip85/ZhiDeck/actions/runs/49228084986)
+
+## 租户三环境简化与应用注册评估（2026-12-14）
+
+- **三环境：先简化入口，保留底层三环境。** 默认生产，日常走草稿、试跑、审批发布及回滚。保留企业订阅权益、旧环境 API、渠道、凭证、网关和历史口径。未经客户依赖与存量资源盘点，不合并或删除环境。T-013 继续按现有阻塞跟踪。
+- **应用注册：保留 T-204，优先打通 ToA 单应用闭环。** BC-02-A 已完成，BC-02-C 实现已在主线、待验收。BC-02-B 补场景准入、Runtime、按 `call_id` 去重计量、脱敏审计和回调，之后按 REL-02 → REL-05 → JA-05 → REL-04 联验及发布。必须明确单租户 Runtime 停用语义。通用应用市场、自助注册与动态挂载延后。
+- 基线为 ZhiDeck `origin/main@b191adc`，复核两仓契约和相关分支。仅静态评估，未盘点生产用量、启动应用栈或联调引擎。报告见 [完整评估](./docs/tasks/tenant-environment-app-registration-assessment.zh-CN.md)。

@@ -88,3 +88,22 @@
 - 结论：通过。保持待验收。
 - Findings 清单：无。
 - 记录：核对报告 11 项与原始扫描的一一对应、47 条计数、Debian 来源及公开路由和默认部署前提。核对生产 Compose 三个后端服务权限、卷写入和迁移退出状态。现有 Helm 三个后端工作负载均完成渲染检查。
+
+### 第 4 轮（API 镜像 CVE 验收）
+
+- 阶段：验收。
+- 执行者：Codex（GPT-6）。
+- 日期：2026-12-14。
+- 结论：通过。看板转已完成，合入 main。11 个 Debian 13 CVE 继续跟踪上游修复。
+- Findings 清单：无。
+- 验收依据：从远端获取的任务提交 `afbf4b4b9929533d4ee6f1ea1026b80bb322af4a`。核对生产 Compose 的镜像入口、权限、上传卷初始化及 Helm 安全上下文。
+
+#### 完成记录
+
+- 变更范围：`compose.prod.yaml` 和安全评估、任务状态及验收记录。无接口或迁移变更。
+- `docker compose up -d --wait` 通过。隔离生产 Compose 在 ARM64 / AMD64 镜像上均通过冒烟，迁移退出码 0，API 就绪、LiteLLM 健康均返回 200。API、Worker 和迁移均以 UID/GID 101 运行。API、Worker 的五组 capability 位图均为零，`NoNewPrivs=1`、`Seccomp=2`，上传卷可写。Helm 3.16.2 lint 与模板渲染通过。
+- `./scripts/test-postgres.sh` 使用真实 PostgreSQL 17.12。迁移升级、schema 检查、降级、再次升级通过。全量 2,413/2,413 通过，0 失败、0 跳过（712.767s）。Ruff 0.14.0、离线安全基线、栈生命周期 12/12、ToA 示例 26/26 通过。首轮的门户附件保留用例出现 SQLite 写锁错误，单项和全量复跑均通过。
+- 前端类型检查、Lint、国际化与构建通过，保留 10 条 Lint 及 Vite 体积警告。前端自动化 29/29、组件渲染检查和门户路由／卡片专项通过。门户专项在只读挂载后端测试夹具后通过。npm 审计 0 项。
+- Trivy 0.77.0 使用同一份 2026-12-14 01:16 UTC 漏洞库对两个架构复扫。每架构均匹配 47 条 HIGH（11 个 CVE），CRITICAL 为 0，现有 `--ignore-unfixed` 门禁均通过。核对 Debian Security Tracker 的 11 项 Debian 13 状态，均未列修复版本。[逐项评估](../security/api-image-cve-assessment.zh-CN.md)
+- `main` 基线 `a0866b1` 的后端、前端、密钥扫描、许可证门禁、两镜像扫描及 CycloneDX SBOM 上传均已通过 GitHub Actions。[49228084986](https://github.com/zhip85/ZhiDeck/actions/runs/49228084986)
+- 接入真实 PostgreSQL、Valkey 与本地 LiteLLM，Worker 完成 `usage.sync`。本轮没有模型或网关逻辑改动，未调用真实模型供应商或第三方业务引擎。后续跟踪 Debian 修复及实际发布部署。

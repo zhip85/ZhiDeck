@@ -1086,6 +1086,8 @@
 
 - 2026-12-14，API 镜像的 Debian 13 arm64 完整复扫确认 47 条高危匹配（11 个 CVE），严重 0，现有门禁过滤未修复项后为 0。生产 Compose 的 API、Worker、迁移启用 UID/GID 101、capabilities 全部移除及禁止提权。隔离生产冒烟、Helm 渲染、前端检查及 Ruff 通过，PostgreSQL 迁移升级、schema 检查、降级、再升级通过，全量 2,413/2,413 通过、0 失败、0 跳过（840.423s）。逐项暴露面证据见[评估报告](security/api-image-cve-assessment.zh-CN.md)。11 项均等待 Debian 13 修复，发布尚待验收。
 
+- 2026-12-14，T-126 API 镜像 CVE 验收通过。ARM64 和 AMD64 各有 11 个仍待 Debian 13 修复的 CVE、47 条高危匹配、0 条严重，现行镜像门禁均通过。两架构生产 Compose 隔离冒烟确认迁移、API、Worker 和权限限制，Helm lint/render 通过。PostgreSQL 迁移全流程和回归 2,413/2,413、前端 29/29 与构建、Ruff 和离线安全基线均通过。供应链基线 CI 全绿，生产环境待发布验证。详见[任务验收记录](tasks/T-126-security-hardening.md)。
+
 ### T-168 路由评测一致性与点数统计修复（2026-11-24，待验收）
 
 - 分支 `task/T-168-route-evaluation-costs`：运行时与评测共享 FAQ 直答和分类候选过滤；评测保留优先规则、意图开关与参数校验，旧语义评测不能放行发布。保留 FAQ 路由用例，未命中 FAQ 时才分类，知识库不进入分类器。

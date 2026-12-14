@@ -19,7 +19,7 @@ const ACCEPTED_ATTACHMENT_EXTENSIONS = /\.(pdf|docx|txt|md)$/i
 
 /** One conversation: the history, a streaming answer and the composer. With no `conversationId` it is the “new chat”
  * screen (greeting + centred input). Answers come from the real runtime over SSE — nothing here invents a reply. */
-export default function PortalChat({ conversationId, projectId, mainConversation, children, onConversationStarted, initialError }: { conversationId?: string; projectId?: string; mainConversation?: boolean; children?: ReactNode; onConversationStarted?: (id: string, error?: string) => void; initialError?: string }) {
+export default function PortalChat({ conversationId, projectId, mainConversation, children, onBusyChange, onConversationStarted, initialError }: { conversationId?: string; projectId?: string; mainConversation?: boolean; children?: ReactNode; onBusyChange?: (busy: boolean) => void; onConversationStarted?: (id: string, error?: string) => void; initialError?: string }) {
   const { t } = useTranslation('portalApp')
   const portal = usePortal()
   const navigate = useNavigate()
@@ -36,6 +36,8 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   const [directApp, setDirectApp] = useState<{ id: string; app?: PortalAppEntry; error?: string }>()
   const [appAttempt, setAppAttempt] = useState(0)
   const [sending, setSending] = useState(false)
+  const busy = sending || uploading
+  useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   const [error, setError] = useState<ChatFailure | null>(initialError ? { message: initialError, restore: initialDraft?.restore } : null)
   const [loadError, setLoadError] = useState('')
   const [noticeSending, setNoticeSending] = useState(false)
@@ -502,7 +504,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   if (empty) {
     return (
       <section className="portal-home">
-        {!onConversationStarted && <h1>{mainConversation ? t('main.title') : t(`greeting.${part}`, { name: portal.userName })}</h1>}
+        <h1>{onConversationStarted ? t('main.sideChat') : mainConversation ? t('main.title') : t(`greeting.${part}`, { name: portal.userName })}</h1>
         <p className="portal-home-sub">{!activeAppId && portal.config.default_agent_welcome ? portal.config.default_agent_welcome : t('home.subtitle')}</p>
         {defaultAgentNotReady && (
           <div className="portal-notice" role="status">
@@ -553,7 +555,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   }
   return (
     <section className={mainConversation || onConversationStarted ? 'portal-chat portal-work-thread' : 'portal-chat'}>
-      {mainConversation && <h1>{conversation?.title || t('main.title')}</h1>}
+      {mainConversation && <h1>{conversation?.title || t(onConversationStarted ? 'main.sideChat' : 'main.title')}</h1>}
       {loadError && <div className="portal-error" role="alert">
         <p>{loadError}</p>
         <button className="text-button" onClick={load} type="button">{t('retry')}</button>{' '}

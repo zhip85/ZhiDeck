@@ -14,8 +14,9 @@ type Page<T> = { items: T[]; total: number }
 type Task = { id: string; device_id: string; kind: string; status: string; status_label: string; result: Record<string, unknown> | null; reason: string | null }
 type Device = { id: string; name: string; online: boolean }
 type Confirmation = { id: string; task_id: string; action_kind: string; summary: string; expires_at: string }
-type Session = { session_id: string; title: string }
-type Panel = 'dispatch' | 'tasks' | 'confirmations' | 'sideChat'
+const tools = ['dispatch', 'sideChat', 'tasks', 'confirmations'] as const
+type Panel = Exclude<typeof tools[number], 'sideChat'>
+type Detail = { kind: 'task'; id: string } | { kind: 'confirmation'; id: string }
 type DispatchAttempt = { body: string; key: string; pending: boolean }
 
 function usePortalRead<T>(path: string | null, revision: number) {
@@ -86,13 +87,20 @@ export default function PortalMainConversation({ conversationId }: { conversatio
   const { t, i18n } = useTranslation('portalApp')
   const { state } = useLocation()
   const initialError = conversationId && typeof state?.portalSendError === 'string' ? state.portalSendError : undefined
-  const { conversations, request } = usePortal()
-  const [sideSession, setSideSession] = useState<{ id: string; error?: string }>()
-  const sideSessionId = sideSession?.id
+  const { reload, request } = usePortal()
+  const [sideChat, setSideChat] = useState<{ id?: string; error?: string } | null>(null)
+  const [mainBusy, setMainBusy] = useState(false)
+  const [sideBusy, setSideBusy] = useState(false)
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [detail, setDetail] = useState<Detail | null>(null)
   const panelHeading = useRef<HTMLHeadingElement>(null)
+  const detailHeading = useRef<HTMLHeadingElement>(null)
+  const sideHeading = useRef<HTMLDivElement>(null)
+  const detailTrigger = useRef<HTMLElement | null>(null)
+  const sideOpen = sideChat !== null
   useEffect(() => { if (panel) panelHeading.current?.focus() }, [panel])
-  const [taskId, setTaskId] = useState('')
+  useEffect(() => { if (detail) detailHeading.current?.focus() }, [detail])
+  useEffect(() => { if (sideOpen) sideHeading.current?.focus() }, [sideOpen])
   const lastSubmission = useRef<DispatchAttempt | null>(null)
   const [dispatching, setDispatching] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -100,9 +108,38 @@ export default function PortalMainConversation({ conversationId }: { conversatio
   const cards = usePortalRead<{ items: CapabilityCard[] }>(conversationId ? null : '/api/v1/portal/me/capability-cards', revision)
   const tasks = usePortalRead<Page<Task>>(taskPath + '?limit=10', revision)
   const confirmations = usePortalRead<Confirmation[]>(crossEndPath + '/confirmations?status=pending', revision)
-  const sessions = usePortalRead<Page<Session>>(panel === 'sideChat' ? crossEndPath + '/sessions' : null, revision)
-  const task = usePortalRead<Task>(panel === 'tasks' && taskId ? `${taskPath}/${taskId}` : null, revision)
-  const tools: Panel[] = ['dispatch', 'sideChat', 'tasks', 'confirmations']
+  const task = usePortalRead<Task>(detail?.kind === 'task' ? `${taskPath}/${detail.id}` : null, revision)
+  const confirmation = confirmations?.data?.find((entry) => detail?.kind === 'confirmation' && entry.id === detail.id)
+
+  function toggleSideChat() {
+    if (sideOpen) {
+      if (sideChat.id) reload()
+      setSideChat(null)
+      document.getElementById('portal-work-action-sideChat')?.focus()
+    } else {
+      setPanel(null)
+      setDetail(null)
+      setSideChat({})
+    }
+  }
+
+  function openDetail(next: Detail, trigger: HTMLElement | null) {
+    detailTrigger.current = trigger
+    setDetail(next)
+  }
+
+  function closeDetail() {
+    setDetail(null)
+    const trigger = detailTrigger.current
+    if (trigger?.isConnected && !trigger.closest('[hidden]')) trigger.focus()
+    else if (panelHeading.current) panelHeading.current.focus()
+    else document.getElementById(`portal-work-action-${detail?.kind === 'confirmation' ? 'confirmations' : 'tasks'}`)?.focus()
+  }
+
+  function closePanel() {
+    document.getElementById(`portal-work-action-${panel}`)?.focus()
+    setPanel(null)
+  }
 
   async function dispatch(device: string, path: string) {
     if (lastSubmission.current?.pending) return
@@ -114,8 +151,8 @@ export default function PortalMainConversation({ conversationId }: { conversatio
     try {
       const task = await request<Task>(taskPath, { method: 'POST', body: JSON.stringify({ ...payload, idempotency_key: key }) })
       lastSubmission.current = null
-      setTaskId(task.id)
-      setPanel('tasks')
+      openDetail({ kind: 'task', id: task.id }, document.getElementById('portal-work-action-dispatch'))
+      setPanel(null)
       refresh()
     } finally {
       if (lastSubmission.current) lastSubmission.current.pending = false
@@ -125,89 +162,114 @@ export default function PortalMainConversation({ conversationId }: { conversatio
 
   return (
     <div className="portal-workspace">
-      <PortalChat conversationId={conversationId} initialError={initialError} mainConversation>
-        <section className="panel portal-work-section" aria-labelledby="portal-brief-title">
-          <div className="portal-work-heading">
-            <h2 id="portal-brief-title">{t('main.brief')}</h2>
-            <button className="text-button" onClick={refresh} type="button">{t('main.refresh')}</button>
-          </div>
-          <ReadState response={confirmations} retry={refresh}>
-            {(entries) => <p>{t('main.briefConfirmations', { count: entries.length })}</p>}
-          </ReadState>
-        </section>
-        <section className="panel portal-work-section" aria-labelledby="portal-reports-title">
-          <h2 id="portal-reports-title">{t('main.reports')}</h2>
-          <ReadState response={tasks} retry={refresh}>
-            {({ items }) => items.length === 0 ? <p>{t('main.noTasks')}</p> : (
-              <ul className="portal-work-list">
-                {items.slice(0, 3).map((item) => <li key={item.id}><button className="text-button" onClick={() => { setTaskId(item.id); setPanel('tasks') }} type="button">{item.kind} · {t(`main.status.${item.status}`, item.status_label)}</button></li>)}
-              </ul>
-            )}
-          </ReadState>
-        </section>
-        <section className="panel portal-work-section" aria-labelledby="portal-capability-title">
-          <h2 id="portal-capability-title">{t('main.capabilities')}</h2>
-          <ReadState response={cards} retry={refresh}>
-            {({ items }) => <PortalCapabilityCardList cards={items} onDispatch={() => setPanel('dispatch')} />}
-          </ReadState>
-        </section>
-      </PortalChat>
-      <aside aria-label={t('main.tools')} className="portal-work-tools">
-        <div className="portal-work-actions">
-          {tools.map((name) => <button aria-controls={panel === name ? 'portal-work-tool' : undefined} aria-expanded={panel === name} className="secondary-button" id={`portal-work-action-${name}`} key={name} onClick={() => setPanel((current) => current === name ? null : name)} type="button">{t(`main.${name}`)}</button>)}
+      <header className="portal-work-toolbar">
+        <div aria-label={t('main.tools')} className="portal-work-actions" role="group">
+          {tools.map((name) => {
+            const expanded = name === 'sideChat' ? sideOpen : panel === name
+            return <button
+              aria-controls={expanded ? (name === 'sideChat' ? 'portal-side-chat' : 'portal-work-tool') : undefined}
+              aria-expanded={expanded}
+              className="secondary-button"
+              disabled={dispatching || (name === 'sideChat' && (mainBusy || sideBusy))}
+              id={`portal-work-action-${name}`}
+              key={name}
+              onClick={() => {
+                if (name === 'sideChat') toggleSideChat()
+                else if (expanded) closePanel()
+                else setPanel(name)
+              }}
+              type="button"
+            >{t(name === 'sideChat' && sideOpen ? 'main.closeSideChat' : `main.${name}`)}</button>
+          })}
         </div>
-        {panel && <section className="panel portal-work-section" id="portal-work-tool">
+
+        {panel && <section aria-labelledby="portal-work-tool-title" className="panel portal-work-section" id="portal-work-tool">
           <div className="portal-work-heading">
-            <h2 ref={panelHeading} tabIndex={-1}>{t(`main.${panel}`)}</h2>
-            <button className="text-button" onClick={() => { document.getElementById(`portal-work-action-${panel}`)?.focus(); setPanel(null) }} type="button">{t('main.close')}</button>
+            <h2 id="portal-work-tool-title" ref={panelHeading} tabIndex={-1}>{t(`main.${panel}`)}</h2>
+            <button className="text-button" disabled={dispatching} onClick={closePanel} type="button">{t('main.close')}</button>
           </div>
           {panel === 'dispatch' && <DispatchForm onDispatch={dispatch} sending={dispatching} />}
-          {panel === 'sideChat' && <>
-            <ReadState response={sessions} retry={refresh}>
-              {({ items }) => (
-                <label className="portal-side-session">{t('main.sideSession')}
-                  <select onChange={(event) => setSideSession(event.target.value ? { id: event.target.value } : undefined)} value={sideSessionId ?? ''}>
-                    <option value="">{t('newChat')}</option>
-                    {items.filter((item) => conversations.some((existing) => existing.id === item.session_id)).map((item) => (
-                      <option key={item.session_id} value={item.session_id}>{item.title || t('newChat')}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </ReadState>
-            <PortalChat conversationId={sideSessionId} initialError={sideSession?.error} key={sideSessionId ?? 'side-new'} onConversationStarted={(id, error) => { setSideSession({ id, error }); refresh() }} />
-          </>}
           {panel === 'tasks' && <>
-            <button className="text-button" onClick={refresh} type="button">{t('main.refresh')}</button>
+            <button className="text-button portal-work-refresh" onClick={refresh} type="button">{t('main.refresh')}</button>
             <ReadState response={tasks} retry={refresh}>
               {({ items }) => items.length === 0 ? <p>{t('main.noTasks')}</p> : <ul className="portal-work-list">
-                {items.map((item) => <li key={item.id}><button aria-pressed={taskId === item.id} className="text-button" onClick={() => setTaskId(item.id)} type="button">{item.kind} · {t(`main.status.${item.status}`, item.status_label)}</button></li>)}
+                {items.map((item) => <li key={item.id}><button aria-pressed={detail?.kind === 'task' && detail.id === item.id} className="text-button" onClick={(event) => openDetail({ kind: 'task', id: item.id }, event.currentTarget)} type="button">{item.kind} · {t(`main.status.${item.status}`, item.status_label)}</button></li>)}
               </ul>}
             </ReadState>
-            {taskId && <ReadState response={task} retry={refresh}>
-              {(item) => <div>
-                <h3>{t('main.taskDetails')}</h3>
-                <p>{item.kind} · {t(`main.status.${item.status}`, item.status_label)}</p>
-                <p>{item.id}</p>
-                {item.reason && <p>{item.reason}</p>}
-                {item.result && <pre>{JSON.stringify(item.result, null, 2)}</pre>}
-              </div>}
-            </ReadState>}
           </>}
           {panel === 'confirmations' && <>
-            <button className="text-button" onClick={refresh} type="button">{t('main.refresh')}</button>
+            <button className="text-button portal-work-refresh" onClick={refresh} type="button">{t('main.refresh')}</button>
             <ReadState response={confirmations} retry={refresh}>
               {(items) => items.length === 0 ? <p>{t('main.noConfirmations')}</p> : <ul className="portal-work-list">
                 {items.map((item) => <li key={item.id}>
-                  <p>{item.summary || item.action_kind}</p>
-                  <time dateTime={item.expires_at}>{t('main.expires', { date: new Date(item.expires_at).toLocaleString(i18n.language) })}</time>
-                  <button className="text-button" onClick={() => { setTaskId(item.task_id); setPanel('tasks') }} type="button">{t('main.taskDetails')}</button>
+                  <button aria-pressed={detail?.kind === 'confirmation' && detail.id === item.id} className="text-button" onClick={(event) => openDetail({ kind: 'confirmation', id: item.id }, event.currentTarget)} type="button">{item.summary || item.action_kind}</button>
                 </li>)}
               </ul>}
             </ReadState>
           </>}
         </section>}
-      </aside>
+      </header>
+
+      <div className="portal-work-main" hidden={sideOpen}>
+        <PortalChat conversationId={conversationId} initialError={initialError} mainConversation onBusyChange={setMainBusy}>
+          <section className="panel portal-work-section" aria-labelledby="portal-brief-title">
+            <div className="portal-work-heading">
+              <h2 id="portal-brief-title">{t('main.brief')}</h2>
+              <button className="text-button" onClick={refresh} type="button">{t('main.refresh')}</button>
+            </div>
+            <ReadState response={confirmations} retry={refresh}>
+              {(entries) => <p>{t('main.briefConfirmations', { count: entries.length })}</p>}
+            </ReadState>
+          </section>
+          <section className="panel portal-work-section" aria-labelledby="portal-reports-title">
+            <h2 id="portal-reports-title">{t('main.reports')}</h2>
+            <ReadState response={tasks} retry={refresh}>
+              {({ items }) => items.length === 0 ? <p>{t('main.noTasks')}</p> : (
+                <ul className="portal-work-list">
+                  {items.slice(0, 3).map((item) => <li key={item.id}><button className="text-button" onClick={(event) => openDetail({ kind: 'task', id: item.id }, event.currentTarget)} type="button">{item.kind} · {t(`main.status.${item.status}`, item.status_label)}</button></li>)}
+                </ul>
+              )}
+            </ReadState>
+          </section>
+          <section className="panel portal-work-section" aria-labelledby="portal-capability-title">
+            <h2 id="portal-capability-title">{t('main.capabilities')}</h2>
+            <ReadState response={cards} retry={refresh}>
+              {({ items }) => <PortalCapabilityCardList cards={items} onDispatch={() => setPanel('dispatch')} />}
+            </ReadState>
+          </section>
+        </PortalChat>
+      </div>
+      {sideChat && <div className="portal-work-main" id="portal-side-chat" ref={sideHeading} tabIndex={-1}>
+        <PortalChat
+          conversationId={sideChat.id}
+          initialError={sideChat.error}
+          key={sideChat.id ?? 'side-new'}
+          mainConversation
+          onBusyChange={setSideBusy}
+          onConversationStarted={(id, error) => setSideChat({ id, error })}
+        />
+      </div>}
+
+      {detail && <aside aria-labelledby="portal-work-detail-title" className="panel portal-work-section portal-work-detail">
+        <div className="portal-work-heading">
+          <h2 id="portal-work-detail-title" ref={detailHeading} tabIndex={-1}>{t(detail.kind === 'task' ? 'main.taskDetails' : 'main.confirmationDetails')}</h2>
+          <button className="text-button" onClick={closeDetail} type="button">{t('main.close')}</button>
+        </div>
+        {detail.kind === 'task' ? <ReadState response={task} retry={refresh}>
+          {(item) => <>
+            <p>{item.kind} · {t(`main.status.${item.status}`, item.status_label)}</p>
+            <p>{item.id}</p>
+            {item.reason && <p>{item.reason}</p>}
+            {item.result && <pre>{JSON.stringify(item.result, null, 2)}</pre>}
+          </>}
+        </ReadState> : <ReadState response={confirmations} retry={refresh}>
+          {() => confirmation ? <>
+            <p>{confirmation.summary || confirmation.action_kind}</p>
+            <time dateTime={confirmation.expires_at}>{t('main.expires', { date: new Date(confirmation.expires_at).toLocaleString(i18n.language) })}</time>
+            <button className="text-button portal-work-refresh" onClick={() => setDetail({ kind: 'task', id: confirmation.task_id })} type="button">{t('main.taskDetails')}</button>
+          </> : <p role="status">{t('main.confirmationUnavailable')}</p>}
+        </ReadState>}
+      </aside>}
     </div>
   )
 }

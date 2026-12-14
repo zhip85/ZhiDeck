@@ -1,6 +1,6 @@
 # T-197 主会话改造（PLAN WP-01）
 
-**版本**：MVP　**状态**：M2-01 待复验
+**版本**：MVP　**状态**：界面整合待验收；M2-01 待复验
 
 由派单 032 注册，038c 第 2 轮按[新版 PLAN](./PLAN-beework-workbench-portal-console.md)同步。PRD 口径以 PLAN 第一节为准。
 
@@ -143,6 +143,22 @@ T-197 以 [T-142](./T-142-employee-portal-shell.md#完成记录2026-11-11claude-
 - 结论：通过。状态待复验。
 - Findings：无。核对新会话路由切换、从历史接回待批准或已批准的运行、按运行匹配原消息、新草稿保护、取消和成功分支，以及主动重发的请求次数与幂等键。
 
+### 第 9 轮
+
+- 阶段：界面整合开发
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-14
+- 结论：界面整合交付，转待验收。
+- 记录：侧聊与普通门户会话及历史接通，顶部工具栏承接派活、侧聊、任务与确认入口。前端 31 项、Chrome 4 组、PostgreSQL 2,413 项均通过。
+
+### 第 10 轮
+
+- 阶段：界面整合 Code Review（自审）
+- 执行者：Codex（GPT-6）
+- 日期：2026-12-14
+- 结论：通过。状态待验收。
+- Findings：无。核对侧聊独立保存、关闭时恢复原会话草稿、历史回开、派活成功后的任务详情、确认卡片与任务详情衔接、键盘焦点及窄屏布局。
+
 ## 问题
 
 1. **已确认（Leo 2026-12-07，按清单建议处置）**：按 WP-01-P 的书签去留与入口位置开工。原型 v6 版本及页面 ID 继续按 PLAN 第八节登记。
@@ -204,3 +220,12 @@ T-197 以 [T-142](./T-142-employee-portal-shell.md#完成记录2026-11-11claude-
 - **前端验证。** 原生运行 `npx --no-install tsc -b`、`npm run lint`、`npm run build` 通过。容器内检查进程被系统终止（137），低并发重试仍被终止。Lint 有既有 10 条警告、0 错误，Vite 有既有包体提示。前端 `npm run test:portal-chat` 9/9；同一组测试在 `main` 基线为 5/9，新增的 4 个恢复场景均失败。`npm run i18n:check`、`npm run test:renderer` 和 `node scripts/check-portal-main.mjs` 通过。`npm run style:check` 仍报告 `App.css` 第 5124、5130、5271、5288、5293 行的既有字号问题，本轮无样式改动。
 - **浏览器验证。** 以脚本化 API 与 SSE 在 Chrome 检查 1440、768、390px 及 1440px 下等效 200% CSS 缩放，4/4 通过。覆盖中英文终态错误、键盘批准和重发、恢复操作后的焦点、错误文案对比度及横向溢出。
 - **后端与未验项。** Ruff 0.14.0 `check .` 通过，容器内 `test_portal_chat.PortalChatTests` 42/42 通过，含单独复跑的确认及权限用例 2/2。隔离 Compose 启动了本地依赖，PostgreSQL 通过升级、`alembic check`、降级和再次升级，全量测试进程随后被系统终止。隔离 LiteLLM 多次重启，`check_gateway_e2e.py` 未通过网关连通性检查。真实 provider、Dify、Langfuse 与 Workbench 设备未联验。
+
+## 完成记录（界面整合，2026-12-14）
+
+- 顶部工具栏提供派活到设备、侧聊、任务中心和确认中心。派活表单、任务列表和确认列表从顶部展开。桌面右栏仅在选中任务或确认时出现，显示任务详情或确认卡片。窄屏详情随内容单列排列。
+- 侧聊以独立新会话打开，占用主聊天区。关闭后回到原会话并恢复草稿。发送过的侧聊走现有门户会话接口，可从左侧历史按原 ID 继续。空侧聊关闭时不创建记录。发送或上传期间暂停切换侧聊，避免中断当前请求。
+- 改动文件为 `frontend/src/pages/portal/PortalMainConversation.tsx`、`mainConversation.css`、`frontend/src/portal/PortalChat.tsx`、中英文 `portalApp.json` 和 `frontend/tests/check-portal-chat.tsx`。复用现有门户聊天与历史、设备任务及跨端确认接口。无新增接口或迁移。
+- 前端 `npm test` 通过 31 项（边界与渲染安全 20 项、门户聊天 11 项）及组件渲染检查。门户路由与能力卡检查、i18n、本地和 Linux 容器 TypeScript / Lint / 构建、`git diff --check` 均通过。保留既有 10 条 Lint 警告和 Vite 包体警告。全局 `style:check` 仍报告 `App.css` 的 5 处既有字号问题，本次样式使用设计令牌。
+- Chrome 使用脚本化 API 与 SSE 走完整门户外壳。在 1440、768、390px 及 1440px 下等效 200% CSS 缩放共 4 组通过。覆盖中英文、键盘打开侧聊、焦点恢复、左侧历史回开、确认卡片至任务详情、派活表单 403 后重试、工具栏控件与焦点对比度、长内容无页面横向溢出。真实 Workbench 设备和第三方模型引擎本轮未联验。
+- 本地 Compose 依赖启动及 Ruff 0.14.0 通过。隔离 PostgreSQL 测试库迁移升级、schema 检查、降级、再升级均通过，全量 2,413/2,413 通过，0 失败、0 跳过（663.088 秒）。临时库已清理。

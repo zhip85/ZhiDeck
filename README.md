@@ -30,7 +30,7 @@ The renewal comparison is observational. The overview distinguishes a measured *
 
 ![Close-up of the missing data sources listed on the renewal and conversion cards](./docs/demo/toa-metrics/screenshots/metrics-disclosure.png)
 
-See the [demo guide](./docs/demo/toa-metrics/README.md) for the sample data and live demo requirements, and the [changelog](./CHANGELOG.md) for release history.
+To run this demo, use the separate ToA service and synthetic data described in the [demo guide](./docs/demo/toa-metrics/README.md). See the [changelog](./CHANGELOG.md) for release history.
 
 ## Quick start
 
@@ -58,7 +58,9 @@ Expect `Web HTTP 200` and an API response containing `"status":"ok"`. Open the [
 A React and Vite frontend connects to a FastAPI control plane. PostgreSQL is the system of record and backs the job queue. Workers execute agent runs with LangGraph, and Valkey handles caching, rate limiting, and live event notifications. ZhiDeck uses LiteLLM for model access, Dify for knowledge retrieval, and Langfuse for tracing.
 
 - [Architecture and engineering conventions](./docs/architecture.md)
-- [Production deployment with Compose or Helm](./docs/ops/deploy.md)
+- [Production deployment and Helm prerequisites](./docs/ops/deploy.md)
+- [Scene-pack authoring guide, template, and example](./docs/scene-pack-guide.md)
+- [Local performance baseline and SQL timings](./docs/ops/performance.md)
 - [Repository instructions for contributors](./AGENTS.md)
 
 ## License

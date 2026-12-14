@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "namespace": "example",
+  "scene_id": "new-scene",
+  "version": "0.1.0",
+  "title": "New scene / 新场景",
+  "prompt": "prompt.md",
+  "inputs": ["question"],
+  "outputs": ["answer"],
+  "tools": {},
+  "knowledge": [],
+  "steps": [
+    {"id": "answer", "kind": "respond"}
+  ],
+  "review_cases": [
+    {"name": "normal request", "input": {"question": "Describe the approved process."}, "expected": "Explain only the documented process."}
+  ]
+}

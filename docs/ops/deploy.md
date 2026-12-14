@@ -1,6 +1,8 @@
 # ZhiDeck production deployment
 
-Use single-host Docker Compose for a pilot or a deployment on one Linux host. Use Kubernetes with Helm for multiple replicas, rolling upgrades, an HPA, a PDB, and Ingress. Both options support single-tenant configuration, disabling billing, local MCP stdio, an internal network allowlist, and custom tenant domains.
+[简体中文](./deploy.zh-CN.md)
+
+Use single-host Docker Compose for a pilot or a deployment on one Linux host. The Helm chart defines multiple replicas, rolling upgrades, an HPA, a PDB, and Ingress. See the first-install prerequisites below. Both options support single-tenant configuration, disabling billing, local MCP stdio, an internal network allowlist, and custom tenant domains.
 
 For a local development installation, see the [quick-start guide](../quick-start.md).
 
@@ -15,7 +17,7 @@ For a local development installation, see the [quick-start guide](../quick-start
 
 ### Verify locally
 
-Copy the production template and replace every `CHANGE_ME` with a randomly generated value. Use a URL-safe database password and set it in both `POSTGRES_PASSWORD` and `DATABASE_URL`. The template's `COMPOSE_PROJECT_NAME=beework-prod` gives the production validation stack its own project. Development and production also use separate Web image tags. The smoke script uses its own disposable project and image names. It checks the [15 GiB free-space requirement](./test-stacks.md) before starting and removes its stack, volumes, and local image tags on exit.
+Copy the production template and replace every `CHANGE_ME` with a randomly generated value. Use a URL-safe database password and set it in both `POSTGRES_PASSWORD` and `DATABASE_URL`. The template's `COMPOSE_PROJECT_NAME=beework-prod` gives the production validation stack its own project. Development and production also use separate Web image tags. The smoke script uses its own disposable project and image names. It requires a local Linux Docker engine and checks the [15 GiB free-space requirement](./test-stacks.md) before starting. It removes its stack, volumes, and local image tags on exit.
 
 ```bash
 cp .env.prod.example .env.prod
@@ -34,7 +36,7 @@ ZHIDECK_DOMAIN=ai.example.com
 CADDYFILE_PATH=./config/caddy/Caddyfile.prod
 ```
 
-Caddy obtains and renews certificates with ACME. Before starting, confirm the domain resolves to the host and ports 80 and 443 are publicly reachable.
+Caddy obtains and renews certificates with ACME. Before starting, confirm the domain resolves to the host and ports 80 and 443 are publicly reachable. The proxy forwards `/api/*`, `/v1/*`, `/h5/*`, and `/health/*` to API port 8000 and the remaining paths to Web port 8080. For a Workbench device endpoint, configure `ZHIDECK_DEVICE_DOMAIN` and a shared `DEVICE_PROXY_TOKEN` for the proxy and API. The device host requires a client certificate, and the API checks the certificate against the tenant CA.
 
 ### Start and upgrade
 
@@ -81,26 +83,26 @@ Existing env files can retain their legacy names. The domain and API URL setting
 
 ## Kubernetes and Helm
 
-The chart at `deploy/helm/zhideck/` contains the API, Worker, Web, migration Job, Services, Ingress, HPA, PDB, and ServiceAccount. The migration Job uses the `pre-install` and `pre-upgrade` hooks.
+The chart at `deploy/helm/zhideck/` contains the API, Worker, Web, migration Job, Services, Ingress, HPA, PDB, and ServiceAccount. Bring your own PostgreSQL, Valkey, LiteLLM, and the services required by your configuration. The chart defaults to S3-compatible storage, Vault Transit, and ClamAV with blocking if the scanner is unavailable. Configure their endpoints and credentials before deploying.
 
-The commands below use `zhideck` for a new release. For an upgrade, keep the existing release name and namespace. If a release used the previous chart name to derive resource names or selectors, set `nameOverride=beework` to retain them. Carry forward the existing `fullnameOverride`, if set, along with `secrets.existingSecret`, `ingress.tls`, and `config.vaultTransitKey` so the release continues to use its current credentials, certificate, and encryption key.
+The migration Job is a `pre-install` and `pre-upgrade` hook. It references the release ConfigMap and ServiceAccount, which are regular chart resources. A clean install requires those dependencies to exist before the hook runs. During an upgrade the hook sees the ConfigMap already in the namespace, so check which database and bootstrap settings it will use before running the migration. Chart rendering verifies the manifests. First installation and rolling upgrades still need verification on the target cluster. See the [Helm hook lifecycle](https://helm.sh/docs/topics/charts_hooks/#hooks-and-the-release-lifecycle).
+
+The examples use `zhideck` for the release name and namespace. For an upgrade, use your existing release name and namespace. If a release used the previous chart name to derive resource names or selectors, set `nameOverride=beework` to retain them. Carry forward the existing `fullnameOverride`, if set, along with `secrets.existingSecret`, `ingress.tls`, and `config.vaultTransitKey` so the release continues to use its current credentials, certificate, and encryption key.
 
 The default image repositories are `ghcr.io/zhip85/zhideck-api`, `ghcr.io/zhip85/zhideck-worker`, and `ghcr.io/zhip85/zhideck-web`, all initially tagged `0.1.0`. After CI passes on the commit to deploy, maintainers can run **Actions → Publish Helm images → Run workflow → main**. The workflow uses the repositories and tags from the chart on that commit, publishes Linux amd64 production images, and verifies the three registry manifests. Update the chart tags before publishing a new version so that existing deployments can continue to use their original tags.
 
 For private GHCR packages, create a registry pull Secret in the release namespace with a credential that can read all three packages. For example, pass `--set 'global.imagePullSecrets[0].name=ghcr-pull'` if the Secret is named `ghcr-pull`. If you deploy from another registry, set the `images.*.repository` and `images.*.tag` values to images available to the cluster.
 
+Prepare the release namespace and Secret first. In your release values file, set `config.appOrigin`, `config.publicApiUrl`, `ingress.hosts`, and `ingress.tls` for the actual domains and certificate Secret. Replace the default wildcard or omit it if your deployment does not use one. Retain the routes for `/`, `/api`, `/v1`, `/h5`, and `/health` on each host that serves the console. Review the rendered hostnames and the migration Job's references before running an upgrade.
+
 ```bash
-helm lint deploy/helm/zhideck --set secrets.existingSecret=zhideck-secrets
-helm template zhideck deploy/helm/zhideck --set secrets.existingSecret=zhideck-secrets > /tmp/zhideck.yaml
-helm upgrade --install zhideck deploy/helm/zhideck \
-  --namespace zhideck --create-namespace \
-  --set secrets.existingSecret=zhideck-secrets \
-  --set config.appOrigin=https://ai.example.com \
-  --set config.publicApiUrl=https://ai.example.com \
-  --set 'ingress.hosts[0].host=ai.example.com'
+helm lint deploy/helm/zhideck -f release-values.yaml
+helm template zhideck deploy/helm/zhideck --namespace zhideck -f release-values.yaml > /tmp/zhideck.yaml
+# Existing release with its hook dependencies and Secret already provisioned
+helm upgrade zhideck deploy/helm/zhideck --namespace zhideck -f release-values.yaml
 ```
 
-Create a Secret in the release namespace, or provision it with External Secrets, Vault, or Sealed Secrets. The Secret must include the keys below.
+Create the application Secret in the release namespace, or provision it with External Secrets, Vault, or Sealed Secrets. The Secret must include the keys below.
 
 ```text
 DATABASE_URL
@@ -119,12 +121,12 @@ Add integration credentials as needed, such as `DIFY_API_KEY`, `LANGFUSE_PUBLIC_
 
 - The migration Job runs `alembic upgrade head && python -m zhideck.bootstrap_production`.
 - Each Worker replica runs a single process loop. Replicas consume from the shared queue and can scale horizontally on CPU. Preserve the scheduler's existing coordination when adding replicas.
-- The default Ingress class is nginx. Add tenant hosts through `ingress.customDomains`. If cert-manager issues the certificates, set `ingress.certManager.enabled=true` and configure DNS-01 for each hostname. An Ingress Controller with on-demand TLS is another supported option.
+- The default Ingress class is nginx. Add tenant hosts through `ingress.customDomains` and list their certificate Secrets in `ingress.tls`. If cert-manager issues the certificates, set `ingress.certManager.enabled=true` and configure the issuer and challenge method for the hostnames.
 - Run `helm lint` and `helm template` before merging chart changes. See [validation status](#validation-status) for verified environments.
 
 ## Self-hosted deployment settings
 
-Use the same environment variables for both deployment types.
+For Compose, set the variables below in `.env.prod`. For Helm, use the corresponding entries under `config` in the [chart values](../../deploy/helm/zhideck/values.yaml).
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -157,7 +159,7 @@ Allow only the internal ranges your integration needs, such as `10.20.0.0/16,192
 1. Set `CUSTOM_DOMAIN_TARGET=console.example.com` for Compose or `config.customDomainTarget=console.example.com` for Helm. Point that hostname to the deployment entry point.
 2. In the tenant console, add the domain under Settings → Custom Domains. The binding starts pending verification.
 3. Create a CNAME from the tenant domain to `CUSTOM_DOMAIN_TARGET` and select Verify DNS. A matching DNS resolution enables the binding.
-4. Issue certificates for enabled bindings only. Compose uses Caddy on-demand TLS with the ask endpoint `/api/v1/public/custom-domain/ask`. Kubernetes requires an Ingress Controller with on-demand TLS or cert-manager with DNS-01.
+4. Issue certificates for enabled bindings only. Compose uses Caddy on-demand TLS with the ask endpoint `/api/v1/public/custom-domain/ask`. On Kubernetes, configure the certificate through your Ingress controller or cert-manager and add the domain and certificate Secret to `ingress.tls`. Use DNS-01 for wildcard certificates.
 
 The plan or an add-on must include the `custom_domain` entitlement. Requests without the entitlement return `plan.feature_locked`. Each tenant can bind one domain, and a domain can belong to one tenant only.
 

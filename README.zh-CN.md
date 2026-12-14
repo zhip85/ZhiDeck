@@ -30,7 +30,7 @@ ZhiDeck 是面向企业的多租户、多智能体 AI 平台。团队可以在�
 
 ![续保与转化卡片上列出的缺失数据来源](./docs/demo/toa-metrics/screenshots/metrics-disclosure.png)
 
-样例数据和现场演示条件见[演示指南](./docs/demo/toa-metrics/README.md)，版本变更见[更新日志](./CHANGELOG.md)。
+复跑演示需另启 ToA 服务并导入合成数据，操作见[演示指南](./docs/demo/toa-metrics/README.md)。版本变更见[更新日志](./CHANGELOG.md)。
 
 ## 快速开始
 
@@ -58,7 +58,9 @@ curl -fsS http://localhost:8000/health/ready
 前端使用 React 和 Vite，控制面使用 FastAPI。PostgreSQL 保存业务数据和任务队列。Worker 通过 LangGraph 执行智能体任务，Valkey 提供缓存、限流和实时事件通知。ZhiDeck 通过 LiteLLM 调用模型，通过 Dify 检索知识，通过 Langfuse 追踪调用。
 
 - [架构与工程规范（英文）](./docs/architecture.md)
-- [Compose 或 Helm 生产部署（英文）](./docs/ops/deploy.md)
+- [生产部署和 Helm 前置条件](./docs/ops/deploy.zh-CN.md)
+- [场景包开发指南、模板与示例](./docs/scene-pack-guide.zh-CN.md)
+- [本地性能基线与 SQL 耗时](./docs/ops/performance.md)
 - [仓库贡献须知](./AGENTS.md)
 
 ## 许可证

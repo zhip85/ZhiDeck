@@ -7,7 +7,7 @@
   margin-inline: auto;
 }
 
-@container (min-width: 680px) {
+@container (min-width: 760px) {
   .portal-workspace:has(.portal-side-chat) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }

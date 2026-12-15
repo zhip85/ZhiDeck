@@ -45,7 +45,7 @@
     "save": "Save binding",
     "loading": "Loading application status…",
     "reload": "Reload",
-    "unregistered": "Register the application with the key toa in the app registry first.",
+    "unregistered": "ToA will be registered automatically when enabled for the first workspace.",
     "offline": "The ToA application is offline.",
     "enabled": "The ToA application is enabled for this workspace.",
     "disabled": "The ToA application is disabled for this workspace.",

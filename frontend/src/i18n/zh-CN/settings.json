@@ -45,7 +45,7 @@
     "save": "保存绑定",
     "loading": "正在读取应用状态…",
     "reload": "重新读取",
-    "unregistered": "请先在应用注册表中注册标识为 toa 的应用。",
+    "unregistered": "首次为企业启用时，系统会自动注册 ToA 应用。",
     "offline": "ToA 应用已下线。",
     "enabled": "当前企业已启用 ToA 应用。",
     "disabled": "当前企业未启用 ToA 应用。",

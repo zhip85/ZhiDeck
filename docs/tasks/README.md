@@ -420,7 +420,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-204](./T-204-bc-app-registration.md) | BC-02 应用注册框架 | — | 见子项 | 待开发 | | MVP |
 | [T-204/BC-02-A](./T-204-bc-app-registration.md#子交付物登记) | 应用条目与凭证 | — | — | 已完成 | AWS Quick（Balanced） | MVP；055/059 复验通过，已合入 main |
 | [T-204/BC-02-B](./T-204-bc-app-registration.md#子交付物登记) | 命名空间、计量、审计与数据边界 | T-204/BC-02-A | — | 待开发 | | MVP |
-| [T-204/BC-02-C](./T-204-bc-app-registration.md#子交付物登记) | 控制台模块挂载 | T-204/BC-02-A | — | 待验收 | Codex（GPT-6） | MVP；派单 125 前置补齐，PostgreSQL 全量 2,413 项通过 |
+| [T-204/BC-02-C](./T-204-bc-app-registration.md#bc-02-c-第-3-轮一键开通) | 控制台挂载与 ToA 一键开通 | T-204/BC-02-A | — | 已完成 | Codex（GPT-6），验收 Copilot CLI | MVP；首次启用自动注册并挂载到当前租户；派单 272 验收通过（高危 0），见第 4 轮 |
 | [T-204/REL-02](./T-204-bc-app-registration.md#子交付物登记) | 控制台注册侧上线 | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 | | MVP |
 | [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | ZhiDeck × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（AC-BC06-4）、T-205（用例 4）、T-207（试点切片） | TA-BE-04-A/S、TA-BE-11、TA-BE-06-A、REL-05（先签收） | 待开发 | | MVP |
 | [T-204/REL-03](./T-204-bc-app-registration.md#子交付物登记) | 两仓上线顺序 | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 | | MVP |

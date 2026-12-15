@@ -6,11 +6,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from zhideck import model_secrets, rbac
+from zhideck.api.app_registry import stage_app_registration
 from zhideck.api.common import lock_tenant
 from zhideck.api.conventions import (
     ApiError,
@@ -72,6 +73,20 @@ def _registered_toa(db: Session, *, lock: bool = False) -> RegisteredApp | None:
     return db.scalar(statement.with_for_update() if lock else statement)
 
 
+def _register_toa(db: Session, user: User) -> RegisteredApp:
+    try:
+        return stage_app_registration(db, user, TOA_APP_KEY, "ToA")
+    except IntegrityError:
+        # Another first enable or a manual registration can win the unique-key race.
+        db.rollback()  # Registration is the first write in the enable transaction.
+        app = _registered_toa(db, lock=True)
+        if app is not None:
+            return app
+        if db.scalar(select(RegisteredApp.id).where(func.lower(RegisteredApp.name) == "toa")) is not None:
+            raise ApiError(409, "app.name_taken", "应用名称 ToA 已被使用，请在应用注册表中处理名称冲突") from None
+        raise
+
+
 def _mount(db: Session, app: RegisteredApp, tenant_id: UUID) -> AppMount | None:
     return db.scalar(select(AppMount).where(AppMount.app_id == app.id, AppMount.tenant_id == tenant_id))
 
@@ -117,12 +132,17 @@ def set_platform_mount(
     tenant_id: UUID, payload: MountWrite, user: PlatformAdmin, _: CSRF, db: DB,
 ) -> MountStatus:
     app = _registered_toa(db, lock=True)
-    tenant = lock_tenant(db, tenant_id)
-    if app is None or app.status != "active":
-        raise ApiError(409, "toa.app_inactive", "请先注册并启用 ToA 应用")
-    if payload.enabled and tenant_access_mode(tenant.status, "tenant_admin") != "full":
-        raise ApiError(409, "toa.tenant_not_writable", "当前企业状态无法启用应用")
-    mount = _mount(db, app, tenant_id)
+    if app is None and payload.enabled and payload.row_version == 0:
+        # Lock/register the app before taking the tenant lock, as in credential issuance.
+        app = _register_toa(db, user)
+    # Acquire the tenant lock before flushing the platform registration audit.
+    with db.no_autoflush:
+        tenant = lock_tenant(db, tenant_id)
+        if app is None or app.status != "active":
+            raise ApiError(409, "toa.app_inactive", "ToA 应用尚未注册或已下线")
+        if payload.enabled and tenant_access_mode(tenant.status, "tenant_admin") != "full":
+            raise ApiError(409, "toa.tenant_not_writable", "当前企业状态无法启用应用")
+        mount = _mount(db, app, tenant_id)
     if mount is None:
         if payload.row_version != 0:
             raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")

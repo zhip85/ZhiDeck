@@ -91,6 +91,18 @@ def _ensure_unique(db: Session, name: str, app_key: str | None = None, exclude_i
         raise ApiError(409, 'app.name_taken', '应用名称已被使用')
 
 
+def stage_app_registration(db: Session, user: User, app_key: str, name: str, description: str = '') -> RegisteredApp:
+    """Register and audit an app in the caller's transaction."""
+    app = RegisteredApp(
+        app_key=app_key, name=name, description=description, status='active',
+        created_by=user.id, updated_by=user.display_name[:64],
+    )
+    db.add(app)
+    db.flush()
+    _audit_app(db, user, 'app.created', app)
+    return app
+
+
 # -- app entries ------------------------------------------------------------------------------------
 
 
@@ -118,18 +130,12 @@ def create_app(
 ) -> RegisteredApp:
     name = normalize_name(payload.name, 80)
     _ensure_unique(db, name, app_key=payload.app_key)
-    app = RegisteredApp(
-        app_key=payload.app_key, name=name, description=(payload.description or '').strip(), status='active',
-        created_by=user.id, updated_by=user.display_name[:64],
-    )
-    db.add(app)
     try:
-        db.flush()
+        app = stage_app_registration(db, user, payload.app_key, name, (payload.description or '').strip())
     except IntegrityError:
         db.rollback()
         _ensure_unique(db, name, app_key=payload.app_key)  # tells which rule was broken by the concurrent writer
         raise ApiError(409, 'app.key_taken', '应用标识已被使用') from None
-    _audit_app(db, user, 'app.created', app)
     db.commit()
     return app
 

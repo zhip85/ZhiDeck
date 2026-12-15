@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronsUpDown, LayoutGrid, LogOut, Menu, MessageSquarePlus, Search, SquareArrowLeft, User, FolderKanban, Sun, X } from 'lucide-react'
-import { Link, NavLink, useLocation, useParams, useRoutes } from 'react-router-dom'
+import { ChevronsUpDown, ClipboardCheck, LayoutGrid, ListTodo, PanelRight, Send, LogOut, Menu, MessageSquarePlus, Search, SquareArrowLeft, User, FolderKanban, Sun, X } from 'lucide-react'
+import { Link, NavLink, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../api'
 import PortalMainConversation from '../pages/portal/PortalMainConversation'
@@ -14,14 +14,16 @@ import { portalRouteObjects } from './portalRoutes'
 import type { PortalAppEntry, PortalConfig, PortalConversation, PortalProject, PortalResourceEntry, PortalSeat } from './portalTypes'
 import './portal.css'
 
-function PortalContent({ config, onLogout }: { config: PortalConfig; onLogout: () => void }) {
+type SplitView = { splitOpen: boolean; onCloseSplit: () => void }
+
+function PortalContent({ config, onLogout, splitOpen, onCloseSplit }: SplitView & { config: PortalConfig; onLogout: () => void }) {
   const location = useLocation()
-  return useRoutes(portalRouteObjects(config, onLogout, <PortalMainConversation key={location.key} />, <ConversationRoute />))
+  return useRoutes(portalRouteObjects(config, onLogout, <PortalMainConversation key={location.key} splitOpen={splitOpen} onCloseSplit={onCloseSplit} />, <ConversationRoute splitOpen={splitOpen} onCloseSplit={onCloseSplit} />))
 }
 
-function ConversationRoute() {
+function ConversationRoute(splitView: SplitView) {
   const { conversationId = '' } = useParams()
-  return <PortalMainConversation conversationId={conversationId} key={conversationId} />
+  return <PortalMainConversation conversationId={conversationId} key={conversationId} {...splitView} />
 }
 
 /** Sidebar history is grouped by when it was last used: today / last 7 days / earlier. */
@@ -47,6 +49,10 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
   const [seatNotice, setSeatNotice] = useState(false)
   const [error, setError] = useState('')
   const [drawer, setDrawer] = useState(false)
+  const [split, setSplit] = useState(false)
+  const splitButton = useRef<HTMLButtonElement>(null)
+  const mobileMenuButton = useRef<HTMLButtonElement>(null)
+  const navigate = useNavigate()
   const [menu, setMenu] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -56,6 +62,8 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
   const [projects, setProjects] = useState<PortalProject[]>([])
   const [defaultAppId, setDefaultAppId] = useState<string | null>(null)
   const location = useLocation()
+  const onConversationRoute = /^\/portal(?:\/c\/[^/]+)?\/?$/.test(location.pathname)
+  const splitOpen = onConversationRoute && split
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -92,6 +100,18 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
     if (projectsOn) apiRequest<PortalProject[]>('/api/v1/portal/me/projects', {}, tenant.id).then(setProjects).catch(() => undefined)
   }, [seatReady, projectsOn, tenant.id])
   useEffect(() => { reload() }, [reload])
+
+  function toggleSplit() {
+    setSplit(!splitOpen)
+    setDrawer(false)
+    if (!onConversationRoute) navigate('/portal')
+  }
+
+  function closeSplit() {
+    setSplit(false)
+    const trigger = mobileMenuButton.current?.offsetParent ? mobileMenuButton : splitButton
+    trigger.current?.focus()
+  }
 
   async function requestSeat(reason: string) {
     const result = await apiRequest<PortalSeat>('/api/v1/portal/me/seat/request', { method: 'POST', body: JSON.stringify({ reason }) }, tenant.id)
@@ -135,12 +155,13 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
 
   return (
     <PortalProvider
+      key={`${tenant.id}.${user.id}`}
       onSeatLost={loadSeat}
       value={{ tenantId: tenant.id, config, userName: user.display_name, apps, resources, conversations, projects, defaultAppId, reload }}
     >
     <div className="portal portal-shell">
       <header className="portal-mobilebar">
-        <button aria-label={t('openMenu')} onClick={() => setDrawer(true)} type="button"><Menu size={20} /></button>
+        <button aria-label={t('openMenu')} onClick={() => setDrawer(true)} ref={mobileMenuButton} type="button"><Menu size={20} /></button>
         <strong>{name}</strong>
       </header>
       {drawer && <div className="portal-scrim" onClick={() => setDrawer(false)} />}
@@ -152,6 +173,13 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
         <nav aria-label={name} className="portal-nav">
           <NavLink className={({ isActive }) => `portal-nav-link portal-nav-new${isActive ? ' active' : ''}`} end to="/portal"><MessageSquarePlus size={16} />{t('newChat')}</NavLink>
           {config.nav_search && <button aria-controls={searchOpen ? 'portal-sidebar-search' : undefined} aria-expanded={searchOpen} className={`portal-nav-link${searchOpen ? ' active' : ''}`} onClick={() => setSearchOpen((open) => !open)} type="button"><Search size={16} />{t('search')}</button>}
+          <NavLink className={link} to="/portal/dispatch"><Send aria-hidden="true" size={16} />{t('main.dispatch')}</NavLink>
+          <button aria-controls={splitOpen ? 'portal-side-chat' : undefined} aria-expanded={splitOpen}
+            className={`portal-nav-link${splitOpen ? ' active' : ''}`} onClick={toggleSplit} ref={splitButton} type="button">
+            <PanelRight aria-hidden="true" size={16} />{t('main.sideChat')}
+          </button>
+          <NavLink className={link} to="/portal/tasks"><ListTodo aria-hidden="true" size={16} />{t('main.tasks')}</NavLink>
+          <NavLink className={link} to="/portal/confirmations"><ClipboardCheck aria-hidden="true" size={16} />{t('main.confirmations')}</NavLink>
           {config.nav_projects && <NavLink className={link} to="/portal/projects"><FolderKanban size={16} />{t('projects')}</NavLink>}
           {config.nav_app_library && <NavLink className={link} to="/portal/apps"><LayoutGrid size={16} />{t('apps')}</NavLink>}
         </nav>
@@ -187,7 +215,7 @@ export default function PortalApp({ user, tenant, onLogout }: { user: CurrentUse
             <button aria-label={t('noSeat.dismiss')} onClick={() => setSeatNotice(false)} type="button"><X size={14} /></button>
           </p>
         )}
-        <PortalContent config={config} onLogout={onLogout} />
+        <PortalContent config={config} onLogout={onLogout} splitOpen={splitOpen} onCloseSplit={closeSplit} />
       </main>
     </div>
     </PortalProvider>

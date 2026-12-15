@@ -26,6 +26,9 @@ export async function run() {
     ['/portal/projects/project-id', '/portal/projects/:projectId', { projectId: 'project-id' }],
     ['/portal/apps', '/portal/apps'],
     ['/portal/profile', '/portal/profile'],
+    ['/portal/dispatch', '/portal/dispatch'],
+    ['/portal/tasks?task=task-id', '/portal/tasks'],
+    ['/portal/confirmations?confirmation=confirmation-id', '/portal/confirmations'],
   ] as const) {
     const match = matchRoutes(enabled, url)?.at(-1)
     assert.equal(match?.route.path, route, url)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { act, StrictMode } from 'react'
+import { act, StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider, useParams } from 'react-router-dom'
 import i18n from '../src/i18n'
@@ -23,9 +23,13 @@ const confirmation = { run_id: runId, seq: 3, confirmation_seq: 0, tool: 'update
 const originalFetch = globalThis.fetch
 let root: ReturnType<typeof createRoot> | undefined
 
-export function ConversationRoute() {
+function ConversationRoute({ withSplit }: { withSplit: boolean }) {
   const { conversationId } = useParams()
-  return <PortalMainConversation conversationId={conversationId} key={conversationId} />
+  const [splitOpen, setSplitOpen] = useState(withSplit)
+  return <>
+    {withSplit && <button onClick={() => setSplitOpen((open) => !open)} type="button">Toggle split</button>}
+    <PortalMainConversation conversationId={conversationId} key={conversationId} splitOpen={splitOpen} onCloseSplit={() => setSplitOpen(false)} />
+  </>
 }
 
 afterEach(async () => {
@@ -34,8 +38,11 @@ afterEach(async () => {
   document.body.replaceChildren()
 })
 
-async function open(path = '/portal', initialConfirmation?: 'pending' | 'confirmed') {
+async function open(path = '/portal', initialConfirmation?: 'pending' | 'confirmed', withSplit = false) {
   const requests: Record<string, unknown>[] = []
+  const historySignals: AbortSignal[] = []
+  const chatSignals: AbortSignal[] = []
+  const uploadSignals: AbortSignal[] = []
   const approvals: Record<string, unknown>[] = []
   const resumes: string[] = []
   const history = [{ id: 'previous', role: 'assistant', content: '已有历史' }]
@@ -51,9 +58,11 @@ async function open(path = '/portal', initialConfirmation?: 'pending' | 'confirm
   globalThis.fetch = async (url, options) => {
     if (url === '/api/v1/portal/me/chat') {
       requests.push(JSON.parse(String(options?.body)))
+      if (options?.signal) chatSignals.push(options.signal)
       return new Response(new ReadableStream<Uint8Array>({ start(controller) { stream = controller } }))
     }
     if (url === `/api/v1/portal/me/conversations/${sessionId}/messages`) {
+      if (options?.signal) historySignals.push(options.signal)
       return Response.json({ conversation: { id: sessionId, title: '会话' }, messages: history, pending_confirmation: pending })
     }
     if (url === `/api/v1/portal/me/chat/${runId}/confirm`) {
@@ -65,6 +74,14 @@ async function open(path = '/portal', initialConfirmation?: 'pending' | 'confirm
       resumes.push(url)
       return new Response(new ReadableStream<Uint8Array>({ start(controller) { resumed = controller } }))
     }
+    if (typeof url === 'string' && url.startsWith('/api/v1/portal/me/attachments?')) {
+      const signal = options?.signal
+      assert.ok(signal)
+      uploadSignals.push(signal)
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    }
     if (url === '/api/v1/portal/me/capability-cards' || url === '/api/v1/cross-end/confirmations') {
       return Response.json({ items: [] })
     }
@@ -72,8 +89,8 @@ async function open(path = '/portal', initialConfirmation?: 'pending' | 'confirm
   }
 
   const router = createMemoryRouter([
-    { path: '/portal', element: <PortalMainConversation /> },
-    { path: '/portal/c/:conversationId', element: <ConversationRoute /> },
+    { path: '/portal', element: <ConversationRoute withSplit={withSplit} /> },
+    { path: '/portal/c/:conversationId', element: <ConversationRoute withSplit={withSplit} /> },
   ], { initialEntries: [path] })
   const host = document.createElement('div')
   document.body.append(host)
@@ -82,7 +99,7 @@ async function open(path = '/portal', initialConfirmation?: 'pending' | 'confirm
     root?.render(
       <StrictMode>
         <PortalProvider value={{
-          tenantId: 'tenant', config, userName: 'Tester', apps: [], resources: [],
+          tenantId: 'tenant', config: { ...config, file_upload: withSplit }, userName: 'Tester', apps: [], resources: [],
           conversations: [], projects: [], defaultAppId: null, reload: () => {},
         }} onSeatLost={() => {}}>
           <RouterProvider router={router} />
@@ -92,7 +109,7 @@ async function open(path = '/portal', initialConfirmation?: 'pending' | 'confirm
   })
 
   return {
-    requests, approvals, resumes, history, router,
+    requests, approvals, resumes, history, router, chatSignals, historySignals, uploadSignals,
     async event(name: string, data: Record<string, unknown>) {
       await act(async () => {
         if (name === 'confirmation_required') {
@@ -124,9 +141,8 @@ function input() {
   return field
 }
 
-async function edit(text: string) {
+async function edit(text: string, field = input()) {
   await act(async () => {
-    const field = input()
     const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
     setter?.call(field, text)
     field.dispatchEvent(new window.Event('input', { bubbles: true }))
@@ -301,4 +317,72 @@ await test('successful approval and terminal cancellation leave the composer dra
   }
   assert.equal(resumes.length, 2)
   assert.equal(requests.length, 2)
+})
+
+
+await test('split renders one history and one shared draft, and preserves a live send when closed or reopened', async () => {
+  const chat = await open(conversationPath, undefined, true)
+  const side = () => document.querySelector('#portal-side-chat')
+  const sideInput = () => {
+    const field = side()?.querySelector('textarea')
+    assert.ok(field)
+    return field
+  }
+  assert.equal(chat.historySignals.filter((signal) => !signal.aborted).length, 1)
+  assert.match(side()?.textContent ?? '', /已有历史/)
+  await edit('来自分屏的同一条消息', sideInput())
+  assert.equal(input().value, sideInput().value)
+  const sideSend = side()?.querySelector<HTMLButtonElement>('.portal-send')
+  assert.ok(sideSend)
+  await act(async () => sideSend.click())
+  assert.equal(chat.requests.length, 1)
+  assert.equal(chat.requests[0].conversation_id, sessionId)
+  await chat.event('start', { conversation_id: sessionId })
+  await act(async () => button('Toggle split').click())
+  assert.equal(side(), null)
+  assert.equal(chat.chatSignals[0].aborted, false)
+  await chat.event('delta', { text: '进行中' })
+  await act(async () => button('Toggle split').click())
+  assert.match(side()?.textContent ?? '', /进行中/)
+  chat.history.push({ id: 'answer', role: 'assistant', content: '完成' })
+  await chat.event('done', { message: { content: '完成' } })
+  assert.match(side()?.textContent ?? '', /完成/)
+  assert.equal(chat.router.state.location.pathname, conversationPath)
+  assert.equal(chat.requests.length, 1)
+})
+
+await test('split first send creates one shared conversation after the stream completes', async () => {
+  const chat = await open('/portal', undefined, true)
+  const side = document.querySelector('#portal-side-chat')
+  const sideInput = side?.querySelector('textarea')
+  const sideSend = side?.querySelector<HTMLButtonElement>('.portal-send')
+  assert.ok(sideInput)
+  assert.ok(sideSend)
+  await edit('从侧聊开始', sideInput)
+  await act(async () => sideSend.click())
+  await chat.event('start', { conversation_id: sessionId })
+  await chat.event('delta', { text: '首轮流式输出' })
+  assert.equal(chat.router.state.location.pathname, '/portal')
+  assert.match(document.querySelector('#portal-side-chat')?.textContent ?? '', /首轮流式输出/)
+  assert.equal(chat.chatSignals[0].aborted, false)
+  await chat.event('done', { message: { content: '保存后由两处回读' } })
+  assert.equal(chat.router.state.location.pathname, conversationPath)
+  assert.equal(chat.requests.length, 1)
+  assert.equal(chat.requests[0].conversation_id, undefined)
+})
+
+await test('upload shares its busy state across both views and aborts with the conversation', async () => {
+  const chat = await open(conversationPath, undefined, true)
+  await edit('附件上传完成后发送')
+  const file = document.querySelector<HTMLInputElement>('#portal-side-chat input[type="file"]')
+  assert.ok(file)
+  Object.defineProperty(file, 'files', { value: [new window.File(['data'], 'notes.txt')] })
+  await act(async () => file.dispatchEvent(new window.Event('change', { bubbles: true })))
+  assert.equal(chat.uploadSignals.length, 1)
+  assert.ok([...document.querySelectorAll<HTMLButtonElement>('.portal-send')].every((send) => send.disabled))
+  await act(async () => button('Toggle split').click())
+  assert.equal(chat.uploadSignals[0].aborted, false)
+  await act(async () => chat.router.navigate('/portal'))
+  assert.equal(chat.uploadSignals[0].aborted, true)
+  assert.ok(chat.historySignals.every((signal) => signal.aborted))
 })

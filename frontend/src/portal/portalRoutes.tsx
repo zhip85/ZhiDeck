@@ -1,6 +1,8 @@
 import type { ReactElement } from 'react'
 import { Navigate } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
+import { PortalDispatch } from '../pages/portal/PortalDispatch'
+import { PortalWorkCenter } from '../pages/portal/PortalWorkCenter'
 import { PortalLibrary } from './PortalLibrary'
 import { PortalProfile } from './PortalProfile'
 import { PortalProjectDetail, PortalProjects } from './PortalProjects'
@@ -16,6 +18,9 @@ export function portalRouteObjects(
   return [
     { path: '/portal', element: main },
     { path: '/portal/c/:conversationId', element: conversation },
+    { path: '/portal/dispatch', element: <PortalDispatch /> },
+    { path: '/portal/tasks', element: <PortalWorkCenter key="tasks" kind="tasks" /> },
+    { path: '/portal/confirmations', element: <PortalWorkCenter key="confirmations" kind="confirmations" /> },
     { path: '/portal/search', element: redirectHome },
     { path: '/portal/login', element: redirectHome },
     ...(config.nav_projects ? [

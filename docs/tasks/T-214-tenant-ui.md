@@ -40,3 +40,18 @@
 - Findings：
   - 本次改动无 findings。
 - 记录：核对目录加载与分页、详情指标数据源、旧域名清理、双语文案以及生命周期请求和复核约束。全局样式检查例外见完成记录。
+
+### 第 3 轮
+
+- 阶段：验收（派单 268）
+- 执行者：Codex / GPT-6，辅助审查 GitHub Copilot CLI 1.0.125 / mai-code-2-flash
+- 日期：2026-12-15
+- 结论：**不通过，转返修中。** 送验提交 `f981241`。确认高危 0、中危 4、低危 0。T214-01 对应规格明确要求，修正后复验。
+- Findings：
+  - [T214-01] 严重度：中。涉及文件：`frontend/src/pages/platform/TenantCreateWizard.tsx:588,602,761`、`frontend/src/pages/platform/TenantEditPage.tsx:41,282`、`frontend/src/i18n/{en,zh-CN}/platform.json:516-517,555`。详情显示工作区标识，开通和编辑表单仍将同一字段标为“子域名 / Subdomain”，开通可用性和摘要也沿用旧称。标识冲突时，现有 `backend/src/zhideck/api/tenant_profiles.py:50` 返回的“该子域名已被占用”也会原样显示。Chrome 在编辑部署分区复现了中英文标签。需统一字段、可用性和摘要文案以满足验收。
+  - [T214-02] 严重度：中。涉及文件：`frontend/src/pages/platform/PlatformTenantsPage.tsx:249-251,294-313`。切到英文后，待复核区标题、表头、操作提示和截止时间仍使用中文或中文区域格式。Chrome 已复现英文页标题与中文待复核区同屏。
+  - [T214-03] 严重度：中。涉及文件：`frontend/src/pages/platform/PlatformTenantsPage.tsx:209-216,239-251,389-394`。写入成功后，任一刷新请求失败会使其他成功响应被丢弃。生命周期提交仅更新租户行，可能保留陈旧计数和复核队列。复核提交成功后，界面可能继续显示已处理的请求。
+  - [T214-04] 严重度：中。涉及文件：`frontend/src/pages/platform/PlatformTenantsPage.tsx:113-141`。目录、统计、待复核、行业与套餐共用一次聚合读取。Chrome 对统计请求注入 503 后，正常的目录数据被隐藏，恢复该请求后点击重试可恢复目录。
+- 高危初审复核：Copilot 初审将默认关闭双人复核列为高危。送验差异未触及后端，基线 `backend/src/zhideck/config.py:18-20` 和开发状态已记录 2026-11-09 的产品决定。任务要求沿用服务端约束。开启 `TENANT_LIFECYCLE_REVIEW=true` 后，真实本地 API 验证停用进入待复核且租户仍为正式，重复申请返回 409。Copilot 二次审查撤回高危。T214-02 的硬编码及 T214-03、T214-04 的聚合请求在基线已存在，送验版本仍可触发。PRD 的 24 字符限额适用于从名称自动生成，创建向导已实现该截断，复审提出的手工输入长度疑问未计入 findings。
+- 记录：真实本地 Chrome 回归通过平台登录、目录计数、详情指标、正式与宽限之间的转换和刷新持久化、停用待复核及审计历史。中英文目录和详情在 1440、768、390px 与 200% 等效布局（720 CSS px）下通过溢出检查，Escape 关闭后焦点回到触发按钮。前端 29 项测试、组件渲染、门户路由、i18n、宿主及 Linux 容器的类型检查、Lint 和构建、Ruff 0.14.0 均通过。保留 10 条 Lint 与 Vite 体积警告。`style:check` 复现未改动的 `App.css` 5 处固定字号，例外仍待开发负责人确认。本轮无第三方引擎调用。
+- PostgreSQL 复跑：`TEST_DB_NAME=beework_test_t214_accept_268 ./scripts/test-postgres.sh`。迁移升级、模型一致性检查、降级及再次升级通过，全量 2,413/2,413 通过，0 失败、0 跳过（745.847 秒）。浏览器与全量测试使用不同的临时 PostgreSQL 库，均已清理。

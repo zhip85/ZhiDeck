@@ -151,7 +151,7 @@ export function TenantContactsPanel({ tenantId }: { tenantId: string }) {
                   ? t('tenantCompletion.billingAdministrator')
                   : t('tenantCompletion.securityAdministrator')}
               </td>
-              <td>{row.status}</td>
+              <td>{t(`tenantUi.contactStatuses.${row.status}`, { defaultValue: '—' })}</td>
               <td>
                 {['pending', 'expired'].includes(row.status) && (
                   <button type="button" disabled={busy} onClick={() => void changeContact(row, 'resend')}>

@@ -3,16 +3,16 @@ import type { FormEvent } from 'react'
 import {
   ArrowLeft,
   Plus,
-  X,
 } from 'lucide-react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../../api'
 import type { PlatformOperation, PlatformTenant } from '../../types'
-import { enumLabel } from '../../i18n'
+import { currentLocale, enumLabel } from '../../i18n'
 import { TenantProvisioningProgress } from './TenantProvisioningProgress'
 import { TenantEditPage } from './TenantEditPage'
 import { TenantDetailPage } from './TenantDetailPage'
 import { TenantCreateWizard } from './TenantCreateWizard'
+import { TenantLifecycleDialog } from './TenantLifecycleDialog'
 import type { Provisioning } from './TenantProvisioningProgress'
 import { useTranslation } from 'react-i18next'
 
@@ -69,7 +69,6 @@ function portalDefaultsOf(plans: PlanRow[]): PortalDefaults {
 }
 
 
-const PORTAL_MODES = [['named', '指定用户'], ['active', '按月活跃'], ['unlimited', '全员不限']] as const
 const EMPTY_FORM: TenantForm = {
   addons: [],
   adminPhone: '',
@@ -98,9 +97,8 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   const [operations, setOperations] = useState<PlatformOperation[]>([])
   const [industries, setIndustries] = useState<{ code: string; name_zh: string }[]>([{ code: 'general_office', name_zh: '通用办公' }])
   const [lifecycleTenant, setLifecycleTenant] = useState<PlatformTenant | null>(null)
-  const [lifecycleAction, setLifecycleAction] = useState('')
-  const [lifecycleReason, setLifecycleReason] = useState('')
-  const [lifecycleSubmitting, setLifecycleSubmitting] = useState(false)
+  const [directoryError, setDirectoryError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
   const [reviewingOperation, setReviewingOperation] = useState('')
   const [portalDefaults, setPortalDefaults] = useState<PortalDefaults>({})
   const [error, setError] = useState('')
@@ -109,9 +107,11 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   const isNew = location.pathname === '/platform/tenants/new'
   const provisioningId = isNew ? new URLSearchParams(location.search).get('provision') : null
   const editId = matchPath('/platform/tenants/:id/edit', location.pathname)?.params.id ?? null
+  const detailId = matchPath('/platform/tenants/:id', location.pathname)?.params.id
   const directoryUrl = `/api/v1/platform/tenant-directory?limit=20&offset=${directoryPage * 20}&sort=${directorySort}`
 
   useEffect(() => {
+    if (detailId && !isNew) return
     let active = true
     Promise.all([
       editId ? apiRequest<PlatformTenant>(`/api/v1/platform/tenants/${editId}`).then((item) => ({ items: [item], total: 1 })) : isNew ? Promise.resolve({ items: [] as PlatformTenant[], total: 0 }) : apiRequest<{ items: PlatformTenant[]; total: number }>(directoryUrl),
@@ -125,6 +125,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
         const defaults = portalDefaultsOf(planResult)
         setPortalDefaults(defaults)
         setCreateForm((current) => ({ ...current, ...defaults[current.plan] }))
+        setDirectoryError('')
         setTenants(tenantResult.items); setDirectoryTotal(tenantResult.total); setDirectoryCounts(counts)
         setLoadedDirectoryUrl(editId ? editId : isNew ? 'new' : directoryUrl)
         setOperations(operationResult)
@@ -132,13 +133,16 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
       })
       .catch((requestError: Error) => {
         if (!active) return
-        setTenants([]); setError(requestError.message); setLoadedDirectoryUrl(editId ? editId : isNew ? 'new' : directoryUrl)
+        setTenants([])
+        setDirectoryError(requestError.message)
+        if (isNew) setError(requestError.message)
+        setLoadedDirectoryUrl(editId ? editId : isNew ? 'new' : directoryUrl)
       })
       .finally(() => active && setLoading(false))
     return () => {
       active = false
     }
-  }, [location.pathname, directoryUrl, isNew, editId])
+  }, [location.pathname, directoryUrl, isNew, editId, detailId, retryCount])
 
   // /platform/tenants = the list; /platform/tenants/new = create; /platform/tenants/{id}/edit = edit (same page component).
   const editing = editId ? tenants.find((item) => item.id === editId) ?? null : null
@@ -213,35 +217,6 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   }
 
 
-  function openLifecycle(tenant: PlatformTenant) {
-    setLifecycleTenant(tenant)
-    setLifecycleAction(tenant.available_actions[0]?.action ?? '')
-    setLifecycleReason('')
-  }
-
-  const selectedAction = lifecycleTenant?.available_actions.find((item) => item.action === lifecycleAction)
-
-  async function submitLifecycle(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!lifecycleTenant || !selectedAction) return
-    setLifecycleSubmitting(true)
-    setError('')
-    setNotice('')
-    try {
-      const result = await apiRequest<{ tenant: PlatformTenant; operation: PlatformOperation | null }>(
-        `/api/v1/platform/tenants/${lifecycleTenant.id}/lifecycle`,
-        { method: 'POST', body: JSON.stringify({ action: selectedAction.action, reason: lifecycleReason }) },
-      )
-      await refresh()
-      setNotice(result.operation ? '操作已记录，等待第二名平台管理员复核。' : `${result.tenant.name} 已更新为「${enumLabel('tenantStatus', result.tenant.status)}」。`)
-      setLifecycleTenant(null)
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '生命周期操作失败')
-    } finally {
-      setLifecycleSubmitting(false)
-    }
-  }
-
   async function resendAdminInvitation(tenant: PlatformTenant) {
     if (!tenant.admin_invitation_id) return
     setResending(tenant.id)
@@ -253,9 +228,9 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
         { method: 'POST', body: JSON.stringify({}) },
       )
       setTenants((current) => current.map((item) => (item.id === updated.id ? updated : item)))
-      setNotice(`已重新发送开通邀请到 ${tenant.admin_invitation_email}，旧链接已失效。`)
+      setNotice(t('tenantUi.resent', { email: tenant.admin_invitation_email }))
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '重发开通邀请失败')
+      setError(requestError instanceof Error ? requestError.message : t('tenantUi.resendFailed'))
     } finally {
       setResending('')
     }
@@ -279,25 +254,38 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
     }
   }
 
-  const detailId = matchPath('/platform/tenants/:id', location.pathname)?.params.id
   if (detailId && detailId !== 'new') return <TenantDetailPage key={detailId} tenantId={detailId} />
+  const directoryLoading = loading || loadedDirectoryUrl !== directoryUrl
+  const number = new Intl.NumberFormat(currentLocale())
+  const retryDirectory = () => {
+    setLoading(true)
+    setDirectoryError('')
+    setRetryCount((value) => value + 1)
+  }
   return (
     <section className="platform-tenants-page">
       {provisioningId ? <TenantProvisioningProgress id={provisioningId} /> : isNew && <TenantCreateWizard error={error} form={createForm} industries={industries} onChange={(patch) => setCreateForm((current) => ({ ...current, ...patch, ...(patch.plan ? portalDefaults[patch.plan] : {}) }))} onSubmit={createTenant} submitting={submitting} />}
       {editId && (loading || loadedDirectoryUrl !== editId ? <div className="members-empty">正在读取企业…</div> : editing ? (
         <TenantEditPage key={editing.id} tenant={editing} industries={industries} />
       ) : (
-        <><Link className="back-link" to="/platform/tenants"><ArrowLeft size={14} /> 返回租户列表</Link><p className="members-error" role="alert">没有找到这个企业，可能已被删除。</p></>
+        <><Link className="back-link" to="/platform/tenants"><ArrowLeft size={14} /> 返回租户列表</Link><p className="members-error" role="alert">{directoryError || t('tenantUi.missingTenant')}</p>{directoryError && <button type="button" className="secondary-button" onClick={retryDirectory}>{t('tenantUi.retry')}</button>}</>
       ))}
       {!isNew && !editId && (<>
       <div className="platform-page-heading">
         <div>
-          <div className="eyebrow"><span className="eyebrow-dot" />运营数据 · 租户</div>
-          <h1>租户管理</h1>
-          <p>所有企业工作区及其服务状态；新建租户、编辑资料或执行生命周期操作。</p>
+          <h1>{t('tenantUi.title')}</h1>
+          <p>{t('tenantUi.subtitle')}</p>
         </div>
-        <Link className="primary-button" to="/platform/tenants/new"><Plus size={16} /> 新建租户</Link>
+        <Link className="primary-button" to="/platform/tenants/new"><Plus size={16} /> {t('tenantCompletion.newTenant')}</Link>
       </div>
+      {!directoryLoading && !directoryError && (
+        <dl className="tenant-directory-counts panel" aria-label={t('tenantUi.directoryMetrics')}>
+          <div><dt>{t('tenantUi.allTenants')}</dt><dd>{number.format(directoryTotal)}</dd></div>
+          {Object.entries(directoryCounts).map(([status, count]) => (
+            <div key={status}><dt>{enumLabel('tenantStatus', status)}</dt><dd>{number.format(count)}</dd></div>
+          ))}
+        </dl>
+      )}
       {notice && <p className="tenant-success" role="status">{notice}</p>}
       {error && <p className="members-error" role="alert">{error}</p>}
       {operations.length > 0 && (
@@ -314,7 +302,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
                 return (
                   <tr key={operation.id}>
                     <td><strong className="tenant-name-cell">{operation.target_tenant_name}</strong></td>
-                    <td>{operation.operation_label}<small className="platform-tenant-slug">{enumLabel('tenantStatus', operation.from_status)} → {enumLabel('tenantStatus', operation.to_status)}</small></td>
+                    <td>{t(`tenantUi.actions.${operation.operation}`, { defaultValue: operation.operation_label })}<small className="platform-tenant-slug">{enumLabel('tenantStatus', operation.from_status)} → {enumLabel('tenantStatus', operation.to_status)}</small></td>
                     <td>{operation.reason}</td>
                     <td>{operation.requested_by_name}</td>
                     <td>{new Date(operation.expires_at).toLocaleString('zh-CN')}</td>
@@ -333,68 +321,78 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
           </div>
         </div>
       )}
-      <div className="panel tenants-list-panel">
+      <div className="panel tenants-list-panel tenant-directory-panel">
         <div className="members-table-heading">
-          <div><div className="section-kicker">租户生命周期</div><h2>所有企业 · {directoryTotal}</h2>
-            <p>{Object.entries(directoryCounts).map(([status, count]) => `${enumLabel('tenantStatus', status)} ${count}`).join(' · ')}</p></div>
+          <h2 id="tenant-directory-title">{t('tenantUi.directory')}</h2>
           <label>{t('tenantCompletion.sort')} <select value={directorySort} onChange={(event) => { setDirectoryPage(0); setDirectorySort(event.target.value as 'created' | 'expiry') }}><option value="created">{t('tenantCompletion.recentlyCreated')}</option><option value="expiry">{t('tenantCompletion.expiryDate')}</option></select></label>
         </div>
-        {loading || loadedDirectoryUrl !== directoryUrl ? <div className="members-empty">正在读取企业列表…</div> : tenants.length === 0 ? <div className="members-empty">还没有企业工作区。</div> : (
-          <div className="members-table-wrap">
+        {directoryLoading ? <div className="members-empty" role="status">{t('tenantUi.loadingDirectory')}</div> : directoryError ? (
+          <div className="members-empty">
+            <p className="members-error" role="alert">{directoryError}</p>
+            <button type="button" className="secondary-button" onClick={retryDirectory}>{t('tenantUi.retry')}</button>
+          </div>
+        ) : tenants.length === 0 ? (
+          <div className="members-empty tenant-directory-empty">
+            <h3>{t(directoryTotal === 0 ? 'tenantUi.emptyDirectory' : 'tenantUi.emptyPage')}</h3>
+            {directoryTotal === 0 ? <>
+              <p>{t('tenantUi.emptyDirectoryHint')}</p>
+              <Link className="secondary-button" to="/platform/tenants/new">{t('tenantCompletion.createTenant')}</Link>
+            </> : <button className="secondary-button" type="button" onClick={() => setDirectoryPage(0)}>{t('tenantUi.firstPage')}</button>}
+          </div>
+        ) : (
+          <div className="members-table-wrap" role="region" aria-labelledby="tenant-directory-title" tabIndex={0}>
             <table className="members-table">
-              <thead><tr><th>企业</th><th>首位企业管理员</th><th>套餐 / 区域</th><th>控制台席位</th><th>AI 门户席位</th><th>成员数</th><th>状态</th><th>操作</th></tr></thead>
+              <thead><tr>
+                <th>{t('tenantCompletion.company')}</th><th>{t('tenantUi.primaryAdministrator')}</th><th>{t('tenantUi.planRegion')}</th>
+                <th>{t('tenantCompletion.consoleSeats')}</th><th>{t('tenantCompletion.portalSeats')}</th><th>{t('tenantUi.members')}</th><th>{t('tenantUi.statusAndActions')}</th>
+              </tr></thead>
               <tbody>{tenants.map((tenant) => (
                 <tr key={tenant.id}>
-                  <td><Link className="tenant-name-cell" to={`/platform/tenants/${tenant.id}`}>{tenant.name}</Link><small className="platform-tenant-slug">{tenant.slug}</small></td>
+                  <td><Link className="tenant-name-cell" to={tenant.provisioning_id ? `/platform/tenants/new?provision=${tenant.provisioning_id}` : `/platform/tenants/${tenant.id}`}>{tenant.name}</Link><small className="platform-tenant-slug">{tenant.code ? `${tenant.code} · ` : ''}{tenant.slug}</small></td>
                   <td>{tenant.admin_name ? <span className="platform-admin-cell"><strong>{tenant.admin_name}</strong><small>{tenant.admin_email}</small></span> : tenant.admin_invitation_id ? (
                     <span className="platform-admin-cell">
                       <strong>{tenant.admin_invitation_name ?? tenant.admin_invitation_email}</strong>
                       <small>{tenant.admin_invitation_email}</small>
                       <small className={tenant.admin_invitation_status === 'expired' ? 'form-error' : 'role-text'}>
-                        {tenant.admin_invitation_status === 'expired' ? '邀请已过期' : '邀请待接受'}
-                        {tenant.admin_invitation_expires_at ? `（${tenant.admin_invitation_status === 'expired' ? '过期于' : '有效至'} ${new Date(tenant.admin_invitation_expires_at).toLocaleDateString()}）` : ''}
+                        {t(tenant.admin_invitation_status === 'expired' ? 'tenantUi.contactStatuses.expired' : 'tenantUi.contactStatuses.pending')}
+                        {tenant.admin_invitation_expires_at && t(tenant.admin_invitation_status === 'expired' ? 'tenantUi.invitationExpiredOn' : 'tenantUi.invitationExpiresOn', {
+                          date: new Date(tenant.admin_invitation_expires_at).toLocaleDateString(currentLocale()),
+                        })}
                       </small>
-                      {tenant.status !== 'deleted' && <button className="tenant-status-action" disabled={resending === tenant.id} onClick={() => void resendAdminInvitation(tenant)} type="button">{resending === tenant.id ? '发送中…' : '重发邀请'}</button>}
+                      {tenant.status !== 'deleted' && <button className="tenant-status-action" disabled={resending === tenant.id} onClick={() => void resendAdminInvitation(tenant)} type="button">{t(resending === tenant.id ? 'tenantUi.sending' : 'tenantCompletion.resendInvitation')}</button>}
                     </span>
-                  ) : <span className="role-text">未设置</span>}</td>
-                  <td><span className="platform-admin-cell"><strong>{enumLabel('plan', tenant.plan)}</strong><small>{enumLabel('region', tenant.region)}</small></span></td>
-                  <td>{tenant.seat_limit}</td>
-                  <td><span className="platform-admin-cell"><strong>{tenant.portal_mode === 'unlimited' ? '全员不限' : (tenant.portal_seats ?? 0).toLocaleString()}</strong><small>{PORTAL_MODES.find(([value]) => value === tenant.portal_mode)?.[1]}</small></span></td>
-                  <td>{tenant.member_count}</td>
-                  <td><span className={`member-status ${['trial', 'active', 'grace'].includes(tenant.status) ? 'active' : 'inactive'}`}><i />{enumLabel('tenantStatus', tenant.status)}</span>{tenant.status === 'trial' && tenant.trial_ends_at && <small className="platform-tenant-slug">试用至 {new Date(tenant.trial_ends_at).toLocaleDateString()}</small>}{tenant.status_note && <small className="tenant-status-note">{tenant.status_note}</small>}</td>
-                  <td className="member-actions-cell">
-                    {tenant.provisioning_id ? <Link className="tenant-status-action" to={`/platform/tenants/new?provision=${tenant.provisioning_id}`}>{t('provisioning.progress')}</Link> : tenant.status !== 'deleted' && <Link className="tenant-status-action" to={`/platform/tenants/${tenant.id}/edit`}>编辑</Link>}{' '}
-                    {tenant.available_actions.length ? <button className="tenant-status-action" onClick={() => openLifecycle(tenant)} type="button">生命周期操作</button> : tenant.status === 'deleted' ? <span className="role-text">—</span> : null}
+                  ) : <span className="role-text">{t('tenantUi.noAdministrator')}</span>}</td>
+                  <td><span className="platform-admin-cell"><strong>{enumLabel('plan', tenant.plan)}</strong><small>{enumLabel('modelRegion', tenant.region)}</small></span></td>
+                  <td>{number.format(tenant.seat_limit)}</td>
+                  <td><span className="platform-admin-cell">
+                    {tenant.portal_mode !== 'unlimited' && <strong>{tenant.portal_seats == null ? '—' : number.format(tenant.portal_seats)}</strong>}
+                    <span>{t(`plans.portalModes.${tenant.portal_mode}`, { defaultValue: '—' })}</span>
+                  </span></td>
+                  <td>{number.format(tenant.member_count)}</td>
+                  <td>
+                    <div className="tenant-status-actions">
+                      <span className={`member-status ${['trial', 'active', 'grace'].includes(tenant.status) ? 'active' : 'inactive'}`}><i />{enumLabel('tenantStatus', tenant.status)}</span>
+                      {tenant.provisioning_id ? <Link className="text-button" to={`/platform/tenants/new?provision=${tenant.provisioning_id}`}>{t('provisioning.progress')}</Link> : !['deleted', 'provisioning'].includes(tenant.status) && <Link className="text-button" to={`/platform/tenants/${tenant.id}/edit`}>{t('tenantCompletion.edit')}</Link>}
+                      {tenant.available_actions.length > 0 && <button className="text-button" onClick={() => setLifecycleTenant(tenant)} type="button">{t('tenantCompletion.lifecycleAction')}</button>}
+                    </div>
+                    {tenant.status === 'trial' && tenant.trial_ends_at && <small className="platform-tenant-slug">{t('tenantUi.trialUntil', { date: new Date(tenant.trial_ends_at).toLocaleDateString(currentLocale()) })}</small>}
+                    {tenant.status_note && <small className="tenant-status-note">{tenant.status_note}</small>}
                   </td>
                 </tr>
               ))}</tbody>
             </table>
           </div>
         )}
-        <div className="tenant-form-actions"><button type="button" className="secondary-button" disabled={loading || loadedDirectoryUrl !== directoryUrl || directoryPage === 0} onClick={() => setDirectoryPage((page) => page - 1)}>{t('tenantCompletion.previousPage')}</button><span>{t('tenantCompletion.pageNumber', {page: directoryPage + 1})}</span><button type="button" className="secondary-button" disabled={loading || loadedDirectoryUrl !== directoryUrl || (directoryPage + 1) * 20 >= directoryTotal} onClick={() => setDirectoryPage((page) => page + 1)}>{t('tenantCompletion.nextPage')}</button></div>
+        {!directoryError && directoryTotal > 20 && <div className="tenant-form-actions"><button type="button" className="secondary-button" disabled={loading || loadedDirectoryUrl !== directoryUrl || directoryPage === 0} onClick={() => setDirectoryPage((page) => page - 1)}>{t('tenantCompletion.previousPage')}</button><span>{t('tenantCompletion.pageNumber', {page: directoryPage + 1})}</span><button type="button" className="secondary-button" disabled={loading || loadedDirectoryUrl !== directoryUrl || (directoryPage + 1) * 20 >= directoryTotal} onClick={() => setDirectoryPage((page) => page + 1)}>{t('tenantCompletion.nextPage')}</button></div>}
       </div>
       </>)}
-      {lifecycleTenant && (
-        <div className="modal-backdrop" role="presentation" onClick={() => !lifecycleSubmitting && setLifecycleTenant(null)}>
-          <form className="create-modal lifecycle-modal" role="dialog" aria-modal="true" aria-labelledby="lifecycle-title" onClick={(event) => event.stopPropagation()} onSubmit={submitLifecycle}>
-            <button className="modal-close" type="button" aria-label="关闭" onClick={() => setLifecycleTenant(null)}><X size={18} /></button>
-            <div className="section-kicker">生命周期操作</div>
-            <h2 id="lifecycle-title">{selectedAction?.label ?? '选择操作'}</h2>
-            <label>操作
-              <select onChange={(event) => setLifecycleAction(event.target.value)} value={lifecycleAction}>
-                {lifecycleTenant.available_actions.map((item) => <option key={item.action} value={item.action}>{item.label}</option>)}
-              </select>
-            </label>
-            <p>{lifecycleTenant.name}：{enumLabel('tenantStatus', lifecycleTenant.status)} → {selectedAction ? enumLabel('tenantStatus', selectedAction.to_status) : '—'}。{selectedAction?.requires_review && '停用与删除需双人复核，并全程留痕。'}</p>
-            <label>原因{selectedAction?.requires_review && <span className="required-mark"> *</span>}
-              <textarea maxLength={500} onChange={(event) => setLifecycleReason(event.target.value)} required={selectedAction?.requires_review} rows={3} value={lifecycleReason} />
-            </label>
-            <button className={`primary-button${selectedAction?.requires_review ? ' danger-button' : ''}`} disabled={lifecycleSubmitting || !selectedAction || (selectedAction.requires_review && !lifecycleReason.trim())} type="submit">
-              {lifecycleSubmitting ? '提交中…' : selectedAction?.requires_review ? '提交复核' : '确认'}
-            </button>
-          </form>
-        </div>
-      )}
+      {lifecycleTenant && <TenantLifecycleDialog tenant={lifecycleTenant} onClose={() => setLifecycleTenant(null)} onSaved={(result) => {
+        setLifecycleTenant(null)
+        setError('')
+        setTenants((current) => current.map((tenant) => tenant.id === result.tenant.id ? result.tenant : tenant))
+        setNotice(t(result.operation ? 'tenantCompletion.submittedForReviewByAnotherPlatformAdministrator' : 'tenantCompletion.lifecycleActionCompleted'))
+        void refresh().catch((err: Error) => setError(err.message))
+      }} />}
     </section>
   )
 }

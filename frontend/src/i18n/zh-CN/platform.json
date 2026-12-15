@@ -1,4 +1,71 @@
 {
+  "tenantUi": {
+    "title": "租户管理",
+    "subtitle": "查看企业工作区、席位和服务状态。",
+    "directory": "租户列表",
+    "directoryMetrics": "租户状态统计",
+    "allTenants": "全部租户",
+    "loadingDirectory": "正在读取租户列表…",
+    "emptyDirectory": "还没有企业工作区",
+    "emptyDirectoryHint": "创建租户，为企业开通工作区并设置主管理员。",
+    "emptyPage": "本页没有租户",
+    "firstPage": "返回第一页",
+    "retry": "重试",
+    "primaryAdministrator": "主管理员",
+    "planRegion": "套餐 / 区域",
+    "members": "成员数",
+    "statusAndActions": "状态与操作",
+    "trialUntil": "试用至 {{date}}",
+    "points": "点数使用",
+    "errorRate": "近 7 天错误率",
+    "renewalRisk": "续费风险",
+    "riskThresholds": "≤30 天为中，≤7 天为高",
+    "portalGrant": "门户席位：{{mode}} · {{seats}}",
+    "workspaceSlug": "工作区标识：{{slug}}",
+    "noAdministrator": "尚未设置主管理员",
+    "close": "关闭",
+    "reason": "原因",
+    "submitting": "提交中…",
+    "submitForReview": "提交复核",
+    "reviewRequired": "此操作需另一名平台管理员复核。",
+    "risks": {
+      "high": "高",
+      "medium": "中",
+      "low": "低",
+      "unknown": "无到期日"
+    },
+    "isolation": {
+      "enhanced": "增强",
+      "dedicated": "独享"
+    },
+    "missingTenant": "找不到这个租户。",
+    "invitationExpiredOn": "（过期于 {{date}}）",
+    "invitationExpiresOn": "（有效至 {{date}}）",
+    "sending": "发送中…",
+    "resendFailed": "重发开通邀请失败",
+    "resent": "已重新发送开通邀请到 {{email}}，旧链接已失效。",
+    "contactStatuses": {
+      "active": "启用",
+      "suspended": "停用",
+      "pending": "邀请待接受",
+      "expired": "邀请已过期",
+      "accepted": "已接受邀请",
+      "revoked": "已撤销邀请",
+      "unavailable": "不可用"
+    },
+    "actions": {
+      "convert_to_active": "转为正式",
+      "extend_trial": "延长试用 14 天",
+      "suspend": "停用",
+      "mark_grace": "标记欠费（宽限）",
+      "record_payment": "登记回款",
+      "make_read_only": "转为只读",
+      "restore": "恢复",
+      "schedule_deletion": "进入待删除",
+      "restore_to_suspended": "恢复为停用",
+      "delete_permanently": "永久删除"
+    }
+  },
   "tenantIdentity": {
     "customerSuccess": "客户成功负责人",
     "ownerUnavailable": "原负责人已不可用，请重新选择",
@@ -474,7 +541,7 @@
     "valueToValue": "{{v0}} 至 {{v1}}",
     "unlimited": "不限",
     "none": "无",
-    "valueBeeworkAiValueSharedIsolationvalue": "{{v0}}.beework.ai · {{v1}} · 共享隔离{{v2}}",
+    "deploymentSummary": "工作区标识：{{v0}} · {{v1}} · 共享隔离{{v2}}",
     "requestValue": "（申请 {{v0}}）",
     "noIndustryPackInitialStatusValue": "不安装行业包 · 初始状态：{{v0}}",
     "edit": "修改",
@@ -602,7 +669,7 @@
     "recentlyCreated": "最近创建",
     "pageNumber": "第 {{page}} 页",
     "viewTenantDetails": "进入租户详情",
-    "provisionedSummary": "{{name}} 已开通 · 控制台：{{console}} · 主管理员：{{email}}"
+    "provisionedSummary": "{{name}} 已开通 · 工作区标识：{{slug}} · 主管理员：{{email}}"
   },
   "moduleUnavailable": "当前部署未启用该模块",
   "workbench": {

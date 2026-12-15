@@ -1,4 +1,71 @@
 {
+  "tenantUi": {
+    "title": "Tenant management",
+    "subtitle": "Manage workspaces, seats, and service status.",
+    "directory": "Tenant directory",
+    "directoryMetrics": "Tenant status counts",
+    "allTenants": "All tenants",
+    "loadingDirectory": "Loading tenants…",
+    "emptyDirectory": "No workspaces yet",
+    "emptyDirectoryHint": "Create a tenant to provision a workspace and set up its primary administrator.",
+    "emptyPage": "No tenants on this page",
+    "firstPage": "Back to the first page",
+    "retry": "Retry",
+    "primaryAdministrator": "Primary administrator",
+    "planRegion": "Plan / region",
+    "members": "Members",
+    "statusAndActions": "Status and actions",
+    "trialUntil": "Trial ends {{date}}",
+    "points": "Points used",
+    "errorRate": "7-day error rate",
+    "renewalRisk": "Renewal risk",
+    "riskThresholds": "Medium at ≤30 days, high at ≤7 days",
+    "portalGrant": "Portal seats: {{mode}} · {{seats}}",
+    "workspaceSlug": "Workspace ID: {{slug}}",
+    "noAdministrator": "No primary administrator",
+    "close": "Close",
+    "reason": "Reason",
+    "submitting": "Submitting…",
+    "submitForReview": "Submit for review",
+    "reviewRequired": "Another platform administrator must review this action.",
+    "risks": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "unknown": "No expiry date"
+    },
+    "isolation": {
+      "enhanced": "Enhanced isolation",
+      "dedicated": "Dedicated isolation"
+    },
+    "missingTenant": "Tenant not found.",
+    "invitationExpiredOn": " (expired {{date}})",
+    "invitationExpiresOn": " (valid through {{date}})",
+    "sending": "Sending…",
+    "resendFailed": "Could not resend the setup invitation.",
+    "resent": "Setup invitation resent to {{email}}. The previous link has expired.",
+    "contactStatuses": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "pending": "Invitation pending",
+      "expired": "Invitation expired",
+      "accepted": "Invitation accepted",
+      "revoked": "Invitation revoked",
+      "unavailable": "Unavailable"
+    },
+    "actions": {
+      "convert_to_active": "Convert to active",
+      "extend_trial": "Extend trial by 14 days",
+      "suspend": "Suspend",
+      "mark_grace": "Start grace period",
+      "record_payment": "Record payment",
+      "make_read_only": "Switch to read-only",
+      "restore": "Restore",
+      "schedule_deletion": "Schedule deletion",
+      "restore_to_suspended": "Restore to suspended",
+      "delete_permanently": "Delete permanently"
+    }
+  },
   "tenantIdentity": {
     "customerSuccess": "Customer success owner",
     "ownerUnavailable": "Previous owner is unavailable; select another",
@@ -474,7 +541,7 @@
     "valueToValue": "{{v0}} to {{v1}}",
     "unlimited": "Unlimited",
     "none": "None",
-    "valueBeeworkAiValueSharedIsolationvalue": "{{v0}}.beework.ai · {{v1}} · shared isolation{{v2}}",
+    "deploymentSummary": "Workspace ID: {{v0}} · {{v1}} · shared isolation{{v2}}",
     "requestValue": " (request {{v0}})",
     "noIndustryPackInitialStatusValue": "No industry pack · initial status: {{v0}}",
     "edit": "Edit",
@@ -602,7 +669,7 @@
     "recentlyCreated": "Recently created",
     "pageNumber": "Page {{page}}",
     "viewTenantDetails": "View tenant details",
-    "provisionedSummary": "{{name}} provisioned · console: {{console}} · primary administrator: {{email}}"
+    "provisionedSummary": "{{name}} provisioned · workspace ID: {{slug}} · primary administrator: {{email}}"
   },
   "moduleUnavailable": "This module is not enabled in this deployment",
   "workbench": {

@@ -53,7 +53,7 @@ export function TenantProvisioningProgress({ id }: { id: string }) {
       {t(`provisioning.steps.${step}`)} — {t(progress.completed.includes(step) ? 'provisioning.complete' : progress.failed_step === step ? 'provisioning.failed' : 'provisioning.pending')}
     </li>)}</ol>}
     {(error || progress?.error) && <p className="members-error" role="alert">{error || progress?.error}</p>}
-    {tenant && <p>{t('tenantCompletion.provisionedSummary', {name: tenant.name, console: `https://${tenant.slug}.beework.ai`, email: tenant.admin_email ?? tenant.admin_invitation_email ?? '—'})}</p>}
+    {tenant && <p>{t('tenantCompletion.provisionedSummary', {name: tenant.name, slug: tenant.slug, email: tenant.admin_email ?? tenant.admin_invitation_email ?? '—'})}</p>}
     {progress?.can_retry && <button className="secondary-button" disabled={retrying} onClick={() => void retry()} type="button">{t('provisioning.retry')}</button>}
     <Link className="secondary-button" to="/platform/tenants">{t('provisioning.back')}</Link>
     {progress?.status === 'succeeded' && <Link className="secondary-button" to={`/platform/tenants/${progress.tenant_id}`}>{t('tenantCompletion.viewTenantDetails')}</Link>}

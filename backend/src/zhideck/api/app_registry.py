@@ -91,10 +91,11 @@ def _ensure_unique(db: Session, name: str, app_key: str | None = None, exclude_i
         raise ApiError(409, 'app.name_taken', '应用名称已被使用')
 
 
-def stage_app_registration(db: Session, user: User, app_key: str, name: str, description: str = '') -> RegisteredApp:
+def stage_app_registration(db: Session, user: User, app_key: str, name: str, description: str = '',
+                           release_version: str | None = None) -> RegisteredApp:
     """Register and audit an app in the caller's transaction."""
     app = RegisteredApp(
-        app_key=app_key, name=name, description=description, status='active',
+        app_key=app_key, name=name, description=description, status='active', release_version=release_version,
         created_by=user.id, updated_by=user.display_name[:64],
     )
     db.add(app)
@@ -131,7 +132,7 @@ def create_app(
     name = normalize_name(payload.name, 80)
     _ensure_unique(db, name, app_key=payload.app_key)
     try:
-        app = stage_app_registration(db, user, payload.app_key, name, (payload.description or '').strip())
+        app = stage_app_registration(db, user, payload.app_key, name, (payload.description or '').strip(), payload.release_version)
     except IntegrityError:
         db.rollback()
         _ensure_unique(db, name, app_key=payload.app_key)  # tells which rule was broken by the concurrent writer
@@ -160,6 +161,8 @@ def update_app(
     name = normalize_name(payload.name, 80)
     _ensure_unique(db, name, exclude_id=app.id)
     app.name, app.description = name, (payload.description or '').strip()
+    if 'release_version' in payload.model_fields_set:
+        app.release_version = payload.release_version
     app.row_version, app.updated_by = app.row_version + 1, user.display_name[:64]
     try:
         db.flush()
@@ -200,12 +203,14 @@ def offline_app(
         ))
     mounts = db.scalars(
         select(AppMount)
-        .where(AppMount.app_id == app.id, AppMount.enabled.is_(True))
+        .where(AppMount.app_id == app.id, AppMount.uninstalled_at.is_(None))
         .order_by(AppMount.id)
         .with_for_update()
     )
     for mount in mounts:
-        mount.disable()
+        mount.enabled = False
+        mount.clear_binding()
+        mount.uninstalled_at = now
         mount.row_version += 1
         mount.updated_by = user.display_name[:64]
         db.add(AuditEvent(

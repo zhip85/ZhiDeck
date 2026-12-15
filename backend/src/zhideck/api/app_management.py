@@ -1,7 +1,9 @@
 """BC-02-C: management tier L1 mounts and management tier L2 ToA access."""
 
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -15,18 +17,25 @@ from zhideck.api.app_registry import stage_app_registration
 from zhideck.api.common import lock_tenant
 from zhideck.api.conventions import (
     ApiError,
+    Page,
+    Pagination,
     check_row_version,
+    get_pagination,
     require_platform_admin,
     validation_error_handler,
 )
 from zhideck.auth import get_current_user, require_csrf
 from zhideck.db import get_db
 from zhideck.integrations import toa
-from zhideck.models import AuditEvent, Membership, Tenant, User
+from zhideck.models import AuditEvent, Membership, Tenant, User, utc_now
 from zhideck.models.app_management import TOA_APP_KEY, AppMount
 from zhideck.models.app_registry import RegisteredApp
 from zhideck.schemas.app_management import (
     InstitutionRef,
+    MarketplaceApp,
+    MarketplaceAuditEvent,
+    MarketplaceMountStatus,
+    MarketplaceMountWrite,
     Month,
     MountStatus,
     MountWrite,
@@ -38,6 +47,7 @@ from zhideck.tenant_access import tenant_access_mode
 
 router = APIRouter()
 PLATFORM_MOUNT = "/platform/tenants/{tenant_id}/app-management/toa"
+MARKETPLACE_MOUNT = f"{PLATFORM_MOUNT}/marketplace"
 TOA_MOUNT = "/app-management/toa"
 DB = Annotated[Session, Depends(get_db)]
 PlatformAdmin = Annotated[User, Depends(require_platform_admin)]
@@ -132,22 +142,47 @@ def platform_mount_status(tenant_id: UUID, _: PlatformAdmin, db: DB) -> MountSta
 def set_platform_mount(
     tenant_id: UUID, payload: MountWrite, user: PlatformAdmin, _: CSRF, db: DB,
 ) -> MountStatus:
+    app, mount, _ = _write_mount(db, tenant_id, payload, user)
+    return _platform_status(app, mount)
+
+
+def _write_mount(
+    db: Session, tenant_id: UUID, payload: MountWrite, user: User, *,
+    marketplace: MarketplaceMountWrite | None = None,
+) -> tuple[RegisteredApp, AppMount | None, Tenant]:
+    action = marketplace.action if marketplace else None
     app = _registered_toa(db, lock=True)
-    if app is None and payload.enabled and payload.row_version == 0:
+    if app is None and payload.enabled and payload.row_version == 0 and action in (None, "install"):
         # Lock/register the app before taking the tenant lock, as in credential issuance.
         app = _register_toa(db, user)
     # Acquire the tenant lock before flushing the platform registration audit.
     with db.no_autoflush:
         tenant = lock_tenant(db, tenant_id)
-        if app is None or app.status != "active":
+        if app is None or (app.status != "active" and action != "uninstall"):
             raise ApiError(409, "toa.app_inactive", "ToA 应用尚未注册或已下线")
         if payload.enabled and tenant_access_mode(tenant.status, "tenant_admin") != "full":
             raise ApiError(409, "toa.tenant_not_writable", "当前企业状态无法启用应用")
         mount = _mount(db, app, tenant_id)
     if payload.row_version != (mount.row_version if mount else 0):
         raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")
+    installed = bool(mount and mount.uninstalled_at is None)
+    if action == "install" and installed:
+        raise ApiError(409, "toa.already_installed", "此企业已安装 ToA，请使用已装管理")
+    if action and action != "install" and not installed:
+        raise ApiError(404, "toa.not_mounted", "当前企业未安装 ToA 应用")
     was_enabled = bool(mount and mount.enabled)
+    if action == "retry_binding" and not was_enabled:
+        raise ApiError(409, "toa.mount_paused", "请先启用 ToA 应用再重试机构绑定")
     details = {"app_id": str(app.id), "app_key": app.app_key}
+    if app.release_version:
+        details["release_version"] = app.release_version
+    if action == "uninstall":
+        assert mount is not None
+        mount.enabled = False
+        mount.clear_binding()
+        mount.uninstalled_at = utc_now()
+        _commit_mount(db, user, mount, details, ["app_mount.uninstalled"])
+        return app, mount, tenant
     binding = None
     if payload.enabled and (mount is None or mount.institution_id is None):
         binding = toa.configured_binding(tenant_id, required=payload.retry_binding)
@@ -156,13 +191,24 @@ def set_platform_mount(
         )) is not None:
             # All binding writes lock the app first.
             raise ApiError(409, "toa.binding_conflict", "无法保存此机构绑定，请联系部署管理员")
+    if action == "install":
+        assert binding is not None  # Marketplace install requires a validated deployment binding.
+        month = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m")
+        # configured_binding has already verified the unrestricted usage query.
+        for metric in ("renewal-difference", "upsell-conversion"):
+            scope = toa.query_metrics(
+                binding.institution_id, binding.service_bearer.get_secret_value(), metric, {"month": month},
+            )["scope"]
+            if scope.get("team_id") is not None or scope.get("agent_id") is not None:
+                raise ApiError(409, "toa.binding_scope_invalid", "ToA 机构授权需要覆盖整个机构")
     if was_enabled == payload.enabled and binding is None:
-        return _platform_status(app, mount)
+        return app, mount, tenant
     if mount is None:
         mount = AppMount(app_id=app.id, tenant_id=tenant_id, enabled=True, row_version=0)
         db.add(mount)
     if payload.enabled:
         mount.enabled = True
+        mount.uninstalled_at = None
         if binding is not None:
             encrypted = model_secrets.encrypt_secret(
                 db, binding.service_bearer.get_secret_value(), tenant_id,
@@ -170,21 +216,98 @@ def set_platform_mount(
             mount.institution_id = binding.institution_id
             mount.bearer_encrypted = encrypted
     else:
-        mount.disable()
-    mount.row_version += 1
-    mount.updated_by = user.display_name[:64]
+        mount.enabled = False
     actions = []
     if was_enabled != payload.enabled:
         actions.append("app_mount.enabled" if payload.enabled else "app_mount.disabled")
     if binding is not None:
         actions.append("toa.binding.updated")
+    if action == "install":
+        actions.append("app_mount.installed")
+    _commit_mount(db, user, mount, details, actions)
+    return app, mount, tenant
+
+
+def _commit_mount(
+    db: Session, user: User, mount: AppMount, details: dict[str, str], actions: list[str],
+) -> None:
+    mount.row_version += 1
+    mount.updated_by = user.display_name[:64]
     for action in actions:
         db.add_all([
-            AuditEvent(tenant_id=tenant_id, actor_user_id=user.id, action=action, details=details),
-            AuditEvent(actor_user_id=user.id, action=action, details={**details, "target_tenant_id": str(tenant_id)}),
+            AuditEvent(tenant_id=mount.tenant_id, actor_user_id=user.id, action=action, details=details),
+            AuditEvent(actor_user_id=user.id, action=action, details={**details, "target_tenant_id": str(mount.tenant_id)}),
         ])
     db.commit()
-    return _platform_status(app, mount)
+
+
+def _marketplace_status(
+    app: RegisteredApp | None, mount: AppMount | None, tenant: Tenant,
+) -> MarketplaceMountStatus:
+    return MarketplaceMountStatus(
+        **_platform_status(app, mount).model_dump(),
+        installed=bool(mount and mount.uninstalled_at is None),
+        can_enable=tenant_access_mode(tenant.status, "tenant_admin") == "full",
+        release_version=app.release_version if app else None,
+    )
+
+
+@router.get("/platform/marketplace/toa")
+def marketplace_catalog(_: PlatformAdmin, db: DB) -> MarketplaceApp:
+    app = _registered_toa(db)
+    return MarketplaceApp(
+        name=app.name if app else "ToA", description=app.description if app else "",
+        release_version=app.release_version if app else None, status=app.status if app else "unregistered",
+    )
+
+
+@router.get(MARKETPLACE_MOUNT)
+def marketplace_mount_status(tenant_id: UUID, _: PlatformAdmin, db: DB) -> MarketplaceMountStatus:
+    tenant = db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise ApiError(404, "not_found", "未找到企业工作区")
+    app = _registered_toa(db)
+    return _marketplace_status(app, _mount(db, app, tenant_id) if app else None, tenant)
+
+
+@router.post(MARKETPLACE_MOUNT)
+def change_marketplace_mount(
+    tenant_id: UUID, payload: MarketplaceMountWrite, user: PlatformAdmin, _: CSRF, db: DB,
+) -> MarketplaceMountStatus:
+    if payload.action == "install" and not payload.authorize:
+        raise ApiError(422, "toa.authorization_required", "请先确认 ToA 应用访问授权")
+    mount_payload = MountWrite(
+        enabled=payload.action in ("install", "enable", "retry_binding"),
+        retry_binding=payload.action in ("install", "retry_binding"),
+        row_version=payload.row_version,
+    )
+    app, mount, tenant = _write_mount(db, tenant_id, mount_payload, user, marketplace=payload)
+    return _marketplace_status(app, mount, tenant)
+
+
+@router.get(f"{MARKETPLACE_MOUNT}/audit")
+def marketplace_audit(
+    tenant_id: UUID, _: PlatformAdmin, db: DB, pagination: Annotated[Pagination, Depends(get_pagination)],
+) -> Page[MarketplaceAuditEvent]:
+    if db.get(Tenant, tenant_id) is None:
+        raise ApiError(404, "not_found", "未找到企业工作区")
+    statement = select(
+        AuditEvent.id, AuditEvent.action, AuditEvent.created_at, AuditEvent.description,
+        User.display_name.label("actor"), AuditEvent.details["release_version"].as_string().label("release_version"),
+    ).outerjoin(User, User.id == AuditEvent.actor_user_id).where(
+        AuditEvent.tenant_id == tenant_id,
+        AuditEvent.action.in_((
+            "app_mount.installed", "app_mount.enabled", "app_mount.disabled",
+            "app_mount.uninstalled", "toa.binding.updated",
+        )),
+        AuditEvent.details["app_key"].as_string() == TOA_APP_KEY,
+    ).order_by(AuditEvent.created_at.desc(), AuditEvent.id)
+    total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
+    rows = db.execute(statement.limit(pagination.limit).offset(pagination.offset)).mappings()
+    return Page(
+        items=[MarketplaceAuditEvent.model_validate(row) for row in rows],
+        total=total, limit=pagination.limit, offset=pagination.offset,
+    )
 
 
 @router.get(TOA_MOUNT)

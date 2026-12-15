@@ -1,4 +1,93 @@
 {
+  "marketplace": {
+    "title": "App marketplace",
+    "toa": "ToA application",
+    "catalog": "Catalog",
+    "installed": "Installed apps",
+    "details": "App details",
+    "install": "Install ToA",
+    "category": "Category",
+    "version": "Registry version",
+    "noVersion": "Version not registered",
+    "operations": "Business operations",
+    "status": "Status",
+    "tenant": "Workspace",
+    "targetTenant": "Target workspace",
+    "findTenant": "Find a workspace",
+    "chooseTenant": "Select a workspace",
+    "noTenants": "No workspaces match your search.",
+    "tenantUnavailable": "This workspace is unavailable for installation or activation.",
+    "permissions": "Permissions",
+    "configuration": "Configuration and metrics",
+    "binding": "Institution binding",
+    "bound": "Connected",
+    "unbound": "Pending connection",
+    "enabled": "Enabled",
+    "disabled": "Paused",
+    "offline": "Offline",
+    "notInstalled": "Available to install",
+    "loading": "Loading…",
+    "retry": "Retry",
+    "refresh": "Refresh status",
+    "next": "Continue",
+    "previous": "Back",
+    "enable": "Enable",
+    "disable": "Pause",
+    "uninstall": "Uninstall",
+    "retryBinding": "Retry connection",
+    "audit": "Installation and activity history",
+    "noAudit": "No ToA activity has been recorded for this workspace.",
+    "working": "Applying changes…",
+    "verifyInstall": "Verify and install",
+    "description": "View agent usage, renewal differences, and upsell conversion for the linked ToA institution.",
+    "platformPermission": "Platform administrators can install the app, manage its connection, and view installation history.",
+    "tenantPermission": "Authorized members with whole-workspace ToA access can open the enterprise console entry and view institution metrics.",
+    "bindingRequirement": "The deployment must provide institution authorization for the target workspace.",
+    "metricsRequirement": "Installation verifies the three ToA metrics for the current month.",
+    "authorize": "I authorize the ToA institution connection and access to its metrics in the {{tenant}} enterprise console.",
+    "configure": "Verify the enterprise console entry, institution authorization, metrics, and saved configuration for {{tenant}}.",
+    "intro": {
+      "title": "Install ToA and manage access by workspace.",
+      "toa": "Review the app’s permissions and installation requirements.",
+      "install": "Choose a workspace, authorize access, and verify the connection.",
+      "installed": "Manage the ToA installation and review its activity history."
+    },
+    "steps": {
+      "tenant": "Confirm target workspace",
+      "authorization": "Confirm permissions",
+      "configuration": "Verify configuration",
+      "complete": "Installation complete"
+    },
+    "registry": {
+      "active": "Available",
+      "offline": "Offline",
+      "unregistered": "Registers during installation"
+    },
+    "confirm": {
+      "disable": "Pause ToA for {{tenant}}? The enterprise entry and metrics access will be disabled. The institution connection will be retained.",
+      "uninstall": "Uninstall ToA from {{tenant}}? This removes the enterprise entry and the stored institution authorization. The activity history will remain available."
+    },
+    "checks": {
+      "portal": "Enterprise console entry enabled",
+      "binding": "Institution authorization verified",
+      "metrics": "Three ToA metrics verified",
+      "configuration": "Institution configuration saved"
+    },
+    "success": {
+      "install": "ToA is installed and enabled.",
+      "enable": "ToA is enabled.",
+      "disable": "ToA is paused. The institution connection is saved.",
+      "uninstall": "ToA is uninstalled. Activity history is available below.",
+      "retry_binding": "ToA institution connection updated."
+    },
+    "events": {
+      "app_mount_installed": "Installed ToA",
+      "app_mount_enabled": "Enabled ToA",
+      "app_mount_disabled": "Paused ToA",
+      "app_mount_uninstalled": "Uninstalled ToA",
+      "toa_binding_updated": "Updated the ToA institution connection"
+    }
+  },
   "tenantBilling": {
     "subscriptionTitle": "Current subscription",
     "planVersion": "{{plan}} · Version {{version}}",

@@ -1,8 +1,9 @@
 """Console mounts and ToA bindings for registered applications."""
 
+from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from zhideck.models import AUDIT_ACTION_DESCRIPTIONS, Base
@@ -12,7 +13,9 @@ TOA_APP_KEY = "toa"
 
 AUDIT_ACTION_DESCRIPTIONS.update({
     "app_mount.enabled": "启用应用管理模块",
-    "app_mount.disabled": "卸载应用管理模块",
+    "app_mount.disabled": "停用应用管理模块",
+    "app_mount.installed": "安装 ToA 应用",
+    "app_mount.uninstalled": "卸载 ToA 应用",
     "toa.binding.updated": "配置 ToA 机构绑定",
 })
 
@@ -24,8 +27,12 @@ class AppMount(Base, TenantOwnedMixin, TimestampMixin, VersionedMixin):
         UniqueConstraint("app_id", "institution_id", name="uq_app_mounts_app_institution"),
         CheckConstraint(
             "(institution_id IS NULL AND bearer_encrypted IS NULL) OR "
-            "(enabled AND institution_id IS NOT NULL AND bearer_encrypted IS NOT NULL)",
+            "(institution_id IS NOT NULL AND bearer_encrypted IS NOT NULL)",
             name="ck_app_mounts_binding",
+        ),
+        CheckConstraint(
+            "uninstalled_at IS NULL OR (NOT enabled AND institution_id IS NULL)",
+            name="ck_app_mounts_uninstalled",
         ),
     )
 
@@ -35,7 +42,8 @@ class AppMount(Base, TenantOwnedMixin, TimestampMixin, VersionedMixin):
     institution_id: Mapped[str | None] = mapped_column(String(120))
     bearer_encrypted: Mapped[str | None] = mapped_column(Text)
 
-    def disable(self) -> None:
-        self.enabled = False
+    uninstalled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    def clear_binding(self) -> None:
         self.institution_id = None
         self.bearer_encrypted = None

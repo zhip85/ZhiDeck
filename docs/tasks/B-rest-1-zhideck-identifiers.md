@@ -114,3 +114,13 @@
 - 结论：通过，转待复验。
 - Findings：无新增。
 - 记录：作业继续使用工作流令牌和作业级 `packages: write`。重试复用同一镜像，重试耗尽会使发布失败，三个 manifest 仅在全部推送成功后验证。保留第 6 轮已有 findings。
+
+### 第 9 轮
+
+- 阶段：GHCR 发布复验
+- 执行者：Codex / GPT-6
+- 日期：2026-12-15
+- 结论：发布复验通过。三个 Helm 默认标签已发布，实际部署身份的拉取待验收。
+- 记录：[Publish Helm images #2](https://github.com/zhip85/ZhiDeck/actions/runs/49561861454) 从 `main` 的 `5251796` 构建并推送三个 `0.1.0` 镜像。首次推送均成功，`docker buildx imagetools inspect` 回读的 digest 与推送结果逐一匹配，三个清单均含 `linux/amd64`。
+- API 与 Worker digest 为 `sha256:6a29f3810e2aa571c5a64db998b55603d01922b0cb3be65ca72043160041c15c`，Web digest 为 `sha256:1b31f3c5639e77144b3095766c7de121a55752351a9fa6a59389d0895d1ab795`。
+- 复核结果：发布作业没有新增问题。第 6 轮的 121-01 与 121-02 为既有低风险跟踪项。本轮回读使用发布作业的 `GITHUB_TOKEN`。初次 manifest 请求遭拒的具体原因仍未确认。

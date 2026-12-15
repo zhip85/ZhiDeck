@@ -16,6 +16,11 @@ import { TenantLifecycleDialog } from './TenantLifecycleDialog'
 import type { Provisioning } from './TenantProvisioningProgress'
 import { useTranslation } from 'react-i18next'
 
+function rejectedMessage(result: PromiseSettledResult<unknown>) {
+  if (result.status !== 'rejected') return ''
+  return result.reason instanceof Error ? result.reason.message : String(result.reason)
+}
+
 export type TenantForm = {
   addons: string[]
   adminPhone: string
@@ -113,30 +118,34 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   useEffect(() => {
     if (detailId && !isNew) return
     let active = true
-    Promise.all([
+    Promise.allSettled([
       editId ? apiRequest<PlatformTenant>(`/api/v1/platform/tenants/${editId}`).then((item) => ({ items: [item], total: 1 })) : isNew ? Promise.resolve({ items: [] as PlatformTenant[], total: 0 }) : apiRequest<{ items: PlatformTenant[]; total: number }>(directoryUrl),
       apiRequest<PlatformOperation[]>('/api/v1/platform/operations?status=pending'),
       apiRequest<{ code: string; name_zh: string; status: string }[]>('/api/v1/platform/industries'),
       apiRequest<PlanRow[]>('/api/v1/platform/plans'),
       !editId && !isNew ? apiRequest<Record<string, number>>('/api/v1/platform/tenant-directory/status-counts') : Promise.resolve({}),
     ])
-      .then(([tenantResult, operationResult, industryResult, planResult, counts]) => {
+      .then(([tenantResult, operationResult, industryResult, planResult, countsResult]) => {
         if (!active) return
-        const defaults = portalDefaultsOf(planResult)
-        setPortalDefaults(defaults)
-        setCreateForm((current) => ({ ...current, ...defaults[current.plan] }))
-        setDirectoryError('')
-        setTenants(tenantResult.items); setDirectoryTotal(tenantResult.total); setDirectoryCounts(counts)
+        if (tenantResult.status === 'fulfilled') {
+          setDirectoryError('')
+          setTenants(tenantResult.value.items); setDirectoryTotal(tenantResult.value.total)
+        } else {
+          setTenants([])
+          setDirectoryError(rejectedMessage(tenantResult))
+        }
         setLoadedDirectoryUrl(editId ? editId : isNew ? 'new' : directoryUrl)
-        setOperations(operationResult)
-        setIndustries(industryResult.filter((item) => item.status === 'active'))
-      })
-      .catch((requestError: Error) => {
-        if (!active) return
-        setTenants([])
-        setDirectoryError(requestError.message)
-        if (isNew) setError(requestError.message)
-        setLoadedDirectoryUrl(editId ? editId : isNew ? 'new' : directoryUrl)
+        if (operationResult.status === 'fulfilled') setOperations(operationResult.value)
+        if (industryResult.status === 'fulfilled') setIndustries(industryResult.value.filter((item) => item.status === 'active'))
+        if (planResult.status === 'fulfilled') {
+          const defaults = portalDefaultsOf(planResult.value)
+          setPortalDefaults(defaults)
+          setCreateForm((current) => ({ ...current, ...defaults[current.plan] }))
+        }
+        if (countsResult.status === 'fulfilled') setDirectoryCounts(countsResult.value)
+        const failed = [operationResult, industryResult, planResult, countsResult].find((result) => result.status === 'rejected')
+        if (failed) setError(rejectedMessage(failed))
+        else setError('')
       })
       .finally(() => active && setLoading(false))
     return () => {
@@ -207,13 +216,18 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
   }
 
   async function refresh() {
-    const [tenantResult, operationResult, counts] = await Promise.all([
+    const [tenantResult, operationResult, countsResult] = await Promise.allSettled([
       apiRequest<{ items: PlatformTenant[]; total: number }>(directoryUrl),
       apiRequest<PlatformOperation[]>('/api/v1/platform/operations?status=pending'),
       apiRequest<Record<string, number>>('/api/v1/platform/tenant-directory/status-counts'),
     ])
-    setTenants(tenantResult.items); setDirectoryTotal(tenantResult.total); setDirectoryCounts(counts)
-    setOperations(operationResult)
+    if (tenantResult.status === 'fulfilled') {
+      setTenants(tenantResult.value.items); setDirectoryTotal(tenantResult.value.total)
+    }
+    if (operationResult.status === 'fulfilled') setOperations(operationResult.value)
+    if (countsResult.status === 'fulfilled') setDirectoryCounts(countsResult.value)
+    const failed = [tenantResult, operationResult, countsResult].find((result) => result.status === 'rejected')
+    return failed ? rejectedMessage(failed) : ''
   }
 
 
@@ -245,10 +259,12 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
         `/api/v1/platform/operations/${operation.id}/${decision}`,
         { method: 'POST', body: JSON.stringify({}) },
       )
-      await refresh()
-      setNotice(decision === 'approve' ? `已复核通过：${operation.target_tenant_name} ${operation.operation_label}。` : `已驳回：${operation.target_tenant_name} ${operation.operation_label}。`)
+      const refreshError = await refresh()
+      const actionLabel = t(`tenantUi.actions.${operation.operation}`, { defaultValue: operation.operation_label })
+      setNotice(decision === 'approve' ? t('tenantUi.reviewApprovedNotice', { tenant: operation.target_tenant_name, operation: actionLabel }) : t('tenantUi.reviewRejectedNotice', { tenant: operation.target_tenant_name, operation: actionLabel }))
+      if (refreshError) setError(refreshError)
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '复核失败')
+      setError(requestError instanceof Error ? requestError.message : t('tenantUi.reviewFailed'))
     } finally {
       setReviewingOperation('')
     }
@@ -291,12 +307,12 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
       {operations.length > 0 && (
         <div className="panel tenants-list-panel">
           <div className="members-table-heading">
-            <div><div className="section-kicker">双人复核</div><h2>待复核的高危操作</h2></div>
-            <span className="tenant-role-chip">复核人不能是发起人 · 72 小时未处理自动驳回</span>
+            <div><div className="section-kicker">{t('tenantUi.reviewKicker')}</div><h2>{t('tenantUi.reviewTitle')}</h2></div>
+            <span className="tenant-role-chip">{t('tenantUi.reviewConstraint')}</span>
           </div>
           <div className="members-table-wrap">
             <table className="members-table">
-              <thead><tr><th>企业</th><th>操作</th><th>原因</th><th>发起人</th><th>截止</th><th>复核</th></tr></thead>
+              <thead><tr><th>{t('tenantUi.reviewCompany')}</th><th>{t('tenantUi.reviewOperation')}</th><th>{t('tenantUi.reason')}</th><th>{t('tenantUi.reviewRequester')}</th><th>{t('tenantUi.reviewDeadline')}</th><th>{t('tenantUi.reviewDecision')}</th></tr></thead>
               <tbody>{operations.map((operation) => {
                 const ownRequest = operation.requested_by_id === currentUserId
                 return (
@@ -305,12 +321,12 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
                     <td>{t(`tenantUi.actions.${operation.operation}`, { defaultValue: operation.operation_label })}<small className="platform-tenant-slug">{enumLabel('tenantStatus', operation.from_status)} → {enumLabel('tenantStatus', operation.to_status)}</small></td>
                     <td>{operation.reason}</td>
                     <td>{operation.requested_by_name}</td>
-                    <td>{new Date(operation.expires_at).toLocaleString('zh-CN')}</td>
+                    <td>{new Date(operation.expires_at).toLocaleString(currentLocale())}</td>
                     <td className="member-actions-cell">
-                      {ownRequest ? <span className="role-text">等待他人复核</span> : (
+                      {ownRequest ? <span className="role-text">{t('tenantUi.awaitingReviewByOthers')}</span> : (
                         <>
-                          <button className="tenant-status-action" disabled={reviewingOperation === operation.id} onClick={() => void reviewOperation(operation, 'approve')} type="button">通过并执行</button>{' '}
-                          <button className="tenant-status-action suspend" disabled={reviewingOperation === operation.id} onClick={() => void reviewOperation(operation, 'reject')} type="button">驳回</button>
+                          <button className="tenant-status-action" disabled={reviewingOperation === operation.id} onClick={() => void reviewOperation(operation, 'approve')} type="button">{t('tenantUi.reviewApprove')}</button>{' '}
+                          <button className="tenant-status-action suspend" disabled={reviewingOperation === operation.id} onClick={() => void reviewOperation(operation, 'reject')} type="button">{t('tenantUi.reviewReject')}</button>
                         </>
                       )}
                     </td>
@@ -391,7 +407,7 @@ export function PlatformTenantsPage({ currentUserId }: { currentUserId: string }
         setError('')
         setTenants((current) => current.map((tenant) => tenant.id === result.tenant.id ? result.tenant : tenant))
         setNotice(t(result.operation ? 'tenantCompletion.submittedForReviewByAnotherPlatformAdministrator' : 'tenantCompletion.lifecycleActionCompleted'))
-        void refresh().catch((err: Error) => setError(err.message))
+        void refresh().then((refreshError) => { if (refreshError) setError(refreshError) })
       }} />}
     </section>
   )

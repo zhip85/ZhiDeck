@@ -55,3 +55,18 @@
 - 高危初审复核：Copilot 初审将默认关闭双人复核列为高危。送验差异未触及后端，基线 `backend/src/zhideck/config.py:18-20` 和开发状态已记录 2026-11-09 的产品决定。任务要求沿用服务端约束。开启 `TENANT_LIFECYCLE_REVIEW=true` 后，真实本地 API 验证停用进入待复核且租户仍为正式，重复申请返回 409。Copilot 二次审查撤回高危。T214-02 的硬编码及 T214-03、T214-04 的聚合请求在基线已存在，送验版本仍可触发。PRD 的 24 字符限额适用于从名称自动生成，创建向导已实现该截断，复审提出的手工输入长度疑问未计入 findings。
 - 记录：真实本地 Chrome 回归通过平台登录、目录计数、详情指标、正式与宽限之间的转换和刷新持久化、停用待复核及审计历史。中英文目录和详情在 1440、768、390px 与 200% 等效布局（720 CSS px）下通过溢出检查，Escape 关闭后焦点回到触发按钮。前端 29 项测试、组件渲染、门户路由、i18n、宿主及 Linux 容器的类型检查、Lint 和构建、Ruff 0.14.0 均通过。保留 10 条 Lint 与 Vite 体积警告。`style:check` 复现未改动的 `App.css` 5 处固定字号，例外仍待开发负责人确认。本轮无第三方引擎调用。
 - PostgreSQL 复跑：`TEST_DB_NAME=beework_test_t214_accept_268 ./scripts/test-postgres.sh`。迁移升级、模型一致性检查、降级及再次升级通过，全量 2,413/2,413 通过，0 失败、0 跳过（745.847 秒）。浏览器与全量测试使用不同的临时 PostgreSQL 库，均已清理。
+### 第 4 轮
+
+- 阶段：返修（派单 268 返修续，job 277）
+- 执行者：Claude Code
+- 日期：2026-12-15
+- 结论：第 3 轮 4 条中危 findings 全部修复，待复验。
+- Findings：
+  - 本次返修无新增 findings。
+- 修复：
+  - [T214-01] 开通向导与编辑页的字段标签、可用性提示及实时摘要统一改为「工作区标识」：中英 `platform.json` 的 `tenantCompletion.subdomain`、`subdomainAvailable`、`subdomainRequired`。后端占用提示 `backend/src/zhideck/api/tenant_profiles.py` 与保留名提示 `backend/src/zhideck/tenant_identifiers.py` 同步改为「该工作区标识已被占用 / 为平台保留名称」。无接口与迁移变更。
+  - [T214-02] 待复核区标题、约束说明、表头、等待文案、通过/驳回按钮及复核结果提示全部改用 `tenantUi.review*` 等 14 个新增键（中英对照）；截止时间改用 `currentLocale()` 本地化格式，不再写死 `zh-CN`。
+  - [T214-03] `refresh()` 改为 `Promise.allSettled`：成功响应逐项落地并返回首个失败消息；复核提交成功后即使刷新部分失败仍显示成功提示并单独展示刷新失败；生命周期保存后的刷新同样只对失败部分报错，不再丢弃已成功的响应。
+  - [T214-04] 目录聚合加载改为 `Promise.allSettled`：仅目录请求失败才进入目录失败态；统计、待复核、行业与套餐请求失败降级为页面错误提示且不影响目录展示。
+- 验证：前端 `npm test` 29/29 通过，`npm run test:portal-main` 与 `npm run i18n:check`（31 个命名空间）通过；Web 容器内 `npx tsc -b`、`npm run lint`（0 错误，保留原有 10 条警告）与 `npm run build` 通过；Ruff 0.14.0 通过；`git diff --check` 干净。
+- PostgreSQL 复跑：`./scripts/test-postgres.sh` 使用一次性测试库，迁移升级、模型一致性、降级及再升级通过，全量 2,413/2,413 通过，0 失败（812.972 秒）。本轮无第三方引擎调用，无浏览器写入真实服务。

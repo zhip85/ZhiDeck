@@ -5,7 +5,7 @@ from unittest import mock
 from uuid import UUID, uuid4
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 import test_assistants
 from zhideck import model_secrets
@@ -58,6 +58,57 @@ class AppManagementTests(test_assistants.AssistantTests):
 
     def view(self, email=ADMIN, tenant=None):
         return self.client.get(TENANT_PATH, headers=self.login(email, tenant))
+
+    def test_first_enable_registers_toa_once_and_only_mounts_the_selected_tenant(self):
+        with self.session_factory.begin() as db:
+            db.execute(delete(RegisteredApp))
+        path = f"/api/v1/platform/tenants/{self.ids['tenant']}/app-management/toa"
+        self.assertEqual(
+            self.client.get(path, headers=self.login(PLATFORM)).json(),
+            {"app_status": "unregistered", "enabled": False, "row_version": 0},
+        )
+        self.assertEqual(self.mount().json(), {"app_status": "active", "enabled": True, "row_version": 1})
+        self.assertEqual(self.view().status_code, 200)
+        self.assertEqual(self.view("other@example.com", self.ids["other"]).status_code, 404)
+        self.assertEqual(self.mount(version=1).status_code, 200)
+        self.assertEqual(self.mount().status_code, 409)
+        self.assertEqual(self.mount(tenant=self.ids["other"]).status_code, 200)
+        with self.session_factory() as db:
+            app, = db.scalars(select(RegisteredApp))
+            self.assertEqual((app.app_key, app.name), ("toa", "ToA"))
+            self.assertEqual(len(list(db.scalars(select(AppMount).where(AppMount.app_id == app.id)))), 2)
+            event, = db.scalars(select(AuditEvent).where(AuditEvent.action == "app.created"))
+            self.assertEqual(event.details["app_id"], str(app.id))
+            self.assertEqual(len(list(db.scalars(select(AuditEvent).where(AuditEvent.action == "app_mount.enabled")))), 4)
+
+    def test_first_enable_leaves_no_registration_on_failure(self):
+        with self.session_factory.begin() as db:
+            db.execute(delete(RegisteredApp))
+            db.get(Tenant, UUID(self.ids["other"])).status = "read_only"
+        self.assertEqual(self.mount(email=ADMIN).status_code, 403)
+        self.assertEqual(self.mount(enabled="yes").status_code, 422)
+        self.assertEqual(self.mount(tenant=uuid4()).status_code, 404)
+        self.assertEqual(self.mount(tenant=self.ids["other"]).status_code, 409)
+        self.assertEqual(self.mount(version=1).status_code, 409)
+        self.assertEqual(self.mount(enabled=False).status_code, 409)
+        path = f"/api/v1/platform/tenants/{self.ids['tenant']}/app-management/toa"
+        self.login(PLATFORM)
+        self.assertEqual(self.client.put(path, json={"enabled": True, "row_version": 0}).status_code, 403)
+        with self.session_factory() as db:
+            self.assertIsNone(db.scalar(select(RegisteredApp)))
+            self.assertIsNone(db.scalar(select(AppMount)))
+            self.assertIsNone(db.scalar(select(AuditEvent).where(AuditEvent.action == "app.created")))
+
+    def test_first_enable_does_not_take_over_another_app_named_toa(self):
+        with self.session_factory.begin() as db:
+            db.get(RegisteredApp, UUID(self.app_id)).app_key = "other-app"
+        result = self.mount()
+        self.assertEqual(result.status_code, 409)
+        self.assertEqual(result.json()["code"], "app.name_taken")
+        with self.session_factory() as db:
+            app, = db.scalars(select(RegisteredApp))
+            self.assertEqual(app.app_key, "other-app")
+            self.assertIsNone(db.scalar(select(AppMount)))
 
     def test_mount_visibility_write_permissions_and_tenant_isolation(self):
         self.assertEqual(self.view().status_code, 404)

@@ -53,8 +53,8 @@ export function PlatformToAMountPanel({ tenantId, canEnable }: { tenantId: strin
     </div>}
     {state?.app_status === 'unregistered' && <p>{t('toa.unregistered')}</p>}
     {state?.app_status === 'offline' && <p>{t('toa.offline')}</p>}
-    {state?.app_status === 'active' && <>
-      <p role="status">{t(state.enabled ? 'toa.enabled' : 'toa.disabled')}</p>
+    {state && state.app_status !== 'offline' && <>
+      {state.app_status === 'active' && <p role="status">{t(state.enabled ? 'toa.enabled' : 'toa.disabled')}</p>}
       {state.enabled && <button type="button" className="secondary-button" onClick={() => setConfirmDisable(true)} disabled={busy}>
         {t('toa.disable')}
       </button>}

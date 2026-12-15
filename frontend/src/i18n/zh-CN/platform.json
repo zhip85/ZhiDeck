@@ -762,5 +762,29 @@
         "job_retried": "重试任务"
       }
     }
+  },
+  "sidebarSettings": {
+    "title": "平台设置",
+    "subtitle": "配置控制台左下角的推广卡、帮助卡和顶栏帮助中心。标题和链接文案留空时使用默认译文。",
+    "promotion": "推广卡",
+    "help": "帮助卡",
+    "promotionEnabled": "在租户控制台显示推广卡",
+    "helpEnabled": "在平台与租户控制台显示帮助卡",
+    "cardTitle": "卡片标题",
+    "cardBody": "说明文案",
+    "linkText": "链接文案",
+    "promotionUrl": "推广链接",
+    "helpUrl": "帮助中心地址",
+    "promotionUrlHint": "可填写站内路径（如 /capabilities）或 HTTP、HTTPS 地址。留空时隐藏链接。",
+    "helpUrlHint": "填写 HTTP 或 HTTPS 地址。留空时清除帮助卡链接及顶栏帮助的目标地址。",
+    "loading": "正在读取平台设置…",
+    "save": "保存设置",
+    "saving": "正在保存…",
+    "saved": "设置已保存。其他会话刷新后生效。",
+    "unsaved": "有未保存的改动",
+    "upToDate": "当前设置已保存",
+    "saveFailed": "平台设置保存失败。请重试。",
+    "conflict": "其他管理员已修改平台设置。请重新读取当前设置后再编辑。",
+    "discardAndReload": "放弃改动并重新读取"
   }
 }

@@ -38,6 +38,7 @@ from zhideck.models.glossary import IndustryGlossary, PlatformTerm
 from zhideck.models.jobs import Job, RunEvent
 from zhideck.models.knowledge import KnowledgeBase
 from zhideck.models.mail import MailDelivery
+from zhideck.models.platform_settings import PlatformSettings
 from zhideck.models.runtime import Run
 from zhideck.models.tenant_provisioning import TenantProvisioning
 from zhideck.models.workbench_policy import PolicyCeiling
@@ -376,6 +377,7 @@ class TenantAuthTests(unittest.TestCase):
         marker = f"private-{uuid4().hex}"
         tenant_id, organization_id, admin_id = map(UUID, (self.tenant_id, self.organization_id, self.admin_id))
         with self.session_factory.begin() as db:
+            db.add(PlatformSettings(id=1, sidebar_cards={}))  # Normally seeded by Alembic.
             assistant = Assistant(tenant_id=tenant_id, organization_id=organization_id, name="Private agent",
                                   draft_config={"system_prompt": marker})
             device = WorkbenchDevice(tenant_id=tenant_id, user_id=admin_id, name=marker)

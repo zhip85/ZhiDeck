@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from zhideck.api.conventions import ApiError, validate_public_https_url
+from zhideck.schemas.platform_settings import SidebarCards
 from zhideck.schemas.tenant_profile import ProfileFields, ProfileUpdate
 from zhideck.tenant_identifiers import validate_subdomain
 
@@ -510,6 +511,7 @@ class CurrentUserResponse(BaseModel):
     locale: str | None = None
     sidebar_collapsed: bool = False
     help_center_url: str = ""
+    sidebar_cards: SidebarCards = Field(default_factory=SidebarCards)
     deployment: DeploymentCapabilities = Field(default_factory=DeploymentCapabilities)
     memberships: list[TenantMembershipResponse]
     # T-093: set while the session may only fix what blocks it: "mfa_enroll" (the tenant requires two-step sign-in) or "password_expired"

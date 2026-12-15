@@ -1,0 +1,12 @@
+.sidebar-configurable-card {
+  overflow-wrap: anywhere;
+}
+
+.sidebar-configurable-card .plan-link {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sidebar-configurable-card .plan-link svg {
+  flex-shrink: 0;
+}

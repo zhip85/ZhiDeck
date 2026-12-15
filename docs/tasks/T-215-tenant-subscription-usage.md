@@ -38,3 +38,17 @@
 - 结论：通过，待验收。
 - Findings：无未解决项。
 - 记录：核对深链、实际快照、即时加购请求固定当前版本、超额确认请求、提交防重及服务端错误回显。浏览器复测取消确认后焦点回退和窄屏布局。全局样式检查例外见完成记录。
+
+### 第 3 轮
+
+- 阶段：验收（派单 299，首轮）。
+- 执行者：GitHub Copilot CLI 1.0.125（Claude Sonnet 5.5），Codex（GPT-6）核对。
+- 日期：2026-12-15。
+- 结论：不通过，转返修中。高危 0 项，跨租户表单复用疑点需结合实际路由核对。
+- Findings：
+  - F1（中，待证实）`PlatformTenantsPage.tsx`、`TenantDetailPage.tsx`：若切换租户时复用组件，旧表单可能提交到新租户。
+  - F2（中）`TenantSubscriptionPanel.tsx`：合同保存会重写未修改的到期时间，合同和即时加购提交携带对方字段。既有 API 未提供期望订阅快照版本。
+  - F3（低）`TenantUsagePanel.tsx`：需核对指定席位超额徽标与合同宽限的口径。
+  - F4（低）`TenantSubscriptionPanel.tsx`：重新编辑时残留上次保存失败提示。
+  - F5（低）`tenantSubscriptionLabels.ts`：409 明细格式不匹配时只显示提示，具体明细丢失。
+  - F6（低）`tenant-billing.css`：当前套餐表头的徽标底色与表头同色。

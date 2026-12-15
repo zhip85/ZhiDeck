@@ -1170,3 +1170,4 @@
 - 前端 TypeScript、Lint、Build、i18n、29 项测试、组件渲染、门户路由和后端 Ruff 0.14.0 通过。隔离 Chromium 与 PostgreSQL 验证中英文布局、键盘焦点、保存、重载、权限、并发与审计。样式检查报告五处基线固定字号。
 - PostgreSQL 迁移往返、结构一致性和全量 2420/2420 通过。任务待验收。
 - 验证与部署详情见 [T-216 完成记录](./tasks/T-216-platform-settings.md#完成记录)。
+- 本机常驻 Compose 的 API、Web 已更新至部署提交 `197ac86`。管理员可从 http://127.0.0.1:5173/platform/settings 进入，常驻环境的管理员读取与浏览器入口验证通过。

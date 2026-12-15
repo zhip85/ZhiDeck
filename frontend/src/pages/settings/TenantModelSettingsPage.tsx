@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
-import {
-  Bot,
-} from 'lucide-react'
+import { Bot } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { apiRequest } from '../../api'
-import type { ModelTestResult, TenantModelEnvironment } from '../../types'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { EnvironmentFilter } from '../../components/EnvironmentFilter'
+import type { ModelTestResult, TenantEnvironmentName, TenantModelEnvironment } from '../../types'
 import { enumLabel } from '../../i18n'
 import { SettingsTabs } from './SettingsTabs'
 
-export function TenantModelSettingsPage({ tenantId, canEdit, defaultEnvironment = 'production' }: { tenantId: string; canEdit: boolean; defaultEnvironment?: TenantModelEnvironment['environment'] }) {
-  // Opens on the environment selected in the top bar (GLB-021); the tabs below can still look at another one.
-  const [environment, setEnvironment] = useState<TenantModelEnvironment['environment']>(defaultEnvironment)
+export function TenantModelSettingsPage({ tenantId, canEdit, environments }: { tenantId: string; canEdit: boolean; environments: TenantEnvironmentName[] }) {
+  const { t, i18n } = useTranslation('common')
+  const [environment, setEnvironment] = useState<TenantEnvironmentName>('production')
+  const [nextEnvironment, setNextEnvironment] = useState<TenantEnvironmentName | null>(null)
   const [config, setConfig] = useState<TenantModelEnvironment | null>(null)
   const [enabledModelIds, setEnabledModelIds] = useState<string[]>([])
   const [defaultModelIds, setDefaultModelIds] = useState<TenantModelEnvironment['default_model_ids']>({
@@ -21,6 +23,9 @@ export function TenantModelSettingsPage({ tenantId, canEdit, defaultEnvironment 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [retryTick, setRetryTick] = useState(0)
+  const [testModelId, setTestModelId] = useState('')
+  const [gatewayBusy, setGatewayBusy] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -45,21 +50,23 @@ export function TenantModelSettingsPage({ tenantId, canEdit, defaultEnvironment 
     return () => {
       active = false
     }
-  }, [environment, tenantId])
+  }, [environment, retryTick, tenantId])
 
   // The gateway sync runs in the Worker (T-005): while it is pending, ask again until it settles.
   useEffect(() => {
     if (config?.gateway_sync_status !== 'pending') return
+    let active = true
     const timer = window.setInterval(() => {
       apiRequest<TenantModelEnvironment>(`/api/v1/tenant/model-environments/${environment}`, {}, tenantId)
         .then((result) => {
+          if (!active) return
           setConfig((current) => current && { ...current, gateway_sync_status: result.gateway_sync_status, gateway_error: result.gateway_error, version: result.version })
           if (result.gateway_sync_status === 'synced') setNotice('已同步到 AI 网关。')
           else if (result.gateway_sync_status === 'failed') setNotice(`同步未完成：${result.gateway_error ?? 'AI 网关未配置'}`)
         })
         .catch(() => undefined)
     }, 2000)
-    return () => window.clearInterval(timer)
+    return () => { active = false; window.clearInterval(timer) }
   }, [config?.gateway_sync_status, environment, tenantId])
 
   function selectDefault(type: 'chat' | 'embedding' | 'rerank', modelId: string) {
@@ -97,19 +104,30 @@ export function TenantModelSettingsPage({ tenantId, canEdit, defaultEnvironment 
     }
   }
 
-  function changeEnvironment(nextEnvironment: TenantModelEnvironment['environment']) {
-    if (nextEnvironment === environment) return
+  function changeEnvironment(value: TenantEnvironmentName) {
+    setNextEnvironment(null)
+    setTestModelId('')
     setLoading(true)
     setConfig(null)
     setEnabledModelIds([])
     setDefaultModelIds({ chat: null, embedding: null, rerank: null })
     setError('')
     setNotice('')
-    setEnvironment(nextEnvironment)
+    setEnvironment(value)
   }
 
-  const [testModelId, setTestModelId] = useState('')
-  const [gatewayBusy, setGatewayBusy] = useState(false)
+  function requestEnvironmentChange(value: TenantEnvironmentName) {
+    const hasChanges = config && (
+      enabledModelIds.length !== config.enabled_model_ids.length
+      || enabledModelIds.some((id) => !config.enabled_model_ids.includes(id))
+      || Object.entries(defaultModelIds).some(([type, id]) => {
+        const saved = config.default_model_ids[type as keyof typeof defaultModelIds]
+        return id !== (config.models.some((model) => model.id === saved) ? saved : null)
+      })
+    )
+    if (hasChanges) setNextEnvironment(value)
+    else changeEnvironment(value)
+  }
 
   async function resyncGateway() {
     setGatewayBusy(true)
@@ -162,30 +180,24 @@ export function TenantModelSettingsPage({ tenantId, canEdit, defaultEnvironment 
           <strong>{config ? enumLabel('region', config.region) : '读取区域…'}</strong>
         </div>
       </div>
-      <div className="model-environment-tabs" role="tablist" aria-label="选择配置环境">
-        {([
-          ['development', '开发'],
-          ['staging', '预发'],
-          ['production', '生产'],
-        ] as const).filter(([value]) => !config || config.available_environments.includes(value)).map(([value, label]) => (
-          <button
-            aria-selected={environment === value}
-            className={environment === value ? 'active' : ''}
-            key={value}
-            onClick={() => changeEnvironment(value)}
-            role="tab"
-            type="button"
-          >
-            <i />{label}
-          </button>
-        ))}
-        <span className="model-environment-version">
-          {config ? `配置版本 ${config.version || '尚未保存'}` : '环境配置'}
-          {config?.updated_at ? ` · ${new Date(config.updated_at).toLocaleDateString('zh-CN')}` : ''}
-        </span>
+      <div className="model-environment-settings">
+        <EnvironmentFilter disabled={saving || gatewayBusy} environments={config?.available_environments ?? environments} onChange={requestEnvironmentChange} value={environment} />
+        {config && <span className="model-environment-version">
+          {config.version ? t('environment.configVersion', { version: config.version }) : t('environment.configUnsaved')}
+          {config.updated_at ? ` · ${new Date(config.updated_at).toLocaleDateString(i18n.language)}` : ''}
+        </span>}
       </div>
+      {nextEnvironment && <ConfirmDialog
+        body={t('environment.discardBody')}
+        confirmLabel={t('environment.discardConfirm')}
+        onCancel={() => setNextEnvironment(null)}
+        onConfirm={() => changeEnvironment(nextEnvironment)}
+        title={t('environment.discardTitle')}
+      />}
       {notice && <p className="tenant-success" role="status">{notice}</p>}
-      {error && <p className="members-error" role="alert">{error}</p>}
+      {error && <p className="members-error" role="alert">{error}
+        {!config && <button className="text-button" onClick={() => { setError(''); setLoading(true); setRetryTick(retryTick + 1) }} type="button">{t('environment.retry')}</button>}
+      </p>}
       {staleCount > 0 && (
         <p className="model-environment-warning" role="status">
           有 {staleCount} 个已启用模型已不符合当前套餐、区域或目录状态；保存时会从本环境移除，请重新选择默认模型。
@@ -245,7 +257,7 @@ export function TenantModelSettingsPage({ tenantId, canEdit, defaultEnvironment 
           <div><div className="section-kicker">平台模型目录</div><h2>本环境可用模型</h2></div>
           <span className="model-environment-count">{config?.models.length ?? 0} 个符合条件</span>
         </div>
-        {loading ? <div className="members-empty">正在读取当前环境可用模型…</div> : !config?.models.length ? (
+        {loading ? <div className="members-empty">正在读取当前环境可用模型…</div> : !config ? null : !config.models.length ? (
           <div className="model-catalog-empty">
             <strong>当前没有可用模型</strong>
             <p>请联系平台管理员检查模型目录、套餐开放范围和数据区域。</p>

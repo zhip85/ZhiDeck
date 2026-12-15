@@ -1,4 +1,6 @@
 {
+  "loading": "Loading conversations…",
+  "retry": "Retry",
   "eyebrow": "Operations · Live conversations",
   "title": "Live conversations",
   "subtitle": "Conversations on every channel, newest activity first; running ones refresh every 10 seconds. Double-click a row for the whole dialogue.",

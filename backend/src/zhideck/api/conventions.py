@@ -264,7 +264,7 @@ def current_environment(
     membership: Membership = Depends(rbac_membership),
     db: Session = Depends(get_db),
 ) -> str:
-    """The environment the caller selected in the top bar (``X-Environment``, default production).
+    """The environment requested by the caller (``X-Environment``, default production).
 
     A value that is not an environment is a 422; one the tenant's plan does not offer is a 403, so workspaces
     on plans with only production can never read or write development / staging data.

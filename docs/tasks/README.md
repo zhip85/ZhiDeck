@@ -108,6 +108,7 @@ Code Review / 验收 findings 格式：
 | [T-004](./T-004-login-security.md) | 登录失败锁定与会话超时 | 1 | T-001 | — | 已完成 | Claude Sonnet 5.5 | 与 T-005、T-006 一并合入；锁定会通知企业管理员 |
 | [T-005](./T-005-tenant-lifecycle-jobs.md) | 租户生命周期自动流转与网关同步入队 | 2 | T-002 | — | 已完成 | Claude Sonnet 5.5 | 网关与运行时 e2e 已在真实栈上跑通 |
 | [T-006](./T-006-topbar-context.md) | 顶栏环境切换与租户切换 | 2 | T-001 | — | 已完成 | Claude Sonnet 5.5 | 助理等既有接口尚未读取 `X-Environment` |
+| [T-006a](./T-006a-environment-entry.md) | 三环境入口简化（按 267 决策） | 2 | T-006、T-024 | — | 已完成 | Codex / GPT-6，验收 Copilot CLI | 默认生产，保留页面内环境入口及底层三环境；派单 271 验收通过（高危 0），见第 3 轮 |
 | [T-010](./T-010-plans-quotas.md) | 套餐版本、权益、订阅快照与配额服务 | 2 | T-001 | — | 已完成 | Claude Sonnet 5.5 | 含 T-010a；平台套餐页、版本发布、应用订阅变更、RUL-013、订阅与用量页 |
 | [T-011](./T-011-usage-metering.md) | 用量汇总：LiteLLM 花费 → 点数，订阅与用量页 | 2 | T-002、T-010 | — | 已完成 | Claude Sonnet 5.5 | 真实栈 e2e 仅用 `mock_response` 验证；邮件告警、软限制/降级、BYOK 不扣点待后续任务 |
 | [T-020](./T-020-assistant-domain.md) | 助理领域模型、列表与创建向导 | 3 | T-001、T-010a | — | 已完成 | Claude Sonnet 5.5 | 闭环切片第 2 步 |

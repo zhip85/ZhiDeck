@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../../api'
+import { EnvironmentFilter } from '../../components/EnvironmentFilter'
 import { formatRelativeTime } from '../../i18n/format'
 import type { TenantEnvironmentName } from '../../types'
 import { qualityBand } from './quality'
@@ -20,9 +21,10 @@ const PAGE = 30
 const seconds = (ms: number | null) => (ms === null ? '—' : ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`)
 
 /** Live conversations (OPS-001–005): everything the caller may see, newest activity first, with a side preview of the latest turn. */
-export function LiveConversationsPage({ tenantId, environment }: { tenantId: string; environment: TenantEnvironmentName }) {
+export function LiveConversationsPage({ tenantId, environments }: { tenantId: string; environments: TenantEnvironmentName[] }) {
   const { t } = useTranslation('live')
   const navigate = useNavigate()
+  const [environment, setEnvironment] = useState<TenantEnvironmentName>('production')
   const [rows, setRows] = useState<Page | null>(null)
   const [assistants, setAssistants] = useState<{ id: string; name: string }[]>([])
   const [q, setQ] = useState('')
@@ -69,6 +71,16 @@ export function LiveConversationsPage({ tenantId, environment }: { tenantId: str
     return () => { active = false }
   }, [selected, tenantId])
 
+  function changeEnvironment(value: TenantEnvironmentName) {
+    latest.current += 1
+    setRows(null)
+    setSelected(null)
+    setPreview(null)
+    setError('')
+    setOffset(0)
+    setEnvironment(value)
+  }
+
   const channels = ['website', 'h5', 'api', 'whatsapp', 'wechat']
   const reset = <T,>(set: (value: T) => void) => (value: T) => { set(value); setOffset(0) }
   const pages = rows ? Math.max(1, Math.ceil(rows.total / PAGE)) : 1
@@ -77,6 +89,7 @@ export function LiveConversationsPage({ tenantId, environment }: { tenantId: str
     <section className="audit-page live-page">
       <div className="welcome-row audit-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />{t('eyebrow')}</div><h1>{t('title')}</h1><p>{t('subtitle')}</p></div></div>
       <div className="live-toolbar">
+        <EnvironmentFilter environments={environments} onChange={changeEnvironment} value={environment} />
         <input aria-label={t('search')} onChange={(event) => reset(setQ)(event.target.value)} placeholder={t('search')} value={q} />
         <select aria-label={t('assistants')} multiple onChange={(event) => reset(setPicked)([...event.target.selectedOptions].map((option) => option.value))} size={1} value={picked}>
           {assistants.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -88,7 +101,8 @@ export function LiveConversationsPage({ tenantId, environment }: { tenantId: str
         <button aria-pressed={status === ''} className={status === '' ? 'selected' : ''} onClick={() => reset(setStatus)('')} type="button">{t('all')}</button>
         {STATUSES.map((item) => <button aria-pressed={status === item} className={`${status === item ? 'selected ' : ''}live-${item}`} key={item} onClick={() => reset(setStatus)(item)} type="button">{t(`statuses.${item}`)} <b>{rows?.counts[item] ?? 0}</b></button>)}
       </div>
-      {error && <div className="members-error" role="alert">{error}</div>}
+      {error && <div className="members-error" role="alert">{error} <button className="text-button" onClick={load} type="button">{t('retry')}</button></div>}
+      {!rows && !error && <p role="status">{t('loading')}</p>}
       <div className="live-layout">
         <div className="audit-table-card">
           {rows && rows.items.length === 0 ? <div className="audit-empty">{t('empty')}</div> : (

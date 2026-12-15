@@ -33,16 +33,12 @@
       "staging": "Staging",
       "production": "Production"
     },
-    "productionOnly": "Your plan includes the production environment only (published versions). Enterprise adds Development and Staging for trying changes before publishing.",
-    "health": {
-      "ok": "Model gateway in sync",
-      "bad": "Model gateway sync failed",
-      "idle": "Model gateway not synced or not configured"
-    },
-    "meaning": {
-      "development": "Development: uses an agent's latest draft, for editing and trying things out. Does not affect live traffic.",
-      "staging": "Staging: uses an agent's latest draft, for a full check before publishing. Does not affect live traffic.",
-      "production": "Production: uses published versions only, what real users reach."
-    }
+    "retry": "Retry",
+    "configVersion": "Configuration version {{version}}",
+    "configUnsaved": "No saved configuration",
+    "discardTitle": "Switch environment?",
+    "discardBody": "Unsaved model configuration changes in this environment will be discarded.",
+    "discardConfirm": "Discard and switch",
+    "suggestionUsage": "AI suggestions use the production model and count toward production usage."
   }
 }

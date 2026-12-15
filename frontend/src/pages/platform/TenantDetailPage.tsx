@@ -12,8 +12,10 @@ import { DeviceLicensePanel } from '../workbench/DeviceLicensePanel'
 import { WorkbenchPolicyPanel } from '../workbench/WorkbenchPolicyPanel'
 import { AuditMetadataCells, type AuditMetadata } from '../audit/AuditMetadataCells'
 import { TenantSubscriptionPanel } from './TenantSubscriptionPanel'
+import { TenantUsagePanel } from './TenantUsagePanel'
 import { TenantLifecycleDialog } from './TenantLifecycleDialog'
 import './tenant-management.css'
+import './tenant-billing.css'
 
 type Industry = { code: string; name_zh: string; name_en: string }
 
@@ -59,6 +61,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
     : 'overview'
   const location = useLocation()
   const [revision, setRevision] = useState(0)
+  const [retainSubscription, setRetainSubscription] = useState(false)
   const [showLifecycle, setShowLifecycle] = useState(false)
   const [overviewError, setOverviewError] = useState('')
   const [industries, setIndustries] = useState<Industry[]>([])
@@ -112,7 +115,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
   }, [])
   const tenant = overview?.tenant
   const industry = industries.find((item) => item.code === tenant?.industry)
-  const canEdit = tenant && !['deleted', 'provisioning'].includes(tenant.status)
+  const canEdit = !!tenant && !['deleted', 'provisioning'].includes(tenant.status)
   const number = new Intl.NumberFormat(currentLocale())
   const percent = new Intl.NumberFormat(currentLocale(), { style: 'percent', maximumFractionDigits: 1 })
   const quota = (used: number, limit: number | null) => `${number.format(used)} / ${limit == null ? t('tenantCompletion.unlimited') : number.format(limit)}`
@@ -262,22 +265,18 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
               </section>
             </>
           )}
-          {tab === 'subscription' && (
-            <TenantSubscriptionPanel tenantId={tenantId} onSaved={() => setRevision((value) => value + 1)} />
+          {(tab === 'subscription' || retainSubscription) && (
+            <div hidden={tab !== 'subscription'}>
+              <TenantSubscriptionPanel
+                tenantId={tenantId}
+                visible={tab === 'subscription'}
+                editable={canEdit && tenant.status !== 'pending_deletion'}
+                onRetainChange={setRetainSubscription}
+                onSaved={() => setRevision((value) => value + 1)}
+              />
+            </div>
           )}
-          {tab === 'usage' && (
-            <section className="panel">
-              <h2>
-                {overview.usage.month}
-                {t('tenantCompletion.usage')}
-              </h2>
-              <p>
-                {t('tenantCompletion.points179')}
-                {overview.usage.points_used} / {overview.usage.points_quota ?? t('tenantCompletion.unlimited')}
-              </p>
-              <p>{t('tenantCompletion.billingIsNotAvailableYetNoBillingDataIsShown')}</p>
-            </section>
-          )}
+          {tab === 'usage' && <TenantUsagePanel usage={overview.usage} portalAssigned={overview.health.portal_assigned} />}
           {tab === 'contacts' && <TenantIdentityPanel tenantId={tenantId} />}
           {tab === 'workbench' && <div className="settings-page">
             <DeviceLicensePanel key={tenantId} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />

@@ -1,4 +1,99 @@
 {
+  "tenantBilling": {
+    "subscriptionTitle": "当前订阅",
+    "planVersion": "{{plan}} · 版本 {{version}}",
+    "planNames": {
+      "standard": "标准版",
+      "professional": "专业版",
+      "enterprise": "企业版"
+    },
+    "seededPrices": {
+      "standard": "$499 / 月",
+      "professional": "$2,400 / 月",
+      "enterprise": "定制合同"
+    },
+    "cycles": {
+      "monthly": "月付",
+      "yearly": "年付"
+    },
+    "noExpiry": "未设置",
+    "unknownValue": "未识别",
+    "unknownQuota": "其他配额",
+    "unknownEntitlement": "其他权益",
+    "contractSettings": "套餐与期限",
+    "portalSettings": "AI 门户席位",
+    "unsaved": "未保存",
+    "saving": "正在保存订阅…",
+    "readOnly": "当前租户状态下只可查看订阅。",
+    "addons": "覆盖与加购",
+    "immediate": "勾选或取消后立即保存",
+    "confirmOverages": "确认超额并应用订阅",
+    "overageHint": "部分用量超过变更后的配额。请确认后再应用。",
+    "overageItem": "{{item}}：已用 {{used}}，变更后上限 {{limit}}",
+    "currentPlan": "当前套餐",
+    "loadingPlans": "正在读取套餐…",
+    "noPlanEntitlements": "暂无套餐权益可供对照。",
+    "included": "已包含",
+    "excluded": "未包含",
+    "usageTitle": "用量概览",
+    "assignedPortalSeats": "AI 门户已分配席位",
+    "activeSeatLimit": "月活计费上限 {{limit}}",
+    "assignmentOnly": "仅显示分配量",
+    "unlimited": "不限额",
+    "available": "有余量",
+    "atLimit": "已达上限",
+    "exceeded": "已超额",
+    "quotaUtilization": "{{item}}使用率",
+    "invoices": "账单",
+    "billingUnavailable": "尚未接入",
+    "billingHint": "月度账单将在计费系统接入后显示。",
+    "loadFailed": "订阅读取失败，请重试。",
+    "plansFailed": "套餐读取失败，请重试。",
+    "forbidden": "仅平台管理员可管理订阅。",
+    "invalidExpiry": "到期日不能早于合同开始日期。",
+    "invalidPortal": "请检查门户席位数及超额策略。",
+    "saveTargetMissing": "套餐或租户已不可用，请刷新页面。",
+    "saveRetry": "订阅保存失败，请检查当前登录状态后重试。",
+    "dynamicTeams": "动态组队（试用）",
+    "entitlementValues": {
+      "memory": {
+        "short": "短期记忆",
+        "short_long": "短期与长期记忆",
+        "all_cross_assistant": "含跨智能体记忆"
+      },
+      "channels": {
+        "widget_api": "网页挂件与 API",
+        "im": "含即时通讯渠道",
+        "all": "全部渠道"
+      },
+      "multi_agent": {
+        "delegate_handoff_parallel": "委派、转交与并行",
+        "all_long_tasks": "含长任务的全部模式"
+      },
+      "sso": {
+        "sso": "单点登录",
+        "sso_scim": "单点登录与 SCIM"
+      },
+      "approval_levels": {
+        "multi": "多级审批"
+      },
+      "environments": {
+        "production_only": "仅生产环境",
+        "all": "全部环境"
+      },
+      "custom_domain": {
+        "custom_domain": "自定义域名",
+        "white_label": "含白标"
+      },
+      "byok": {
+        "model_keys": "自带模型密钥",
+        "model_and_encryption_keys": "自带模型与加密密钥"
+      },
+      "log_retention_days": {
+        "custom": "自定义"
+      }
+    }
+  },
   "tenantUi": {
     "title": "租户管理",
     "subtitle": "查看企业工作区、席位和服务状态。",

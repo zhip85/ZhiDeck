@@ -5,6 +5,7 @@ import {
   Boxes,
   Radio,
   Puzzle,
+  Package,
   FileText,
   Hexagon,
   PanelLeftClose,
@@ -36,6 +37,8 @@ import { PlatformGlossaryPage } from './glossary/PlatformGlossaryPage'
 import { PlatformAiLabelPage } from './PlatformAiLabelPage'
 import { PlatformBaselinePage } from './governance/PlatformBaselinePage'
 import { PlatformPiiRulesPage } from './governance/PlatformPiiRulesPage'
+import { MarketplacePage } from '../app-marketplace/MarketplacePage'
+import { MARKETPLACE } from '../app-marketplace/routes'
 import { ProfilePage } from '../account/ProfilePage'
 import type { CurrentUser } from '../../types'
 import { useSidebarScroll } from '../../useSidebarScroll'
@@ -64,6 +67,7 @@ export function PlatformConsole({
   const collapsed = sidebarCollapsed
   const sidebarScroll = useSidebarScroll(location.pathname)
   const isProfilePage = location.pathname === '/platform/profile'
+  const isMarketplace = location.pathname === MARKETPLACE || location.pathname.startsWith(MARKETPLACE + '/')
   const isTenantPage = location.pathname === '/platform/tenants' || location.pathname.startsWith('/platform/tenants/')
   const isAuditPage = location.pathname === '/platform/audit'
   const isModelPage = location.pathname === '/platform/models'
@@ -103,6 +107,9 @@ export function PlatformConsole({
         {multiTenant && <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('tenants') : undefined} to="/platform/tenants">
           <Building2 size={18} strokeWidth={1.8} /><span>{t('tenants')}</span>
         </NavLink>}
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('marketplace.title') : undefined} to={MARKETPLACE}>
+          <Package size={18} strokeWidth={1.8} /><span>{t('marketplace.title')}</span>
+        </NavLink>
         <div className="nav-caption">{t('definitions')}</div>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('models') : undefined} to="/platform/models">
           <Boxes size={18} strokeWidth={1.8} /><span>{t('models')}</span>
@@ -164,7 +171,7 @@ export function PlatformConsole({
       </aside>
       <main className="main-area platform-main">
         <header className="topbar">
-          <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isProfilePage ? t('profile') : isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : isPortalAgentPage ? t('portal:builtin.title') : isAiLabelPage ? t('aiLabel.nav') : t('overviewPage')}</strong></div>
+          <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isProfilePage ? t('profile') : isMarketplace ? t('marketplace.title') : isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : isPortalAgentPage ? t('portal:builtin.title') : isAiLabelPage ? t('aiLabel.nav') : t('overviewPage')}</strong></div>
           <div className="topbar-actions">
             <LanguageSwitch persist /><span className="platform-admin-badge"><i />{t('adminBadge')}</span>
             <HelpLink url={user.help_center_url} />
@@ -174,6 +181,8 @@ export function PlatformConsole({
         <div className="page-content platform-content">
           {isProfilePage
             ? <ProfilePage onChanged={onUserChanged} user={user} />
+            : isMarketplace
+            ? <MarketplacePage />
             : isAuditPage
             ? <AuditLogPage key="platform-audit" canExport platformMode />
             : isModelPage

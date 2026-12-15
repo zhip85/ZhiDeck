@@ -19,7 +19,7 @@ const ACCEPTED_ATTACHMENT_EXTENSIONS = /\.(pdf|docx|txt|md)$/i
 
 /** One conversation: the history, a streaming answer and the composer. With no `conversationId` it is the “new chat”
  * screen (greeting + centred input). Answers come from the real runtime over SSE — nothing here invents a reply. */
-export default function PortalChat({ conversationId, projectId, mainConversation, children, onConversationStarted, initialError }: { conversationId?: string; projectId?: string; mainConversation?: boolean; children?: ReactNode; onConversationStarted?: (id: string, error?: string) => void; initialError?: string }) {
+export default function PortalChat({ conversationId, projectId, mainConversation, children, onCloseSplit, initialError }: { conversationId?: string; projectId?: string; mainConversation?: boolean; children?: ReactNode; onCloseSplit?: () => void; initialError?: string }) {
   const { t } = useTranslation('portalApp')
   const portal = usePortal()
   const navigate = useNavigate()
@@ -41,12 +41,25 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   const [noticeSending, setNoticeSending] = useState(false)
   const [noticeSent, setNoticeSent] = useState(false)
   const [noticeError, setNoticeError] = useState('')
-  const endRef = useRef<HTMLDivElement>(null)
+  const messagesRef = useRef<HTMLDivElement>(null)
+  const sideMessagesRef = useRef<HTMLDivElement>(null)
+  const sideHeading = useRef<HTMLHeadingElement>(null)
+  const historyRequest = useRef<AbortController | null>(null)
+  const uploadRequest = useRef<AbortController | null>(null)
+  const sideOpen = Boolean(onCloseSplit)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const sideInputRef = useRef<HTMLTextAreaElement>(null)
+  const sideFileInputRef = useRef<HTMLInputElement>(null)
   const streamEpoch = useRef(0)
   const inFlight = useRef<AbortController | null>(null)
-  useEffect(() => () => inFlight.current?.abort(), [])
+  useEffect(() => () => {
+    inFlight.current?.abort()
+    historyRequest.current?.abort()
+    uploadRequest.current?.abort()
+    streamEpoch.current += 1
+  }, [])
+  useEffect(() => { if (sideOpen) sideHeading.current?.focus() }, [sideOpen])
   const request = portal.request
   const streamRun = portal.streamRun
   useEffect(() => {
@@ -112,6 +125,9 @@ export default function PortalChat({ conversationId, projectId, mainConversation
 
   const load = useCallback(() => {
     if (!conversationId) return
+    historyRequest.current?.abort()
+    const controller = new AbortController()
+    historyRequest.current = controller
     request<{
       conversation: PortalConversation
       messages: PortalMessage[]
@@ -120,8 +136,9 @@ export default function PortalChat({ conversationId, projectId, mainConversation
         user_message_id?: string | null
         arguments?: Record<string, unknown>;         write_steps?: WriteStep[]; status: 'pending' | 'confirmed'
       } | null
-    }>(`/api/v1/portal/me/conversations/${conversationId}/messages`)
+    }>(`/api/v1/portal/me/conversations/${conversationId}/messages`, { signal: controller.signal })
       .then((result) => {
+        if (controller.signal.aborted) return
         setConversation(result.conversation)
         const messages: Shown[] = result.messages.map((m) => ({ key: m.id, id: m.id, role: m.role, content: m.content, citations: m.citations, attachments: m.attachments, feedback: m.feedback }))
         if (result.pending_confirmation) {
@@ -146,19 +163,26 @@ export default function PortalChat({ conversationId, projectId, mainConversation
           setSending(true)
           streamRun(pending.run_id, pending.seq, (name, data) => {
             if (streamEpoch.current === streamId) handleConfirmationEvent(`confirmation-${pending.run_id}`, pending.run_id, name, data)
-          }).catch((failure: Error) => {
-            if (streamEpoch.current === streamId) setError({ message: failure.message || t('chat.failed') })
+          }, controller.signal).catch((failure: Error) => {
+            if (!controller.signal.aborted && streamEpoch.current === streamId) setError({ message: failure.message || t('chat.failed') })
           }).finally(() => {
             if (streamEpoch.current === streamId) setSending(false)
           })
         }
         setLoadError('')
       })
-      .catch((failure: Error) => setLoadError(failure.message))
+      .catch((failure: Error) => { if (!controller.signal.aborted) setLoadError(failure.message) })
   }, [confirmationDrafts, conversationId, handleConfirmationEvent, mainConversation, request, streamRun, t])
-  useEffect(() => { load() }, [load])
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [shown])
-  const requestedApp = conversationId || onConversationStarted ? null : searchParams.get('app')
+  useEffect(() => {
+    load()
+    return () => historyRequest.current?.abort()
+  }, [load])
+  useEffect(() => {
+    for (const messages of [messagesRef.current, sideMessagesRef.current]) {
+      if (messages) messages.scrollTop = messages.scrollHeight
+    }
+  }, [shown, sideOpen])
+  const requestedApp = conversationId ? null : searchParams.get('app')
   useEffect(() => {
     if (requestedApp === null) return
     const controller = new AbortController()
@@ -194,7 +218,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   }
 
   async function uploadFiles(files: FileList | null) {
-    if (!files || uploading || sending) return
+    if (!files || uploadRequest.current || inFlight.current || sending) return
     const selected = Array.from(files)
     if (selected.length === 0) return
     setAttachmentError('')
@@ -203,6 +227,8 @@ export default function PortalChat({ conversationId, projectId, mainConversation
       setAttachmentError(t('attachment.limit'))
       return
     }
+    const controller = new AbortController()
+    uploadRequest.current = controller
     setUploading(true)
     try {
       for (const file of selected.slice(0, remaining)) {
@@ -217,17 +243,20 @@ export default function PortalChat({ conversationId, projectId, mainConversation
         try {
           const uploaded = await request<PortalAttachmentEntry>(
             `/api/v1/portal/me/attachments?filename=${encodeURIComponent(file.name)}`,
-            { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file },
+            { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file, signal: controller.signal },
           )
+          if (controller.signal.aborted) return
           setAttachments((current) => [...current, uploaded])
         } catch (failure) {
+          if (controller.signal.aborted) return
           setAttachmentError(attachmentFailure(failure))
           break
         }
       }
       if (selected.length > remaining) setAttachmentError(t('attachment.limit'))
     } finally {
-      setUploading(false)
+      if (uploadRequest.current === controller) uploadRequest.current = null
+      if (!controller.signal.aborted) setUploading(false)
     }
   }
 
@@ -242,15 +271,15 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   }
 
   function openConversation(id: string, error?: string) {
-    if (onConversationStarted) onConversationStarted(id, error)
-    else navigate(`/portal/c/${id}`, { replace: true, state: error ? { portalSendError: error } : undefined })
+    navigate(`/portal/c/${id}`, { replace: true, state: error ? { portalSendError: error } : undefined })
   }
 
   async function send(message: string, replay?: SendTurn) {
     const content = message.trim()
-    if (!content || (error?.retry && !replay) || inFlight.current || sending || uploading || awaitingConfirmation || readonly || !canAsk) return
+    if (!content || (error?.retry && !replay) || inFlight.current || uploadRequest.current || sending || awaitingConfirmation || readonly || !canAsk) return
     const controller = new AbortController()
     inFlight.current = controller
+    historyRequest.current?.abort()
     setSending(true)
     setError(null)
     setAttachmentError('')
@@ -343,15 +372,18 @@ export default function PortalChat({ conversationId, projectId, mainConversation
     else if (newConversation) openConversation(newConversation, streamFailure)
   }
 
-  function restoreDraft(draft: string) {
+  function restoreDraft(draft: string, side = false) {
     setText((current) => current ? `${draft}\n\n${current}` : draft)
     setError((current) => current && { ...current, restore: undefined })
-    inputRef.current?.focus()
+    const target = side ? sideInputRef : inputRef
+    target.current?.focus()
   }
 
   async function resolveConfirmation(message: Shown, approved: boolean) {
     const confirmation = message.confirmation
-    if (!confirmation || confirmation.state === 'sending' || !confirmation.runId || confirmation.confirmationSeq === undefined) return
+    if (inFlight.current || !confirmation || confirmation.state === 'sending' || !confirmation.runId || confirmation.confirmationSeq === undefined) return
+    const controller = new AbortController()
+    inFlight.current = controller
     const streamId = ++streamEpoch.current
     let decisionAccepted = false
     setShown((current) => current.map((m) => (
@@ -360,7 +392,8 @@ export default function PortalChat({ conversationId, projectId, mainConversation
         : m
     )))
     try {
-      await request(`/api/v1/portal/me/chat/${confirmation.runId}/confirm`, { method: 'POST', body: JSON.stringify({ approved, confirmation_seq: confirmation.confirmationSeq }) })
+      await request(`/api/v1/portal/me/chat/${confirmation.runId}/confirm`, { method: 'POST', body: JSON.stringify({ approved, confirmation_seq: confirmation.confirmationSeq }), signal: controller.signal })
+      if (controller.signal.aborted) return
       decisionAccepted = true
       if (!approved) {
         confirmationDrafts.current.delete(confirmation.runId)
@@ -372,9 +405,10 @@ export default function PortalChat({ conversationId, projectId, mainConversation
       setSending(true)
       await streamRun(confirmation.runId, confirmation.afterSeq, (name, data) => {
         if (streamEpoch.current === streamId) handleConfirmationEvent(message.key, confirmation.runId, name, data)
-      })
+      }, controller.signal)
       portal.reload()
     } catch (failure) {
+      if (controller.signal.aborted) return
       setError({ message: failure instanceof Error && failure.message ? failure.message : t('chat.failed') })
       if (!decisionAccepted) {
         setShown((current) => current.map((m) => (
@@ -384,6 +418,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
         )))
       }
     } finally {
+      if (inFlight.current === controller) inFlight.current = null
       if (streamEpoch.current === streamId) setSending(false)
     }
   }
@@ -396,10 +431,11 @@ export default function PortalChat({ conversationId, projectId, mainConversation
     } catch { /* the rating is optional; leave it unchanged */ }
   }
 
-  function selectResource(name: string) {
+  function selectResource(name: string, side: boolean) {
     setAppId('')  // KB / skill / chatflow resources belong to the enterprise agent, not to a portal app
     setText(t('home.resourcePrompt', { name }))
-    inputRef.current?.focus()
+    const target = side ? sideInputRef : inputRef
+    target.current?.focus()
   }
 
   async function notifyAdmin() {
@@ -431,135 +467,169 @@ export default function PortalChat({ conversationId, projectId, mainConversation
   const empty = !conversationId && shown.length === 0
   const hour = new Date().getHours()
   const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
-  const composer = (
-    <form className="portal-composer" onSubmit={(event) => { event.preventDefault(); void send(text) }}>
-      <textarea
-        aria-label={t('inputLabel')}
-        ref={inputRef}
-        disabled={readonly || !canAsk || Boolean(error?.retry)}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={onKeyDown}
-        placeholder={defaultAgentNotReady ? t('home.agentPlaceholder') : portal.config.input_placeholder || t('askPrompt')}
-        rows={empty ? 3 : 2}
-        value={text}
-      />
-      <div className="portal-composer-bar">
-        {showAppPicker && (
-          <PortalAppPicker
-            apps={direct?.app && !portal.apps.some((app) => app.id === direct.app?.id) ? [direct.app, ...portal.apps] : portal.apps}
-            disabled={sending || Boolean(error?.retry)}
-            hasDefaultAgent={portal.config.has_default_agent}
-            onChange={setAppId}
-            onResourceSelect={selectResource}
-            resources={portal.resources}
-            value={selectedAppId}
-          />
-        )}
-        {conversationId && conversation?.app_name && <small className="portal-hint">{conversation.app_name}</small>}
-        <div className="portal-composer-actions">
-          {portal.config.file_upload && (
-            <>
-              <input
-                accept=".pdf,.docx,.txt,.md"
-                hidden
-                multiple
-                onChange={(event) => {
-                  void uploadFiles(event.currentTarget.files)
-                  event.currentTarget.value = ''
-                }}
-                ref={fileInputRef}
-                type="file"
-              />
-              <button
-                aria-label={t('home.attachment')}
-                disabled={readonly || !canAsk || sending || uploading || Boolean(error?.retry) || attachments.length >= MAX_ATTACHMENTS}
-                onClick={() => fileInputRef.current?.click()}
-                title={attachments.length >= MAX_ATTACHMENTS ? t('attachment.limit') : t('attachment.add')}
-                type="button"
-              ><Paperclip size={16} /></button>
-            </>
+  function renderComposer(side = false) {
+    const textarea = side ? sideInputRef : inputRef
+    const fileInput = side ? sideFileInputRef : fileInputRef
+    return (
+      <form className="portal-composer" onSubmit={(event) => { event.preventDefault(); void send(text) }}>
+        <textarea
+          aria-label={t('inputLabel')}
+          ref={textarea}
+          disabled={readonly || !canAsk || Boolean(error?.retry)}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={defaultAgentNotReady ? t('home.agentPlaceholder') : portal.config.input_placeholder || t('askPrompt')}
+          rows={empty ? 3 : 2}
+          value={text}
+        />
+        <div className="portal-composer-bar">
+          {showAppPicker && (
+            <PortalAppPicker
+              apps={direct?.app && !portal.apps.some((app) => app.id === direct.app?.id) ? [direct.app, ...portal.apps] : portal.apps}
+              disabled={sending || Boolean(error?.retry)}
+              hasDefaultAgent={portal.config.has_default_agent}
+              onChange={setAppId}
+              onResourceSelect={(name) => selectResource(name, side)}
+              resources={portal.resources}
+              value={selectedAppId}
+            />
           )}
-          {portal.config.voice_input && <button aria-label={t('home.voiceInput')} disabled title={t('home.comingSoon')} type="button"><Mic size={16} /></button>}
-          <button aria-label={t('send')} className="portal-send" disabled={sending || uploading || awaitingConfirmation || readonly || Boolean(error?.retry) || !text.trim() || !canAsk} type="submit"><ArrowUp size={16} /></button>
+          {conversationId && conversation?.app_name && <small className="portal-hint">{conversation.app_name}</small>}
+          <div className="portal-composer-actions">
+            {portal.config.file_upload && (
+              <>
+                <input
+                  accept=".pdf,.docx,.txt,.md"
+                  hidden
+                  multiple
+                  onChange={(event) => {
+                    void uploadFiles(event.currentTarget.files)
+                    event.currentTarget.value = ''
+                  }}
+                  ref={fileInput}
+                  type="file"
+                />
+                <button
+                  aria-label={t('home.attachment')}
+                  disabled={readonly || !canAsk || sending || uploading || Boolean(error?.retry) || attachments.length >= MAX_ATTACHMENTS}
+                  onClick={() => fileInput.current?.click()}
+                  title={attachments.length >= MAX_ATTACHMENTS ? t('attachment.limit') : t('attachment.add')}
+                  type="button"
+                ><Paperclip size={16} /></button>
+              </>
+            )}
+            {portal.config.voice_input && <button aria-label={t('home.voiceInput')} disabled title={t('home.comingSoon')} type="button"><Mic size={16} /></button>}
+            <button aria-label={t('send')} className="portal-send" disabled={sending || uploading || awaitingConfirmation || readonly || Boolean(error?.retry) || !text.trim() || !canAsk} type="submit"><ArrowUp size={16} /></button>
+          </div>
         </div>
-      </div>
-      {(attachments.length > 0 || uploading) && (
-        <div aria-label={t('attachment.list')} className="portal-attachment-list" role="group">
-          {attachments.map((attachment) => (
-            <span className="portal-attachment-chip" key={attachment.id}>
-              <Paperclip size={13} aria-hidden="true" />
-              <span>{attachment.filename}</span>
-              <button aria-label={t('attachment.remove', { name: attachment.filename })} disabled={sending || uploading || Boolean(error?.retry)} onClick={() => void removeAttachment(attachment)} type="button">×</button>
-            </span>
-          ))}
-          {uploading && <span className="portal-hint" role="status">{t('attachment.uploading')}</span>}
-        </div>
-      )}
-      {attachmentError && <p className="portal-error portal-attachment-error" role="alert">{attachmentError}</p>}
-    </form>
+        {(attachments.length > 0 || uploading) && (
+          <div aria-label={t('attachment.list')} className="portal-attachment-list" role="group">
+            {attachments.map((attachment) => (
+              <span className="portal-attachment-chip" key={attachment.id}>
+                <Paperclip size={13} aria-hidden="true" />
+                <span>{attachment.filename}</span>
+                <button aria-label={t('attachment.remove', { name: attachment.filename })} disabled={sending || uploading || Boolean(error?.retry)} onClick={() => void removeAttachment(attachment)} type="button">×</button>
+              </span>
+            ))}
+            {uploading && <span className="portal-hint" role="status">{t('attachment.uploading')}</span>}
+          </div>
+        )}
+        {attachmentError && <p className="portal-error portal-attachment-error" role="alert">{attachmentError}</p>}
+      </form>
+    )
+  }
+
+  const sidePane = sideOpen && (
+    <aside aria-labelledby="portal-side-heading" className="panel portal-side-chat" id="portal-side-chat">
+      <header className="portal-work-heading">
+        <h2 id="portal-side-heading" ref={sideHeading} tabIndex={-1}>{t('main.sideChat')}</h2>
+        <button className="text-button" onClick={onCloseSplit} type="button">{t('main.closeSideChat')}</button>
+      </header>
+      {!empty && <p className="portal-side-title">{conversation?.title || t('main.title')}</p>}
+      {!empty && renderMessages(true)}
+      {renderComposer(true)}
+    </aside>
   )
 
   if (empty) {
     return (
-      <section className="portal-home">
-        {!onConversationStarted && <h1>{mainConversation ? t('main.title') : t(`greeting.${part}`, { name: portal.userName })}</h1>}
-        <p className="portal-home-sub">{!activeAppId && portal.config.default_agent_welcome ? portal.config.default_agent_welcome : t('home.subtitle')}</p>
-        {defaultAgentNotReady && (
-          <div className="portal-notice" role="status">
-            <span className="portal-notice-icon"><AlertTriangle size={18} aria-hidden="true" /></span>
-            <div className="portal-notice-copy">
-              <strong>{t('home.agentUnavailable')}</strong>
-              <span>{t('home.agentUnavailableHint')}</span>
+      <>
+        <section className={mainConversation ? 'portal-home portal-work-home' : 'portal-home'}>
+          {mainConversation
+            ? <h1 className="visually-hidden">{t('main.title')}</h1>
+            : <>
+              <h1>{t(`greeting.${part}`, { name: portal.userName })}</h1>
+              <p className="portal-home-sub">{!activeAppId && portal.config.default_agent_welcome ? portal.config.default_agent_welcome : t('home.subtitle')}</p>
+            </>}
+          {defaultAgentNotReady && (
+            <div className="portal-notice" role="status">
+              <span className="portal-notice-icon"><AlertTriangle size={18} aria-hidden="true" /></span>
+              <div className="portal-notice-copy">
+                <strong>{t('home.agentUnavailable')}</strong>
+                <span>{t('home.agentUnavailableHint')}</span>
+              </div>
+              <button disabled={noticeSending || noticeSent} onClick={() => void notifyAdmin()} type="button">{noticeSent ? t('home.notifyAdminSent') : t('home.notifyAdmin')}</button>
             </div>
-            <button disabled={noticeSending || noticeSent} onClick={() => void notifyAdmin()} type="button">{noticeSent ? t('home.notifyAdminSent') : t('home.notifyAdmin')}</button>
-          </div>
-        )}
-        {requestedApp === null && legacyUnavailable && <p className="portal-banner" role="status">{t('chat.legacyUnavailable')}</p>}
-        {noticeError && <p className="portal-error" role="alert">{noticeError}</p>}
-        {requestedApp !== null && (
-          direct?.error ? <div className="portal-error" role="alert">
-            <p>{t('chat.appLinkUnavailable')}</p>
-            <Link to="/portal">{t('newChat')}</Link>{' '}
-            <button className="text-button" onClick={() => { setDirectApp(undefined); setAppAttempt((value) => value + 1) }} type="button">{t('retry')}</button>
-          </div> : direct?.app ? <p>{direct.app.name}</p> : <p role="status">{t('loading')}</p>
-        )}
-        {composer}
-        {suggestions.length > 0 && canAsk && !readonly && (
-          <div aria-label={t('suggested')} className="portal-suggestions">
-            {suggestions.map((question) => <button disabled={sending || Boolean(error?.retry)} key={question} onClick={() => void send(question)} type="button">{question}</button>)}
-          </div>
-        )}
-        {requestedApp === null && !legacyUnavailable && !canAsk && !defaultAgentNotReady && <p className="portal-hint" role="status">{t('noAppsHint')}</p>}
-        {children}
-        {!mainConversation && !onConversationStarted && portal.config.nav_app_library && commonApps.length > 0 && (
-          <section className="portal-home-apps">
-            <header>
-              <h2>{t('home.commonApps')}</h2>
-              <Link to="/portal/apps">{t('home.allApps')} <ChevronRight size={14} aria-hidden="true" /></Link>
-            </header>
-            <div className="portal-home-app-grid">
-              {commonApps.map((app) => (
-                <Link className="portal-home-app" key={app.id} to={`/portal?app=${app.id}`}>
-                  <span className="portal-app-icon"><Sparkles size={16} /></span>
-                  <span className="portal-home-app-copy"><strong>{app.name}</strong><small>{app.description || t('projects.noDescription')}</small></span>
-                </Link>
-              ))}
+          )}
+          {requestedApp === null && legacyUnavailable && <p className="portal-banner" role="status">{t('chat.legacyUnavailable')}</p>}
+          {noticeError && <p className="portal-error" role="alert">{noticeError}</p>}
+          {requestedApp !== null && (
+            direct?.error ? <div className="portal-error" role="alert">
+              <p>{t('chat.appLinkUnavailable')}</p>
+              <Link to="/portal">{t('newChat')}</Link>{' '}
+              <button className="text-button" onClick={() => { setDirectApp(undefined); setAppAttempt((value) => value + 1) }} type="button">{t('retry')}</button>
+            </div> : direct?.app ? <p>{direct.app.name}</p> : <p role="status">{t('loading')}</p>
+          )}
+          {renderComposer()}
+          {!mainConversation && suggestions.length > 0 && canAsk && !readonly && (
+            <div aria-label={t('suggested')} className="portal-suggestions">
+              {suggestions.map((question) => <button disabled={sending || Boolean(error?.retry)} key={question} onClick={() => void send(question)} type="button">{question}</button>)}
             </div>
-          </section>
-        )}
-        {error && <ChatError error={error} onRetry={(turn) => void send(turn.draft, turn)} onRestore={restoreDraft} />}
-      </section>
+          )}
+          {requestedApp === null && !legacyUnavailable && !canAsk && !defaultAgentNotReady && <p className="portal-hint" role="status">{t('noAppsHint')}</p>}
+          {children}
+          {!mainConversation && portal.config.nav_app_library && commonApps.length > 0 && (
+            <section className="portal-home-apps">
+              <header>
+                <h2>{t('home.commonApps')}</h2>
+                <Link to="/portal/apps">{t('home.allApps')} <ChevronRight size={14} aria-hidden="true" /></Link>
+              </header>
+              <div className="portal-home-app-grid">
+                {commonApps.map((app) => (
+                  <Link className="portal-home-app" key={app.id} to={`/portal?app=${app.id}`}>
+                    <span className="portal-app-icon"><Sparkles size={16} /></span>
+                    <span className="portal-home-app-copy"><strong>{app.name}</strong><small>{app.description || t('projects.noDescription')}</small></span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+          {error && <ChatError error={error} onRetry={(turn) => void send(turn.draft, turn)} onRestore={restoreDraft} />}
+        </section>
+        {sidePane}
+      </>
     )
   }
   return (
-    <section className={mainConversation || onConversationStarted ? 'portal-chat portal-work-thread' : 'portal-chat'}>
-      {mainConversation && <h1>{conversation?.title || t('main.title')}</h1>}
-      {loadError && <div className="portal-error" role="alert">
-        <p>{loadError}</p>
-        <button className="text-button" onClick={load} type="button">{t('retry')}</button>{' '}
-        <Link to="/portal">{t('newChat')}</Link>
-      </div>}
-      <div className="portal-messages" aria-live="polite">
+    <>
+      <section className={mainConversation ? 'portal-chat portal-work-thread' : 'portal-chat'}>
+        {mainConversation && <h1>{conversation?.title || t('main.title')}</h1>}
+        {loadError && <div className="portal-error" role="alert">
+          <p>{loadError}</p>
+          <button className="text-button" onClick={load} type="button">{t('retry')}</button>{' '}
+          <Link to="/portal">{t('newChat')}</Link>
+        </div>}
+        {renderMessages()}
+        {readonly && <p className="portal-banner" role="status">{t(`chat.readonlyReason.${conversation?.readonly_reason}`, t('chat.readonly'))} <Link to="/portal">{t('newChat')}</Link></p>}
+        <div className="portal-chat-composer">{renderComposer()}</div>
+      </section>
+      {sidePane}
+    </>
+  )
+
+  function renderMessages(side = false) {
+    return (
+      <div className="portal-messages" aria-live={side ? undefined : 'polite'} ref={side ? sideMessagesRef : messagesRef}>
         {shown.map((message) => (
           <div className={`portal-msg ${message.role}`} key={message.key}>
             <p>{message.content || (sending ? t('chat.thinking') : '')}</p>
@@ -606,13 +676,10 @@ export default function PortalChat({ conversationId, projectId, mainConversation
             )}
           </div>
         ))}
-        {error && <ChatError error={error} onRetry={(turn) => void send(turn.draft, turn)} onRestore={restoreDraft} />}
-        <div ref={endRef} />
+        {error && <ChatError error={error} onRetry={(turn) => void send(turn.draft, turn)} onRestore={(draft) => restoreDraft(draft, side)} />}
       </div>
-      {readonly && <p className="portal-banner" role="status">{t(`chat.readonlyReason.${conversation?.readonly_reason}`, t('chat.readonly'))} <Link to="/portal">{t('newChat')}</Link></p>}
-      <div className="portal-chat-composer">{composer}</div>
-    </section>
-  )
+    )
+  }
 }
 
 function ChatError({ error, onRetry, onRestore }: { error: ChatFailure; onRetry: (turn: SendTurn) => void; onRestore: (draft: string) => void }) {

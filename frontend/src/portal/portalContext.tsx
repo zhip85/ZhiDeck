@@ -22,7 +22,7 @@ type PortalState = {
   /** Request helper for portal endpoints: when the server says the seat is gone, the shell falls back to the no-seat page. */
   request: <T>(path: string, options?: RequestInit) => Promise<T>
   streamChat: (body: Record<string, unknown>, onEvent: (name: string, data: Record<string, unknown>) => void, signal?: AbortSignal) => Promise<void>
-  streamRun: (runId: string, afterSeq: number, onEvent: (name: string, data: Record<string, unknown>) => void) => Promise<void>
+  streamRun: (runId: string, afterSeq: number, onEvent: (name: string, data: Record<string, unknown>) => void, signal?: AbortSignal) => Promise<void>
 }
 
 const PortalContext = createContext<PortalState | null>(null)
@@ -88,11 +88,12 @@ export function PortalProvider({ value, onSeatLost, children }: {
   }, [tenantId, onSeatLost])
 
   const streamRun = useCallback(async (
-    runId: string, afterSeq: number, onEvent: (name: string, data: Record<string, unknown>) => void,
+    runId: string, afterSeq: number, onEvent: (name: string, data: Record<string, unknown>) => void, signal?: AbortSignal,
   ) => {
     const response = await fetch(`/api/v1/portal/me/chat/${runId}/events?after_seq=${afterSeq}`, {
       credentials: 'same-origin',
       headers: { Accept: 'text/event-stream', 'X-Tenant-ID': tenantId },
+      signal,
     })
     if (!response.ok || !response.body) {
       const payload = await response.json().catch(() => ({}))

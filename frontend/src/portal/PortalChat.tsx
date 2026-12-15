@@ -164,7 +164,7 @@ export default function PortalChat({ conversationId, projectId, mainConversation
           streamRun(pending.run_id, pending.seq, (name, data) => {
             if (streamEpoch.current === streamId) handleConfirmationEvent(`confirmation-${pending.run_id}`, pending.run_id, name, data)
           }, controller.signal).catch((failure: Error) => {
-            if (streamEpoch.current === streamId) setError({ message: failure.message || t('chat.failed') })
+            if (!controller.signal.aborted && streamEpoch.current === streamId) setError({ message: failure.message || t('chat.failed') })
           }).finally(() => {
             if (streamEpoch.current === streamId) setSending(false)
           })

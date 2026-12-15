@@ -57,7 +57,11 @@ export function PortalDispatch() {
   const lastSubmission = useRef<DispatchAttempt | null>(null)
   const [dispatching, setDispatching] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [])
+  const dispatchRequest = useRef<AbortController | null>(null)
+  useEffect(() => {
+    heading.current?.focus()
+    return () => dispatchRequest.current?.abort()
+  }, [])
 
   async function dispatch(device: string, path: string) {
     if (lastSubmission.current?.pending) return
@@ -65,14 +69,20 @@ export function PortalDispatch() {
     const body = JSON.stringify(payload)
     const key = lastSubmission.current?.body === body ? lastSubmission.current.key : crypto.randomUUID()
     lastSubmission.current = { body, key, pending: true }
+    const controller = new AbortController()
+    dispatchRequest.current = controller
     setDispatching(true)
     try {
-      const task = await request<{ id: string }>(taskPath, { method: 'POST', body: JSON.stringify({ ...payload, idempotency_key: key }) })
+      const task = await request<{ id: string }>(taskPath, { method: 'POST', body: JSON.stringify({ ...payload, idempotency_key: key }), signal: controller.signal })
+      if (controller.signal.aborted) return
       lastSubmission.current = null
       navigate(`/portal/tasks?task=${task.id}`)
+    } catch (failure) {
+      if (!controller.signal.aborted) throw failure
     } finally {
+      dispatchRequest.current = null
       if (lastSubmission.current) lastSubmission.current.pending = false
-      setDispatching(false)
+      if (!controller.signal.aborted) setDispatching(false)
     }
   }
 

@@ -207,7 +207,9 @@
 .portal-suggestions button:hover:not(:disabled) { background: var(--brand-soft, #eef3ee); }
 
 
-button.portal-nav-link { width: 100%; border: 0; font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: left; }
+button.portal-nav-link { width: 100%; border: 0; background: transparent; font: inherit; font-size: var(--fs-md); cursor: pointer; text-align: left; }
+button.portal-nav-link:hover { background: rgba(24, 59, 53, 0.06); }
+button.portal-nav-link.active { background: var(--mint); font-weight: var(--fw-medium); }
 .portal-sidebar-search { display: grid; gap: 8px; min-width: 0; }
 .portal-sidebar-search input { width: 100%; min-width: 0; }
 

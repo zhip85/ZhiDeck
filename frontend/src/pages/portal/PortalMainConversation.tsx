@@ -4,7 +4,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import PortalChat from '../../portal/PortalChat'
 import { PortalCapabilityCardList } from './PortalCapabilityCards'
 import type { CapabilityCard } from './PortalCapabilityCards'
-import { ReadState, usePortalRead } from './portalWorkData'
+import { ReadState } from './PortalReadState'
+import { usePortalRead } from './usePortalRead'
 import './mainConversation.css'
 
 export default function PortalMainConversation({ conversationId, splitOpen, onCloseSplit }: {

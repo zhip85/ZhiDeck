@@ -23,7 +23,7 @@ const confirmation = { run_id: runId, seq: 3, confirmation_seq: 0, tool: 'update
 const originalFetch = globalThis.fetch
 let root: ReturnType<typeof createRoot> | undefined
 
-function ConversationRoute({ withSplit }: { withSplit: boolean }) {
+export function ConversationRoute({ withSplit }: { withSplit: boolean }) {
   const { conversationId } = useParams()
   const [splitOpen, setSplitOpen] = useState(withSplit)
   return <>

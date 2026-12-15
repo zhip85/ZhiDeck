@@ -27,3 +27,13 @@
 ## 2026-12-16 范围确认
 
 Leo 确认首期只支持现有 ToA 挂载。沿用平台管理员操作和企业控制台 ToA 权限。停用保留机构绑定，卸载保留历史审计，版本来自应用注册表。原始派单及问题保留作为历史。
+
+## 本轮实现与验证
+
+- 实现范围：平台侧应用市场提供 ToA 目录与详情，展示登记状态、发行版本、权限、配置及三项经营指标口径。入口沿用平台管理员控制台。目录版本读取 `registered_apps.release_version`，历史记录未登记时显示「版本未登记」。目前 ToA 是共享部署服务，租户挂载显示注册表当前版本。计费计量依赖 BC-02-B，本轮范围为 ToA 目录与经营指标。
+- 接口：GET /api/v1/platform/marketplace/toa。现有应用注册创建、读取和更新接口支持可空 `release_version`。兼容旧更新请求省略字段。
+- 主要文件：`api/app_management.py`、`api/app_registry.py`、对应的模型与 schemas、`frontend/src/pages/app-marketplace/`、平台导航、租户详情、中英文文本和 `test_app_management.py`。
+- 迁移：`0108_app_marketplace`。增加注册版本和卸载时间，允许停用时保留绑定。降级时旧模型无法承载停用绑定，会清除停用记录的绑定并移除卸载标记记录。历史审计事件保留。
+- Chrome 实测：1440px、768px、390px、720 CSS px 配合 2 倍像素比模拟 200% 布局。核对目录、详情、授权、成功安装、筛选无结果、重置、错误和刷新、启停、卸载、审计、弹窗焦点、Escape、取消、中英文切换及企业管理员 403。测试企业安装、卸载和再次安装均经真实 ToA 服务查询成功。常驻环境已有挂载另行核验。
+- 静态验证：Ruff 0.14.0、前端 TypeScript、lint、build、i18n 和 renderer 通过。基线 `App.css` 中 5 条固定字号仍触发 `style:check`，本轮样式单独核对令牌。基线 lint 和构建仍有提示。
+- 截图：[浏览器实测索引](./evidence/T-204-marketplace/README.md)。`1.0.0-qa` 来自独立验证库注册表。

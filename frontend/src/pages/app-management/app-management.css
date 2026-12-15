@@ -5,8 +5,7 @@
   overflow-wrap: anywhere;
 }
 
-.toa-panel > button,
-.toa-form > button {
+.toa-panel > button {
   justify-self: start;
 }
 
@@ -14,38 +13,10 @@
   margin: 0;
 }
 
-.toa-form {
-  display: grid;
-  gap: 8px;
-  width: min(100%, 480px);
-  min-width: 0;
-}
-
-.toa-form label {
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold);
-}
-
-.toa-form small {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-
-.toa-form label:not(:first-child) {
-  margin-top: 4px;
-}
-
-.toa-form input {
-  min-width: 0;
-  width: 100%;
-}
-
-.toa-form input,
 .toa-panel .secondary-button {
   border-color: var(--muted);
 }
 
-.toa-form input:focus,
 .toa-panel .secondary-button:hover:not(:disabled) {
   border-color: var(--forest);
 }

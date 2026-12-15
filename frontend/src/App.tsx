@@ -593,8 +593,7 @@ function App() {
                 <p className="form-error" role="alert">{toa.state.message}</p>
                 <button className="secondary-button" type="button" onClick={toa.retry}>{t('settings:toa.reload')}</button>
               </section> :
-              activeTenant && <ToAApplicationPage key={activeTenant.id} tenantId={activeTenant.id} binding={toa.state.binding}
-                editable={hasPermission('toa:edit') && activeTenant.access_mode === 'full'} onSaved={toa.saved} />
+              activeTenant && <ToAApplicationPage key={activeTenant.id} tenantId={activeTenant.id} binding={toa.state.binding} />
             } />
             <Route path="/ai-portal" element={hasPermission('portal:view') && activeTenant ? <PortalAdminPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/knowledge" element={hasPermission('knowledge:view') && activeTenant ? <KnowledgeListPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />

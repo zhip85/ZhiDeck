@@ -88,3 +88,13 @@
 - 部署范围为本机常驻 Compose。本轮未发布生产镜像，未向外部生产集群部署或调用真实模型供应商。ToA 业务联调沿用 272 送验记录，本轮复核本机健康与 ZhiDeck 注册挂载。
 - `./scripts/test-postgres.sh` 在独立测试库通过升级、schema 一致性检查、降级及再次升级，全量 2,417/2,417 通过，0 失败、0 跳过（752.339 秒）。测试库与独立网关栈的测试卷已清理，常驻 Web 和 API 就绪复测均返回 200。
 - 合并代码的 [GitHub Actions](https://github.com/zhip85/ZhiDeck/actions/runs/49488586995) 已完成前端与供应链检查，本轮以本机全量回归和常驻部署验证作为部署结果。
+
+## T-215 租户详情订阅与用量页签优化（2026-12-15，待验收）
+
+- 送验分支 `task/T-215-tenant-subscription-usage`，从 `main@1721f17` 开发。
+- `/platform/tenants/:id?tab=subscription` 按当前订阅、合同设置、立即生效的加购、当前快照及套餐对照组织。突出订阅版本、未保存和超额确认，权益值、配额项目和确认明细采用中英文案。
+- `/platform/tenants/:id?tab=usage` 显示月度点数、控制台席位与门户分配量。使用状态涵盖有余量、已达上限、超额与不限额。按月活跃模式分开展示分配量和月活上限，账单区标明尚未接入（T-102）。
+- Compose 依赖启动成功。Chrome 使用真实本地 API 和 PostgreSQL 测试租户，验证超额确认、键盘焦点、合同与加购持久化、刷新回读和审计。中英双页签在 1440、768、390 CSS px 及 720 CSS px（200% 等效布局）通过布局和溢出检查。
+- 容器内 `npx tsc -b`、`npm run lint`、`npm run build`、`npm test`（35 项通过，含新增 6 项）、组件渲染、门户路由、`npm run i18n:check`（31 个命名空间）和 `git diff --check` 通过。保留既有 10 条 Lint 警告与 Vite 包体积警告。全局 `npm run style:check` 仍报告基线 `App.css` 五处固定字号，待验收确认例外。
+- Ruff 0.14.0 通过。独立数据库 `beework_t215_test` 执行 `./scripts/test-postgres.sh`，迁移升降级及 schema 一致性检查通过，全量 2,417/2,417 通过，0 失败、0 跳过（784.421 秒）。
+- 本轮新增接口和迁移均为 0，验证使用独立本地环境，未调用真实第三方引擎。

@@ -1,4 +1,99 @@
 {
+  "tenantBilling": {
+    "subscriptionTitle": "Current subscription",
+    "planVersion": "{{plan}} · Version {{version}}",
+    "planNames": {
+      "standard": "Standard",
+      "professional": "Professional",
+      "enterprise": "Enterprise"
+    },
+    "seededPrices": {
+      "standard": "$499 / month",
+      "professional": "$2,400 / month",
+      "enterprise": "Custom contract"
+    },
+    "cycles": {
+      "monthly": "Monthly",
+      "yearly": "Annual"
+    },
+    "noExpiry": "No date set",
+    "unknownValue": "Unknown",
+    "unknownQuota": "Other quota",
+    "unknownEntitlement": "Other entitlement",
+    "contractSettings": "Plan and term",
+    "portalSettings": "AI portal seats",
+    "unsaved": "Unsaved",
+    "saving": "Saving subscription…",
+    "readOnly": "The subscription is read-only in the tenant’s current state.",
+    "addons": "Overrides and add-ons",
+    "immediate": "Changes are saved immediately",
+    "confirmOverages": "Confirm overages and apply",
+    "overageHint": "Some usage exceeds the new limits. Confirm to apply the change.",
+    "overageItem": "{{item}}: {{used}} used, new limit {{limit}}",
+    "currentPlan": "Current plan",
+    "loadingPlans": "Loading plans…",
+    "noPlanEntitlements": "No plan entitlements to compare.",
+    "included": "Included",
+    "excluded": "Not included",
+    "usageTitle": "Usage overview",
+    "assignedPortalSeats": "Assigned AI portal seats",
+    "activeSeatLimit": "Monthly active user limit {{limit}}",
+    "assignmentOnly": "Assignments only",
+    "unlimited": "Unlimited",
+    "available": "Capacity available",
+    "atLimit": "At limit",
+    "exceeded": "Over limit",
+    "quotaUtilization": "{{item}} utilization",
+    "invoices": "Invoices",
+    "billingUnavailable": "Unavailable",
+    "billingHint": "Monthly invoices will appear here once billing is connected.",
+    "loadFailed": "Could not load the subscription. Try again.",
+    "plansFailed": "Could not load plans. Try again.",
+    "forbidden": "Only platform administrators can manage subscriptions.",
+    "invalidExpiry": "The expiry date must be on or after the contract start date.",
+    "invalidPortal": "Check the portal seat count and overage policy.",
+    "saveTargetMissing": "The plan or tenant is no longer available. Refresh the page.",
+    "saveRetry": "Could not save the subscription. Check that you are signed in and try again.",
+    "dynamicTeams": "Dynamic teams (beta)",
+    "entitlementValues": {
+      "memory": {
+        "short": "Short-term memory",
+        "short_long": "Short- and long-term memory",
+        "all_cross_assistant": "Includes cross-agent memory"
+      },
+      "channels": {
+        "widget_api": "Web widget and API",
+        "im": "Includes messaging channels",
+        "all": "All channels"
+      },
+      "multi_agent": {
+        "delegate_handoff_parallel": "Delegation, handoffs, and parallel runs",
+        "all_long_tasks": "All modes including long tasks"
+      },
+      "sso": {
+        "sso": "Single sign-on",
+        "sso_scim": "Single sign-on and SCIM"
+      },
+      "approval_levels": {
+        "multi": "Multi-level approval"
+      },
+      "environments": {
+        "production_only": "Production only",
+        "all": "All environments"
+      },
+      "custom_domain": {
+        "custom_domain": "Custom domain",
+        "white_label": "Includes white labeling"
+      },
+      "byok": {
+        "model_keys": "Bring your own model keys",
+        "model_and_encryption_keys": "Bring your own model and encryption keys"
+      },
+      "log_retention_days": {
+        "custom": "Custom"
+      }
+    }
+  },
   "tenantUi": {
     "title": "Tenant management",
     "subtitle": "Manage workspaces, seats, and service status.",

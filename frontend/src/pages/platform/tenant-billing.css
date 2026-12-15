@@ -1,0 +1,296 @@
+.tenant-billing-stack,
+.tenant-subscription-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tenant-billing-panel.panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+}
+
+.tenant-billing-panel :is(h2, h3, p, dl),
+.tenant-billing-feedback {
+  margin: 0;
+}
+
+.tenant-billing-panel h3 {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.tenant-billing-heading,
+.tenant-billing-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.tenant-billing-actions {
+  justify-content: flex-end;
+}
+
+.tenant-billing-muted,
+.tenant-billing-summary dt,
+.tenant-usage-meter {
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+}
+
+.tenant-billing-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--canvas);
+  color: var(--ink-soft);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+}
+
+.tenant-billing-badge[data-tone="good"] {
+  background: var(--mint);
+  color: var(--forest);
+}
+
+.tenant-billing-badge[data-tone="warn"] {
+  background: var(--pollen-pale);
+  color: var(--ink);
+}
+
+.tenant-billing-badge[data-tone="bad"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tenant-billing-summary,
+.tenant-billing-grid,
+.tenant-addon-grid,
+.tenant-billing-snapshot {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+
+.tenant-billing-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr));
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+}
+
+.tenant-billing-summary dd,
+.tenant-billing-values dd {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.tenant-billing-panel fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.tenant-subscription-form .tenant-billing-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(max(200px, calc((100% - 24px) / 3)), 100%), 1fr));
+}
+
+.tenant-subscription-form fieldset {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+
+.tenant-subscription-form legend {
+  padding: 0 8px 0 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.tenant-subscription-form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.tenant-subscription-form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  border-color: color-mix(in srgb, var(--ink-soft) 74%, var(--surface));
+}
+
+.tenant-subscription-form :is(input, select):focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.tenant-addon-grid label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-h);
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+}
+
+.tenant-addon-grid input:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.tenant-addon-grid label:has(input:checked) {
+  background: var(--mint);
+  color: var(--forest);
+}
+
+.tenant-addon-grid input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--forest);
+}
+
+.tenant-billing-snapshot {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+}
+
+.tenant-billing-values > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.tenant-billing-values dd {
+  text-align: right;
+}
+
+.tenant-billing-entitlements {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  column-gap: 16px;
+}
+
+.tenant-comparison-wrap:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.tenant-billing-panel .tenant-comparison {
+  min-width: 480px;
+}
+
+.tenant-billing-panel .tenant-comparison :is(th, td) {
+  height: auto;
+  padding: 6px 10px;
+  color: var(--ink);
+  white-space: normal;
+}
+
+.tenant-comparison th .tenant-billing-badge {
+  margin-inline-start: 4px;
+}
+
+.tenant-comparison th small {
+  display: block;
+  font-weight: var(--fw-regular);
+}
+
+.tenant-comparison [data-current="true"] {
+  background: var(--mint);
+}
+
+.tenant-comparison [data-current="true"] .tenant-billing-badge[data-tone="good"] {
+  background: var(--forest);
+  color: white;
+}
+
+.tenant-usage-card.detail-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.tenant-usage-amount {
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.tenant-usage-amount strong {
+  color: var(--ink);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+}
+
+.tenant-usage-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tenant-usage-meter progress {
+  --usage-fill: var(--forest);
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--line);
+}
+
+.tenant-usage-meter span { white-space: nowrap; }
+
+.tenant-usage-meter progress::-webkit-progress-bar {
+  border-radius: var(--radius-sm);
+  background: var(--line);
+}
+
+.tenant-usage-meter progress::-webkit-progress-value {
+  border-radius: var(--radius-sm);
+  background: var(--usage-fill);
+}
+
+.tenant-usage-meter progress::-moz-progress-bar {
+  border-radius: var(--radius-sm);
+  background: var(--usage-fill);
+}
+
+.tenant-usage-meter progress[data-tone="warn"] { --usage-fill: var(--warn); }
+.tenant-usage-meter progress[data-tone="bad"] { --usage-fill: var(--danger); }
+
+.tenant-billing-stack .confirm-dialog {
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+}
+
+.tenant-billing-stack .confirm-dialog p {
+  white-space: pre-line;
+}
+
+@media (max-width: 700px) {
+  .tenant-billing-snapshot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tenant-billing-stack .confirm-actions {
+  flex-wrap: wrap;
+}

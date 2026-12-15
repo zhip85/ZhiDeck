@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../../api'
+import { enumLabel } from '../../i18n'
 import type { PlatformTenant } from '../../types'
 import { TenantIdentityPanel } from './TenantIdentityPanel'
 type Profile = {
@@ -188,7 +189,7 @@ export function TenantEditPage({
               <legend>{t('tenantCompletion.company')}</legend>
               <label>
                 {t('tenantCompletion.provisioningMethod')}
-                <input readOnly value={profile.opening} />
+                <input readOnly value={t(`tenantIdentity.openings.${profile.opening}`, { defaultValue: '—' })} />
                 <small>{t('tenantCompletion.useTheLifecycleActionOnTheDetailsPageToConvertATrialToActive')}</small>
               </label>
               <label>
@@ -256,7 +257,7 @@ export function TenantEditPage({
               <legend>{t('tenantCompletion.deployment')}</legend>
               <p>
                 {t('tenantCompletion.region123')}
-                {tenant.region}
+                {enumLabel('modelRegion', tenant.region)}
                 {t('tenantCompletion.sharedIsolationLocked')}
               </p>
               <p>{t('tenantCompletion.changesRequireAMigrationPlanAndDowntimeWindow')}</p>

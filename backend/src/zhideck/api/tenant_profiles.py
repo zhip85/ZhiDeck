@@ -47,7 +47,7 @@ def identifier_availability(slug: str = "", code: str = "", _: User = Depends(re
 
     try:
         validate_subdomain(slug)
-        slug_error = "该子域名已被占用" if db.scalar(select(Tenant.id).where(Tenant.slug == slug)) else None
+        slug_error = "该工作区标识已被占用" if db.scalar(select(Tenant.id).where(Tenant.slug == slug)) else None
     except ValueError as exc:
         slug_error = str(exc)
     import re

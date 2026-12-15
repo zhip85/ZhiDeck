@@ -606,7 +606,7 @@ export function TenantCreateWizard({
                 <select value={form.region} onChange={(e) => onChange({ region: e.target.value })}>
                   {['ap_singapore', 'us_east', 'eu_west', 'cn_beijing'].map((value) => (
                     <option key={value} value={value}>
-                      {enumLabel('region', value)}
+                      {enumLabel('modelRegion', value)}
                     </option>
                   ))}
                 </select>
@@ -696,12 +696,12 @@ export function TenantCreateWizard({
                 ],
                 [
                   t('tenantCompletion.deployment'),
-                  t('tenantCompletion.valueBeeworkAiValueSharedIsolationvalue', {
+                  t('tenantCompletion.deploymentSummary', {
                     v0: form.slug,
-                    v1: enumLabel('region', form.region),
+                    v1: enumLabel('modelRegion', form.region),
                     v2:
                       form.requestedIsolation !== 'shared' && form.plan === 'enterprise'
-                        ? t('tenantCompletion.requestValue', { v0: form.requestedIsolation })
+                        ? t('tenantCompletion.requestValue', { v0: t(`tenantUi.isolation.${form.requestedIsolation}`) })
                         : '',
                   }),
                 ],
@@ -769,7 +769,7 @@ export function TenantCreateWizard({
           {t('tenantCompletion.expiryDate')}：{expiryPreview || '—'}
         </p>
         <p>
-          {enumLabel('region', form.region)} · {t('tenantCompletion.shared')}
+          {enumLabel('modelRegion', form.region)} · {t('tenantCompletion.shared')}
         </p>
         <p>{t('tenantCompletion.industryPackNone')}</p>
         <ol className="tenant-lifecycle-bar" aria-label={t('tenantCompletion.tenantLifecycle')}>

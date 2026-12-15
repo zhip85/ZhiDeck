@@ -1,0 +1,165 @@
+.tenant-detail-page {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tenant-detail-page .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.tenant-detail-page .platform-page-heading,
+.tenant-status-actions,
+.tenant-overview-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.tenant-detail-page .platform-page-heading,
+.tenant-overview-heading {
+  justify-content: space-between;
+}
+
+.tenant-directory-counts,
+.tenant-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 12px 20px;
+}
+
+.tenant-directory-counts {
+  margin: 0 0 16px;
+}
+
+.tenant-overview-panel {
+  margin-bottom: 16px;
+}
+
+.tenant-metrics {
+  margin: 12px 0 0;
+}
+
+.tenant-directory-counts dt,
+.tenant-metrics dt,
+.tenant-metrics .tenant-metric-note {
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+}
+
+.tenant-directory-counts dd,
+.tenant-metrics dd {
+  margin: 4px 0 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.tenant-overview-heading h2,
+.tenant-detail-groups h3 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.tenant-information h2 {
+  margin: 0 0 8px;
+  font-size: var(--fs-lg);
+}
+
+.tenant-detail-page .tenant-detail-groups {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+
+.tenant-detail-groups .detail-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+}
+
+.tenant-detail-groups .detail-card p {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.tenant-detail-groups .detail-card a {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.tenant-directory-empty h3 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.tenants-list-panel .tenant-status-actions {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.tenant-detail-page .tenant-lifecycle-bar {
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-xs);
+}
+
+.tenant-detail-page .tenant-lifecycle-bar [aria-current="step"] {
+  font-weight: var(--fw-semibold);
+  color: var(--forest);
+}
+
+.platform-tenants-page .lifecycle-modal {
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.platform-tenants-page .lifecycle-modal h2 {
+  padding-right: 28px;
+}
+
+.tenant-directory-panel .members-table-heading {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.tenant-directory-panel .members-empty,
+.tenant-directory-panel .platform-tenant-slug,
+.tenant-directory-panel .platform-admin-cell small {
+  color: var(--ink-soft);
+}
+
+.tenant-directory-panel .members-table :is(.tenant-name-cell, .platform-admin-cell strong, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tenant-directory-panel td:first-child {
+  min-width: 128px;
+}
+
+.tenant-directory-panel .members-table-wrap:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.tenant-directory-empty p {
+  margin: 8px 0 12px;
+  font-size: var(--fs-sm);
+}
+
+.tenant-status-actions .member-status.active,
+.platform-tenants-page .tenant-success {
+  color: var(--forest);
+}
+
+.tenant-status-actions .member-status.inactive,
+.platform-tenants-page .lifecycle-modal .modal-close {
+  color: var(--ink-soft);
+}

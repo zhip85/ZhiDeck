@@ -294,6 +294,7 @@ Code Review / 验收 findings 格式：
 | [T-148](./T-148-portal-attachments-voice.md) | 员工端附件与语音输入 | T-143、T-121 | 附件无；OpenAI API Key（仅后续语音转写） | 已完成 | Copilot SDK / opencode / Codex | 2026-12-02 附件独立验收通过并合入本地 main；2043 项后端全量、迁移升降级、前端 tsc/lint/build/i18n 通过；语音延期；S3 未连真实服务 |
 | [T-094](./T-094-open-api-extensions.md) | 开放 API 扩展：知识与分析、OpenAPI 文档 | T-028、T-031、T-032、T-085 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
 | [T-100](./T-100-tenant-provisioning-detail.md) | 创建租户完整版、编辑租户与租户详情 | T-008、T-010、T-043、T-051、T-053 | — | 已完成 | Codex | 本地 main 合入；整合全量 1920 项及迁移 / 前端检查通过；2026-11-25 本地浏览器开通 / Mailpit 邀请 / 接受并登录验收通过，见完成记录 |
+| [T-214](./T-214-tenant-ui.md) | 平台租户页界面优化 | T-100 | — | 已完成 | Codex / GPT-6，返修 Claude Code，复验 Copilot CLI | 派单 268 验收 4 条中危已修复（子域名文案、复核区 i18n、刷新失败耦合、统计降级），见第 4 轮；派单 277 复验通过（高危 0），见第 5 轮 |
 | [T-101](./T-101-support-tickets.md) | 运维与工单 | T-008、T-087 | — | 待开发 | | |
 | [T-102](./T-102-billing.md) | 配额调整、加购与月度账单 | T-010、T-011 | — | 待开发 | | 点数单价待确认 |
 | [T-103](./T-103-platform-overview-metrics.md) | 平台总览真实指标与区域健康 | T-011、T-102、T-123 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |

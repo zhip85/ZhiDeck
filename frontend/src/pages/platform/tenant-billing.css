@@ -214,7 +214,7 @@
   background: var(--mint);
 }
 
-.tenant-comparison td[data-current="true"] .tenant-billing-badge[data-tone="good"] {
+.tenant-comparison [data-current="true"] .tenant-billing-badge[data-tone="good"] {
   background: var(--forest);
   color: white;
 }

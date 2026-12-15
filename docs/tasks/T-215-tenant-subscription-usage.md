@@ -52,3 +52,15 @@
   - F4（低）`TenantSubscriptionPanel.tsx`：重新编辑时残留上次保存失败提示。
   - F5（低）`tenantSubscriptionLabels.ts`：409 明细格式不匹配时只显示提示，具体明细丢失。
   - F6（低）`tenant-billing.css`：当前套餐表头的徽标底色与表头同色。
+
+### 第 4 轮
+
+- 阶段：返修。
+- 执行者：Codex（GPT-6）。
+- 日期：2026-12-15。
+- 结论：返修完成，转待复验。
+- 记录：
+  - F1：核对唯一入口 `PlatformTenantsPage.tsx`。详情组件的 `key={detailId}` 已让跨租户切换重建整个详情树，疑点证伪。
+  - F2：`TenantSubscriptionPanel.tsx` 仅在日期有改动时提交到期日，合同保存沿用服务端当前加购，即时加购沿用服务端到期日。既有 API 的合同并发语义与套餐版本行为保留，新增 API 与迁移均为 0。扩展 `tenant-billing.test.mjs` 断言。
+  - F3：`TenantUsagePanel.tsx` 保留合同额度口径。宽限策略决定是否继续允许分配，超额徽标表示已使用数超过合同额度。
+  - F4、F5、F6：重新编辑清除失败提示，确认明细有原文兜底，当前套餐表头徽标使用对比色。确认成功恢复触发点或小节标题焦点。

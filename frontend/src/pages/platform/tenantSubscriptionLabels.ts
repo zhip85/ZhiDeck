@@ -28,5 +28,5 @@ export function formatTenantOverages(t: TFunction<'platform'>, detail: string, n
       limit: number.format(Number(limit)),
     }),
   )
-  return [t('tenantBilling.overageHint'), ...entries].join('\n')
+  return [t('tenantBilling.overageHint'), ...(entries.length ? entries : [detail])].join('\n')
 }

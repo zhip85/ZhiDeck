@@ -151,7 +151,7 @@ test('localizes plan values and retains the contract draft across tabs and immed
   assert.equal(writes.length, 1)
   assert.deepEqual(writes[0], {
     plan_code: 'professional', version: 2, seats: 10, addons: ['extra_points'],
-    billing_cycle: 'yearly', renews_at: subscription.renews_at, portal_mode: 'active', portal_seats: 200,
+    billing_cycle: 'yearly', portal_mode: 'active', portal_seats: 200,
     portal_overage: 'grace_5', confirm_overages: false,
   })
   assert.equal(mode.value, 'unlimited')
@@ -185,6 +185,8 @@ test('localizes server overages, preserves the draft on cancellation, and sends 
   await click(dialog().querySelector('.primary-button'))
   assert.deepEqual(writes.map((body) => body.confirm_overages), [false, false, true])
   assert.deepEqual(writes[2], { ...writes[1], confirm_overages: true })
+  assert.equal('renews_at' in writes[2], false)
+  assert.equal('addons' in writes[2], false)
   assert.equal(submit().disabled, true)
 })
 

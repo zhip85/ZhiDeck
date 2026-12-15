@@ -27,9 +27,9 @@ type Change = {
   plan_code: string
   version?: number
   seats: number | null
-  addons: string[]
+  addons?: string[]
   billing_cycle: string
-  renews_at: string | null
+  renews_at?: string | null
   portal_mode: string
   portal_seats?: number | null
   portal_overage?: string | null
@@ -150,6 +150,10 @@ export function TenantSubscriptionPanel({ tenantId, visible, editable, onRetainC
       if (!addonOnly) setDraft(snapshotDraft(result))
       setPending(null)
       setSaved(true)
+      if (confirmed) requestAnimationFrame(() => {
+        const focusTarget = trigger?.matches(':disabled') ? document.getElementById('tenant-subscription-title') : trigger
+        focusTarget?.focus()
+      })
       onSaved()
     } catch (err) {
       if (!confirmed && err instanceof ApiRequestError && err.code === 'subscription.confirm_overages') {
@@ -181,6 +185,7 @@ export function TenantSubscriptionPanel({ tenantId, visible, editable, onRetainC
 
   function replaceDraft(next: typeof draft) {
     setDraft(next)
+    setError(null)
     setSaved(false)
   }
 
@@ -216,7 +221,7 @@ export function TenantSubscriptionPanel({ tenantId, visible, editable, onRetainC
     <div className="tenant-billing-stack">
       <section className="panel tenant-billing-panel" aria-labelledby="tenant-subscription-title">
         <header className="tenant-billing-heading">
-          <h2 id="tenant-subscription-title">{t('tenantBilling.subscriptionTitle')}</h2>
+          <h2 id="tenant-subscription-title" tabIndex={-1}>{t('tenantBilling.subscriptionTitle')}</h2>
           <span className="tenant-billing-badge" data-tone="good">{t('tenantBilling.planVersion', {
             plan: planLabel(current.plan_code, currentPlan?.name), version: number.format(current.plan_version),
           })}</span>
@@ -246,9 +251,10 @@ export function TenantSubscriptionPanel({ tenantId, visible, editable, onRetainC
             void apply({
               plan_code: draft.plan,
               seats: draft.seats === '' ? null : Number(draft.seats),
-              renews_at: draft.expiry ? `${draft.expiry}T23:59:59Z` : null,
+              ...(draft.expiry !== (current.renews_at?.slice(0, 10) ?? '') && {
+                renews_at: draft.expiry ? `${draft.expiry}T23:59:59Z` : null,
+              }),
               billing_cycle: current.billing_cycle,
-              addons: selectedAddons,
               ...portalFields(draft.portal),
             }, { trigger: event.currentTarget.querySelector<HTMLButtonElement>('button[type=submit]') })
           }}>
@@ -336,7 +342,6 @@ export function TenantSubscriptionPanel({ tenantId, visible, editable, onRetainC
                   plan_code: current.plan_code,
                   version: current.plan_version,
                   seats: current.quotas.seats,
-                  renews_at: current.renews_at,
                   billing_cycle: current.billing_cycle,
                   addons,
                   ...portalFields(current.portal),
@@ -357,7 +362,7 @@ export function TenantSubscriptionPanel({ tenantId, visible, editable, onRetainC
           body={formatTenantOverages(t, pending.detail, number)}
           confirmLabel={t('tenantCompletion.confirmOveragesAndApply')}
           cancelLabel={t('tenantCompletion.cancel')}
-          onConfirm={() => apply(pending.body, { addonOnly: pending.addonOnly, confirmed: true })}
+          onConfirm={() => apply(pending.body, { addonOnly: pending.addonOnly, confirmed: true, trigger: pending.trigger })}
           onCancel={() => {
             setPending(null)
             requestAnimationFrame(() => pending.trigger?.focus())

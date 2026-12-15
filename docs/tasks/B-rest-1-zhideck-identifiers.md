@@ -96,3 +96,21 @@
   - 121-01（低），`deploy/helm/zhideck/values.yaml`、`.github/workflows/publish-images.yml`。重复发布不同提交可覆盖同一标签。既有 Helm 部署重新拉取时可能取得新 digest。部署文档要求新版本先更新 chart 标签。
   - 121-02（低），`.github/workflows/publish-images.yml`。构建与推送共用 runner，若构建能篡改宿主发布环境，会影响后续推送。当前凭据只在推送步骤注入，checkout 关闭凭据持久化。
 - 记录：以远端任务分支 `3f3c878` 为验收依据。静态复核仅允许仓库 `zhip85/ZhiDeck` 的 `main` 手动运行发布作业，作业权限为 `contents: read`、`packages: write`。镜像读取脚本在本地输出与 Helm 默认值一致的三份 `0.1.0` 引用，并拒绝错误命名空间和含换行的标签。复核三个 Deployment 和迁移 Job 的镜像引用、生产 Dockerfile 入口、推送后的 manifest 检查；`git diff --check` 通过。本轮未执行发布。待 Leo 确认包授权并手动发布，随后用部署身份复验拉取。
+
+### 第 7 轮
+
+- 阶段：GHCR 发布返修
+- 执行者：Codex / GPT-6
+- 日期：2026-12-15
+- 结论：已为镜像推送添加有限重试，待从 main 复验真实发布。
+- 记录：[首次发布](https://github.com/zhip85/ZhiDeck/actions/runs/49557206032/attempts/1) 的作业令牌获得了 `Packages: write`，GHCR 登录成功，API 镜像上传层后返回 `denied`。[原作业重跑](https://github.com/zhip85/ZhiDeck/actions/runs/49557206032/attempts/2) 成功推送 API 和 Worker，Web 上传层后返回同一错误。workflow 对每份已构建镜像最多推送三次，依次等待 5 秒和 15 秒，推送全部成功后读取三个 manifest。GHCR 返回的日志没有提供拒绝 manifest 的具体原因。
+- 完成记录：改动 `.github/workflows/publish-images.yml`、本任务规格、任务看板和开发进度。无迁移或应用接口变更。隔离 Compose 启动本地 LiteLLM，未调用真实第三方引擎。`actionlint`、`git diff --check`、Helm 默认镜像读取、推送脚本的临时失败恢复/持续失败/登录失败检查均通过。隔离 `docker compose up -d`、Ruff 0.14.0、`./scripts/test-postgres.sh`（迁移与 2,420 项测试）以及 Web 容器的类型检查、lint 和 build 通过。
+
+### 第 8 轮
+
+- 阶段：Code Review（自审）
+- 执行者：Codex / GPT-6
+- 日期：2026-12-15
+- 结论：通过，转待复验。
+- Findings：无新增。
+- 记录：作业继续使用工作流令牌和作业级 `packages: write`。重试复用同一镜像，重试耗尽会使发布失败，三个 manifest 仅在全部推送成功后验证。保留第 6 轮已有 findings。

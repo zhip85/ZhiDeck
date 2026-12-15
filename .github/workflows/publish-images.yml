@@ -55,8 +55,22 @@ jobs:
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           unset GHCR_TOKEN
-          for image in "$API_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"; do
+          # GHCR can reject a manifest after accepting the image layers.
+          push_image() {
+            local image="$1"
+            local delay
+            for delay in 5 15; do
+              if docker push "$image"; then
+                return 0
+              fi
+              printf 'Push failed for %s. Retrying in %s seconds.\n' "$image" "$delay" >&2
+              sleep "$delay"
+            done
             docker push "$image"
+          }
+
+          for image in "$API_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"; do
+            push_image "$image"
           done
           for image in "$API_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"; do
             docker buildx imagetools inspect "$image"

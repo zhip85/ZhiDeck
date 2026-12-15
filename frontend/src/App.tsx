@@ -148,7 +148,11 @@ function App() {
     'audit:view',
   ].some(hasPermission)
   const inAppManagement = location.pathname === '/app-management/toa'
-  const toa = useToABinding(hasPermission('toa:view') && !user?.is_platform_admin ? activeTenant?.id : undefined, inAppManagement)
+  const toa = useToABinding(
+    hasPermission('toa:view') && !user?.is_platform_admin ? activeTenant?.id : undefined,
+    inAppManagement,
+    user?.id,
+  )
   const visibleNavigation = navigation.filter((item) =>
     (hasPermission(item.permission) || (item.to === '/approvals' && approvalsInvolved))
     && (item.to !== '/app-management/toa' || toa.state.status === 'ready')

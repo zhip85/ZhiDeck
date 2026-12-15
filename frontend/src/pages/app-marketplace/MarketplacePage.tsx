@@ -159,7 +159,10 @@ function TenantMount({ tenant, installing, onBusy }: {
           </ul>
           <Link className="primary-button" to={INSTALLED + query}>{t('marketplace.installed')}</Link>
         </>}
-        {mount.installed && step !== 'complete' && <Link className="secondary-button" to={INSTALLED + query}>{t('marketplace.installed')}</Link>}
+        {mount.installed && step !== 'complete' && <>
+          <p>{t('marketplace.alreadyInstalled')}</p>
+          <Link className="secondary-button" to={INSTALLED + query}>{t('marketplace.installed')}</Link>
+        </>}
         {!mount.installed && canInstall && <>
           {step === 'tenant' && <button className="primary-button" type="button" onClick={() => setStep('authorization')}>{t('marketplace.next')}</button>}
           {step === 'authorization' && <>
@@ -216,7 +219,7 @@ function TenantSelection({ installing }: { installing: boolean }) {
   return <>
     <section className="panel marketplace-stack">
       <h2>{t('marketplace.tenant')}</h2>
-      <div className="field-grid">
+      <div className="marketplace-tenant-fields">
         <label>{t('marketplace.findTenant')}
           <input type="search" disabled={busy} value={filter} onChange={(event) => setFilter(event.target.value)} />
         </label>
@@ -229,7 +232,10 @@ function TenantSelection({ installing }: { installing: boolean }) {
           </select>
         </label>
       </div>
-      {tenants?.length === 0 && <p role="status">{t('marketplace.noTenants')}</p>}
+      {tenants?.length === 0 && <>
+        <p role="status">{t('marketplace.noTenants')}</p>
+        {filter && <button className="secondary-button" type="button" onClick={() => setFilter('')}>{t('marketplace.clearSearch')}</button>}
+      </>}
     </section>
     {tenant && <TenantMount key={`${tenant.id}:${installing}`} tenant={tenant} installing={installing} onBusy={setBusy} />}
   </>

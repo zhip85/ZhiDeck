@@ -15,6 +15,8 @@
     "targetTenant": "Target workspace",
     "findTenant": "Find a workspace",
     "chooseTenant": "Select a workspace",
+    "clearSearch": "Clear search",
+    "alreadyInstalled": "This workspace already has ToA installed.",
     "noTenants": "No workspaces match your search.",
     "tenantUnavailable": "This workspace is unavailable for installation or activation.",
     "permissions": "Permissions",

@@ -6,14 +6,14 @@ import './app-management.css'
 
 type Mount = { app_status: 'unregistered' | 'active' | 'offline'; enabled: boolean; bound: boolean; row_version: number }
 
-export function PlatformToAMountPanel({ tenantId, canEnable }: { tenantId: string; canEnable: boolean }) {
+export function PlatformAppMountPanel({ app, tenantId, canEnable }: { app: 'toa' | 'devauto'; tenantId: string; canEnable: boolean }) {
   const { t } = useTranslation(['settings', 'common'])
   const [state, setState] = useState<Mount>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [confirmDisable, setConfirmDisable] = useState(false)
-  const endpoint = `/api/v1/platform/tenants/${tenantId}/app-management/toa`
+  const endpoint = `/api/v1/platform/tenants/${tenantId}/app-management/${app}`
 
   useEffect(() => {
     const controller = new AbortController()
@@ -29,7 +29,12 @@ export function PlatformToAMountPanel({ tenantId, canEnable }: { tenantId: strin
     setError('')
     try {
       setState(await apiRequest<Mount>(endpoint, {
-        method: 'PUT', body: JSON.stringify({ enabled, row_version: state.row_version, retry_binding: enabled && state.enabled }),
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled,
+          row_version: state.row_version,
+          ...(app === 'toa' && { retry_binding: enabled && state.enabled }),
+        }),
       }))
       setConfirmDisable(false)
     } catch (failure) {
@@ -41,36 +46,36 @@ export function PlatformToAMountPanel({ tenantId, canEnable }: { tenantId: strin
   }
 
   return <section className="panel toa-panel">
-    <h2>{t('toa.title')}</h2>
-    {!state && !error && <p role="status">{t('toa.loading')}</p>}
+    <h2>{t(`${app}.title`)}</h2>
+    {!state && !error && <p role="status">{t(`${app}.loading`)}</p>}
     {error && <div>
       <p className="form-error" role="alert">{error}</p>
       <button type="button" className="secondary-button" onClick={() => {
         setError('')
         setState(undefined)
         setAttempt((value) => value + 1)
-      }}>{t('toa.reload')}</button>
+      }}>{t(`${app}.reload`)}</button>
     </div>}
-    {state?.app_status === 'unregistered' && <p>{t('toa.unregistered')}</p>}
-    {state?.app_status === 'offline' && <p>{t('toa.offline')}</p>}
+    {state?.app_status === 'unregistered' && <p>{t(`${app}.unregistered`)}</p>}
+    {state?.app_status === 'offline' && <p>{t(`${app}.offline`)}</p>}
     {state && state.app_status !== 'offline' && <>
-      {state.app_status === 'active' && <p role="status">{t(state.enabled ? 'toa.enabled' : 'toa.disabled')}</p>}
-      {state.enabled && <p role="status">{t(state.bound ? 'toa.platformBound' : 'toa.platformUnbound')}</p>}
-      {state.enabled && !state.bound && canEnable &&
+      {state.app_status === 'active' && <p role="status">{t(state.enabled ? `${app}.enabled` : `${app}.disabled`)}</p>}
+      {app === 'toa' && state.enabled && <p role="status">{t(state.bound ? 'toa.platformBound' : 'toa.platformUnbound')}</p>}
+      {app === 'toa' && state.enabled && !state.bound && canEnable &&
         <button type="button" className="primary-button" onClick={() => void save(true)} disabled={busy}>
-          {busy ? t('toa.saving') : t('toa.retryBinding')}
+          {busy ? t(`${app}.saving`) : t('toa.retryBinding')}
         </button>}
       {state.enabled && <button type="button" className="secondary-button" onClick={() => setConfirmDisable(true)} disabled={busy}>
-        {t('toa.disable')}
+        {t(`${app}.disable`)}
       </button>}
       {!state.enabled && canEnable && <button type="button" className="primary-button" onClick={() => void save(true)} disabled={busy}>
-        {busy ? t('toa.saving') : t('toa.enable')}
+        {busy ? t(`${app}.saving`) : t(`${app}.enable`)}
       </button>}
     </>}
     {confirmDisable && <ConfirmDialog
-      title={t('toa.disable')}
-      body={t('toa.disableConfirm')}
-      confirmLabel={t('toa.disable')}
+      title={t(`${app}.disable`)}
+      body={t(`${app}.disableConfirm`)}
+      confirmLabel={t(`${app}.disable`)}
       danger
       onConfirm={() => save(false)}
       onCancel={() => setConfirmDisable(false)}

@@ -1,4 +1,17 @@
 {
+  "devauto": {
+    "title": "DevAuto 应用",
+    "loading": "正在读取 DevAuto 状态…",
+    "reload": "重新加载",
+    "unregistered": "首次启用时将自动注册 DevAuto。",
+    "offline": "DevAuto 应用已下线。",
+    "enabled": "此工作区已启用 DevAuto。",
+    "disabled": "此工作区尚未启用 DevAuto。",
+    "enable": "启用 DevAuto 应用",
+    "disable": "停用 DevAuto 应用",
+    "saving": "正在保存…",
+    "disableConfirm": "停用后，DevAuto 将在此工作区关闭。"
+  },
   "toa": {
     "metrics": {
       "title": "指标总览",

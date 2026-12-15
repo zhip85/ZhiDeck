@@ -22,8 +22,11 @@ class MountWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: StrictBool
-    retry_binding: StrictBool = False
     row_version: int = Field(ge=0)
+
+
+class ToAMountWrite(MountWrite):
+    retry_binding: StrictBool = False
 
 
 class MountStatus(BaseModel):

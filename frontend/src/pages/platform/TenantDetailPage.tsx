@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-react'
 import { currentLocale, enumLabel } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { TenantIdentityPanel } from './TenantIdentityPanel'
-import { PlatformToAMountPanel } from '../app-management/PlatformToAMountPanel'
+import { PlatformAppMountPanel } from '../app-management/PlatformAppMountPanel'
 import { DeviceLicensePanel } from '../workbench/DeviceLicensePanel'
 import { WorkbenchPolicyPanel } from '../workbench/WorkbenchPolicyPanel'
 import { AuditMetadataCells, type AuditMetadata } from '../audit/AuditMetadataCells'
@@ -282,8 +282,12 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
             <DeviceLicensePanel key={tenantId} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
             <WorkbenchPolicyPanel key={`policy-${tenantId}`} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
           </div>}
-          {tab === 'app-management' && <PlatformToAMountPanel key={tenantId} tenantId={tenantId}
-            canEnable={['trial', 'active', 'grace'].includes(tenant.status)} />}
+          {tab === 'app-management' && <div className="settings-page">
+            {(['toa', 'devauto'] as const).map((app) => (
+              <PlatformAppMountPanel key={`${tenantId}:${app}`} app={app} tenantId={tenantId}
+                canEnable={['trial', 'active', 'grace'].includes(tenant.status)} />
+            ))}
+          </div>}
           {tab === 'operations' && (
             <section className="panel">
               <h2>{t('tenantCompletion.operationHistory')}</h2>

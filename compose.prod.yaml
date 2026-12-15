@@ -149,7 +149,9 @@ services:
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     command: uvicorn zhideck.main:app --host 0.0.0.0 --port 8000 --workers ${API_WORKERS:-2}
-    environment: *app-environment
+    environment:
+      <<: *app-environment
+      TOA_TENANT_BINDINGS: ${TOA_TENANT_BINDINGS:-}
     expose:
       - "8000"
     volumes:

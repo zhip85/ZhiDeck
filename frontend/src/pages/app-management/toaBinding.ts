@@ -37,10 +37,5 @@ export function useToABinding(tenantId: string | undefined, routeOpen: boolean) 
   return {
     state,
     retry: () => setAttempt((value) => value + 1),
-    saved: (binding: Binding) => {
-      if (tenantId) setResult((current) => current?.tenantId === tenantId
-        ? { tenantId, state: { status: 'ready', binding } }
-        : current)
-    },
   }
 }

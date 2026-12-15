@@ -1,6 +1,6 @@
 import ipaddress
 
-from pydantic import HttpUrl, TypeAdapter, field_validator, model_validator
+from pydantic import HttpUrl, SecretStr, TypeAdapter, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     session_idle_minutes: int = 120
     # Third-party engines are integrated over their HTTP APIs; empty URL = not configured.
     toa_base_url: str = ""
+    toa_tenant_bindings: SecretStr = SecretStr("")
     litellm_base_url: str = ""
     litellm_master_key: str = ""
     # Which engine new knowledge bases use: "dify" (the default) or "ragflow" (optional, unverified); each knowledge base remembers its own.

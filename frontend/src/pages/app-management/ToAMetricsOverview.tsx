@@ -101,7 +101,7 @@ function MetricResults({ results }: { results: Results | undefined }) {
   </div>
 }
 
-export function ToAMetricsOverview({ tenantId, bound }: { tenantId: string; bound: boolean }) {
+export function ToAMetricsOverview({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation('settings', { keyPrefix: 'toa.metrics' })
   const [month, setMonth] = useState(currentMonth)
   const [query, setQuery] = useState({ month })
@@ -111,7 +111,6 @@ export function ToAMetricsOverview({ tenantId, bound }: { tenantId: string; boun
   const sameQueryPending = !results && month === query.month
 
   useEffect(() => {
-    if (!bound) return
     const controller = new AbortController()
     const { signal } = controller
     void Promise.allSettled([
@@ -122,7 +121,7 @@ export function ToAMetricsOverview({ tenantId, bound }: { tenantId: string; boun
       if (!signal.aborted) setReport({ query, results: responses })
     })
     return () => controller.abort()
-  }, [bound, tenantId, query])
+  }, [tenantId, query])
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -131,15 +130,13 @@ export function ToAMetricsOverview({ tenantId, bound }: { tenantId: string; boun
 
   return <section className="toa-metrics-overview" aria-labelledby="toa-metrics-heading">
     <h2 id="toa-metrics-heading">{t('title')}</h2>
-    {bound ? <>
-      <form className="toa-metrics-filter" onSubmit={submit}>
-        <label htmlFor="toa-metrics-month">{t('month')}</label>
-        <input id="toa-metrics-month" type="month" required min="0001-01" max="9999-11" value={month}
-          onChange={(event) => setMonth(event.target.value)} />
-        <button type="submit" className="secondary-button" disabled={sameQueryPending}>{t('query')}</button>
-      </form>
-      <p className="toa-metrics-period">{t('period', { month: query.month, timezone: scopeTimeZone })}</p>
-      <MetricResults results={results} />
-    </> : <p>{t('unbound')}</p>}
+    <form className="toa-metrics-filter" onSubmit={submit}>
+      <label htmlFor="toa-metrics-month">{t('month')}</label>
+      <input id="toa-metrics-month" type="month" required min="0001-01" max="9999-11" value={month}
+        onChange={(event) => setMonth(event.target.value)} />
+      <button type="submit" className="secondary-button" disabled={sameQueryPending}>{t('query')}</button>
+    </form>
+    <p className="toa-metrics-period">{t('period', { month: query.month, timezone: scopeTimeZone })}</p>
+    <MetricResults results={results} />
   </section>
 }

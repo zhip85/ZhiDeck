@@ -95,6 +95,7 @@ def _platform_status(app: RegisteredApp | None, mount: AppMount | None) -> Mount
     return MountStatus(
         app_status=app.status if app else "unregistered",
         enabled=bool(app and app.status == "active" and mount and mount.enabled),
+        bound=bool(mount and mount.institution_id is not None),
         row_version=mount.row_version if mount else 0,
     )
 
@@ -143,30 +144,45 @@ def set_platform_mount(
         if payload.enabled and tenant_access_mode(tenant.status, "tenant_admin") != "full":
             raise ApiError(409, "toa.tenant_not_writable", "当前企业状态无法启用应用")
         mount = _mount(db, app, tenant_id)
+    if payload.row_version != (mount.row_version if mount else 0):
+        raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")
+    was_enabled = bool(mount and mount.enabled)
+    details = {"app_id": str(app.id), "app_key": app.app_key}
+    binding = None
+    if payload.enabled and (mount is None or mount.institution_id is None):
+        binding = toa.configured_binding(tenant_id, required=payload.retry_binding)
+        if binding and db.scalar(select(AppMount.id).where(
+            AppMount.app_id == app.id, AppMount.institution_id == binding.institution_id,
+        )) is not None:
+            # All binding writes lock the app first.
+            raise ApiError(409, "toa.binding_conflict", "无法保存此机构绑定，请联系部署管理员")
+    if was_enabled == payload.enabled and binding is None:
+        return _platform_status(app, mount)
     if mount is None:
-        if payload.row_version != 0:
-            raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")
-        if not payload.enabled:
-            return _platform_status(app, None)
         mount = AppMount(app_id=app.id, tenant_id=tenant_id, enabled=True, row_version=0)
         db.add(mount)
-    else:
-        if mount.row_version != payload.row_version:
-            raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")
-        if mount.enabled == payload.enabled:
-            return _platform_status(app, mount)
     if payload.enabled:
         mount.enabled = True
+        if binding is not None:
+            encrypted = model_secrets.encrypt_secret(
+                db, binding.service_bearer.get_secret_value(), tenant_id,
+            )
+            mount.institution_id = binding.institution_id
+            mount.bearer_encrypted = encrypted
     else:
         mount.disable()
     mount.row_version += 1
     mount.updated_by = user.display_name[:64]
-    action = "app_mount.enabled" if payload.enabled else "app_mount.disabled"
-    details = {"app_id": str(app.id), "app_key": app.app_key}
-    db.add_all([
-        AuditEvent(tenant_id=tenant_id, actor_user_id=user.id, action=action, details=details),
-        AuditEvent(actor_user_id=user.id, action=action, details={**details, "target_tenant_id": str(tenant_id)}),
-    ])
+    actions = []
+    if was_enabled != payload.enabled:
+        actions.append("app_mount.enabled" if payload.enabled else "app_mount.disabled")
+    if binding is not None:
+        actions.append("toa.binding.updated")
+    for action in actions:
+        db.add_all([
+            AuditEvent(tenant_id=tenant_id, actor_user_id=user.id, action=action, details=details),
+            AuditEvent(actor_user_id=user.id, action=action, details={**details, "target_tenant_id": str(tenant_id)}),
+        ])
     db.commit()
     return _platform_status(app, mount)
 
@@ -226,7 +242,7 @@ def metrics(
     try:
         bearer = model_secrets.decrypt_secret(db, mount.bearer_encrypted)
     except ValueError:
-        raise ApiError(503, "toa.bearer_unavailable", "ToA 凭证不可用，请重新配置") from None
+        raise ApiError(503, "toa.bearer_unavailable", "ToA 凭证不可用，请联系部署管理员") from None
     filters = {
         name: value for name, value in (
             ("month", month), ("end_month", end_month), ("team_id", team_id), ("agent_id", agent_id),

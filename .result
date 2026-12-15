@@ -98,3 +98,12 @@
 - 容器内 `npx tsc -b`、`npm run lint`、`npm run build`、`npm test`（35 项通过，含新增 6 项）、组件渲染、门户路由、`npm run i18n:check`（31 个命名空间）和 `git diff --check` 通过。保留既有 10 条 Lint 警告与 Vite 包体积警告。全局 `npm run style:check` 仍报告基线 `App.css` 五处固定字号，待验收确认例外。
 - Ruff 0.14.0 通过。独立数据库 `beework_t215_test` 执行 `./scripts/test-postgres.sh`，迁移升降级及 schema 一致性检查通过，全量 2,417/2,417 通过，0 失败、0 跳过（784.421 秒）。
 - 本轮新增接口和迁移均为 0，验证使用独立本地环境，未调用真实第三方引擎。
+
+## T-204 ToA 启用后企业管理员页空白修复（2026-12-15）
+
+- 根因有两处。平台启用路径只注册 ToA 并写入 `app_mounts.enabled`，未写 `institution_id` 和租户 KMS 加密的 `bearer_encrypted`。企业页以机构字段决定是否请求指标，所以显示未绑定并回退到手动令牌表单。常驻 API 的 `TOA_BASE_URL` 为空，即使补齐绑定也无法访问上游指标。
+- 修复提交 `bcfcf55`。平台启用时从部署侧按租户 UUID 读取机构授权，验证整机构的 ToA 指标范围，再同事务保存挂载、加密凭证和审计。旧挂载支持重试。企业页删除机构和令牌填写入口并按服务端状态显示三项指标。既有自动化调用的兼容写接口保留。无数据库迁移。
+- 本机常驻 `beework` 已部署任务分支的 API 和 Web，并设置 API 到常驻 ToA 的地址。Web、API 就绪和 API 容器访问 ToA 均返回 200。Chrome 验证 `xiaozhi` 的待绑定状态及平台重试错误提示。现有 ToA 服务仅有 `metrics-demo`，其机构运营凭证已验证可读取三项指标，2026-10 使用率为 50%。`xiaozhi` 的实际机构对应关系待确认，常驻数据仍显示待绑定。
+- 独立 PostgreSQL、真实 ToA 服务和 Chrome 联调通过。首次启用、旧挂载补绑、刷新后显示机构、三项指标 HTTP 200、禁用后 404、无权 403、跨租户 404 均通过；中英文企业页无令牌输入，验证 1440、768、390 和 720 CSS px（200% 等效布局）下无横向溢出。隔离服务和测试数据库已清理。
+- Ruff 0.14.0、容器内 TypeScript、Lint、Build、i18n、renderer 与 29 项前端测试通过。Lint 保留 10 条基线警告，构建保留包体积提示，`style:check` 报告原有 `App.css` 五处固定字号。
+- `./scripts/test-postgres.sh` 在独立数据库通过升级、schema 一致性检查、降级和重升，2,420 项全通过，0 失败、0 跳过。测试数据库已删除，常驻 Web 到 API 就绪代理复测 200。

@@ -4,7 +4,7 @@ import { apiRequest } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import './app-management.css'
 
-type Mount = { app_status: 'unregistered' | 'active' | 'offline'; enabled: boolean; row_version: number }
+type Mount = { app_status: 'unregistered' | 'active' | 'offline'; enabled: boolean; bound: boolean; row_version: number }
 
 export function PlatformToAMountPanel({ tenantId, canEnable }: { tenantId: string; canEnable: boolean }) {
   const { t } = useTranslation(['settings', 'common'])
@@ -29,7 +29,7 @@ export function PlatformToAMountPanel({ tenantId, canEnable }: { tenantId: strin
     setError('')
     try {
       setState(await apiRequest<Mount>(endpoint, {
-        method: 'PUT', body: JSON.stringify({ enabled, row_version: state.row_version }),
+        method: 'PUT', body: JSON.stringify({ enabled, row_version: state.row_version, retry_binding: enabled && state.enabled }),
       }))
       setConfirmDisable(false)
     } catch (failure) {
@@ -55,6 +55,11 @@ export function PlatformToAMountPanel({ tenantId, canEnable }: { tenantId: strin
     {state?.app_status === 'offline' && <p>{t('toa.offline')}</p>}
     {state && state.app_status !== 'offline' && <>
       {state.app_status === 'active' && <p role="status">{t(state.enabled ? 'toa.enabled' : 'toa.disabled')}</p>}
+      {state.enabled && <p role="status">{t(state.bound ? 'toa.platformBound' : 'toa.platformUnbound')}</p>}
+      {state.enabled && !state.bound && canEnable &&
+        <button type="button" className="primary-button" onClick={() => void save(true)} disabled={busy}>
+          {busy ? t('toa.saving') : t('toa.retryBinding')}
+        </button>}
       {state.enabled && <button type="button" className="secondary-button" onClick={() => setConfirmDisable(true)} disabled={busy}>
         {t('toa.disable')}
       </button>}

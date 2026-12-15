@@ -1,12 +1,37 @@
 """Server-side client for the ToA 08-D metrics contract."""
 
+from datetime import datetime
 from urllib.parse import quote
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import httpx
+from pydantic import TypeAdapter, ValidationError
 
 from zhideck.config import settings
 from zhideck.errors import ApiError
-from zhideck.schemas.app_management import ToAMetric
+from zhideck.schemas.app_management import ToABindingCredentials, ToAMetric
+
+_TENANT_BINDINGS = TypeAdapter(dict[UUID, ToABindingCredentials])
+
+
+def configured_binding(tenant_id: UUID, *, required: bool) -> ToABindingCredentials | None:
+    raw = settings.toa_tenant_bindings.get_secret_value()
+    try:
+        binding = _TENANT_BINDINGS.validate_json(raw).get(tenant_id) if raw else None
+    except ValidationError:
+        raise ApiError(503, "toa.binding_config_invalid", "ToA 机构授权配置无效，请联系部署管理员") from None
+    if binding is None:
+        if required:
+            raise ApiError(409, "toa.binding_unconfigured", "尚未配置此企业的 ToA 机构授权，请联系部署管理员")
+        return None
+
+    # The unrestricted metrics scope proves the credential works for the whole institution.
+    month = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m")
+    scope = query_metrics(binding.institution_id, binding.service_bearer.get_secret_value(), "usage", {"month": month})["scope"]
+    if scope.get("team_id") is not None or scope.get("agent_id") is not None:
+        raise ApiError(409, "toa.binding_scope_invalid", "ToA 机构授权需要覆盖整个机构")
+    return binding
 
 
 def query_metrics(

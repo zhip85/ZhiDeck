@@ -22,21 +22,22 @@ class MountWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: StrictBool
+    retry_binding: StrictBool = False
     row_version: int = Field(ge=0)
 
 
 class MountStatus(BaseModel):
     app_status: Literal["unregistered", "active", "offline"]
     enabled: bool
+    bound: bool
     row_version: int
 
 
-class ToABindingWrite(BaseModel):
+class ToABindingCredentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     institution_id: InstitutionRef
     service_bearer: SecretStr
-    row_version: int = Field(ge=1)
 
     @field_validator("institution_id")
     @classmethod
@@ -52,6 +53,10 @@ class ToABindingWrite(BaseModel):
         if not 1 <= len(token) <= 2041 or not all("!" <= char <= "~" for char in token):
             raise ValueError("请输入有效的 Bearer 令牌")
         return value
+
+
+class ToABindingWrite(ToABindingCredentials):
+    row_version: int = Field(ge=1)
 
 
 class ToABindingStatus(BaseModel):

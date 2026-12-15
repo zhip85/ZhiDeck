@@ -1,10 +1,12 @@
 """BC-02-C acceptance tests, including the 08-D outbound request contract."""
 
+import json
 from functools import partial
 from unittest import mock
 from uuid import UUID, uuid4
 
 import httpx
+from pydantic import SecretStr
 from sqlalchemy import delete, select
 
 import test_assistants
@@ -43,10 +45,10 @@ class AppManagementTests(test_assistants.AssistantTests):
             sales_role = db.scalar(select(TenantRole).where(TenantRole.name == "Sales builders"))
             sales_role.permissions = {**sales_role.permissions, "toa": ["view", "edit"]}
 
-    def mount(self, enabled=True, version=0, tenant=None, *, email=PLATFORM):
+    def mount(self, enabled=True, version=0, tenant=None, *, email=PLATFORM, retry=False):
         return self.client.put(
             f"/api/v1/platform/tenants/{tenant or self.ids['tenant']}/app-management/toa",
-            json={"enabled": enabled, "row_version": version}, headers=self.login(email),
+            json={"enabled": enabled, "row_version": version, "retry_binding": retry}, headers=self.login(email),
         )
 
     def bind(self, version=1, institution="institution-A", token=TOKEN, *, email=ADMIN, tenant=None, **extra):
@@ -65,9 +67,9 @@ class AppManagementTests(test_assistants.AssistantTests):
         path = f"/api/v1/platform/tenants/{self.ids['tenant']}/app-management/toa"
         self.assertEqual(
             self.client.get(path, headers=self.login(PLATFORM)).json(),
-            {"app_status": "unregistered", "enabled": False, "row_version": 0},
+            {"app_status": "unregistered", "enabled": False, "bound": False, "row_version": 0},
         )
-        self.assertEqual(self.mount().json(), {"app_status": "active", "enabled": True, "row_version": 1})
+        self.assertEqual(self.mount().json(), {"app_status": "active", "enabled": True, "bound": False, "row_version": 1})
         self.assertEqual(self.view().status_code, 200)
         self.assertEqual(self.view("other@example.com", self.ids["other"]).status_code, 404)
         self.assertEqual(self.mount(version=1).status_code, 200)
@@ -115,7 +117,7 @@ class AppManagementTests(test_assistants.AssistantTests):
         self.assertEqual(self.mount(email=ADMIN).status_code, 403)
         self.assertEqual(self.mount(tenant=uuid4()).status_code, 404)
         self.assertEqual(self.mount(enabled="yes").status_code, 422)
-        self.assertEqual(self.mount().json(), {"app_status": "active", "enabled": True, "row_version": 1})
+        self.assertEqual(self.mount().json(), {"app_status": "active", "enabled": True, "bound": False, "row_version": 1})
         self.assertEqual(self.view(OPERATOR).json(), {"institution_id": None, "row_version": 1})
         for email in ("viewer@example.com", "sales@example.com", PLATFORM):
             self.assertEqual(self.view(email).status_code, 403, email)
@@ -125,6 +127,70 @@ class AppManagementTests(test_assistants.AssistantTests):
             events = list(db.scalars(select(AuditEvent).where(AuditEvent.action == "app_mount.enabled")))
         self.assertCountEqual([event.tenant_id for event in events], [None, UUID(self.ids["tenant"])])
 
+    def test_configured_binding_on_enable_and_reenable(self):
+        with self.session_factory.begin() as db:
+            db.execute(delete(RegisteredApp))
+        raw = SecretStr(json.dumps({
+            self.ids["tenant"]: {"institution_id": "institution-A", "service_bearer": TOKEN},
+            self.ids["other"]: {"institution_id": "institution-A", "service_bearer": TOKEN},
+        }))
+        scope = {"org_id": "institution-A", "team_id": None, "agent_id": None}
+        with mock.patch.object(settings, "toa_tenant_bindings", raw), mock.patch.object(
+            toa, "query_metrics", return_value={"scope": scope, "months": []},
+        ) as query:
+            self.assertTrue(self.mount().json()["bound"])
+            self.assertEqual(self.view().json(), {"institution_id": "institution-A", "row_version": 1})
+            self.assertEqual(self.view(ADMIN, self.ids["other"]).status_code, 404)
+            denied = self.mount(tenant=self.ids["other"])
+            self.assertEqual(denied.json()["code"], "toa.binding_conflict")
+            self.assertEqual(self.view("other@example.com", self.ids["other"]).status_code, 404)
+            for metric in ("usage", "renewal-difference", "upsell-conversion"):
+                response = self.client.get(
+                    f"{TENANT_PATH}/metrics/{metric}?month=2026-12", headers=self.login(ADMIN),
+                )
+                query.assert_called_with("institution-A", TOKEN, metric, {"month": "2026-12"})
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn(TOKEN, response.text)
+            self.assertFalse(self.mount(False, 1).json()["bound"])
+            self.assertTrue(self.mount(version=2).json()["bound"])
+        with self.session_factory() as db:
+            mount = db.scalar(select(AppMount))
+            self.assertEqual(model_secrets.decrypt_secret(db, mount.bearer_encrypted), TOKEN)
+            events = list(db.scalars(select(AuditEvent).where(AuditEvent.action == "toa.binding.updated")))
+            self.assertCountEqual([event.tenant_id for event in events], [None, None, mount.tenant_id, mount.tenant_id])
+            for event in events:
+                self.assertNotIn(TOKEN, str(event.details))
+                self.assertNotIn("institution-A", str(event.details))
+
+    def test_retry_binding_for_previously_enabled_mount(self):
+        self.assertEqual(self.mount().status_code, 200)
+        self.assertEqual(self.mount(version=1, retry=True).json()["code"], "toa.binding_unconfigured")
+        raw = SecretStr(json.dumps({
+            self.ids["tenant"]: {"institution_id": "institution-A", "service_bearer": TOKEN},
+        }))
+        with mock.patch.object(settings, "toa_tenant_bindings", raw), mock.patch.object(toa, "query_metrics") as query:
+            query.return_value = {"scope": {"org_id": "institution-A", "team_id": "team-A"}, "months": []}
+            self.assertEqual(self.mount(version=1, retry=True).json()["code"], "toa.binding_scope_invalid")
+            self.assertEqual(self.view().json(), {"institution_id": None, "row_version": 1})
+            query.return_value["scope"]["team_id"] = None
+            self.assertEqual(self.mount(version=1, retry=True, email=ADMIN).status_code, 403)
+            self.assertEqual(self.mount(version=0, retry=True).status_code, 409)
+            self.assertTrue(self.mount(version=1, retry=True).json()["bound"])
+            query.reset_mock()
+            self.assertTrue(self.mount(version=2, retry=True).json()["bound"])
+            query.assert_not_called()
+
+    def test_invalid_deployment_binding_rolls_back_registration_and_hides_secret(self):
+        with self.session_factory.begin() as db:
+            db.execute(delete(RegisteredApp))
+        with mock.patch.object(settings, "toa_tenant_bindings", SecretStr(TOKEN)):
+            response = self.mount()
+        self.assertEqual(response.json()["code"], "toa.binding_config_invalid")
+        self.assertNotIn(TOKEN, response.text)
+        with self.session_factory() as db:
+            self.assertIsNone(db.scalar(select(RegisteredApp)))
+            self.assertIsNone(db.scalar(select(AppMount)))
+
     def test_bind_writes_tenant_encrypted_token_and_only_tenant_audit(self):
         self.assertEqual(self.mount().status_code, 200)
         response = self.bind()
@@ -133,7 +199,7 @@ class AppManagementTests(test_assistants.AssistantTests):
         self.assertNotIn(TOKEN, self.view(OPERATOR).text)
         path = f"/api/v1/platform/tenants/{self.ids['tenant']}/app-management/toa"
         platform = self.client.get(path, headers=self.login(PLATFORM))
-        self.assertEqual(platform.json(), {"app_status": "active", "enabled": True, "row_version": 2})
+        self.assertEqual(platform.json(), {"app_status": "active", "enabled": True, "bound": True, "row_version": 2})
         self.assertNotIn("institution-A", self.mount(version=1).text)
         with self.session_factory() as db:
             mount = db.scalar(select(AppMount))

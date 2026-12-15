@@ -1,0 +1,122 @@
+.marketplace-page,
+.marketplace-stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.marketplace-stack {
+  justify-items: start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.marketplace-page h2,
+.marketplace-page h3,
+.marketplace-page p,
+.marketplace-page dl {
+  margin: 0;
+}
+
+.marketplace-page h2,
+.marketplace-actions,
+.marketplace-nav,
+.marketplace-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.marketplace-page h3 {
+  font-size: var(--fs-sm);
+}
+
+.marketplace-actions,
+.marketplace-nav {
+  flex-wrap: wrap;
+}
+
+.marketplace-nav a {
+  padding: 8px 0;
+  color: var(--ink);
+  border-bottom: 2px solid transparent;
+}
+
+.marketplace-nav a[aria-current] {
+  border-bottom-color: var(--forest);
+  font-weight: var(--fw-semibold);
+}
+
+.marketplace-card {
+  max-width: 560px;
+}
+
+.marketplace-facts {
+  display: flex;
+  gap: 12px 32px;
+  flex-wrap: wrap;
+}
+
+.marketplace-facts dt {
+  font-weight: var(--fw-semibold);
+}
+
+.marketplace-facts dd {
+  margin: 4px 0 0;
+}
+
+.marketplace-checks {
+  margin: 0;
+  padding-inline-start: 22px;
+}
+
+.marketplace-check {
+  align-items: start;
+}
+
+.marketplace-check input {
+  flex: none;
+}
+
+.marketplace-tenant-fields,
+.marketplace-tenant-fields label,
+.marketplace-audit {
+  width: 100%;
+  min-width: 0;
+}
+
+.marketplace-tenant-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.marketplace-tenant-fields label {
+  display: grid;
+  gap: 6px;
+}
+
+.marketplace-tenant-fields :is(select, input) {
+  width: 100%;
+}
+
+.marketplace-audit {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marketplace-audit li {
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+@media (max-width: 768px) {
+  .marketplace-tenant-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

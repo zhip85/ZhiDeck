@@ -41,6 +41,7 @@ class RegisteredApp(Base, TimestampMixin, VersionedMixin):
     app_key: Mapped[str] = mapped_column(String(40), nullable=False)  # stable slug, e.g. partner-renewal
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     description: Mapped[str] = mapped_column(String(500), nullable=False, default='')
+    release_version: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(12), nullable=False, default='active')  # active | offline
     created_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey('users.id', ondelete='SET NULL'))
     offlined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

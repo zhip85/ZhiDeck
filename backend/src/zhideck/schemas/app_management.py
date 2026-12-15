@@ -1,4 +1,6 @@
+from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -62,3 +64,35 @@ class ToABindingWrite(ToABindingCredentials):
 class ToABindingStatus(BaseModel):
     institution_id: str | None
     row_version: int
+
+
+class MarketplaceApp(BaseModel):
+    name: str
+    description: str
+    release_version: str | None
+    status: Literal["unregistered", "active", "offline"]
+
+
+class MarketplaceMountStatus(MountStatus):
+    installed: bool
+    can_enable: bool
+    release_version: str | None
+
+
+class MarketplaceMountWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["install", "enable", "disable", "uninstall", "retry_binding"]
+    row_version: int = Field(ge=0, strict=True)
+    authorize: StrictBool = False
+
+
+class MarketplaceAuditEvent(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    action: str
+    created_at: datetime
+    description: str
+    actor: str | None
+    release_version: str | None

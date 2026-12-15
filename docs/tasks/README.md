@@ -423,6 +423,9 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-204/BC-02-B](./T-204-bc-app-registration.md#子交付物登记) | 命名空间、计量、审计与数据边界 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/BC-02-C](./T-204-bc-app-registration.md#bc-02-c-第-3-轮一键开通) | 控制台挂载与 ToA 一键开通 | T-204/BC-02-A | — | 已完成 | Codex（GPT-6），验收 Copilot CLI | MVP；首次启用自动注册并挂载到当前租户；派单 272 验收通过（高危 0），见第 4 轮 |
 | [T-204/BC-02-C 绑定修复](./T-204-bc-app-registration.md#toa-启用与绑定修复) | 启用、机构绑定与指标查询闭环 | T-204/BC-02-C | — | 已完成 | Codex（GPT-6） | 派单 300 Copilot 验收通过，高危 0，常驻 xiaozhi 绑定回读和真实 ToA 三项查询通过 |
+| [T-204/322](./T-204-app-marketplace.md) | 应用市场目录与详情 | T-204/BC-02-A、BC-02-C | — | 待部署 | Codex（GPT-6） | 首发 ToA |
+| [T-204/323](./T-204-marketplace-install-wizard.md) | ToA 安装向导 | T-204/322 | ToA 机构授权 | 待部署 | Codex（GPT-6） | 沿用已验收的 ToA 挂载和指标接口 |
+| [T-204/324](./T-204-marketplace-installed-apps.md) | ToA 已装管理 | T-204/BC-02-C | — | 待部署 | Codex（GPT-6） | 兼容已有挂载 |
 | [T-204/REL-02](./T-204-bc-app-registration.md#子交付物登记) | 控制台注册侧上线 | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 | | MVP |
 | [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | ZhiDeck × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（AC-BC06-4）、T-205（用例 4）、T-207（试点切片） | TA-BE-04-A/S、TA-BE-11、TA-BE-06-A、REL-05（先签收） | 待开发 | | MVP |
 | [T-204/REL-03](./T-204-bc-app-registration.md#子交付物登记) | 两仓上线顺序 | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 | | MVP |

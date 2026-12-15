@@ -1,21 +1,27 @@
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 APP_KEY_PATTERN = r'^[a-z][a-z0-9-]{2,39}$'
 CHANNEL_ID_PATTERN = r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$'
+
+
+ReleaseVersion = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 
 
 class AppCreateRequest(BaseModel):
     app_key: str = Field(pattern=APP_KEY_PATTERN)
     name: str
     description: str | None = Field(default=None, max_length=500)
+    release_version: ReleaseVersion | None = None
 
 
 class AppUpdateRequest(BaseModel):
     name: str
     description: str | None = Field(default=None, max_length=500)
+    release_version: ReleaseVersion | None = None
     row_version: int
 
 
@@ -30,6 +36,7 @@ class AppResponse(BaseModel):
     app_key: str
     name: str
     description: str
+    release_version: str | None
     status: str
     row_version: int
     created_by: UUID | None

@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 import test_assistants
 from zhideck import model_secrets
 from zhideck.config import settings
+from zhideck.errors import ApiError
 from zhideck.integrations import toa
 from zhideck.models import AuditEvent, Membership, Tenant, TenantRole, User
 from zhideck.models.app_management import AppMount
@@ -151,13 +152,13 @@ class AppManagementTests(test_assistants.AssistantTests):
                 query.assert_called_with("institution-A", TOKEN, metric, {"month": "2026-12"})
                 self.assertEqual(response.status_code, 200)
                 self.assertNotIn(TOKEN, response.text)
-            self.assertFalse(self.mount(False, 1).json()["bound"])
+            self.assertTrue(self.mount(False, 1).json()["bound"])
             self.assertTrue(self.mount(version=2).json()["bound"])
         with self.session_factory() as db:
             mount = db.scalar(select(AppMount))
             self.assertEqual(model_secrets.decrypt_secret(db, mount.bearer_encrypted), TOKEN)
             events = list(db.scalars(select(AuditEvent).where(AuditEvent.action == "toa.binding.updated")))
-            self.assertCountEqual([event.tenant_id for event in events], [None, None, mount.tenant_id, mount.tenant_id])
+            self.assertCountEqual([event.tenant_id for event in events], [None, mount.tenant_id])
             for event in events:
                 self.assertNotIn(TOKEN, str(event.details))
                 self.assertNotIn("institution-A", str(event.details))
@@ -254,17 +255,17 @@ class AppManagementTests(test_assistants.AssistantTests):
         self.assertNotIn(self.ids["tenant"], result.text)
         self.assertEqual(self.view("other@example.com", self.ids["other"]).json()["institution_id"], None)
 
-    def test_disable_clears_token_and_reenable_requires_rebinding(self):
+    def test_disable_preserves_token_and_reenable_restores_access(self):
         self.mount()
         self.bind()
         self.assertEqual(self.mount(enabled=False, version=2).status_code, 200)
         self.assertEqual(self.view().status_code, 404)
         self.assertEqual(self.bind(version=3).status_code, 404)
         self.assertEqual(self.mount(version=3).status_code, 200)
-        self.assertIsNone(self.view().json()["institution_id"])
+        self.assertEqual(self.view().json()["institution_id"], "institution-A")
         self.assertEqual(self.bind(version=2).status_code, 409)
         with self.session_factory() as db:
-            self.assertIsNone(db.scalar(select(AppMount)).bearer_encrypted)
+            self.assertEqual(model_secrets.decrypt_secret(db, db.scalar(select(AppMount)).bearer_encrypted), TOKEN)
 
     def test_application_offline_unmounts_and_clears_binding(self):
         self.mount()
@@ -280,6 +281,92 @@ class AppManagementTests(test_assistants.AssistantTests):
                 self.assertFalse(mount.enabled)
                 self.assertIsNone(mount.bearer_encrypted)
             self.assertEqual(len(list(db.scalars(select(AuditEvent).where(AuditEvent.action == "app_mount.disabled")))), 2)
+
+    def marketplace(self, action=None, version=0, *, tenant=None, email=PLATFORM, authorize=False, audit=False):
+        path = f"/api/v1/platform/tenants/{tenant or self.ids['tenant']}/app-management/toa/marketplace"
+        headers = self.login(email)
+        if action is None:
+            return self.client.get(path + ("/audit" if audit else ""), headers=headers)
+        return self.client.post(
+            path, headers=headers, json={"action": action, "row_version": version, "authorize": authorize},
+        )
+
+    def test_marketplace_install_checks_metrics_before_mounting(self):
+        app_path = f"/api/v1/platform/apps/{self.app_id}"
+        update = self.client.put(
+            app_path, headers=self.login(PLATFORM), json={"name": "ToA", "row_version": 1, "release_version": "1.2.3"},
+        )
+        self.assertEqual(update.status_code, 200, update.text)
+        self.assertEqual(
+            self.client.get("/api/v1/platform/marketplace/toa", headers=self.login(PLATFORM)).json()["release_version"],
+            "1.2.3",
+        )
+        self.assertEqual(self.marketplace("install").status_code, 422)
+        self.assertEqual(self.marketplace("install", authorize=True).json()["code"], "toa.binding_unconfigured")
+        raw = SecretStr(json.dumps({
+            self.ids["tenant"]: {"institution_id": "institution-A", "service_bearer": TOKEN},
+        }))
+
+        def metrics_check(institution, bearer, metric, _filters):
+            self.assertEqual((institution, bearer), ("institution-A", TOKEN))
+            if metric == "upsell-conversion":
+                raise ApiError(502, "toa.upstream_error", "Upstream unavailable")
+            return {"scope": {"org_id": institution}, "months": []}
+
+        with mock.patch.object(settings, "toa_tenant_bindings", raw), mock.patch.object(
+            toa, "query_metrics", side_effect=metrics_check,
+        ) as check:
+            self.assertEqual(self.marketplace("install", authorize=True).status_code, 502)
+            self.assertEqual(self.view().status_code, 404)
+            self.assertFalse(self.marketplace().json()["installed"])
+            self.assertEqual(self.marketplace(audit=True).json()["total"], 0)
+            check.side_effect = None
+            check.return_value = {"scope": {"org_id": "institution-A"}, "months": []}
+            result = self.marketplace("install", authorize=True)
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(
+                result.json(), {"app_status": "active", "installed": True, "enabled": True, "bound": True,
+                                "row_version": 1, "can_enable": True, "release_version": "1.2.3"},
+            )
+            self.assertEqual(check.call_count, 6)
+        self.assertEqual(self.view().status_code, 200)
+        self.assertEqual(self.marketplace("install", 1, authorize=True).status_code, 409)
+        events = self.marketplace(audit=True).json()["items"]
+        self.assertIn("app_mount.installed", [event["action"] for event in events])
+        self.assertNotIn(TOKEN, str(events))
+
+    def test_marketplace_manages_existing_mount_and_retains_uninstall_audit(self):
+        self.mount()
+        self.bind()
+        self.mount(tenant=self.ids["other"])
+        self.assertTrue(self.marketplace().json()["installed"])
+        for action in ("enable", "disable", "uninstall", "retry_binding", "install"):
+            self.assertEqual(self.marketplace(action, 2, email=ADMIN, authorize=True).status_code, 403)
+            self.assertEqual(self.marketplace(action, 2, tenant=str(uuid4()), authorize=True).status_code, 404)
+            self.assertEqual(self.marketplace(action, -1, authorize=True).status_code, 422)
+        self.assertEqual(self.marketplace("uninstall", 2, tenant=self.ids["other"]).status_code, 409)
+        self.assertEqual(self.marketplace("disable", 2).status_code, 200)
+        self.assertEqual(self.view().status_code, 404)
+        self.assertTrue(self.marketplace().json()["bound"])
+        self.assertTrue(self.marketplace("enable", 3).json()["bound"])
+        self.assertEqual(self.view().json()["institution_id"], "institution-A")
+        self.assertEqual(self.marketplace("uninstall", 3).status_code, 409)
+        result = self.marketplace("uninstall", 4)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertFalse(result.json()["installed"])
+        self.assertFalse(result.json()["bound"])
+        self.assertEqual(self.view().status_code, 404)
+        self.assertEqual(self.marketplace("enable", 5).status_code, 404)
+        self.assertTrue(self.marketplace(tenant=self.ids["other"]).json()["enabled"])
+        self.assertEqual(self.marketplace(audit=True, email=ADMIN).status_code, 403)
+        self.assertNotIn("app_mount.uninstalled", self.marketplace(audit=True, tenant=self.ids["other"]).text)
+        self.assertIn("app_mount.uninstalled", self.marketplace(audit=True).text)
+        with self.session_factory() as db:
+            events = list(db.scalars(select(AuditEvent).where(AuditEvent.action == "app_mount.uninstalled")))
+            self.assertCountEqual([event.tenant_id for event in events], [UUID(self.ids["tenant"]), None])
+            mount = db.scalar(select(AppMount).where(AppMount.tenant_id == UUID(self.ids["tenant"])))
+            self.assertIsNone(mount.bearer_encrypted)
+            self.assertIsNotNone(mount.uninstalled_at)
 
     def test_metrics_resolves_tenant_binding_and_forwards_only_contract_filters(self):
         self.mount()

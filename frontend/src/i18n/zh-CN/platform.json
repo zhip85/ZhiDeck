@@ -82,6 +82,25 @@
       "uninstall": "ToA 已卸载，可在下方查看操作审计。",
       "retry_binding": "ToA 机构绑定已更新。"
     },
+    "errors": {
+      "request": "请求未成功。请刷新企业状态后重试。",
+      "auth_forbidden": "当前账号无权管理应用市场。",
+      "not_found": "该企业不可用，请重新选择企业。",
+      "conflict_stale": "安装状态已被其他操作更新，请刷新后重试。",
+      "toa_authorization_required": "请确认机构访问授权后再安装。",
+      "toa_binding_unconfigured": "请联系部署管理员为该企业配置 ToA 机构授权。",
+      "toa_binding_config_invalid": "请联系部署管理员检查 ToA 机构授权配置。",
+      "toa_service_unconfigured": "请联系部署管理员检查 ToA 服务配置。",
+      "toa_binding_scope_invalid": "ToA 机构授权需要覆盖整个机构。",
+      "toa_binding_conflict": "无法保存机构绑定，请联系部署管理员。",
+      "toa_upstream_error": "无法读取 ToA 指标。请检查机构授权与服务状态后重试。",
+      "toa_scope_not_found": "ToA 未找到已配置的机构，请联系部署管理员。",
+      "toa_mount_paused": "请先启用 ToA 再重试机构绑定。",
+      "toa_already_installed": "该企业已安装 ToA，请前往已装应用管理。",
+      "toa_app_inactive": "ToA 的注册条目不可用，请刷新目录。",
+      "toa_not_mounted": "当前企业未安装 ToA，请刷新状态。",
+      "toa_tenant_not_writable": "当前企业状态无法安装或启用应用。"
+    },
     "events": {
       "app_mount_installed": "安装 ToA",
       "app_mount_enabled": "启用 ToA",

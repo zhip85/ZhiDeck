@@ -82,6 +82,25 @@
       "uninstall": "ToA is uninstalled. Activity history is available below.",
       "retry_binding": "ToA institution connection updated."
     },
+    "errors": {
+      "request": "The request failed. Refresh the workspace status and try again.",
+      "auth_forbidden": "Your account cannot manage marketplace applications.",
+      "not_found": "This workspace is unavailable. Choose another workspace.",
+      "conflict_stale": "Another operation changed this installation. Refresh the status before retrying.",
+      "toa_authorization_required": "Confirm the institution access before installing.",
+      "toa_binding_unconfigured": "Ask the deployment administrator to configure ToA authorization for this workspace.",
+      "toa_binding_config_invalid": "Ask the deployment administrator to check the configured institution authorization.",
+      "toa_service_unconfigured": "Ask the deployment administrator to verify the ToA service configuration.",
+      "toa_binding_scope_invalid": "The ToA authorization must cover the entire institution.",
+      "toa_binding_conflict": "The institution connection could not be saved. Contact the deployment administrator.",
+      "toa_upstream_error": "ToA metrics are unavailable. Verify the institution authorization and service health, then retry.",
+      "toa_scope_not_found": "ToA could not find the configured institution. Contact the deployment administrator.",
+      "toa_mount_paused": "Enable ToA before retrying the institution connection.",
+      "toa_already_installed": "ToA is already installed. Use Installed apps to manage it.",
+      "toa_app_inactive": "The ToA registry entry is unavailable. Refresh the catalog.",
+      "toa_not_mounted": "ToA is no longer installed for this workspace. Refresh the status.",
+      "toa_tenant_not_writable": "This workspace cannot install or enable applications in its current state."
+    },
     "events": {
       "app_mount_installed": "Installed ToA",
       "app_mount_enabled": "Enabled ToA",

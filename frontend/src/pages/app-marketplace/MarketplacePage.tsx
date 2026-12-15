@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Package } from 'lucide-react'
 import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { apiRequest } from '../../api'
+import { ApiRequestError, apiRequest } from '../../api'
+import type { TFunction } from 'i18next'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { formatDateTime } from '../../i18n/format'
 import './marketplace.css'
@@ -32,15 +33,24 @@ type Audit = {
   actor: string | null; release_version: string | null
 }
 
+function errorMessage(error: unknown, t: TFunction<'platform'>) {
+  if (error instanceof ApiRequestError) {
+    return t(`marketplace.errors.${error.code.replaceAll('.', '_')}`, {
+      defaultValue: t('marketplace.errors.request'),
+    })
+  }
+  return t('marketplace.errors.request')
+}
+
 function useMarketplaceRead<T>(url: string) {
-  const [result, setResult] = useState<{ url: string; data?: T; error?: string }>()
+  const [result, setResult] = useState<{ url: string; data?: T; error?: Error }>()
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!url) return
     const controller = new AbortController()
     apiRequest<T>(url, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setResult({ url, data }) })
-      .catch((error: Error) => { if (!controller.signal.aborted) setResult({ url, error: error.message }) })
+      .catch((error: Error) => { if (!controller.signal.aborted) setResult({ url, error }) })
     return () => controller.abort()
   }, [url, attempt])
   return {
@@ -50,11 +60,11 @@ function useMarketplaceRead<T>(url: string) {
   }
 }
 
-function LoadState({ error, reload }: { error?: string; reload: () => void }) {
+function LoadState({ error, reload }: { error?: Error; reload: () => void }) {
   const { t } = useTranslation('platform')
   return error
     ? <div className="marketplace-stack">
-      <p className="form-error" role="alert">{error}</p>
+      <p className="form-error" role="alert">{errorMessage(error, t)}</p>
       <button className="secondary-button" type="button" onClick={reload}>{t('marketplace.retry')}</button>
     </div>
     : <p role="status">{t('marketplace.loading')}</p>
@@ -85,7 +95,7 @@ function AuditHistory({ endpoint, timezone }: { endpoint: string; timezone: stri
 function TenantMount({ tenant, installing, onBusy }: {
   tenant: Tenant; installing: boolean; onBusy: (busy: boolean) => void
 }) {
-  const { t } = useTranslation(['platform', 'common'])
+  const { t } = useTranslation('platform')
   const endpoint = `${tenantsUrl}/${tenant.id}/app-management/toa/marketplace`
   const request = useMarketplaceRead<Mount>(endpoint)
   const [saved, setSaved] = useState<Mount>()
@@ -118,8 +128,9 @@ function TenantMount({ tenant, installing, onBusy }: {
       setSuccess(t(`marketplace.success.${operation}`))
       setConfirmation(undefined)
     } catch (failure) {
-      if (operation === 'disable' || operation === 'uninstall') throw failure
-      setError(failure instanceof Error ? failure.message : t('common:requestFailed'))
+      const message = errorMessage(failure, t)
+      if (operation === 'disable' || operation === 'uninstall') throw new Error(message)
+      setError(message)
     } finally {
       setAction(undefined)
       onBusy(false)

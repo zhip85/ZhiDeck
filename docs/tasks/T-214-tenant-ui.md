@@ -70,3 +70,16 @@
   - [T214-04] 目录聚合加载改为 `Promise.allSettled`：仅目录请求失败才进入目录失败态；统计、待复核、行业与套餐请求失败降级为页面错误提示且不影响目录展示。
 - 验证：前端 `npm test` 29/29 通过，`npm run test:portal-main` 与 `npm run i18n:check`（31 个命名空间）通过；Web 容器内 `npx tsc -b`、`npm run lint`（0 错误，保留原有 10 条警告）与 `npm run build` 通过；Ruff 0.14.0 通过；`git diff --check` 干净。
 - PostgreSQL 复跑：`./scripts/test-postgres.sh` 使用一次性测试库，迁移升级、模型一致性、降级及再升级通过，全量 2,413/2,413 通过，0 失败（812.972 秒）。本轮无第三方引擎调用，无浏览器写入真实服务。
+
+### 第 5 轮
+
+- 阶段：复验（派单 268 返修续，job 277）
+- 执行者：GitHub Copilot CLI 1.0.125（只读复核），复验驱动 Claude Code
+- 日期：2026-12-15
+- 结论：**复验通过，转已完成。** 返修提交 `61bdbdf`（diff `e248aaf..61bdbdf`，共 8 个文件）。第 3 轮 4 条中危逐条核对均已修复，高危 0 项，新 Findings：空。
+- 复验明细：
+  - [T214-01] 已修复：中英 `platform.json` 与后端 `tenant_profiles.py`、`tenant_identifiers.py` 文案统一为「工作区标识」，全仓无 UI 文案残留「子域名」（`TenantCreateWizard.tsx:88` 为识别旧错误文本的正则，非展示文案）。
+  - [T214-02] 已修复：待复核区标题、约束、表头、等待文案、按钮与结果提示的 14 个新增键中英齐全，截止时间用 `currentLocale()` 本地化格式。
+  - [T214-03] 已修复：`refresh()` 改 `Promise.allSettled`，成功响应逐项落地并返回首个失败消息，复核与生命周期写成功不被刷新失败丢弃。
+  - [T214-04] 已修复：目录聚合逐请求降级，仅目录失败进入失败态，统计/待复核/行业/套餐失败降级为页面提示。
+- 记录：Copilot CLI 复跑 `npx tsc -b` 无报错；返修未触及接口与迁移，未引入新问题。未重跑 lint/build 与后端测试（第 4 轮返修已通过前端 29 项、i18n:check 31 个命名空间、容器 tsc/lint/build、Ruff 0.14.0 与 PostgreSQL 全量 2,413 项）。

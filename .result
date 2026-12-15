@@ -66,3 +66,14 @@
 - PostgreSQL 迁移升级、检查、降级、再升级及全量 **2,413/2,413** 通过。前端 **29/29**、组件渲染、门户路由、类型检查、Lint、i18n、构建及 Ruff 0.14.0 通过。
 - Chrome 对接真实本地 API，验证两类租户、历史链接、环境切换及错误重试、窄屏和键盘焦点。真实本地 LiteLLM 端到端通过。样式检查复现 5 处基线固定字号，原有 Lint 和 Vite 警告仍在。
 - 待验收。分支 `task/T-006a-environment-entry`，基线为本地 `main@a0866b1`。文件和验证详情见 [任务完成记录](docs/tasks/T-006a-environment-entry.md#完成记录)。
+
+## 派单 268 / 277 / 271 / 272 合并记录（2026-12-15）
+
+| 派单 | 任务分支 | 分支验收提交 | main 合并提交 |
+| --- | --- | --- | --- |
+| 268 / 277 | `task/T-214-tenant-ui` | `c025aaa15b64b14a2df1ef46cfbdaa940694d650` | `8e38bd263f34df65c9d1ec7ed0709940ac4af349` |
+| 271 | `task/T-006a-environment-entry` | `96b376c33c5f3353d22ebdbd57acf6a4a19ef131` | `493fd7bdbc1b3840edb7a7bf7dd203d4d5641070` |
+| 272 | `task/T-204-toa-one-click` | `8ad57cab144a4cee548fbef5e90621e25ecc8e18` | `b412cf7ea0a0d08b290c4dad42999a8cdee84842` |
+
+- 268 的四项问题由 `61bdbdf` 修复，277 复验通过。271、272 均验收通过。三条任务分支的验收与开发回归记录随合并保留。
+- 271 合并时的 `.result` 冲突已合并双方的追加记录。合并范围无新增数据库迁移。

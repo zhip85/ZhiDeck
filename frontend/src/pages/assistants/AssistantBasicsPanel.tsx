@@ -69,6 +69,7 @@ export function AssistantBasicsPanel({
   const { t, i18n } = useTranslation('assistants')
   const { t: td } = useTranslation('detail')
   const { t: tm } = useTranslation('modelCatalog')
+  const { t: tc } = useTranslation('common')
   const [form, setForm] = useState<Form>(() => fromAssistant(assistant))
   const [models, setModels] = useState<AssistantModelOptions | null>(null)
   const [saving, setSaving] = useState(false)
@@ -270,6 +271,7 @@ export function AssistantBasicsPanel({
             )}
           </div>
           <textarea id="assistant-prompt" maxLength={MAX_PROMPT} onChange={(event) => update('prompt', event.target.value)} rows={12} value={form.prompt} />
+          {canEdit && <small className="wizard-muted">{tc('environment.suggestionUsage')}</small>}
           <div className="assistants-prompt-meta">
             <small>{t('wizard.basics.chars', { count: form.prompt.length, max: MAX_PROMPT })}</small>
             {form.promptAiOptimized && <span className="assistants-ai-optimized">{t('wizard.basics.suggestion.optimized')}</span>}
@@ -337,7 +339,7 @@ export function AssistantBasicsPanel({
                 </button>
               )}
             </div>
-            <p className="wizard-muted">{t('wizard.questions.hint')}</p>
+            <p className="wizard-muted">{t('wizard.questions.hint')} {canEdit && tc('environment.suggestionUsage')}</p>
             <ul className="suggested-list">
               {form.suggestedItems.map((question) => (
                 <li key={question}>

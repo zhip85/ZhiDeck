@@ -53,9 +53,12 @@ function displayPoints(value: string | null | undefined, locale: string) {
   return Number.isFinite(amount) ? amount.toLocaleString(locale, { maximumFractionDigits: 1 }) : '—'
 }
 
-export function AssistantPerformanceReport({ environment, tenant }: { environment: TenantEnvironmentName; tenant: TenantMembership }) {
+export function AssistantPerformanceReport({ tenant }: { tenant: TenantMembership }) {
   const { t, i18n } = useTranslation('dashboard')
   const [searchParams, setSearchParams] = useSearchParams()
+  const [environment, setEnvironment] = useState<TenantEnvironmentName>(
+    () => tenant.environments.find((value) => value === searchParams.get('environment')) ?? 'production',
+  )
   const tenantId = tenant.id
   const timezone = tenant.timezone
   const [filters, setFilters] = useState<FilterOptions | null>(null)
@@ -140,7 +143,15 @@ export function AssistantPerformanceReport({ environment, tenant }: { environmen
       <DashboardFiltersBar
         assistantId={assistantId}
         endDate={endDate}
+        environment={environment}
+        environments={tenant.environments}
         filters={filters}
+        onEnvironment={(value) => {
+          setReport(null)
+          setReportError('')
+          setLoading(true)
+          setEnvironment(value)
+        }}
         onEndDate={(value) => { setLoading(true); setEndDate(value); setPreset('custom') }}
         onOrganization={(value) => { setLoading(true); setOrganizationId(value); setAssistantId('') }}
         onPreset={changePreset}
@@ -172,7 +183,7 @@ export function AssistantPerformanceReport({ environment, tenant }: { environmen
             <td>{day.average_first_token_ms === null ? '—' : `${Math.round(day.average_first_token_ms)} ms`}</td>
           </tr>)}</tbody>
         </table></div>}
-        {!report && !loading && <p className="dashboard-empty">{t('report.noData')}</p>}
+        {!report && !loading && !reportError && <p className="dashboard-empty">{t('report.noData')}</p>}
       </section>
 
       <section className="dashboard-panel dashboard-report-panel">

@@ -209,7 +209,7 @@ function AssistantTable({ assistants, locale, t }: {
   )
 }
 
-export function Dashboard({ environment, user, tenant }: { environment: TenantEnvironmentName; user: CurrentUser; tenant: TenantMembership | null }) {
+export function Dashboard({ user, tenant }: { user: CurrentUser; tenant: TenantMembership | null }) {
   const { t, i18n } = useTranslation('dashboard')
   const tenantId = tenant?.id ?? ''
   const navigate = useNavigate()
@@ -231,6 +231,7 @@ export function Dashboard({ environment, user, tenant }: { environment: TenantEn
   const [clock, setClock] = useState(() => new Date())
   const [toast, setToast] = useState('')
   const manualRefresh = useRef(false)
+  const [environment, setEnvironment] = useState<TenantEnvironmentName>('production')
   const [preset, setPreset] = useState<RangePreset>('30d')
   const [startDate, setStartDate] = useState(() => rangeForPreset('30d', timezone)[0])
   const [endDate, setEndDate] = useState(() => rangeForPreset('30d', timezone)[1])
@@ -354,7 +355,16 @@ export function Dashboard({ environment, user, tenant }: { environment: TenantEn
       <DashboardFiltersBar
         assistantId={assistantId}
         endDate={endDate}
+        environment={environment}
+        environments={tenant?.environments ?? []}
         filters={filters}
+        onEnvironment={(value) => {
+          setOverview(null)
+          setOverviewError('')
+          setLastUpdated(null)
+          setRefreshing(true)
+          setEnvironment(value)
+        }}
         onEndDate={(value) => { setRefreshing(true); setEndDate(value); setPreset('custom') }}
         onOrganization={(value) => { setRefreshing(true); setOrganizationId(value); setAssistantId('') }}
         onPreset={changePreset}

@@ -26,7 +26,7 @@ import {
 } from 'lucide-react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { apiRequest, hostTenantId, setCurrentEnvironment } from './api'
+import { apiRequest, hostTenantId } from './api'
 import { applyLocale, currentLocale, enumLabel, isLocale } from './i18n'
 import { LanguageSwitch } from './i18n/LanguageSwitch'
 import { resetLanguagePreferenceState } from './i18n/languagePreferenceState'
@@ -36,7 +36,6 @@ import { ProfileMenu } from './components/ProfileMenu'
 import { AssistantsPage } from './pages/assistants/AssistantsPage'
 import { ChannelsPage } from './pages/channels/ChannelsPage'
 import { ApprovalsPage } from './pages/approvals/ApprovalsPage'
-import { EnvironmentSwitcher } from './components/EnvironmentSwitcher'
 import { NotificationBell } from './components/NotificationBell'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { AssistantDetailPage } from './pages/assistants/AssistantDetailPage'
@@ -84,7 +83,7 @@ import { TenantModelSettingsPage } from './pages/settings/TenantModelSettingsPag
 import { UsagePage } from './pages/settings/UsagePage'
 import { BillingUsagePage } from './pages/settings/BillingUsagePage'
 import { roleLabel } from './roles'
-import type { CurrentUser, TenantEnvironmentName } from './types'
+import type { CurrentUser } from './types'
 import './App.css'
 import './design-system.css'
 
@@ -127,22 +126,6 @@ function App() {
   const isTenantAdmin = activeTenant?.role === 'tenant_admin'
   const navigate = useNavigate()
   const sidebarPreferenceVersion = useRef(0)
-  const [environmentChoice, setEnvironmentChoice] = useState<Record<string, TenantEnvironmentName>>(() => {
-    try { return JSON.parse(readPreference('environments') ?? '{}') } catch { return {} }
-  })
-  // Only an environment the plan offers is ever used; anything stale falls back to production.
-  const environment: TenantEnvironmentName =
-    activeTenant && environmentChoice[activeTenant.id] && activeTenant.environments.includes(environmentChoice[activeTenant.id])
-      ? environmentChoice[activeTenant.id]
-      : 'production'
-  // Set during render (not in an effect) so child pages' first requests already carry the right header.
-  setCurrentEnvironment(activeTenant ? environment : null)
-  function handleEnvironmentChange(next: TenantEnvironmentName) {
-    if (!activeTenant) return
-    const updated = { ...environmentChoice, [activeTenant.id]: next }
-    setEnvironmentChoice(updated)
-    writePreference('environments', JSON.stringify(updated))
-  }
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar, saving: sidebarSaving, error: sidebarError } =
     useSidebarCollapsed(user, (id, value) => {
       sidebarPreferenceVersion.current += 1
@@ -566,7 +549,6 @@ function App() {
             <span>{activeTenant?.name ?? 'ZhiDeck'}</span><span className="crumb-slash">/</span><strong>{currentPage}</strong>
           </div>
           <div className="topbar-actions">
-            {activeTenant && <EnvironmentSwitcher onChange={handleEnvironmentChange} tenantId={activeTenant.id} value={environment} />}
             <LanguageSwitch persist />
             <button className="search-button" type="button" aria-label={t('common:search')}>
               <Search size={16} /><span>{t('common:searchAnything')}</span><kbd><Command size={11} /> K</kbd>
@@ -584,9 +566,9 @@ function App() {
               {t('nav:readonlyBanner', { status: enumLabel('tenantStatus', activeTenant.tenant_status) })}
             </p>
           )}
-          <Routes key={`${activeTenant?.id ?? ''}:${environment}`}>
-            <Route path="/" element={hasPermission('dashboard:view') ? <Dashboard environment={environment} user={user} tenant={activeTenant} /> : hasPermission('billing:view') ? <Navigate to="/billing" replace /> : deniedPage} />
-            <Route path="/reports/assistant-performance" element={hasPermission('dashboard:view') && activeTenant ? <AssistantPerformanceReport environment={environment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+          <Routes key={activeTenant?.id ?? ''}>
+            <Route path="/" element={hasPermission('dashboard:view') ? <Dashboard user={user} tenant={activeTenant} /> : hasPermission('billing:view') ? <Navigate to="/billing" replace /> : deniedPage} />
+            <Route path="/reports/assistant-performance" element={hasPermission('dashboard:view') && activeTenant ? <AssistantPerformanceReport key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants" element={hasPermission('assistants:view') && activeTenant ? <AssistantsPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             {navigation.slice(1).filter((item) => !REAL_PAGES.has(item.to)).map(({ labelKey, to, icon: Icon, permission }) => (
               <Route key={to} path={to} element={hasPermission(permission) ? <SectionPlaceholder title={t(`nav:${labelKey}`)} icon={<Icon size={22} />} /> : deniedPage} />
@@ -619,7 +601,7 @@ function App() {
             <Route path="/knowledge/new" element={hasPermission('knowledge:edit') && activeTenant && activeTenant.access_mode === 'full' ? <KnowledgeCreatePage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/knowledge/:kbId" element={hasPermission('knowledge:view') && activeTenant ? <KnowledgeDetailPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/traces" element={hasPermission('traces:view') && activeTenant ? <TracesPage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
-            <Route path="/conversations" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationsPage environment={environment} key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
+            <Route path="/conversations" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationsPage environments={activeTenant.environments} key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
             <Route path="/conversations/:id" element={hasPermission('conversations:view') && activeTenant ? <LiveConversationDetailPage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
             <Route path="/annotations" element={hasPermission('annotations:view') && activeTenant ? <AnnotationsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('annotations:edit')} canDelete={hasPermission('annotations:delete')} /> : deniedPage} />
             <Route path="/evaluations" element={hasPermission('evaluations:view') && activeTenant ? <EvaluationsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('evaluations:edit')} /> : deniedPage} />
@@ -641,12 +623,12 @@ function App() {
             <Route path="/settings/privacy" element={hasPermission('settings:view') && activeTenant ? <DataPrivacyPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={hasPermission('settings:edit') && activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/workbench" element={activeTenant && (isTenantAdmin || hasPermission('devices:view')) ? <WorkbenchPage key={activeTenant.id} tenantId={activeTenant.id} canViewLicense={hasPermission('devices:view')} canManagePolicy={isTenantAdmin} editable={activeTenant.access_mode === 'full'} /> : deniedPage} />
             <Route path="/settings/domain" element={hasPermission('settings:view') && activeTenant ? <CustomDomainPage key={activeTenant.id} canEdit={activeTenant.role === 'tenant_admin' && activeTenant.access_mode === 'full'} tenantId={activeTenant.id} /> : deniedPage} />
-            <Route path="/assistants/:assistantId" element={hasPermission('assistants:view') && activeTenant ? <AssistantDetailPage environment={environment} key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
+            <Route path="/assistants/:assistantId" element={hasPermission('assistants:view') && activeTenant ? <AssistantDetailPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants/:assistantId/oc" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants/:assistantId/oc/:stage" element={hasPermission('orchestration:view') && activeTenant ? <OrchestrationPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants/:assistantId/versions" element={hasPermission('assistants:view') && activeTenant ? <VersionsPage key={activeTenant.id} tenant={activeTenant} /> : deniedPage} />
             <Route path="/assistants/:assistantId/conversations" element={hasPermission('conversations:view') && activeTenant ? <ConversationsPage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
-            <Route path="/settings" element={canViewSettings && activeTenant ? <TenantModelSettingsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={canEditSettings} defaultEnvironment={environment} /> : deniedPage} />
+            <Route path="/settings" element={canViewSettings && activeTenant ? <TenantModelSettingsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={canEditSettings} environments={activeTenant.environments} /> : deniedPage} />
             <Route path="/members" element={isTenantAdmin && activeTenant ? <MembersPage key={activeTenant.id} tenant={activeTenant} currentUserId={user.id} onMembershipChanged={refreshUser} /> : deniedPage} />
             <Route path="/platform/*" element={<Navigate to="/" replace />} />
             <Route path="*" element={<SectionPlaceholder title={t('nav:dashboard')} icon={<LayoutDashboard size={22} />} />} />

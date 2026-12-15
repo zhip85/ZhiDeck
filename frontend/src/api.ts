@@ -1,12 +1,5 @@
 import i18n from './i18n'
 
-let currentEnvironment: string | null = null
-
-/** The environment selected in the top bar; sent as ``X-Environment`` with every request (T-006). */
-export function setCurrentEnvironment(environment: string | null) {
-  currentEnvironment = environment
-}
-
 /** An API failure; ``code`` is the server's machine-readable error code (e.g. ``approval.pending_exists``). */
 export class ApiRequestError extends Error {
   code: string
@@ -40,7 +33,6 @@ export async function apiRequestWithStatus<T>(
   }
   if (tenantId) headers.set('X-Tenant-ID', tenantId)
   if (background) headers.set('X-Background-Request', '1')
-  if (currentEnvironment && !headers.has('X-Environment')) headers.set('X-Environment', currentEnvironment)
   if (options.method && !['GET', 'HEAD', 'OPTIONS'].includes(options.method.toUpperCase())) {
     const csrfToken = readCsrfToken()
     if (csrfToken) headers.set('X-CSRF-Token', csrfToken)

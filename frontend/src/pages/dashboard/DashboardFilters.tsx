@@ -1,9 +1,14 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { EnvironmentFilter } from '../../components/EnvironmentFilter'
+import type { TenantEnvironmentName } from '../../types'
 import type { DashboardAssistantOption, DashboardFilters as FilterOptions, RangePreset } from './types'
 
 export function DashboardFiltersBar({
   filters,
+  environment,
+  environments,
+  onEnvironment,
   preset,
   startDate,
   endDate,
@@ -16,6 +21,9 @@ export function DashboardFiltersBar({
   onAssistant,
 }: {
   filters: FilterOptions | null
+  environment: TenantEnvironmentName
+  environments: readonly TenantEnvironmentName[]
+  onEnvironment: (value: TenantEnvironmentName) => void
   preset: RangePreset
   startDate: string
   endDate: string
@@ -37,6 +45,7 @@ export function DashboardFiltersBar({
 
   return (
     <section className="dashboard-filters" aria-label={t('filters.label')}>
+      <EnvironmentFilter environments={environments} onChange={onEnvironment} value={environment} />
       <label>
         <span>{t('filters.organization')}</span>
         <select onChange={(event) => onOrganization(event.target.value)} value={organizationId}>

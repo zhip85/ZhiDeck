@@ -38,7 +38,6 @@ beforeEach(async () => {
   globalThis.fetch = async () => { throw new Error('Unexpected fetch') }
   api = await import(pathToFileURL(join(outDir, 'api.mjs')).href)
   preferences = await import(pathToFileURL(join(outDir, 'preferences.mjs')).href)
-  api.setCurrentEnvironment(null)
 })
 
 afterEach(() => {
@@ -71,10 +70,9 @@ test('ignores unrelated cookies', () => {
   assert.equal(api.readCsrfToken(), undefined)
 })
 
-test('attaches CSRF, tenant and environment context to a JSON write', async (context) => {
+test('attaches CSRF and tenant context to a JSON write without a global environment', async (context) => {
   const fetch = captureFetch(context)
   document.cookie = 'zhideck_csrf=test-token'
-  api.setCurrentEnvironment('staging')
   const path = '/api/v1/example'
   const body = JSON.stringify({ value: 'example' })
 
@@ -87,7 +85,6 @@ test('attaches CSRF, tenant and environment context to a JSON write', async (con
   assert.deepEqual(Object.fromEntries(options.headers), {
     'content-type': 'application/json',
     'x-csrf-token': 'test-token',
-    'x-environment': 'staging',
     'x-tenant-id': 'tenant-a',
   })
 })
@@ -101,9 +98,8 @@ for (const method of ['GET', 'HEAD', 'OPTIONS']) {
   })
 }
 
-test('keeps caller headers and marks background polling', async (context) => {
+test('keeps an explicit environment header and marks background polling', async (context) => {
   const fetch = captureFetch(context)
-  api.setCurrentEnvironment('staging')
   await api.apiRequest('/api/v1/example', { headers: { 'X-Environment': 'production', Accept: 'application/json' } }, undefined, true)
   assert.deepEqual(Object.fromEntries(fetch.mock.calls[0].arguments[1].headers), {
     accept: 'application/json',

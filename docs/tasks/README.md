@@ -202,7 +202,7 @@ Code Review / 验收 findings 格式：
 | [T-043](./T-043-widget-components.md) | Widget 模板、租户组件库与组件编辑器 | T-041 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-043-widget-components`；渲染器未打进网站 / H5 SDK，运行时解析与降级属 T-059 |
 | [T-044](./T-044-h5-channel.md) | H5 渠道 | T-041、T-042、T-043 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-044-h5-channel`；二维码、Playwright 移动视口未做（需要新增依赖，等确认）；真实手机浏览器未验证 |
 | [T-045](./T-045-whatsapp-channel.md) | WhatsApp 渠道 | T-041、T-043 | Meta WhatsApp Cloud API 测试账号 | 暂缓 | | 2026-11-12 运行时架构 v2 的渠道里没有 WhatsApp，暂不做 |
-| [T-046](./T-046-wechat-channel.md) | 微信公众号渠道 | T-041、T-043 | 公众号或测试号 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
+| [T-046](./T-046-wechat-channel.md) | 微信公众号渠道 | T-041、T-043 | 公众号或测试号 | 阻塞 | | 2026-12-15 新派单要求租户级配置及外部通知，待确认与原智能体渠道规格的关系 |
 | [T-059](./T-059-oc-components.md) | OC · 组件编排 | T-054、T-041、T-043 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-059-oc-components`；带组件的渠道回复不再流式（整段解析后一次发出）；未用真实模型验证“模型是否按提示词输出标签”；页面与 widget.js 未在真实浏览器验证 |
 | [T-080](./T-080-live-conversations.md) | 实时会话、会话详情、反馈与质量分 | T-026、T-054、T-084 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-080-live-conversations`；质量分按规格的暂定算法实现（算法待你校准）；人工介入 / 标注 / 加入评测集 / 导出等操作入口等 T-081 / T-082 / T-083 / T-086；质量分没有用真实模型打过分 |
 | [T-081](./T-081-handoff.md) | 转人工与坐席工作台 | T-080、T-041、T-087 | — | 待开发 | | |
@@ -241,7 +241,7 @@ Code Review / 验收 findings 格式：
 | [T-163](./T-163-dify-adapter-v2.md) | Dify 适配器 v2：会话绑定、流式、应用参数读取、去掉 native 来源 | T-075、T-160 | Dify 应用 API Key | 已完成（有条件） | Claude Sonnet 5.5 | 2026-11-13 合入 main（迁移 0053）；服务层已用真实 Dify Chatflow 验证（参数读取、流式、多轮会话复用），**未经平台完整链路，无 Workflow 应用**；发消息类调用的重试策略由 T-165 管理；页面未目视验收 |
 | [T-164](./T-164-skill-executor.md) | Skill 执行器：步骤编排与依赖解析 | T-160、T-074、T-071 | — | 已完成 | deepseek-v4.1-flash-free / Codex | 2026-12-02 第 13 轮：开发负责人确认浏览器交互手工验收通过；第 8 轮常驻服务、真实 Gemini 路径 A、门户和控制台 HTTP 确认及续跑通过；详情见任务记录 |
 | [T-165](./T-165-execution-policy.md) | 执行层统一策略：超时、重试、熔断、审计 | T-160、T-071、T-072、T-073、T-163 | — | 已完成（有条件） | Claude Sonnet 5.5 | 2026-11-13 合入 main（迁移 0054）：写操作无幂等声明不重试；租户级默认未做；熔断 Valkey 版用真实 Valkey 手工验证过，自动化只测进程内版 |
-| [T-166](./T-166-wecom-copilot-channel.md) | 企业微信 Copilot 渠道 | T-041、T-028 | 企业微信测试企业 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复；可与 T-095 一起规划 |
+| [T-166](./T-166-wecom-copilot-channel.md) | 企业微信 Copilot 渠道 | T-041、T-028 | 企业微信测试企业 | 阻塞 | | 2026-12-15 待确认恢复 Copilot 对话还是仅接入租户级通知，以及成员绑定规则 |
 | [T-167](./T-167-office-addin.md) | Office 插件（Word / Excel 任务窗格） | T-143、T-146 | Microsoft 365 测试租户 | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复；首版范围与登录方式待产品确认 |
 | [T-168](./T-168-trace-and-routing-eval.md) | L2 / L3 追踪与路由评测（扩展 T-084、T-083） | T-161、T-162、T-165、T-084、T-083 | — | 已完成 | GPT-6 | 2026-11-25 按用户决定完成代码范围并合入本地 main：含 P1/P2 修复及分类总预算默认 15 秒、失败重试一次。真实 JEV 复评、真实路径 A trace、时序失败复核仍未完成，统一转 [T-182](./T-182-routing-real-engine-acceptance.md)；不宣称真实链路已验收通过 |
 | [T-169](./T-169-retire-flow-canvas.md) | 下线自研画布（前端、接口、表、权限展示、文档） | T-163 | — | 已完成 | Claude Sonnet 5.5 | 分支 `task/T-169-retire-flow-canvas`；有画布数据时迁移拒绝并报数量（`BEEWORK_DROP_FLOW_CANVAS=1` 确认）；**含 T-163 第 1 项（去掉 native 来源）**，T-163 余下部分仍待做；2026-11-12 验收通过并合入 main：前端页面未目视验收 |

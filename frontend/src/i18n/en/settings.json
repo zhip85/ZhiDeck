@@ -1,4 +1,17 @@
 {
+  "devauto": {
+    "title": "DevAuto application",
+    "loading": "Loading DevAuto status…",
+    "reload": "Reload",
+    "unregistered": "DevAuto is registered automatically the first time you enable it.",
+    "offline": "The DevAuto application is offline.",
+    "enabled": "DevAuto is enabled for this workspace.",
+    "disabled": "DevAuto is disabled for this workspace.",
+    "enable": "Enable DevAuto application",
+    "disable": "Disable DevAuto application",
+    "saving": "Saving…",
+    "disableConfirm": "This will turn off DevAuto for this workspace."
+  },
   "toa": {
     "metrics": {
       "title": "Metrics overview",

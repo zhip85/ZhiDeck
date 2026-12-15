@@ -62,6 +62,59 @@ class AppManagementTests(test_assistants.AssistantTests):
     def view(self, email=ADMIN, tenant=None):
         return self.client.get(TENANT_PATH, headers=self.login(email, tenant))
 
+    def test_devauto_registers_and_toggles_only_the_selected_tenant(self):
+        path = f"/api/v1/platform/tenants/{self.ids['tenant']}/app-management/devauto"
+        other = f"/api/v1/platform/tenants/{self.ids['other']}/app-management/devauto"
+        headers = self.login(PLATFORM)
+        self.assertEqual(self.client.get(path, headers=headers).json()["app_status"], "unregistered")
+        with mock.patch.object(toa, "configured_binding") as toa_binding:
+            enabled = self.client.put(path, json={"enabled": True, "row_version": 0}, headers=headers)
+            toa_binding.assert_not_called()
+        self.assertEqual(enabled.json(), {"app_status": "active", "enabled": True, "bound": False, "row_version": 1})
+        self.assertEqual(self.client.get(path, headers=headers).json(), enabled.json())
+        self.assertEqual(self.client.get(other, headers=headers).json()["enabled"], False)
+        self.assertEqual(self.client.put(path, json={"enabled": True, "row_version": 0}, headers=headers).status_code, 409)
+        self.assertEqual(self.client.put(other, json={"enabled": True, "row_version": 0}, headers=headers).status_code, 200)
+        disabled = self.client.put(path, json={"enabled": False, "row_version": 1}, headers=headers)
+        self.assertEqual(disabled.json()["enabled"], False)
+        self.assertEqual(disabled.json()["row_version"], 2)
+        self.assertTrue(self.client.get(other, headers=headers).json()["enabled"])
+        self.assertEqual(self.view().status_code, 404)  # DevAuto does not enable ToA.
+        with self.session_factory() as db:
+            app, = db.scalars(select(RegisteredApp).where(RegisteredApp.app_key == "devauto"))
+            self.assertEqual(app.name, "DevAuto")
+            events = db.scalars(select(AuditEvent).where(AuditEvent.action.like("app%")))
+            actions = [(event.action, str(event.tenant_id) if event.tenant_id else None)
+                       for event in events if event.details.get("app_key") == "devauto"]
+            self.assertCountEqual(actions, [
+                ("app.created", None),
+                ("app_mount.enabled", None), ("app_mount.enabled", self.ids["tenant"]),
+                ("app_mount.enabled", None), ("app_mount.enabled", self.ids["other"]),
+                ("app_mount.disabled", None), ("app_mount.disabled", self.ids["tenant"]),
+            ])
+
+    def test_devauto_first_enable_rejects_invalid_or_unauthorized_writes_atomically(self):
+        path = f"/api/v1/platform/tenants/{self.ids['tenant']}/app-management/devauto"
+        other = f"/api/v1/platform/tenants/{self.ids['other']}/app-management/devauto"
+        missing = f"/api/v1/platform/tenants/{uuid4()}/app-management/devauto"
+        with self.session_factory.begin() as db:
+            db.get(Tenant, UUID(self.ids["other"])).status = "read_only"
+        payload = {"enabled": True, "row_version": 0}
+        tenant_headers = self.login(ADMIN)
+        self.assertEqual(self.client.get(path, headers=tenant_headers).status_code, 403)
+        self.assertEqual(self.client.put(path, json=payload, headers=tenant_headers).status_code, 403)
+        self.assertEqual(self.client.put(other, json=payload, headers=tenant_headers).status_code, 403)
+        platform_headers = self.login(PLATFORM)
+        self.assertEqual(self.client.put(path, json=payload).status_code, 403)
+        self.assertEqual(self.client.put(path, json={**payload, "enabled": "yes"}, headers=platform_headers).status_code, 422)
+        self.assertEqual(self.client.put(path, json={**payload, "retry_binding": True}, headers=platform_headers).status_code, 422)
+        self.assertEqual(self.client.put(missing, json=payload, headers=platform_headers).status_code, 404)
+        self.assertEqual(self.client.put(other, json=payload, headers=platform_headers).status_code, 409)
+        with self.session_factory() as db:
+            self.assertIsNone(db.scalar(select(RegisteredApp).where(RegisteredApp.app_key == "devauto")))
+            self.assertIsNone(db.scalar(select(AppMount)))
+            self.assertIsNone(db.scalar(select(AuditEvent).where(AuditEvent.action == "app.created")))
+
     def test_first_enable_registers_toa_once_and_only_mounts_the_selected_tenant(self):
         with self.session_factory.begin() as db:
             db.execute(delete(RegisteredApp))

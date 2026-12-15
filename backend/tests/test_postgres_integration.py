@@ -8,6 +8,7 @@ import os
 import threading
 import time
 import unittest
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -57,7 +58,7 @@ from zhideck.models.conversations import Conversation, EndUser, Message
 from zhideck.models.dashboard import DailyAssistantActiveUser, DailyAssistantStat
 from zhideck.models.jobs import Job
 from zhideck.models.usage import UsageFact, UsageRecord
-from zhideck.schemas.app_management import MountWrite, ToABindingWrite
+from zhideck.schemas.app_management import MountStatus, MountWrite, ToABindingWrite, ToAMountWrite
 from zhideck.security import hash_password
 from zhideck.worker.events import publish_run_event, stream_run_events
 from zhideck.worker.queue import claim_jobs, enqueue
@@ -189,39 +190,49 @@ class PostgresIntegrationTests(unittest.TestCase):
             holder.close()
 
     def test_concurrent_first_toa_enables_share_registration(self) -> None:
+        self._assert_concurrent_first_enables(
+            "toa", ToAMountWrite(enabled=True, row_version=0), app_management.set_platform_mount,
+        )
+
+    def test_concurrent_first_devauto_enables_share_registration(self) -> None:
+        self._assert_concurrent_first_enables(
+            "devauto", MountWrite(enabled=True, row_version=0), app_management.set_platform_devauto_mount,
+        )
+
+    def _assert_concurrent_first_enables(
+        self, app_key: str, payload: MountWrite, set_mount: Callable[..., MountStatus],
+    ) -> None:
         with self.session_factory.begin() as db:
-            other = Tenant(name="Other ToA workspace", slug="other-toa")
+            other = Tenant(name="Other workspace", slug="other-workspace")
             db.add(other)
             db.flush()
             tenants = (self.tenant_id, other.id)
             user_id = db.scalar(select(User.id))
 
         ready = threading.Barrier(2)
-        register_toa = app_management._register_toa
+        register_app = app_management._register_app
 
-        def register_together(db: Session, user: User) -> RegisteredApp:
+        def register_together(db: Session, user: User, key: str, name: str) -> RegisteredApp:
             ready.wait(timeout=5)
-            return register_toa(db, user)
+            return register_app(db, user, key, name)
 
         def enable(tenant_id: UUID) -> int:
             with self.session_factory() as db:
                 user = db.get(User, user_id)
-                return app_management.set_platform_mount(
-                    tenant_id, MountWrite(enabled=True, row_version=0), user, None, db,
-                ).row_version
+                return set_mount(tenant_id, payload, user, None, db).row_version
 
         try:
-            with mock.patch.object(app_management, "_register_toa", register_together), ThreadPoolExecutor(max_workers=2) as pool:
+            with mock.patch.object(app_management, "_register_app", register_together), ThreadPoolExecutor(max_workers=2) as pool:
                 self.assertEqual(list(pool.map(enable, tenants)), [1, 1])
             with self.session_factory() as db:
-                registered, = db.scalars(select(RegisteredApp).where(RegisteredApp.app_key == "toa"))
+                registered, = db.scalars(select(RegisteredApp).where(RegisteredApp.app_key == app_key))
                 mounts = db.scalars(select(AppMount).where(AppMount.app_id == registered.id))
                 self.assertCountEqual([mount.tenant_id for mount in mounts if mount.enabled], tenants)
                 event, = db.scalars(select(AuditEvent).where(AuditEvent.action == "app.created"))
                 self.assertEqual(event.details["app_id"], str(registered.id))
         finally:
             with self.session_factory.begin() as db:
-                db.execute(delete(RegisteredApp).where(RegisteredApp.app_key == "toa"))
+                db.execute(delete(RegisteredApp).where(RegisteredApp.app_key == app_key))
 
     def test_concurrent_toa_binding_updates_cannot_overwrite_each_other(self) -> None:
         with self.session_factory.begin() as db:

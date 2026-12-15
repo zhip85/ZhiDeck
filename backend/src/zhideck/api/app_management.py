@@ -42,12 +42,15 @@ from zhideck.schemas.app_management import (
     ToABindingStatus,
     ToABindingWrite,
     ToAMetric,
+    ToAMountWrite,
 )
 from zhideck.tenant_access import tenant_access_mode
 
 router = APIRouter()
-PLATFORM_MOUNT = "/platform/tenants/{tenant_id}/app-management/toa"
-MARKETPLACE_MOUNT = f"{PLATFORM_MOUNT}/marketplace"
+DEVAUTO_APP_KEY = "devauto"
+PLATFORM_DEVAUTO_MOUNT = "/platform/tenants/{tenant_id}/app-management/devauto"
+PLATFORM_TOA_MOUNT = "/platform/tenants/{tenant_id}/app-management/toa"
+MARKETPLACE_MOUNT = f"{PLATFORM_TOA_MOUNT}/marketplace"
 TOA_MOUNT = "/app-management/toa"
 DB = Annotated[Session, Depends(get_db)]
 PlatformAdmin = Annotated[User, Depends(require_platform_admin)]
@@ -78,22 +81,22 @@ class WriteOnlyBindingRoute(APIRoute):
         return stripped_validation
 
 
-def _registered_toa(db: Session, *, lock: bool = False) -> RegisteredApp | None:
-    statement = select(RegisteredApp).where(RegisteredApp.app_key == TOA_APP_KEY)
+def _registered_app(db: Session, app_key: str, *, lock: bool = False) -> RegisteredApp | None:
+    statement = select(RegisteredApp).where(RegisteredApp.app_key == app_key)
     return db.scalar(statement.with_for_update() if lock else statement)
 
 
-def _register_toa(db: Session, user: User) -> RegisteredApp:
+def _register_app(db: Session, user: User, app_key: str, name: str) -> RegisteredApp:
     try:
-        return stage_app_registration(db, user, TOA_APP_KEY, "ToA")
+        return stage_app_registration(db, user, app_key, name)
     except IntegrityError:
         # Another first enable or a manual registration can win the unique-key race.
         db.rollback()  # Registration is the first write in the enable transaction.
-        app = _registered_toa(db, lock=True)
+        app = _registered_app(db, app_key, lock=True)
         if app is not None:
             return app
-        if db.scalar(select(RegisteredApp.id).where(func.lower(RegisteredApp.name) == "toa")) is not None:
-            raise ApiError(409, "app.name_taken", "应用名称 ToA 已被使用，请在应用注册表中处理名称冲突") from None
+        if db.scalar(select(RegisteredApp.id).where(func.lower(RegisteredApp.name) == name.lower())) is not None:
+            raise ApiError(409, "app.name_taken", f"应用名称 {name} 已被使用，请在应用注册表中处理名称冲突") from None
         raise
 
 
@@ -130,38 +133,56 @@ def _visible_mount(db: DB, user: CurrentUser, membership: TenantViewer) -> AppMo
     return mount
 
 
-@router.get(PLATFORM_MOUNT)
-def platform_mount_status(tenant_id: UUID, _: PlatformAdmin, db: DB) -> MountStatus:
+def _platform_mount_status(db: Session, tenant_id: UUID, app_key: str) -> MountStatus:
     if db.get(Tenant, tenant_id) is None:
         raise ApiError(404, "not_found", "未找到企业工作区")
-    app = _registered_toa(db)
+    app = _registered_app(db, app_key)
     return _platform_status(app, _mount(db, app, tenant_id) if app else None)
 
 
-@router.put(PLATFORM_MOUNT)
+@router.get(PLATFORM_TOA_MOUNT)
+def platform_mount_status(tenant_id: UUID, _: PlatformAdmin, db: DB) -> MountStatus:
+    return _platform_mount_status(db, tenant_id, TOA_APP_KEY)
+
+
+@router.get(PLATFORM_DEVAUTO_MOUNT)
+def platform_devauto_mount_status(tenant_id: UUID, _: PlatformAdmin, db: DB) -> MountStatus:
+    return _platform_mount_status(db, tenant_id, DEVAUTO_APP_KEY)
+
+
+@router.put(PLATFORM_TOA_MOUNT)
 def set_platform_mount(
-    tenant_id: UUID, payload: MountWrite, user: PlatformAdmin, _: CSRF, db: DB,
+    tenant_id: UUID, payload: ToAMountWrite, user: PlatformAdmin, _: CSRF, db: DB,
 ) -> MountStatus:
     app, mount, _ = _write_mount(db, tenant_id, payload, user)
     return _platform_status(app, mount)
 
 
+@router.put(PLATFORM_DEVAUTO_MOUNT)
+def set_platform_devauto_mount(
+    tenant_id: UUID, payload: MountWrite, user: PlatformAdmin, _: CSRF, db: DB,
+) -> MountStatus:
+    app, mount, _ = _write_mount(db, tenant_id, payload, user, app_key=DEVAUTO_APP_KEY, name="DevAuto")
+    return _platform_status(app, mount)
+
+
 def _write_mount(
     db: Session, tenant_id: UUID, payload: MountWrite, user: User, *,
-    marketplace: MarketplaceMountWrite | None = None,
+    marketplace: MarketplaceMountWrite | None = None, app_key: str = TOA_APP_KEY,
+    name: str = "ToA",
 ) -> tuple[RegisteredApp, AppMount | None, Tenant]:
     action = marketplace.action if marketplace else None
-    app = _registered_toa(db, lock=True)
+    app = _registered_app(db, app_key, lock=True)
     if app is None and payload.enabled and payload.row_version == 0 and action in (None, "install"):
         # Lock/register the app before taking the tenant lock, as in credential issuance.
-        app = _register_toa(db, user)
+        app = _register_app(db, user, app_key, name)
     # Acquire the tenant lock before flushing the platform registration audit.
     with db.no_autoflush:
         tenant = lock_tenant(db, tenant_id)
         if app is None or (app.status != "active" and action != "uninstall"):
-            raise ApiError(409, "toa.app_inactive", "ToA 应用尚未注册或已下线")
+            raise ApiError(409, f"{app_key}.app_inactive", f"{name} 应用尚未注册或已下线")
         if payload.enabled and tenant_access_mode(tenant.status, "tenant_admin") != "full":
-            raise ApiError(409, "toa.tenant_not_writable", "当前企业状态无法启用应用")
+            raise ApiError(409, f"{app_key}.tenant_not_writable", "当前企业状态无法启用应用")
         mount = _mount(db, app, tenant_id)
     if payload.row_version != (mount.row_version if mount else 0):
         raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")
@@ -184,8 +205,8 @@ def _write_mount(
         _commit_mount(db, user, mount, details, ["app_mount.uninstalled"])
         return app, mount, tenant
     binding = None
-    if payload.enabled and (mount is None or mount.institution_id is None):
-        binding = toa.configured_binding(tenant_id, required=payload.retry_binding)
+    if app_key == TOA_APP_KEY and payload.enabled and (mount is None or mount.institution_id is None):
+        binding = toa.configured_binding(tenant_id, required=isinstance(payload, ToAMountWrite) and payload.retry_binding)
         if binding and db.scalar(select(AppMount.id).where(
             AppMount.app_id == app.id, AppMount.institution_id == binding.institution_id,
         )) is not None:
@@ -254,7 +275,7 @@ def _marketplace_status(
 
 @router.get("/platform/marketplace/toa")
 def marketplace_catalog(_: PlatformAdmin, db: DB) -> MarketplaceApp:
-    app = _registered_toa(db)
+    app = _registered_app(db, TOA_APP_KEY)
     return MarketplaceApp(
         name=app.name if app else "ToA", description=app.description if app else "",
         release_version=app.release_version if app else None, status=app.status if app else "unregistered",
@@ -266,7 +287,7 @@ def marketplace_mount_status(tenant_id: UUID, _: PlatformAdmin, db: DB) -> Marke
     tenant = db.get(Tenant, tenant_id)
     if tenant is None:
         raise ApiError(404, "not_found", "未找到企业工作区")
-    app = _registered_toa(db)
+    app = _registered_app(db, TOA_APP_KEY)
     return _marketplace_status(app, _mount(db, app, tenant_id) if app else None, tenant)
 
 
@@ -276,7 +297,7 @@ def change_marketplace_mount(
 ) -> MarketplaceMountStatus:
     if payload.action == "install" and not payload.authorize:
         raise ApiError(422, "toa.authorization_required", "请先确认 ToA 应用访问授权")
-    mount_payload = MountWrite(
+    mount_payload = ToAMountWrite(
         enabled=payload.action in ("install", "enable", "retry_binding"),
         retry_binding=payload.action in ("install", "retry_binding"),
         row_version=payload.row_version,
@@ -320,7 +341,7 @@ def set_binding(
     payload: ToABindingWrite, response: Response, user: CurrentUser, membership: TenantEditor, _: CSRF, db: DB,
 ) -> ToABindingStatus:
     _authorize_tenant(db, user, membership)
-    app = _registered_toa(db, lock=True)
+    app = _registered_app(db, TOA_APP_KEY, lock=True)
     tenant = lock_tenant(db, membership.tenant_id)
     if tenant_access_mode(tenant.status, membership.role) != "full":
         raise ApiError(403, "auth.forbidden", "企业工作区当前无法修改配置")

@@ -21,13 +21,48 @@ services:
       - devauto
     volumes:
       - ./scripts/devauto-snapshot.py:/adapter/devauto-snapshot.py:ro
-      - ${DEVAUTO_PRIMARY_DIR:?Set the primary dispatch directory}/inbox:/dispatch/inbox:ro
-      - ${DEVAUTO_PRIMARY_DIR:?Set the primary dispatch directory}/running:/dispatch/running:ro
-      - ${DEVAUTO_PRIMARY_DIR:?Set the primary dispatch directory}/done:/dispatch/done:ro
-      - ${DEVAUTO_SECONDARY_DIR:?Set the secondary dispatch directory}/inbox2:/dispatch2/inbox2:ro
-      - ${DEVAUTO_SECONDARY_DIR:?Set the secondary dispatch directory}/running2:/dispatch2/running2:ro
-      - ${DEVAUTO_SECONDARY_DIR:?Set the secondary dispatch directory}/done2:/dispatch2/done2:ro
-      - ${DEVAUTO_STATE_DIR:?Set the tenant confirmation directory}:/state:ro
+      - type: bind
+        source: "${DEVAUTO_PRIMARY_DIR:?Set the primary dispatch directory}/inbox"
+        target: /dispatch/inbox
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DEVAUTO_PRIMARY_DIR:?Set the primary dispatch directory}/running"
+        target: /dispatch/running
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DEVAUTO_PRIMARY_DIR:?Set the primary dispatch directory}/done"
+        target: /dispatch/done
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DEVAUTO_SECONDARY_DIR:?Set the secondary dispatch directory}/inbox2"
+        target: /dispatch2/inbox2
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DEVAUTO_SECONDARY_DIR:?Set the secondary dispatch directory}/running2"
+        target: /dispatch2/running2
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DEVAUTO_SECONDARY_DIR:?Set the secondary dispatch directory}/done2"
+        target: /dispatch2/done2
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DEVAUTO_STATE_DIR:?Set the tenant confirmation directory}"
+        target: /state
+        read_only: true
+        bind:
+          create_host_path: false
 
 networks:
   devauto:

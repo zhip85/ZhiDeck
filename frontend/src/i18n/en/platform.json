@@ -1031,5 +1031,29 @@
         "job_retried": "Retried job"
       }
     }
+  },
+  "sidebarSettings": {
+    "title": "Platform settings",
+    "subtitle": "Configure the sidebar cards and the Help Center link in the console header. Blank titles and link labels use the default translations.",
+    "promotion": "Promotion card",
+    "help": "Help card",
+    "promotionEnabled": "Show the promotion card in the tenant console",
+    "helpEnabled": "Show the help card in both consoles",
+    "cardTitle": "Card title",
+    "cardBody": "Description",
+    "linkText": "Link label",
+    "promotionUrl": "Promotion link",
+    "helpUrl": "Help Center URL",
+    "promotionUrlHint": "Enter an internal path such as /capabilities, or an HTTP or HTTPS URL. Leave blank to hide the link.",
+    "helpUrlHint": "Enter an HTTP or HTTPS URL. Leave blank to clear the link from the card and the console header.",
+    "loading": "Loading platform settings…",
+    "save": "Save settings",
+    "saving": "Saving…",
+    "saved": "Settings saved. Other sessions pick up the changes on refresh.",
+    "unsaved": "Unsaved changes",
+    "upToDate": "All changes saved",
+    "saveFailed": "Unable to save platform settings. Try again.",
+    "conflict": "Another administrator updated these settings. Reload the current settings before editing again.",
+    "discardAndReload": "Discard changes and reload"
   }
 }

@@ -20,6 +20,7 @@ from zhideck.models import (
     TenantRole,
     User,
 )
+from zhideck.platform_settings import get_sidebar_cards
 from zhideck.rbac import (
     BUILTIN_PERMISSIONS,
     flatten_permissions,
@@ -104,6 +105,7 @@ def make_current_user_response(db: Session, user: User, restriction: str | None 
     deployment = deployment_capabilities()
     # stdio can only be configured by a platform admin (T-124 CR-02): hide the option from everyone else.
     deployment["mcp_stdio"] = deployment["mcp_stdio"] and user.is_platform_admin
+    sidebar_cards = get_sidebar_cards(db)
     return CurrentUserResponse(
         id=user.id,
         email=user.email,
@@ -111,7 +113,8 @@ def make_current_user_response(db: Session, user: User, restriction: str | None 
         is_platform_admin=user.is_platform_admin,
         locale=user.locale,
         sidebar_collapsed=user.sidebar_collapsed,
-        help_center_url=settings.help_center_url,
+        help_center_url=sidebar_cards.help_center_url,
+        sidebar_cards=sidebar_cards,
         deployment=deployment,
         restriction=restriction,
         memberships=[

@@ -16,6 +16,7 @@ import {
   Mail,
   BookText,
   ScanEye,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -40,15 +41,21 @@ import { PlatformPiiRulesPage } from './governance/PlatformPiiRulesPage'
 import { MarketplacePage } from '../app-marketplace/MarketplacePage'
 import { MARKETPLACE } from '../app-marketplace/routes'
 import { ProfilePage } from '../account/ProfilePage'
-import type { CurrentUser } from '../../types'
+import type { CurrentUser, SidebarCardSettings } from '../../types'
 import { useSidebarScroll } from '../../useSidebarScroll'
 import { HelpLink } from '../../components/HelpLink'
+import { HelpCard } from '../../components/SidebarCards'
+import type { PlatformSettingsDraft } from '../platform-settings/types'
+import { PlatformSettingsPage } from '../platform-settings/PlatformSettingsPage'
 import { ProfileMenu } from '../../components/ProfileMenu'
 
 export function PlatformConsole({
   user,
   onLogout,
   onUserChanged,
+  onSidebarCardsSaved,
+  settingsDraft,
+  onSettingsDraftChanged,
   sidebarCollapsed,
   sidebarSaving,
   sidebarError,
@@ -57,6 +64,9 @@ export function PlatformConsole({
   user: CurrentUser
   onLogout: () => Promise<void>
   onUserChanged: () => Promise<void>
+  onSidebarCardsSaved: (cards: SidebarCardSettings) => void
+  settingsDraft?: PlatformSettingsDraft
+  onSettingsDraftChanged: (draft: PlatformSettingsDraft | undefined) => void
   sidebarCollapsed: boolean
   sidebarSaving: boolean
   sidebarError: string
@@ -66,6 +76,7 @@ export function PlatformConsole({
   const location = useLocation()
   const collapsed = sidebarCollapsed
   const sidebarScroll = useSidebarScroll(location.pathname)
+  const isSettingsPage = location.pathname === '/platform/settings'
   const isProfilePage = location.pathname === '/platform/profile'
   const isMarketplace = location.pathname === MARKETPLACE || location.pathname.startsWith(MARKETPLACE + '/')
   const isTenantPage = location.pathname === '/platform/tenants' || location.pathname.startsWith('/platform/tenants/')
@@ -111,6 +122,9 @@ export function PlatformConsole({
           <Package size={18} strokeWidth={1.8} /><span>{t('marketplace.title')}</span>
         </NavLink>
         <div className="nav-caption">{t('definitions')}</div>
+        <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('sidebarSettings.title') : undefined} to="/platform/settings">
+          <Settings size={18} strokeWidth={1.8} /><span>{t('sidebarSettings.title')}</span>
+        </NavLink>
         <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collapsed ? t('models') : undefined} to="/platform/models">
           <Boxes size={18} strokeWidth={1.8} /><span>{t('models')}</span>
         </NavLink>
@@ -151,7 +165,7 @@ export function PlatformConsole({
         </NavLink>
         </nav>
         <div className="sidebar-spacer" />
-        <HelpLink card url={user.help_center_url} />
+        <HelpCard settings={user.sidebar_cards} url={user.help_center_url} />
         </div>
         <div className="sidebar-footer">
         <button
@@ -171,7 +185,7 @@ export function PlatformConsole({
       </aside>
       <main className="main-area platform-main">
         <header className="topbar">
-          <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isProfilePage ? t('profile') : isMarketplace ? t('marketplace.title') : isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : isPortalAgentPage ? t('portal:builtin.title') : isAiLabelPage ? t('aiLabel.nav') : t('overviewPage')}</strong></div>
+          <div className="breadcrumbs"><span>{t('breadcrumbRoot')}</span><span className="crumb-slash">/</span><strong>{isSettingsPage ? t('sidebarSettings.title') : isProfilePage ? t('profile') : isMarketplace ? t('marketplace.title') ? t('profile') : isTenantPage ? t('tenants') : isAuditPage ? t('auditPage') : isModelPage ? t('models') : isJobsPage ? t('jobs') : isMailPage ? t('mail') : isPlansPage ? t('plans.nav') : isGlossaryPage ? t('glossaries') : isPiiPage ? t('piiRules') : isBaselinePage ? t('baseline') : isSkillsPage ? t('skills') : isChannelTypesPage ? t('channelTypes.nav') : isWidgetTemplatesPage ? t('widgetTemplates') : isPortalAgentPage ? t('portal:builtin.title') : isAiLabelPage ? t('aiLabel.nav') : t('overviewPage')}</strong></div>
           <div className="topbar-actions">
             <LanguageSwitch persist /><span className="platform-admin-badge"><i />{t('adminBadge')}</span>
             <HelpLink url={user.help_center_url} />
@@ -179,7 +193,9 @@ export function PlatformConsole({
           </div>
         </header>
         <div className="page-content platform-content">
-          {isProfilePage
+          {isSettingsPage
+            ? <PlatformSettingsPage onDraftChanged={onSettingsDraftChanged} onSaved={onSidebarCardsSaved} pending={settingsDraft} />
+            : isProfilePage
             ? <ProfilePage onChanged={onUserChanged} user={user} />
             : isMarketplace
             ? <MarketplacePage />

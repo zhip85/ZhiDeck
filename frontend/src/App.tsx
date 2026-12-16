@@ -7,7 +7,6 @@ import {
   MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  ArrowRight,
   BookOpen,
   Bot,
   Boxes,
@@ -22,7 +21,6 @@ import {
   Search,
   Settings2,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +30,7 @@ import { LanguageSwitch } from './i18n/LanguageSwitch'
 import { resetLanguagePreferenceState } from './i18n/languagePreferenceState'
 import { SectionPlaceholder } from './components/SectionPlaceholder'
 import { HelpLink } from './components/HelpLink'
+import { HelpCard, PromotionCard } from './components/SidebarCards'
 import { ProfileMenu } from './components/ProfileMenu'
 import { AssistantsPage } from './pages/assistants/AssistantsPage'
 import { ChannelsPage } from './pages/channels/ChannelsPage'
@@ -60,6 +59,7 @@ import { useToABinding } from './pages/app-management/toaBinding'
 import { WorkbenchPage } from './pages/workbench/WorkbenchPage'
 import { MembersPage } from './pages/members/MembersPage'
 import { PlatformConsole } from './pages/platform/PlatformConsole'
+import type { PlatformSettingsDraft } from './pages/platform-settings/types'
 import { ApiFormPage } from './pages/capabilities/ApiFormPage'
 import { CapabilitiesPage } from './pages/capabilities/CapabilitiesPage'
 import { FlowConnectionFormPage } from './pages/capabilities/FlowConnectionFormPage'
@@ -115,6 +115,7 @@ function App() {
   const [user, setUser] = useState<CurrentUser | null>(null)
   const [sessionLoading, setSessionLoading] = useState(true)
   const [sessionError, setSessionError] = useState('')
+  const [platformSettingsDraft, setPlatformSettingsDraft] = useState<PlatformSettingsDraft>()
   const [activeTenantId, setActiveTenantId] = useState(
     () => readPreference('activeTenant') ?? '',
   )
@@ -264,7 +265,15 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (!platformSettingsDraft) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [platformSettingsDraft])
+
+  useEffect(() => {
     const onUnauthorized = () => {
+      setPlatformSettingsDraft(undefined)
       resetLanguagePreferenceState()
       setUser((current) => {
         if (current) setSessionError(t('common:sessionEnded'))
@@ -323,6 +332,7 @@ function App() {
       await apiRequest<void>('/api/v1/auth/logout', { method: 'POST' })
       resetLanguagePreferenceState()
       setUser(null)
+      setPlatformSettingsDraft(undefined)
       navigate('/', { replace: true })  // the next person to sign in starts at the home page, not on the page the last one left open
     } catch (error) {
       setSessionError(error instanceof Error ? error.message : t('common:logoutFailed'))
@@ -403,7 +413,24 @@ function App() {
   }
 
   if (user.is_platform_admin && location.pathname.startsWith('/platform')) {
-    return <PlatformConsole user={user} onLogout={handleLogout} onUserChanged={refreshUser} sidebarCollapsed={sidebarCollapsed} sidebarSaving={sidebarSaving} sidebarError={sidebarError} onToggleSidebar={toggleSidebar} />
+    return (
+      <PlatformConsole
+        user={user}
+        onLogout={handleLogout}
+        onUserChanged={refreshUser}
+        settingsDraft={platformSettingsDraft}
+        onSettingsDraftChanged={setPlatformSettingsDraft}
+        onSidebarCardsSaved={(cards) => {
+          setUser((current) => current?.id === user.id
+            ? { ...current, sidebar_cards: cards, help_center_url: cards.help_center_url }
+            : current)
+        }}
+        sidebarCollapsed={sidebarCollapsed}
+        sidebarSaving={sidebarSaving}
+        sidebarError={sidebarError}
+        onToggleSidebar={toggleSidebar}
+      />
+    )
   }
 
   return (
@@ -517,13 +544,8 @@ function App() {
         </nav>
 
         <div className="sidebar-spacer" />
-        {hasPermission('capabilities:view') && <div className="plan-card">
-          <div className="plan-icon"><Sparkles size={16} /></div>
-          <strong>{t('nav:planTitle')}</strong>
-          <span>{t('nav:planBody')}</span>
-          <Link className="plan-link" to="/capabilities">{t('nav:viewCapabilities')} <ArrowRight size={14} /></Link>
-        </div>}
-        <HelpLink card url={user.help_center_url} />
+        {hasPermission('capabilities:view') && <PromotionCard settings={user.sidebar_cards} />}
+        <HelpCard settings={user.sidebar_cards} url={user.help_center_url} />
         </div>
         <div className="sidebar-footer">
         <button
@@ -629,6 +651,7 @@ function App() {
             <Route path="/assistants/:assistantId/conversations" element={hasPermission('conversations:view') && activeTenant ? <ConversationsPage key={activeTenant.id} tenantId={activeTenant.id} /> : deniedPage} />
             <Route path="/settings" element={canViewSettings && activeTenant ? <TenantModelSettingsPage key={activeTenant.id} tenantId={activeTenant.id} canEdit={canEditSettings} environments={activeTenant.environments} /> : deniedPage} />
             <Route path="/members" element={isTenantAdmin && activeTenant ? <MembersPage key={activeTenant.id} tenant={activeTenant} currentUserId={user.id} onMembershipChanged={refreshUser} /> : deniedPage} />
+            <Route path="/platform/settings" element={deniedPage} />
             <Route path="/platform/*" element={<Navigate to="/" replace />} />
             <Route path="*" element={<SectionPlaceholder title={t('nav:dashboard')} icon={<LayoutDashboard size={22} />} />} />
           </Routes>

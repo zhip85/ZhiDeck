@@ -1,0 +1,49 @@
+.platform-settings-form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.platform-settings-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+}
+
+.platform-settings-fields legend {
+  padding: 0 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.platform-settings-fields label:not(.platform-settings-toggle) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.platform-settings-fields small {
+  color: var(--ink-soft);
+}
+
+.platform-settings-toggle,
+.platform-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.platform-settings-toggle input {
+  margin: 0;
+}
+
+.platform-settings-fields :is(input, textarea):focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}

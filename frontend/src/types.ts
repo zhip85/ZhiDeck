@@ -18,6 +18,19 @@ export type TenantMembership = {
   environments: TenantEnvironmentName[]
 }
 
+export type SidebarCardSettings = {
+  promotion_enabled: boolean
+  promotion_title: string
+  promotion_body: string
+  promotion_link_text: string
+  promotion_url: string
+  help_enabled: boolean
+  help_title: string
+  help_body: string
+  help_link_text: string
+  help_center_url: string
+}
+
 export type CurrentUser = {
   id: string
   email: string
@@ -26,6 +39,7 @@ export type CurrentUser = {
   locale: 'zh-CN' | 'en' | null
   sidebar_collapsed: boolean
   help_center_url: string
+  sidebar_cards?: SidebarCardSettings
   deployment: { multi_tenant: boolean; billing: boolean; mcp_stdio: boolean }
   memberships: TenantMembership[]
   /** Set while the session may only fix what blocks it (T-093): enrol in two-step sign-in, or replace an expired password. */

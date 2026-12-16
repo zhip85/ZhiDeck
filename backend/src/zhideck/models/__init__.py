@@ -92,6 +92,7 @@ AUDIT_ACTION_DESCRIPTIONS = {
     "model_catalog.tested": "测试模型连通性",
     "model_environment.tested": "测试环境模型调用",
     "job.retried": "重试后台任务",
+    "platform.settings_updated": "修改平台设置",
     "mail_settings.updated": "修改邮件服务配置",
     "mail.test_sent": "发送测试邮件",
     "member.password_reset_sent": "发送重置密码邮件",
@@ -893,3 +894,4 @@ from zhideck.models.device_tasks import (  # noqa: E402,F401
     DeviceTaskEvent,
     WorkbenchDevice,
 )
+from zhideck.models.platform_settings import PlatformSettings  # noqa: E402, F401

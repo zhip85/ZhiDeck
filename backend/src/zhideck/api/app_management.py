@@ -28,7 +28,7 @@ from zhideck.auth import get_current_user, require_csrf
 from zhideck.db import get_db
 from zhideck.integrations import toa
 from zhideck.models import AuditEvent, Membership, Tenant, User, utc_now
-from zhideck.models.app_management import TOA_APP_KEY, AppMount
+from zhideck.models.app_management import DEVAUTO_APP_KEY, TOA_APP_KEY, AppMount
 from zhideck.models.app_registry import RegisteredApp
 from zhideck.schemas.app_management import (
     InstitutionRef,
@@ -47,7 +47,6 @@ from zhideck.schemas.app_management import (
 from zhideck.tenant_access import tenant_access_mode
 
 router = APIRouter()
-DEVAUTO_APP_KEY = "devauto"
 PLATFORM_DEVAUTO_MOUNT = "/platform/tenants/{tenant_id}/app-management/devauto"
 PLATFORM_TOA_MOUNT = "/platform/tenants/{tenant_id}/app-management/toa"
 MARKETPLACE_MOUNT = f"{PLATFORM_TOA_MOUNT}/marketplace"

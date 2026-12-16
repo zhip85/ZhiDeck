@@ -10,6 +10,7 @@ from zhideck.models import AUDIT_ACTION_DESCRIPTIONS, Base
 from zhideck.models.mixins import TenantOwnedMixin, TimestampMixin, VersionedMixin
 
 TOA_APP_KEY = "toa"
+DEVAUTO_APP_KEY = "devauto"
 
 AUDIT_ACTION_DESCRIPTIONS.update({
     "app_mount.enabled": "启用应用管理模块",

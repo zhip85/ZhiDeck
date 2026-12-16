@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Search, Sparkles, Star } from 'lucide-react'
+import { ListChecks, Search, Sparkles, Star } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { usePortal } from './portalContext'
@@ -46,10 +46,10 @@ export function PortalLibrary() {
       <ul className="portal-cards">
         {items.map((app) => (
           <li key={app.id}>
-            <Link to={`/portal?app=${app.id}`}>
-              <span className="portal-app-icon"><Sparkles size={16} /></span>
+            <Link to={app.mode === 'devauto' ? '/portal/devauto' : `/portal?app=${app.id}`}>
+              <span className="portal-app-icon">{app.mode === 'devauto' ? <ListChecks aria-hidden="true" size={16} /> : <Sparkles size={16} />}</span>
               <strong>{app.name}{app.featured && <span className="portal-featured"><Star size={11} /> {t('library.featured')}</span>}</strong>
-              <small>{app.description || t('projects.noDescription')}</small>
+              <small>{app.mode === 'devauto' ? t('devauto.description') : app.description || t('projects.noDescription')}</small>
               {app.category && <small className="portal-tag">{app.category}</small>}
             </Link>
           </li>

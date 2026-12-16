@@ -11,11 +11,16 @@ from sqlalchemy import func, select
 import test_portal_chat
 import zhideck.api  # noqa: F401  (initialize API before schema imports)
 from zhideck.api import portal_main
-from zhideck.models import AuditEvent
+from zhideck.config import settings
+from zhideck.integrations import devauto
+from zhideck.models import AuditEvent, Membership
+from zhideck.models.app_management import AppMount
+from zhideck.models.app_registry import RegisteredApp
 from zhideck.models.assistants import Assistant
 from zhideck.models.conversations import Conversation
 from zhideck.models.portal import PortalApp
 from zhideck.models.runtime import Run
+from zhideck.schemas.devauto import DevAutoSnapshot
 from zhideck.schemas.portal_main import CloudCapabilityCard, LocalCapabilityCard
 
 URL = "/api/v1/portal/me/capability-cards"
@@ -44,6 +49,58 @@ class PortalMainTests(test_portal_chat.PortalChatTests):
         foreign = self.login("empforeign", tenant=self.ids["other"])
         self.assertEqual(self.client.get(URL, headers=foreign).json()["items"], [])
 
+
+    def test_devauto_portal_entries_and_overview_use_the_same_tenant_boundary(self):
+        tenant = self.ids["tenant"]
+        with self.session_factory.begin() as db:
+            app = RegisteredApp(app_key="devauto", name="DevAuto")
+            db.add(app)
+            db.flush()
+            mount = AppMount(app_id=app.id, tenant_id=tenant, enabled=True)
+            db.add_all([mount, AppMount(app_id=app.id, tenant_id=self.ids["other"], enabled=True)])
+            db.flush()
+            mount_id = mount.id
+
+        path = "/api/v1/portal/me/devauto"
+        library = "/api/v1/portal/me/app-library"
+        snapshot = DevAutoSnapshot.model_validate({
+            "tenant_id": tenant, "observed_at": "2026-12-16T08:00:00Z",
+            "queues": [{"lane": lane, "queued": 0, "running": 0, "done": 0} for lane in ("primary", "secondary")],
+            "tasks": [], "confirmations": None, "confirmation_pending": None, "stale_running": 0,
+        })
+        with (
+            patch.object(settings, "devauto_tenant_id", tenant),
+            patch.object(settings, "devauto_snapshot_url", "http://devauto.invalid/snapshot"),
+            patch.object(devauto, "read_overview", return_value=snapshot) as upstream,
+        ):
+            employee = self.emp()
+            self.assertIn("devauto", [item["id"] for item in self.client.get(URL, headers=employee).json()["items"]])
+            selected = self.client.get(library, params={"q": "队列", "category": "DevAuto"}, headers=employee)
+            self.assertEqual([item["mode"] for item in selected.json()["items"]], ["devauto"])
+            self.assertEqual(self.client.get(library, params={"q": "unmatched"}, headers=employee).json()["items"], [])
+            other = self.login("empforeign", tenant=self.ids["other"])
+            self.assertEqual(self.client.get(library, headers=other).json()["items"], [])
+            self.assertEqual(self.client.get(path, headers=other).status_code, 404)
+            employee = self.emp()
+            self.assertEqual(self.client.get(path, headers={**employee, "X-Tenant-ID": str(self.ids["other"])}).status_code, 404)
+            upstream.assert_not_called()
+            reply = self.client.get(path, headers=employee)
+            self.assertEqual(reply.status_code, 200, reply.text)
+            self.assertEqual(reply.headers["cache-control"], "private, no-store")
+            self.assertNotIn("tenant_id", reply.json())
+            upstream.assert_called_once_with(tenant)
+
+            upstream.side_effect = devauto.DevAutoUnavailable
+            self.assertEqual(self.client.get(path, headers=employee).status_code, 503)
+            with self.session_factory.begin() as db:
+                db.get(AppMount, mount_id).enabled = False
+            self.assertEqual(self.client.get(path, headers=employee).status_code, 404)
+            self.assertNotIn("devauto", [item["id"] for item in self.client.get(URL, headers=employee).json()["items"]])
+            with self.session_factory.begin() as db:
+                db.get(AppMount, mount_id).enabled = True
+                member = db.scalar(select(Membership).where(Membership.user_id == self.ids["emp1"]))
+                member.role = "viewer"
+            self.assertEqual(self.client.get(path, headers=employee).status_code, 403)
 
     def stream_turn(self, headers, **body):
         return self.client.post("/api/v1/portal/me/chat", json={"stream": True, **body}, headers=headers)

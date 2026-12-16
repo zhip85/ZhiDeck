@@ -253,5 +253,42 @@
       "cancelled": "Cancelled",
       "expired": "Expired"
     }
+  },
+  "devauto": {
+    "back": "Back to portal",
+    "description": "View both dispatch lanes, tasks, confirmations, and patrol status",
+    "card": "Dispatch console",
+    "queues": "Queues",
+    "confirmations": "Confirmations",
+    "noConfirmationSource": "No confirmation records are available from this instance yet.",
+    "pending_one": "{{count}} pending confirmation",
+    "pending_other": "{{count}} pending confirmations",
+    "patrol": "Patrol",
+    "stale_one": "{{count}} potentially stalled task (running with no task file update for over 2 hours)",
+    "stale_other": "{{count}} potentially stalled tasks (running with no task file update for over 2 hours)",
+    "observed": "Checked {{date}}",
+    "tasks": "Tasks (up to 40)",
+    "noTasks": "No task records yet.",
+    "lane": {
+      "primary": "Primary lane",
+      "secondary": "Second lane"
+    },
+    "state": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Ended"
+    },
+    "errors": {
+      "denied": "Your account does not have access to DevAuto.",
+      "unmounted": "The DevAuto console is unavailable for this workspace.",
+      "unavailable": "DevAuto data is temporarily unavailable. Try again."
+    },
+    "confirmationState": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "executed": "Executed",
+      "executed_blocked": "Execution blocked"
+    }
   }
 }

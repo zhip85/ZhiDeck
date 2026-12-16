@@ -26,6 +26,7 @@ ROLE_LABELS = {
 # nothing checks it any more, it is no longer listed in the role matrix, and the code stays valid so roles that already hold it
 # (and the built-in roles) need no data migration.
 PERMISSION_CATALOG: dict[str, PermissionModule] = {
+    "devauto": {"label": "DevAuto", "actions": ["view"]},
     "toa": {"label": "ToA 应用", "actions": ["view", "edit"]},
     "billing": {"label": "账单与用量", "actions": ["view"]},
     "dashboard": {"label": "工作台", "actions": ["view"]},
@@ -96,7 +97,7 @@ BUILTIN_PERMISSIONS: dict[str, frozenset[str]] = {
         "approvals:view",
     ),
     "operator": _permissions(
-        "toa:view",
+        "toa:view", "devauto:view",
         "dashboard:view",
         "assistants:view", "assistants:test",
         "agents:view", "knowledge:view",

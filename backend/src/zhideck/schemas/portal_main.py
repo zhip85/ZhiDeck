@@ -17,7 +17,14 @@ class LocalCapabilityCard(BaseModel):
     action: Literal["file.read"]
 
 
-CapabilityCard = Annotated[CloudCapabilityCard | LocalCapabilityCard, Field(discriminator="execution")]
+class DevAutoCapabilityCard(BaseModel):
+    id: Literal["devauto"] = "devauto"
+    execution: Literal["devauto"] = "devauto"
+
+
+CapabilityCard = Annotated[
+    CloudCapabilityCard | LocalCapabilityCard | DevAutoCapabilityCard, Field(discriminator="execution"),
+]
 
 
 class PortalCapabilityCards(BaseModel):

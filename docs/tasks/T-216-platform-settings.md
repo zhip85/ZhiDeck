@@ -41,3 +41,12 @@
 - 隔离 Compose 全栈启动与容器内前端检查通过。
 - `./scripts/test-postgres.sh` 通过迁移升级、schema 一致性检查、降级及再升级。全量 2420/2420 通过，0 失败、0 跳过（692.055 秒）。首次运行发现租户隔离汇总用例的 SQLite 夹具缺少迁移初始化行，补齐后专项与全量复跑通过。
 - 本机常驻 `beework` Compose 已部署 API、Web，保留现有 ToA 修复及服务配置。实现提交 `875c473`，本机部署提交 `197ac86`。数据库当前为 `0107_platform_settings`。常驻环境的 Web/API 就绪、平台管理员登录、设置接口、当前用户回读和 Chrome 入口验证通过。隔离验证数据库和 Compose 服务已清理。
+
+### 第 3 轮
+
+- 阶段：验收
+- 执行者：Claude（派单 338 连带验收）
+- 日期：2026-12-16
+- 结论：通过，高危 0。转待合入：待与 T-204 一并合入 main 后更新常驻部署。
+- Findings：无。
+- 记录：验收背景是 main 链已并入 0107 迁移但模型仍在任务分支，直接部署 main 会因 alembic check 报 `platform_settings` 表漂移而失败。本验收在 main + T-204 市场目录 + 本任务三方整合树上执行：Ruff 0.14.0 通过；容器外 TypeScript、Lint、Build 通过（保留基线警告）；`./scripts/test-postgres.sh` 迁移升级、schema 一致性检查、降级、再升级及全量 2431/2431 通过，其中含本任务新增 `test_platform_settings` 套件。常驻入口、管理员读取与浏览器验证沿用部署提交 `197ac86` 的既有记录，不再重复。

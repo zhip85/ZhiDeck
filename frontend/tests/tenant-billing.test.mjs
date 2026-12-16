@@ -231,3 +231,74 @@ test('keeps edited fields available after a rejected submission and blocks dupli
   assert.equal(date.value, '2027-06-01')
   assert.match(document.querySelector('[role=alert]').textContent, /到期日不能早于合同开始日期/)
 })
+
+const toaMount = { app_status: 'active', enabled: true, bound: true, row_version: 3 }
+const devautoMount = { app_status: 'active', enabled: true, bound: false, row_version: 4 }
+
+const openApps = async (writes, toa, devauto, overrides) => {
+  await open('app-management', (url, options) => {
+    if (options.method === 'PUT') {
+      const app = url.endsWith('/app-management/toa') ? 'toa' : 'devauto'
+      const body = JSON.parse(options.body)
+      writes.push(body)
+      const base = overrides?.[app] ?? (app === 'toa' ? (toa ?? toaMount) : (devauto ?? devautoMount))
+      return Response.json({ ...base, enabled: body.enabled, row_version: body.row_version })
+    }
+    if (url === `${tenant}/app-management/toa`) return Response.json(toa ?? toaMount)
+    if (url === `${tenant}/app-management/devauto`) return Response.json(devauto ?? devautoMount)
+    return undefined
+  })
+}
+
+const appRow = (name) => [...document.querySelectorAll('.app-management-row')].find((node) => node.querySelector('h3')?.textContent === name)
+
+const appPanel = () => document.querySelector('.app-management-panel')
+
+const clickRowButton = async (name, selector) => {
+  const row = appRow(name)
+  await click(row.querySelector(selector))
+}
+
+test('app-management tab lists both installed apps without the marketplace catalog', async () => {
+  const writes = []
+  await openApps(writes)
+  assert.match(appPanel().textContent, /已装应用/)
+  assert.ok(appRow('ToA 应用'))
+  assert.ok(appRow('DevAuto 应用'))
+  assert.match(appRow('ToA 应用').textContent, /ToA 机构已绑定/)
+  assert.equal(appPanel().querySelector('a[href*="marketplace"]'), null)
+})
+
+test('app-management entries deep link metrics and configuration for enabled apps', async () => {
+  const writes = []
+  await openApps(writes)
+  assert.match(appRow('ToA 应用').querySelector('a[href="/app-management/toa"]').textContent, /配置与指标/)
+  assert.match(appRow('DevAuto 应用').querySelector('a[href="/portal/devauto"]').textContent, /打开派单控制台/)
+})
+
+test('unified list enables DevAuto with row_version and disables it after confirmation', async () => {
+  const writes = []
+  await openApps(writes, toaMount, { app_status: 'active', enabled: false, bound: false, row_version: 5 })
+  await clickRowButton('DevAuto 应用', '.primary-button')
+  assert.deepEqual(writes, [{ enabled: true, row_version: 5 }])
+  assert.match(appRow('DevAuto 应用').textContent, /已启用 DevAuto/)
+  await clickRowButton('DevAuto 应用', '.secondary-button')
+  const dialog = () => document.querySelector('[role=alertdialog]')
+  assert.ok(dialog())
+  await click(dialog().querySelector('.primary-button'))
+  assert.deepEqual(writes[1], { enabled: false, row_version: 5 })
+})
+
+test('ToA retry binding sends the binding retry flag', async () => {
+  const writes = []
+  await openApps(writes, { app_status: 'active', enabled: true, bound: false, row_version: 3 })
+  await clickRowButton('ToA 应用', '.primary-button')
+  assert.deepEqual(writes, [{ enabled: true, retry_binding: true, row_version: 3 }])
+})
+
+test('unregistered app shows the registration hint without action buttons', async () => {
+  const writes = []
+  await openApps(writes, toaMount, { app_status: 'unregistered', enabled: false, bound: false, row_version: 0 })
+  assert.match(appRow('DevAuto 应用').textContent, /首次启用时将自动注册 DevAuto/)
+  assert.equal(appRow('DevAuto 应用').querySelector('button'), null)
+})

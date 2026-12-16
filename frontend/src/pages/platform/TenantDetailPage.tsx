@@ -7,8 +7,7 @@ import { ArrowLeft } from 'lucide-react'
 import { currentLocale, enumLabel } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { TenantIdentityPanel } from './TenantIdentityPanel'
-import { PlatformAppMountPanel } from '../app-management/PlatformAppMountPanel'
-import { MARKETPLACE } from '../app-marketplace/routes'
+import { TenantInstalledApps } from '../app-management/TenantInstalledApps'
 import { DeviceLicensePanel } from '../workbench/DeviceLicensePanel'
 import { WorkbenchPolicyPanel } from '../workbench/WorkbenchPolicyPanel'
 import { AuditMetadataCells, type AuditMetadata } from '../audit/AuditMetadataCells'
@@ -284,13 +283,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
             <WorkbenchPolicyPanel key={`policy-${tenantId}`} tenantId={tenantId} platform editable={tenant.status !== 'deleted'} />
           </div>}
           {tab === 'app-management' && <div className="settings-page">
-            <section className="panel">
-              <h2>{t('marketplace.title')}</h2>
-              <Link className="secondary-button" to={`${MARKETPLACE}/installed?tenant=${tenantId}`}>
-                {t('marketplace.installed')}
-              </Link>
-            </section>
-            <PlatformAppMountPanel key={tenantId} app="devauto" tenantId={tenantId}
+            <TenantInstalledApps key={tenantId} tenantId={tenantId}
               canEnable={['trial', 'active', 'grace'].includes(tenant.status)} />
           </div>}
           {tab === 'operations' && (

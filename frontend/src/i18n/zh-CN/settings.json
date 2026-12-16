@@ -10,7 +10,8 @@
     "enable": "启用 DevAuto 应用",
     "disable": "停用 DevAuto 应用",
     "saving": "正在保存…",
-    "disableConfirm": "停用后，DevAuto 将在此工作区关闭。"
+    "disableConfirm": "停用后，DevAuto 将在此工作区关闭。",
+    "console": "打开派单控制台"
   },
   "toa": {
     "metrics": {

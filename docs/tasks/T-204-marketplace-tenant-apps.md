@@ -32,3 +32,19 @@
 - 四件套：Compose up -d 通过；Ruff 0.14.0 `check .` 全部通过；`./scripts/test-postgres.sh` 独立库迁移升降级 + alembic check + 全量 2431 项通过（0 失败，日志 `/tmp/beework-t411-pg.log`，Ran 2431 tests in 795.778s / OK）；web 容器 `npx tsc -b`、`npm run lint`（10 条警告为基线）、`npm run build` 通过。
 - 前端 `npm test`：tests 31/31、portal-chat 12/12、组件渲染检查通过；`npm run i18n:check` 31 命名空间通过。
 - 截图：租户页改造前后对比见 `.local/marketplace-tenant-apps/`。
+
+## 完成情况（续）
+
+### 第 2 轮
+
+- 阶段：合并部署收尾（派单 340 接续）
+- 执行者：Claude Code（派单 340，GLM）
+- 日期：2026-12-16
+- 结论：已合并 main 并完成常驻部署验证，转待验收（代码合入在前、看板验收随负责人复审）。
+- 记录：
+  - 回填第 1 轮 `{PGTOTAL}` 占位为实测 2431（0 失败）。
+  - 提交 `eccbb24` 推送 `origin/task/T-204-marketplace-tenant-apps`，经 `integration/T-204-marketplace-catalog`（`807fece`）fast-forward 合入 main 并推送。
+  - 合并前复验：Ruff 0.14.0 全过（ruff 0.14.0 容器镜像实跑）；web 容器 `tsc -b`、`lint`（10 条基线警告）、`build`、`npm test`（31/31 + 12/12 + 渲染检查）、`i18n:check`（31 命名空间）全部通过；宿主机 `test:portal-main` 通过（容器内因只挂载 frontend 目录缺 `../backend` fixture，属环境限制，CI checkout 布局下可用）。
+  - 常驻部署：从容器运行时环境快照重建 `.local/t411-deploy.env`（BW_MARKET_DEPLOY_* 69 项 + DEVAUTO_* 5 项），`compose.yaml + marketplace-catalog-resident.compose.json + compose.devauto.yaml` 校验通过后 `up -d`。**修复了 333 部署丢失的 api 容器 `DEVAUTO_TENANT_ID` / `DEVAUTO_SNAPSHOT_URL`**，worker 已重启读取新源码。
+  - 常驻实测（xiaozhi `969f06ff` 租户详情 → 应用管理页签）：统一已装列表显示 ToA 应用（已启用、机构已绑定，停用/配置与指标入口）与 DevAuto 应用（已启用，停用/打开派单控制台入口）；无市场目录入口、无独立 DevAuto 卡片。中英文截图：`.local/marketplace-tenant-apps/411-tenant-apps-unified.png`、`411-tenant-apps-unified-en.png`、`411-tenant-apps-after.png`（租户列表）。
+  - 迁移仍为 `0109_marketplace_resident`，无新增迁移。

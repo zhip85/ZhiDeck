@@ -1227,3 +1227,10 @@
 - 应用市场目录（T-204/目录补全）与平台设置（T-216）一并合入 main（`20dd24e`，随后 `d8e51a5` 修复面包屑解析错误）。Ruff、容器外 TypeScript/Lint/Build 与独立 PostgreSQL 全量 2431/2431（含迁移往返与 schema 一致性）通过。
 - 常驻 Compose 重建 API、Worker、Web（部署提交 `d8e51a5`），市场目录接口返回 ToA、DevAuto 可安装与企微公众号即将上线，平台设置接口 200。部署中发现并修复合并遗漏的 `PlatformConsole.tsx` 面包屑语法错误（详见任务第 5 轮）。
 - 常驻中英文目录、详情、安装向导截图 8 张存于 `.local/marketplace-catalog/`，记录见 [.result](../.result)。
+
+### 三层改造 Codex 续做（派单 338–340，2026-12-16）
+
+- 338 租户应用管理。常驻版本 `7578e30` 的统一已装列表与 ToA 绑定状态经浏览器核对。两个业务深链均将平台管理员送回平台总览，等候确认平台到租户业务页的权限规则。[任务问题与证据](./tasks/T-204-marketplace-tenant-apps.md#问题)
+- 339 门户入口过滤。实测小智科技 DevAuto 停用后首页、AI 应用库均删除对应入口，数据接口由 200 变为 404，重新启用后三处恢复。修正测试以模式 `devauto` 验证应用库；合入顺序依赖 338。[任务复验](./tasks/T-204-portal-entry-filter.md#第-4-轮)
+- 340 常驻复核。先核对 T-216 已合入并实测平台设置，再核对 333 目录、三款详情和两个安装向导。常驻数据库版本为 `0109_marketplace_resident`，DevAuto 真快照从 API 容器读取返回 200 且归属一致。新截图存于 `.local/codex-338-340/`。
+- 验证：`7578e30` 的 PostgreSQL 迁移往返、schema 一致性及后端全量 2,431/2,431 通过。339 修复后的门户模块 6/6 通过。Compose 配置、Ruff 0.14.0、前端 TypeScript/Lint/Build、测试、i18n、组件渲染和门户路由通过。样式检查仍报告 5 处历史固定字号。

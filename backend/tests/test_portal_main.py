@@ -75,6 +75,9 @@ class PortalMainTests(test_portal_chat.PortalChatTests):
         ):
             employee = self.emp()
             self.assertIn("devauto", [item["id"] for item in self.client.get(URL, headers=employee).json()["items"]])
+            enabled_library = self.client.get(library, headers=employee)
+            self.assertEqual(enabled_library.status_code, 200)
+            self.assertIn("devauto", [item["mode"] for item in enabled_library.json()["items"]])
             selected = self.client.get(library, params={"q": "队列", "category": "DevAuto"}, headers=employee)
             self.assertEqual([item["mode"] for item in selected.json()["items"]], ["devauto"])
             self.assertEqual(self.client.get(library, params={"q": "unmatched"}, headers=employee).json()["items"], [])
@@ -96,9 +99,9 @@ class PortalMainTests(test_portal_chat.PortalChatTests):
                 db.get(AppMount, mount_id).enabled = False
             self.assertEqual(self.client.get(path, headers=employee).status_code, 404)
             self.assertNotIn("devauto", [item["id"] for item in self.client.get(URL, headers=employee).json()["items"]])
-            # 任务 412：停用后应用库（app-library）的 DevAuto 入口也必须消失。库内仍保留聊天应用「员工助手」，
-            # 所以按 id 断言不含 devauto，而不是断言全空。
-            self.assertNotIn("devauto", [item["id"] for item in self.client.get(library, headers=employee).json()["items"]])
+            disabled_library = self.client.get(library, headers=employee)
+            self.assertEqual(disabled_library.status_code, 200)
+            self.assertNotIn("devauto", [item["mode"] for item in disabled_library.json()["items"]])
             with self.session_factory.begin() as db:
                 db.get(AppMount, mount_id).enabled = True
                 member = db.scalar(select(Membership).where(Membership.user_id == self.ids["emp1"]))

@@ -50,3 +50,12 @@
 - 结论：通过，高危 0。转待合入：待与 T-204 一并合入 main 后更新常驻部署。
 - Findings：无。
 - 记录：验收背景是 main 链已并入 0107 迁移但模型仍在任务分支，直接部署 main 会因 alembic check 报 `platform_settings` 表漂移而失败。本验收在 main + T-204 市场目录 + 本任务三方整合树上执行：Ruff 0.14.0 通过；容器外 TypeScript、Lint、Build 通过（保留基线警告）；`./scripts/test-postgres.sh` 迁移升级、schema 一致性检查、降级、再升级及全量 2431/2431 通过，其中含本任务新增 `test_platform_settings` 套件。常驻入口、管理员读取与浏览器验证沿用部署提交 `197ac86` 的既有记录，不再重复。
+
+### 第 4 轮
+
+- 阶段：合并与常驻部署复核（派单 340，先核对 T-216）。
+- 执行者：Codex（GPT-6）。
+- 日期：2026-12-16。
+- 结论：通过，维持已完成。
+- Findings：无。
+- 记录：`875c473` 的实现已随 `20dd24e` 进入主线，`88836fd` 包含与任务分支 `fde14e8` 内容相同的第三轮记录。常驻 Web 与 API 使用主线部署工作树，当前为 `7578e30`，运行库版本 `0109_marketplace_resident`。Chromium 打开「平台设置」，管理员接口 200，员工接口 403。截图 `.local/codex-338-340/340-t216-platform-settings.png`。

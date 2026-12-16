@@ -1,6 +1,6 @@
 # T-204 / 平台应用市场目录补全
 
-状态：待部署。负责人：Codex（GPT-6）。
+状态：已完成。负责人：Codex（GPT-6）。
 
 ## 范围与验收
 
@@ -64,3 +64,12 @@
 - 记录：整合树（main + 本任务 + T-216 平台设置）经三方合并（`20dd24e`）合入 main；Ruff 0.14.0 通过，容器外 TypeScript、Lint、Build 通过，独立 PostgreSQL 门禁迁移升级、schema 一致性检查、降级、再升级与全量 2431/2431 通过（含 T-216 平台设置套件）。常驻 Compose 重建 API、Worker、Web（部署提交 `d8e51a5`），登录后 `GET /api/v1/platform/marketplace` 返回 ToA、DevAuto 可安装与企微公众号即将上线，`GET /api/v1/platform/settings` 200，Web 首页 200。
 - 回归：部署后页面空白，定位为 `PlatformConsole.tsx` 面包屑三元表达式解析错误（合并 amend 漏带修复文件，tsc 只验了修复后的工作树而未验提交树，属验证缺口）；提交 `d8e51a5` 修复并在提交树上复跑 tsc（exit 0）、Lint（既有基线警告）、Build（exit 0）后重新验证，tsx 模块 200、页面渲染与 DOM 文本核对通过。
 - 截图：常驻中英文目录、ToA/DevAuto 详情、安装向导共 8 张存于 `.local/marketplace-catalog/resident-01` 至 `resident-08`。
+
+### 第 6 轮
+
+- 阶段：Codex 常驻部署复核（派单 340，T-216 核对后完成 333）。
+- 执行者：Codex（GPT-6）。
+- 日期：2026-12-16。
+- 结论：通过，维持已完成。
+- Findings：无。
+- 记录：常驻 `7578e30` 包含 `20dd24e` 与面包屑修复 `d8e51a5`。目录接口实测 ToA 和 DevAuto 为可安装，企微公众号为即将上线。Chromium 打开目录、三款详情和两个安装向导。两款应用已装在演示企业，本轮对向导只读复核。1440×900 的六张新截图存于 `.local/codex-338-340/340-333-*.png`。

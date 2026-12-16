@@ -133,3 +133,13 @@
 - 门禁：Ruff 0.14.0 通过；容器外 TypeScript、Lint、Build 通过；独立 PostgreSQL 迁移升级、schema 一致性、降级、再升级及全量 2431/2431 通过，0 失败。
 - 常驻 `beework` Compose 重建 API、Worker、Web（部署提交 `d8e51a5`，保留数据卷与既有环境）。管理员登录后市场目录接口返回两款应用可安装与企微公众号即将上线，平台设置接口 200，Web 首页 200。
 - 中英文常驻截图 8 张（目录、ToA/DevAuto 详情、安装向导）存于 `.local/marketplace-catalog/resident-01` 至 `resident-08`。
+
+## 2026-12-16 · Codex 三层改造续做（338–340）
+
+执行者 Codex（GPT-6）。从远端 `main@7578e30` 建立 `task/T-204-codex-three-tier-closeout`。常驻 Web 与 API 挂载该主线版本的部署工作树。以下结论基于本轮实际 Git、API 和 Chromium 核对。
+
+- **338 租户应用管理统一，阻塞。** 已有合并提交 `807fece`。用其合并前前端 `88836fd` 与常驻版本在同一套常驻 API 上对照。应用管理页已使用统一列表显示 ToA 与 DevAuto 的真实启用状态，ToA 机构已绑定。两个业务深链把平台管理员送回平台总览。ToA 指标和 DevAuto 派单数据的既有权限属于授权租户角色。338-01/02 已写入任务规格和看板，等候确认平台页仅负责挂载、由租户用户打开业务入口，还是为平台角色另定可见范围与授权条件。[改造前](./.local/codex-338-340/338-before.png) · [改造后](./.local/codex-338-340/338-after.png) · [ToA 重定向](./.local/codex-338-340/338-toa-action.png) · [DevAuto 重定向](./.local/codex-338-340/338-devauto-action.png)
+- **339 门户应用入口过滤，常驻复验通过。** 已有合并提交 `833bb31`。小智科技 DevAuto 启用时 AI 应用库、首页卡片各 3 项，数据接口 200。停用后两处各 2 项，数据接口 404。恢复启用后三处恢复，演示挂载版本由 3 递进到 5。回归断言改为检查应用库的 `mode`，因为条目 `id` 是挂载 UUID。修正用例通过，临时模拟停用泄漏时新断言按预期失败。续做分支随 338 之后按序合入。[应用库启用](./.local/codex-338-340/339-apps-enabled.png) · [应用库停用](./.local/codex-338-340/339-apps-disabled.png) · [首页启用](./.local/codex-338-340/339-home-enabled.png) · [首页停用](./.local/codex-338-340/339-home-disabled.png)
+- **340 先核对 T-216，再核对 333。** T-216 实现随 `20dd24e` 进入 main，第 3 轮验收内容已由 `88836fd` 并入。常驻管理员打开设置和读取接口成功（200），员工读取接口为 403。333 的实现 `96ec77c` 和面包屑修复 `d8e51a5` 都在常驻版本中。目录确认为 ToA、DevAuto 可安装，企微公众号即将上线。实拍目录、三款详情和两款安装向导首页。两款应用均已装在演示租户，向导检查为只读。[平台设置](./.local/codex-338-340/340-t216-platform-settings.png) · [市场目录](./.local/codex-338-340/340-333-marketplace.png) · [ToA 详情](./.local/codex-338-340/340-333-toa-details.png) · [DevAuto 详情](./.local/codex-338-340/340-333-devauto-details.png) · [企微详情](./.local/codex-338-340/340-333-wechat-details.png) · [ToA 向导](./.local/codex-338-340/340-333-toa-install.png) · [DevAuto 向导](./.local/codex-338-340/340-333-devauto-install.png)
+- **运行核验。** Web 首页和 API 就绪均为 200，API 为 healthy，Web、Worker 与 DevAuto 快照服务运行，数据库版本 `0109_marketplace_resident`。实际 DevAuto 快照返回 200 且租户归属一致。测试会话均已注销。本轮续做新增接口和迁移均为 0，沿用当前部署。
+- **检查。** 主线 `7578e30` 通过 PostgreSQL 迁移升级、schema 校验、降级和再次升级，后端全量 2,431/2,431（796.248 秒，0 失败、0 跳过），本轮独立测试库已清理。339 修正版定向和整模块 6/6 通过。Ruff 0.14.0、Compose 配置、容器 TypeScript/Lint/Build、前端测试 31 项、门户聊天 12 项、组件渲染、门户路由和 i18n 通过。保留基线 10 条 Lint 警告、Vite 包体积提示及 `style:check` 的 5 处历史固定字号。

@@ -1,6 +1,6 @@
 # T-204 / 租户页已装应用统一管理（派单 338 → 任务 411）
 
-**状态**：待验收（2026-12-16 开发完成）。
+**状态**：阻塞，待确认平台页到租户业务入口的访问规则。
 
 ## 派单范围
 
@@ -48,3 +48,18 @@
   - 常驻部署：从容器运行时环境快照重建 `.local/t411-deploy.env`（BW_MARKET_DEPLOY_* 69 项 + DEVAUTO_* 5 项），`compose.yaml + marketplace-catalog-resident.compose.json + compose.devauto.yaml` 校验通过后 `up -d`。**修复了 333 部署丢失的 api 容器 `DEVAUTO_TENANT_ID` / `DEVAUTO_SNAPSHOT_URL`**，worker 已重启读取新源码。
   - 常驻实测（xiaozhi `969f06ff` 租户详情 → 应用管理页签）：统一已装列表显示 ToA 应用（已启用、机构已绑定，停用/配置与指标入口）与 DevAuto 应用（已启用，停用/打开派单控制台入口）；无市场目录入口、无独立 DevAuto 卡片。中英文截图：`.local/marketplace-tenant-apps/411-tenant-apps-unified.png`、`411-tenant-apps-unified-en.png`、`411-tenant-apps-after.png`（租户列表）。
   - 迁移仍为 `0109_marketplace_resident`，无新增迁移。
+
+### 第 3 轮
+
+- 阶段：Codex 续做验收（派单 338）。
+- 执行者：Codex（GPT-6）。
+- 日期：2026-12-16。
+- 结论：不通过。统一列表和实际挂载状态通过，业务入口阻塞。
+- Findings：
+  - 338-01（中）`frontend/src/pages/app-management/TenantInstalledApps.tsx`、`frontend/src/App.tsx`。ToA「配置与指标」跳到租户侧 `/app-management/toa`。常驻平台管理员没有租户成员身份，导航回到平台总览；既有 T-204/BC-02-C 将机构数据限制在 L2 的 `toa:view`。
+  - 338-02（中）`frontend/src/pages/app-management/TenantInstalledApps.tsx`、`frontend/src/App.tsx`、`backend/src/zhideck/api/devauto.py`。DevAuto「打开派单控制台」跳到员工门户 `/portal/devauto`。常驻平台管理员被送回平台总览；数据接口同时限制租户角色、席位和绑定实例，并拒绝平台身份。
+- 记录：使用 Chromium 在 1440×900 对比合并前提交 `88836fd` 的前端和常驻 `7578e30`。使用同一常驻 API 读取小智科技。统一列表显示已启用、机构已绑定的 ToA 及已启用的 DevAuto。原市场目录入口与独立 DevAuto 卡片已移除。改造前后及重定向证据共四张，存于 `.local/codex-338-340/338-*.png`。
+
+## 问题
+
+338 要求平台租户详情提供 ToA 指标及 DevAuto 控制台入口。T-204/BC-02-C 将平台操作限定为挂载管理，T-204/321 将 DevAuto 派单数据限定在有授权与席位的租户用户。请确认平台页是否只提供挂载管理，由获授权的租户用户打开业务页，或补充平台管理员可查看的范围与授权条件。当前实现及权限边界等候确认。

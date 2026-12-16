@@ -430,6 +430,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-204/324](./T-204-marketplace-installed-apps.md) | ToA 已装管理 | T-204/BC-02-C | — | 已完成 | Codex（GPT-6） | 兼容已有挂载 |
 | [T-204/目录补全](./T-204-marketplace-catalog.md) | 平台应用市场目录与四件套 | T-204/321、322、323、324 | DevAuto 租户快照、ToA 机构授权 | 已完成 | Codex（GPT-6） | 第 5 轮常驻部署验收通过，2026-12-16 合入 main（`d8e51a5`）并部署 |
 | [T-204/租户已装应用](./T-204-marketplace-tenant-apps.md) | 租户页已装应用统一管理（任务 411） | T-204/目录补全 | — | 待验收 | Claude Code（派单 338/340） | 2026-12-16 合入 main（`807fece`）并部署；统一列表替换市场目录入口与独立 DevAuto 卡片，截图见 `.local/marketplace-tenant-apps/` |
+| [T-204/门户入口过滤](./T-204-portal-entry-filter.md) | 门户应用入口过滤（任务 412） | T-204/租户已装应用 | — | 待验收 | Claude Code（派单 339/340） | 服务端过滤复核完备（能力卡片/应用库/控制台三处同走 `visible_mount`），补 app-library 停用回归断言；pg 全量 2413 通过；2026-12-16 合入 main（`833bb31`）并部署；xiaozhi 员工启用/停用对照截图见 `.local/portal-entry-filter/` |
 | [T-204/REL-02](./T-204-bc-app-registration.md#子交付物登记) | 控制台注册侧上线 | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 | | MVP |
 | [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | ZhiDeck × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（AC-BC06-4）、T-205（用例 4）、T-207（试点切片） | TA-BE-04-A/S、TA-BE-11、TA-BE-06-A、REL-05（先签收） | 待开发 | | MVP |
 | [T-204/REL-03](./T-204-bc-app-registration.md#子交付物登记) | 两仓上线顺序 | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 | | MVP |

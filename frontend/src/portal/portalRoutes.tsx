@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { Navigate } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
+import { DevAutoConsole } from '../pages/portal/DevAutoConsole'
 import { PortalDispatch } from '../pages/portal/PortalDispatch'
 import { PortalWorkCenter } from '../pages/portal/PortalWorkCenter'
 import { PortalLibrary } from './PortalLibrary'
@@ -18,6 +19,7 @@ export function portalRouteObjects(
   return [
     { path: '/portal', element: main },
     { path: '/portal/c/:conversationId', element: conversation },
+    { path: '/portal/devauto', element: <DevAutoConsole /> },
     { path: '/portal/dispatch', element: <PortalDispatch /> },
     { path: '/portal/tasks', element: <PortalWorkCenter key="tasks" kind="tasks" /> },
     { path: '/portal/confirmations', element: <PortalWorkCenter key="confirmations" kind="confirmations" /> },

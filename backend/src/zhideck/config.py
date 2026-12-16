@@ -1,4 +1,5 @@
 import ipaddress
+from uuid import UUID
 
 from pydantic import HttpUrl, SecretStr, TypeAdapter, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -70,6 +71,8 @@ class Settings(BaseSettings):
     session_max_minutes: int = 720
     session_idle_minutes: int = 120
     # Third-party engines are integrated over their HTTP APIs; empty URL = not configured.
+    devauto_tenant_id: UUID | None = None
+    devauto_snapshot_url: str = ""
     toa_base_url: str = ""
     toa_tenant_bindings: SecretStr = SecretStr("")
     litellm_base_url: str = ""

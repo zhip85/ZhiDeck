@@ -16,7 +16,8 @@ from sqlalchemy import false, func, select
 from sqlalchemy.orm import Session
 
 from zhideck import portal_attachments, portal_service
-from zhideck.auth import require_csrf
+from zhideck.api.devauto import visible_mount
+from zhideck.auth import get_current_user, require_csrf
 from zhideck.channel_chat import (
     relay_events,
     resolve_target,
@@ -25,7 +26,7 @@ from zhideck.channel_chat import (
 )
 from zhideck.db import get_db
 from zhideck.errors import ApiError
-from zhideck.models import AuditEvent, Membership, Tenant
+from zhideck.models import AuditEvent, Membership, Tenant, User
 from zhideck.models.assistants import Assistant
 from zhideck.models.conversations import Conversation, EndUser, Message
 from zhideck.models.jobs import RunEvent
@@ -190,17 +191,30 @@ def app_library(
     category: str | None = Query(default=None, max_length=24),
     membership: Membership = Depends(_library_access),
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> AppLibrary:
     """The library page (演进 PRD 11.4): only what this employee may use; search by name / description / category, filter by
     category, recommended apps first. Off when the administrator switched the app library off (T-141)."""
     visible = portal_service.visible_apps(db, membership)
+    mount = visible_mount(db, membership, user)
+    devauto_entry = PortalAppEntry(
+        id=mount.id, name="DevAuto", description="查看双线派单队列、任务、确认和巡查",
+        category="DevAuto", icon="", featured=False, mode="devauto",
+    ) if mount else None
     needle = (q or "").strip().lower()
     shown = [
         app for app in visible
         if (not category or app.category == category)
         and (not needle or needle in f"{app.name}\n{app.description}\n{app.category}".lower())
     ]
-    return AppLibrary(items=[_app_entry(db, a) for a in shown], categories=sorted({a.category for a in visible if a.category}), total=len(shown))
+    items = [_app_entry(db, app) for app in shown]
+    categories = {app.category for app in visible if app.category}
+    if devauto_entry:
+        categories.add(devauto_entry.category)
+        search_text = f"devauto {devauto_entry.description} dispatch queues tasks confirmations patrol"
+        if (not category or category == devauto_entry.category) and needle in search_text:
+            items.append(devauto_entry)
+    return AppLibrary(items=items, categories=sorted(categories), total=len(items))
 
 
 @router.get("/portal/me/apps/{app_id}", response_model=PortalAppEntry)

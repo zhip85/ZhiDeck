@@ -253,5 +253,42 @@
       "cancelled": "已取消",
       "expired": "已过期"
     }
+  },
+  "devauto": {
+    "back": "返回门户",
+    "description": "查看双线派单队列、任务、确认和巡查",
+    "card": "派单控制台",
+    "queues": "队列",
+    "confirmations": "人工确认",
+    "noConfirmationSource": "此实例尚无可读的确认记录。",
+    "pending_one": "待确认 {{count}} 项",
+    "pending_other": "待确认 {{count}} 项",
+    "patrol": "巡查",
+    "stale_one": "疑似卡住 {{count}} 项（运行中且派单文件超过 2 小时未更新）",
+    "stale_other": "疑似卡住 {{count}} 项（运行中且派单文件超过 2 小时未更新）",
+    "observed": "检查时间 {{date}}",
+    "tasks": "任务（最多 40 条）",
+    "noTasks": "暂无任务记录。",
+    "lane": {
+      "primary": "主线",
+      "secondary": "第二线"
+    },
+    "state": {
+      "queued": "待处理",
+      "running": "运行中",
+      "done": "已结束"
+    },
+    "errors": {
+      "denied": "当前账号无权查看 DevAuto。",
+      "unmounted": "当前企业的 DevAuto 入口不可用。",
+      "unavailable": "暂时无法读取 DevAuto，请重试。"
+    },
+    "confirmationState": {
+      "pending": "待确认",
+      "approved": "已批准",
+      "rejected": "已拒绝",
+      "executed": "已执行",
+      "executed_blocked": "执行已拦截"
+    }
   }
 }

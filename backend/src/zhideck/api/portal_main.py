@@ -4,11 +4,14 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from zhideck import device_task_service, portal_service, workbench_policy
+from zhideck.api.devauto import visible_mount
+from zhideck.auth import get_current_user
 from zhideck.db import get_db
-from zhideck.models import Membership
+from zhideck.models import Membership, User
 from zhideck.schemas.portal_main import (
     CapabilityCard,
     CloudCapabilityCard,
+    DevAutoCapabilityCard,
     LocalCapabilityCard,
     PortalCapabilityCards,
 )
@@ -38,5 +41,9 @@ def recommend_cards(candidates: list[tuple[int, CapabilityCard]]) -> list[Capabi
 @router.get("/capability-cards", response_model=PortalCapabilityCards)
 def capability_cards(
     membership: Membership = Depends(portal_service.require_portal_seat), db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> PortalCapabilityCards:
-    return PortalCapabilityCards(items=recommend_cards(scenario_candidates(db, membership)))
+    candidates = scenario_candidates(db, membership)
+    if visible_mount(db, membership, user):
+        candidates.append((1, DevAutoCapabilityCard()))
+    return PortalCapabilityCards(items=recommend_cards(candidates))

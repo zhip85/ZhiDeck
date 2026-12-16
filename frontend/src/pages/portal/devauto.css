@@ -1,0 +1,14 @@
+.portal-devauto > .text-button { justify-self: start; }
+.portal-devauto .page-heading p { margin: 4px 0 0; color: var(--ink-soft); }
+.portal-devauto .panel { align-content: start; }
+
+.devauto-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.devauto-lane { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.devauto-lane dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; }
+.devauto-lane dd { margin: 4px 0 0; font-size: var(--fs-lg); font-weight: 600; }
+.devauto-tasks li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.devauto-tasks time { margin-inline-start: auto; color: var(--ink-soft); }
+
+@media (max-width: 640px) {
+  .devauto-columns { grid-template-columns: minmax(0, 1fr); }
+}

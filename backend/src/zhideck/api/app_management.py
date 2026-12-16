@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from zhideck import model_secrets, rbac
+from zhideck import model_secrets, portal_service, rbac
 from zhideck.api.app_registry import stage_app_registration
 from zhideck.api.common import lock_tenant
 from zhideck.api.conventions import (
@@ -26,14 +26,14 @@ from zhideck.api.conventions import (
 )
 from zhideck.auth import get_current_user, require_csrf
 from zhideck.db import get_db
-from zhideck.integrations import toa
+from zhideck.integrations import devauto, toa
 from zhideck.models import AuditEvent, Membership, Tenant, User, utc_now
 from zhideck.models.app_management import DEVAUTO_APP_KEY, TOA_APP_KEY, AppMount
 from zhideck.models.app_registry import RegisteredApp
 from zhideck.schemas.app_management import (
     InstitutionRef,
-    MarketplaceApp,
     MarketplaceAuditEvent,
+    MarketplaceCatalogEntry,
     MarketplaceMountStatus,
     MarketplaceMountWrite,
     Month,
@@ -49,7 +49,14 @@ from zhideck.tenant_access import tenant_access_mode
 router = APIRouter()
 PLATFORM_DEVAUTO_MOUNT = "/platform/tenants/{tenant_id}/app-management/devauto"
 PLATFORM_TOA_MOUNT = "/platform/tenants/{tenant_id}/app-management/toa"
-MARKETPLACE_MOUNT = f"{PLATFORM_TOA_MOUNT}/marketplace"
+MARKETPLACE_PATH = "/platform/marketplace"
+MARKETPLACE_MOUNT = "/platform/tenants/{tenant_id}/app-management/{app_key}/marketplace"
+WECHAT_APP_KEY = "wechat-official-account"
+MARKETPLACE_APPS = {
+    TOA_APP_KEY: ("ToA", "operations"),
+    DEVAUTO_APP_KEY: ("DevAuto", "automation"),
+    WECHAT_APP_KEY: ("企微公众号", "channels"),
+}
 TOA_MOUNT = "/app-management/toa"
 DB = Annotated[Session, Depends(get_db)]
 PlatformAdmin = Annotated[User, Depends(require_platform_admin)]
@@ -187,9 +194,9 @@ def _write_mount(
         raise ApiError(409, "conflict.stale", "应用状态已变更，请刷新")
     installed = bool(mount and mount.uninstalled_at is None)
     if action == "install" and installed:
-        raise ApiError(409, "toa.already_installed", "此企业已安装 ToA，请使用已装管理")
+        raise ApiError(409, f"{app_key}.already_installed", f"此企业已安装 {name}，请使用已装管理")
     if action and action != "install" and not installed:
-        raise ApiError(404, "toa.not_mounted", "当前企业未安装 ToA 应用")
+        raise ApiError(404, f"{app_key}.not_mounted", f"当前企业未安装 {name} 应用")
     was_enabled = bool(mount and mount.enabled)
     if action == "retry_binding" and not was_enabled:
         raise ApiError(409, "toa.mount_paused", "请先启用 ToA 应用再重试机构绑定")
@@ -211,7 +218,7 @@ def _write_mount(
         )) is not None:
             # All binding writes lock the app first.
             raise ApiError(409, "toa.binding_conflict", "无法保存此机构绑定，请联系部署管理员")
-    if action == "install":
+    if action == "install" and app_key == TOA_APP_KEY:
         assert binding is not None  # Marketplace install requires a validated deployment binding.
         month = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m")
         # configured_binding has already verified the unrestricted usage query.
@@ -221,6 +228,17 @@ def _write_mount(
             )["scope"]
             if scope.get("team_id") is not None or scope.get("agent_id") is not None:
                 raise ApiError(409, "toa.binding_scope_invalid", "ToA 机构授权需要覆盖整个机构")
+    if app_key == DEVAUTO_APP_KEY and action in ("install", "enable") and not devauto.is_configured(tenant_id):
+        raise ApiError(409, "devauto.binding_unconfigured", "部署侧尚未为此企业绑定 DevAuto 实例")
+    if action == "install" and app_key == DEVAUTO_APP_KEY:
+        if not portal_service.feature_enabled(db, tenant_id, "app_library"):
+            raise ApiError(409, "devauto.portal_disabled", "请先开启目标企业的 AI 应用库")
+        try:
+            snapshot = devauto.read_overview(tenant_id)
+        except devauto.DevAutoUnavailable:
+            raise ApiError(503, "devauto.unavailable", "无法读取 DevAuto 租户快照") from None
+        if {queue.lane for queue in snapshot.queues} != {"primary", "secondary"}:
+            raise ApiError(502, "devauto.metrics_invalid", "DevAuto 快照缺少双线队列指标")
     if was_enabled == payload.enabled and binding is None:
         return app, mount, tenant
     if mount is None:
@@ -262,53 +280,94 @@ def _commit_mount(
 
 
 def _marketplace_status(
-    app: RegisteredApp | None, mount: AppMount | None, tenant: Tenant,
+    app_key: str, app: RegisteredApp | None, mount: AppMount | None, tenant: Tenant, *, verified: bool = False,
 ) -> MarketplaceMountStatus:
+    status = _platform_status(app, mount)
+    configured = app_key != DEVAUTO_APP_KEY or devauto.is_configured(tenant.id)
+    installed = bool(mount and mount.uninstalled_at is None)
+    if app_key == DEVAUTO_APP_KEY:
+        status.bound = installed and configured
     return MarketplaceMountStatus(
-        **_platform_status(app, mount).model_dump(),
-        installed=bool(mount and mount.uninstalled_at is None),
-        can_enable=tenant_access_mode(tenant.status, "tenant_admin") == "full",
+        **status.model_dump(),
+        installed=installed,
+        can_enable=configured and tenant_access_mode(tenant.status, "tenant_admin") == "full",
         release_version=app.release_version if app else None,
+        checks=["portal", "binding", "metrics", "configuration"] if verified else [],
     )
 
 
-@router.get("/platform/marketplace/toa")
-def marketplace_catalog(_: PlatformAdmin, db: DB) -> MarketplaceApp:
-    app = _registered_app(db, TOA_APP_KEY)
-    return MarketplaceApp(
-        name=app.name if app else "ToA", description=app.description if app else "",
-        release_version=app.release_version if app else None, status=app.status if app else "unregistered",
+def _catalog_entry(app_key: str, app: RegisteredApp | None) -> MarketplaceCatalogEntry:
+    name, category = MARKETPLACE_APPS[app_key]
+    status = "coming_soon" if app_key == WECHAT_APP_KEY else app.status if app else "unregistered"
+    return MarketplaceCatalogEntry(
+        app_key=app_key, category=category, name=app.name if app else name,
+        description=app.description if app else "", release_version=app.release_version if app else None,
+        status=status, availability=status if status in ("coming_soon", "offline") else "installable",
     )
+
+
+@router.get(MARKETPLACE_PATH)
+def marketplace_catalog(_: PlatformAdmin, db: DB) -> list[MarketplaceCatalogEntry]:
+    apps = {app.app_key: app for app in db.scalars(select(RegisteredApp).where(
+        RegisteredApp.app_key.in_(MARKETPLACE_APPS),
+    ))}
+    return [_catalog_entry(key, apps.get(key)) for key in MARKETPLACE_APPS]
+
+
+@router.get(f"{MARKETPLACE_PATH}/{{app_key}}")
+def marketplace_detail(app_key: str, _: PlatformAdmin, db: DB) -> MarketplaceCatalogEntry:
+    if app_key not in MARKETPLACE_APPS:
+        raise ApiError(404, "marketplace.app_not_found", "未找到市场应用")
+    return _catalog_entry(app_key, _registered_app(db, app_key))
+
+
+def _installable_app(app_key: str) -> str:
+    if app_key not in MARKETPLACE_APPS:
+        raise ApiError(404, "marketplace.app_not_found", "未找到市场应用")
+    if app_key == WECHAT_APP_KEY:
+        raise ApiError(409, "marketplace.coming_soon", "企微公众号即将上线")
+    return MARKETPLACE_APPS[app_key][0]
 
 
 @router.get(MARKETPLACE_MOUNT)
-def marketplace_mount_status(tenant_id: UUID, _: PlatformAdmin, db: DB) -> MarketplaceMountStatus:
+def marketplace_mount_status(app_key: str, tenant_id: UUID, _: PlatformAdmin, db: DB) -> MarketplaceMountStatus:
+    _installable_app(app_key)
     tenant = db.get(Tenant, tenant_id)
     if tenant is None:
         raise ApiError(404, "not_found", "未找到企业工作区")
-    app = _registered_app(db, TOA_APP_KEY)
-    return _marketplace_status(app, _mount(db, app, tenant_id) if app else None, tenant)
+    app = _registered_app(db, app_key)
+    return _marketplace_status(app_key, app, _mount(db, app, tenant_id) if app else None, tenant)
 
 
 @router.post(MARKETPLACE_MOUNT)
 def change_marketplace_mount(
-    tenant_id: UUID, payload: MarketplaceMountWrite, user: PlatformAdmin, _: CSRF, db: DB,
+    app_key: str, tenant_id: UUID, payload: MarketplaceMountWrite, user: PlatformAdmin, _: CSRF, db: DB,
 ) -> MarketplaceMountStatus:
+    name = _installable_app(app_key)
     if payload.action == "install" and not payload.authorize:
-        raise ApiError(422, "toa.authorization_required", "请先确认 ToA 应用访问授权")
-    mount_payload = ToAMountWrite(
-        enabled=payload.action in ("install", "enable", "retry_binding"),
-        retry_binding=payload.action in ("install", "retry_binding"),
-        row_version=payload.row_version,
+        raise ApiError(422, f"{app_key}.authorization_required", f"请先确认 {name} 应用访问授权")
+    enabled = payload.action in ("install", "enable", "retry_binding")
+    if app_key == TOA_APP_KEY:
+        mount_payload = ToAMountWrite(
+            enabled=enabled, retry_binding=payload.action in ("install", "retry_binding"),
+            row_version=payload.row_version,
+        )
+    else:
+        if payload.action == "retry_binding":
+            raise ApiError(422, "devauto.action_invalid", "DevAuto 运行实例绑定由部署侧管理")
+        mount_payload = MountWrite(enabled=enabled, row_version=payload.row_version)
+    app, mount, tenant = _write_mount(
+        db, tenant_id, mount_payload, user, marketplace=payload, app_key=app_key, name=name,
     )
-    app, mount, tenant = _write_mount(db, tenant_id, mount_payload, user, marketplace=payload)
-    return _marketplace_status(app, mount, tenant)
+    return _marketplace_status(app_key, app, mount, tenant, verified=payload.action == "install")
 
 
 @router.get(f"{MARKETPLACE_MOUNT}/audit")
 def marketplace_audit(
-    tenant_id: UUID, _: PlatformAdmin, db: DB, pagination: Annotated[Pagination, Depends(get_pagination)],
+    app_key: str, tenant_id: UUID, _: PlatformAdmin, db: DB,
+    pagination: Annotated[Pagination, Depends(get_pagination)],
 ) -> Page[MarketplaceAuditEvent]:
+    _installable_app(app_key)
     if db.get(Tenant, tenant_id) is None:
         raise ApiError(404, "not_found", "未找到企业工作区")
     statement = select(
@@ -320,7 +379,7 @@ def marketplace_audit(
             "app_mount.installed", "app_mount.enabled", "app_mount.disabled",
             "app_mount.uninstalled", "toa.binding.updated",
         )),
-        AuditEvent.details["app_key"].as_string() == TOA_APP_KEY,
+        AuditEvent.details["app_key"].as_string() == app_key,
     ).order_by(AuditEvent.created_at.desc(), AuditEvent.id)
     total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
     rows = db.execute(statement.limit(pagination.limit).offset(pagination.offset)).mappings()

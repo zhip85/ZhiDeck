@@ -13,10 +13,11 @@ import test_assistants
 from zhideck import model_secrets
 from zhideck.config import settings
 from zhideck.errors import ApiError
-from zhideck.integrations import toa
-from zhideck.models import AuditEvent, Membership, Tenant, TenantRole, User
+from zhideck.integrations import devauto, toa
+from zhideck.models import AuditEvent, Membership, Tenant, TenantRole, User, utc_now
 from zhideck.models.app_management import AppMount
 from zhideck.models.app_registry import RegisteredApp
+from zhideck.schemas.devauto import DevAutoSnapshot, QueueStatus
 from zhideck.security import hash_password
 
 PLATFORM = "platform@example.com"
@@ -344,6 +345,74 @@ class AppManagementTests(test_assistants.AssistantTests):
             path, headers=headers, json={"action": action, "row_version": version, "authorize": authorize},
         )
 
+    def test_marketplace_catalog_permissions_and_coming_soon_enforced(self):
+        base = "/api/v1/platform/marketplace"
+        app_key = "wechat-official-account"
+        with self.session_factory.begin() as db:
+            db.add(RegisteredApp(app_key=app_key, name="WeChat", release_version="1.0"))
+        self.assertEqual(self.client.get(base).status_code, 401)
+        self.assertEqual(self.client.get(base, headers=self.login(ADMIN)).status_code, 403)
+        headers = self.login(PLATFORM)
+        catalog = self.client.get(base, headers=headers)
+        result = {app["app_key"]: app for app in catalog.json()}
+        self.assertEqual(set(result), {"toa", "devauto", app_key})
+        self.assertEqual(result["toa"]["category"], "operations")
+        self.assertEqual(result["devauto"]["availability"], "installable")
+        self.assertEqual(result[app_key]["availability"], "coming_soon")
+        self.assertEqual(result[app_key]["release_version"], "1.0")
+        self.assertEqual(self.client.get(f"{base}/{app_key}", headers=headers).json(), result[app_key])
+        self.assertEqual(self.client.get(f"{base}/missing", headers=headers).status_code, 404)
+        path = f"/api/v1/platform/tenants/{self.ids['tenant']}/app-management/{app_key}/marketplace"
+        refused = self.client.post(path, headers=headers, json={"action": "install", "row_version": 0, "authorize": True})
+        self.assertEqual(refused.json()["code"], "marketplace.coming_soon")
+        with self.session_factory() as db:
+            self.assertIsNone(db.scalar(select(AppMount).join(RegisteredApp).where(RegisteredApp.app_key == app_key)))
+
+    def test_devauto_marketplace_install_checks_assignment_and_metrics_before_writing(self):
+        tenant = UUID(self.ids["tenant"])
+        base = "/api/v1/platform/tenants"
+        suffix = "/app-management/devauto/marketplace"
+        path = f"{base}/{tenant}{suffix}"
+        payload = {"action": "install", "row_version": 0, "authorize": True}
+        self.assertEqual(self.client.post(path, headers=self.login(ADMIN), json=payload).status_code, 403)
+        headers = self.login(PLATFORM)
+        self.assertEqual(self.client.post(path, headers=headers, json={**payload, "authorize": False}).status_code, 422)
+        self.assertEqual(self.client.post(path, headers={}, json=payload).status_code, 403)
+        self.assertEqual(self.client.post(f"{base}/{uuid4()}{suffix}", headers=headers, json=payload).status_code, 404)
+        queue = QueueStatus(lane="primary", queued=0, running=1, done=1)
+        snapshot = DevAutoSnapshot(
+            tenant_id=tenant, observed_at=utc_now(), queues=[queue, queue], tasks=[],
+            confirmations=None, confirmation_pending=None, stale_running=0,
+        )
+        with (
+            mock.patch.object(settings, "devauto_tenant_id", tenant),
+            mock.patch.object(settings, "devauto_snapshot_url", "http://devauto/snapshot"),
+            mock.patch.object(devauto, "read_overview", side_effect=devauto.DevAutoUnavailable) as overview,
+        ):
+            foreign = self.client.post(f"{base}/{self.ids['other']}{suffix}", headers=headers, json=payload)
+            self.assertEqual(foreign.json()["code"], "devauto.binding_unconfigured")
+            overview.assert_not_called()
+            self.assertEqual(self.client.post(path, headers=headers, json=payload).status_code, 503)
+            overview.side_effect = None
+            overview.return_value = snapshot
+            self.assertEqual(self.client.post(path, headers=headers, json=payload).status_code, 502)
+            self.assertFalse(self.client.get(path, headers=headers).json()["installed"])
+            self.assertEqual(self.client.get(f"{path}/audit", headers=headers).json()["total"], 0)
+            with mock.patch("zhideck.portal_service.feature_enabled", return_value=False):
+                self.assertEqual(self.client.post(path, headers=headers, json=payload).json()["code"], "devauto.portal_disabled")
+            snapshot.queues[1] = queue.model_copy(update={"lane": "secondary"})
+            result = self.client.post(path, headers=headers, json=payload)
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json()["checks"], ["portal", "binding", "metrics", "configuration"])
+            self.assertTrue(result.json()["bound"])
+            self.assertTrue(self.client.get(path, headers=headers).json()["installed"])
+            self.assertFalse(self.client.get(f"{base}/{self.ids['other']}{suffix}", headers=headers).json()["enabled"])
+            self.assertEqual(self.client.post(path, headers=headers, json=payload).status_code, 409)
+        with self.session_factory() as db:
+            events = db.scalars(select(AuditEvent).where(AuditEvent.action == "app_mount.installed")).all()
+            self.assertCountEqual([event.tenant_id for event in events], [None, tenant])
+            self.assertTrue(all(event.details["app_key"] == "devauto" for event in events))
+
     def test_marketplace_install_checks_metrics_before_mounting(self):
         app_path = f"/api/v1/platform/apps/{self.app_id}"
         update = self.client.put(
@@ -379,7 +448,8 @@ class AppManagementTests(test_assistants.AssistantTests):
             self.assertEqual(result.status_code, 200, result.text)
             self.assertEqual(
                 result.json(), {"app_status": "active", "installed": True, "enabled": True, "bound": True,
-                                "row_version": 1, "can_enable": True, "release_version": "1.2.3"},
+                                "row_version": 1, "can_enable": True, "release_version": "1.2.3",
+                                "checks": ["portal", "binding", "metrics", "configuration"]},
             )
             self.assertEqual(check.call_count, 6)
         self.assertEqual(self.view().status_code, 200)

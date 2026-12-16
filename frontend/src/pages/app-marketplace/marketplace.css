@@ -47,8 +47,18 @@
   font-weight: var(--fw-semibold);
 }
 
+.marketplace-catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+
 .marketplace-card {
-  max-width: 560px;
+  align-content: start;
+}
+
+.marketplace-catalog .marketplace-card {
+  grid-template-rows: auto 1fr auto auto;
 }
 
 .marketplace-facts {

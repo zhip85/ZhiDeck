@@ -11,9 +11,13 @@ class DevAutoUnavailable(Exception):
     pass
 
 
-def read_overview(tenant_id: UUID) -> DevAutoSnapshot:
+def is_configured(tenant_id: UUID) -> bool:
     # The URL and sole tenant UUID are supplied by the deployment, never by a caller.
-    if tenant_id != settings.devauto_tenant_id or not settings.devauto_snapshot_url:
+    return tenant_id == settings.devauto_tenant_id and bool(settings.devauto_snapshot_url)
+
+
+def read_overview(tenant_id: UUID) -> DevAutoSnapshot:
+    if not is_configured(tenant_id):
         raise DevAutoUnavailable
     try:
         with httpx.stream(

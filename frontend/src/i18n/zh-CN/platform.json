@@ -9,7 +9,6 @@
     "category": "分类",
     "version": "注册版本",
     "noVersion": "版本未登记",
-    "operations": "业务运营",
     "status": "状态",
     "tenant": "企业工作区",
     "targetTenant": "目标企业",
@@ -49,10 +48,9 @@
     "authorize": "我授权为 {{tenant}} 绑定 ToA 机构，并允许企业控制台内拥有相应权限的成员查看机构指标。",
     "configure": "校验 {{tenant}} 的企业控制台入口、机构授权、指标和保存配置。",
     "intro": {
-      "title": "安装 ToA，并按企业管理应用访问。",
-      "toa": "查看 ToA 所需权限和安装条件。",
+      "title": "浏览应用，为企业安装并管理应用。",
       "install": "选择企业、确认授权并验证机构配置。",
-      "installed": "管理企业的 ToA 安装并查看操作记录。"
+      "installed": "按企业查看应用状态和操作记录。"
     },
     "steps": {
       "tenant": "确认目标企业",
@@ -63,7 +61,8 @@
     "registry": {
       "active": "可用",
       "offline": "已下线",
-      "unregistered": "安装时注册"
+      "unregistered": "安装时注册",
+      "coming_soon": "即将上线"
     },
     "confirm": {
       "disable": "停用 {{tenant}} 的 ToA？企业入口和指标访问将关闭，已保存的机构绑定会保留。",
@@ -83,6 +82,7 @@
       "retry_binding": "ToA 机构绑定已更新。"
     },
     "errors": {
+      "verification_incomplete": "服务端未返回完整校验结果，请刷新并确认实际安装状态。",
       "request": "请求未成功。请刷新企业状态后重试。",
       "auth_forbidden": "当前账号无权管理应用市场。",
       "not_found": "该企业不可用，请重新选择企业。",
@@ -99,7 +99,18 @@
       "toa_already_installed": "该企业已安装 ToA，请前往已装应用管理。",
       "toa_app_inactive": "ToA 的注册条目不可用，请刷新目录。",
       "toa_not_mounted": "当前企业未安装 ToA，请刷新状态。",
-      "toa_tenant_not_writable": "当前企业状态无法安装或启用应用。"
+      "toa_tenant_not_writable": "当前企业状态无法安装或启用应用。",
+      "marketplace_app_not_found": "未找到该市场应用。",
+      "marketplace_coming_soon": "此应用即将上线。",
+      "devauto_binding_unconfigured": "请联系部署管理员为该企业设置专属 DevAuto 实例。",
+      "devauto_portal_disabled": "请先在目标企业的门户设置中开启 AI 应用库。",
+      "devauto_unavailable": "无法读取 DevAuto 租户快照，请检查实例连接后重试。",
+      "devauto_metrics_invalid": "DevAuto 快照缺少双线指标，请联系部署管理员。",
+      "devauto_app_inactive": "DevAuto 注册条目不可用，请刷新目录。",
+      "devauto_tenant_not_writable": "当前企业状态无法安装或启用 DevAuto。",
+      "devauto_authorization_required": "请确认 DevAuto 访问授权后再安装。",
+      "devauto_already_installed": "该企业已安装 DevAuto，请前往已装应用管理。",
+      "devauto_not_mounted": "当前企业未安装 DevAuto，请刷新状态。"
     },
     "events": {
       "app_mount_installed": "安装 ToA",
@@ -107,6 +118,59 @@
       "app_mount_disabled": "停用 ToA",
       "app_mount_uninstalled": "卸载 ToA",
       "toa_binding_updated": "更新 ToA 机构绑定"
+    },
+    "app": "应用",
+    "appDetails": "{{app}} 的应用详情",
+    "categories": {
+      "operations": "业务运营",
+      "automation": "研发自动化",
+      "channels": "渠道集成"
+    },
+    "devauto": {
+      "openConfiguration": "查看企业应用配置",
+      "name": "DevAuto",
+      "description": "从员工门户查看企业专属派单实例的队列、任务、人工确认和巡查。",
+      "install": "安装 DevAuto",
+      "installIntro": "选择企业、确认授权并校验已绑定的实例。",
+      "platformPermission": "平台管理员可安装应用并管理企业挂载。",
+      "tenantPermission": "符合全企业访问权限且持有 AI 门户席位的成员可以使用入口。",
+      "bindingRequirement": "部署管理员需为目标企业绑定专属快照实例，企业需开启 AI 应用库。",
+      "metricsRequirement": "安装时从绑定实例读取主线与第二线队列指标。",
+      "binding": "实例绑定",
+      "tenantUnavailable": "当前企业状态或实例绑定条件不满足。请选择可用且已绑定实例的企业。",
+      "alreadyInstalled": "当前企业已安装 DevAuto。",
+      "noAudit": "此企业暂无 DevAuto 操作记录。",
+      "authorize": "我授权为 {{tenant}} 启用 DevAuto，并允许符合门户权限和席位条件的成员读取本企业派单快照。",
+      "configure": "校验 {{tenant}} 的 AI 应用库、租户实例绑定、双线队列指标和安装配置。",
+      "checks": {
+        "portal": "员工门户 AI 应用库已开启",
+        "binding": "快照所属企业已校验",
+        "metrics": "双线队列指标已校验",
+        "configuration": "企业应用挂载已保存"
+      },
+      "confirm": {
+        "disable": "停用 {{tenant}} 的 DevAuto？员工将无法访问派单快照。",
+        "uninstall": "卸载 {{tenant}} 的 DevAuto？员工入口会关闭，审计记录会保留。"
+      },
+      "success": {
+        "install": "DevAuto 已安装并启用。",
+        "enable": "DevAuto 已启用。",
+        "disable": "DevAuto 已停用。",
+        "uninstall": "DevAuto 已卸载。"
+      },
+      "events": {
+        "app_mount_installed": "安装 DevAuto",
+        "app_mount_enabled": "启用 DevAuto",
+        "app_mount_disabled": "停用 DevAuto",
+        "app_mount_uninstalled": "卸载 DevAuto"
+      }
+    },
+    "wechat": {
+      "name": "企微公众号",
+      "description": "面向公众号场景的企业渠道集成。",
+      "platformPermission": "渠道上线后将公布授权要求。",
+      "bindingRequirement": "渠道上线后将公布配置要求。",
+      "unavailable": "即将上线，暂不可安装。"
     }
   },
   "tenantBilling": {

@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from zhideck import rbac
 from zhideck.api.conventions import ApiError
 from zhideck.auth import get_current_user, get_isolated_tenant_membership
-from zhideck.config import settings
 from zhideck.db import get_db
 from zhideck.integrations import devauto
 from zhideck.models import Membership, User
@@ -28,7 +27,7 @@ def _authorized(db: Session, member: Membership, user: User) -> None:
 
 
 def _active_mount(db: Session, member: Membership) -> AppMount | None:
-    if member.tenant_id != settings.devauto_tenant_id or not settings.devauto_snapshot_url:
+    if not devauto.is_configured(member.tenant_id):
         return None
     return db.scalar(select(AppMount).join(RegisteredApp).where(
         AppMount.tenant_id == member.tenant_id, AppMount.enabled.is_(True),

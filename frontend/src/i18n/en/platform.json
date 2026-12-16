@@ -9,7 +9,6 @@
     "category": "Category",
     "version": "Registry version",
     "noVersion": "Version not registered",
-    "operations": "Business operations",
     "status": "Status",
     "tenant": "Workspace",
     "targetTenant": "Target workspace",
@@ -49,10 +48,9 @@
     "authorize": "I authorize the ToA institution connection and access to its metrics in the {{tenant}} enterprise console.",
     "configure": "Verify the enterprise console entry, institution authorization, metrics, and saved configuration for {{tenant}}.",
     "intro": {
-      "title": "Install ToA and manage access by workspace.",
-      "toa": "Review the app’s permissions and installation requirements.",
+      "title": "Browse apps and manage installations for workspaces.",
       "install": "Choose a workspace, authorize access, and verify the connection.",
-      "installed": "Manage the ToA installation and review its activity history."
+      "installed": "View app status and audit history by workspace."
     },
     "steps": {
       "tenant": "Confirm target workspace",
@@ -63,7 +61,8 @@
     "registry": {
       "active": "Available",
       "offline": "Offline",
-      "unregistered": "Registers during installation"
+      "unregistered": "Registers during installation",
+      "coming_soon": "Coming soon"
     },
     "confirm": {
       "disable": "Pause ToA for {{tenant}}? The enterprise entry and metrics access will be disabled. The institution connection will be retained.",
@@ -83,6 +82,7 @@
       "retry_binding": "ToA institution connection updated."
     },
     "errors": {
+      "verification_incomplete": "The server did not confirm every check. Refresh to see the current installation status.",
       "request": "The request failed. Refresh the workspace status and try again.",
       "auth_forbidden": "Your account cannot manage marketplace applications.",
       "not_found": "This workspace is unavailable. Choose another workspace.",
@@ -99,7 +99,18 @@
       "toa_already_installed": "ToA is already installed. Use Installed apps to manage it.",
       "toa_app_inactive": "The ToA registry entry is unavailable. Refresh the catalog.",
       "toa_not_mounted": "ToA is no longer installed for this workspace. Refresh the status.",
-      "toa_tenant_not_writable": "This workspace cannot install or enable applications in its current state."
+      "toa_tenant_not_writable": "This workspace cannot install or enable applications in its current state.",
+      "marketplace_app_not_found": "This marketplace app could not be found.",
+      "marketplace_coming_soon": "This app is coming soon.",
+      "devauto_binding_unconfigured": "Ask a deployment administrator to configure a dedicated DevAuto instance for this workspace.",
+      "devauto_portal_disabled": "Enable the AI app library in the workspace’s portal settings.",
+      "devauto_unavailable": "Could not read the workspace snapshot. Check the DevAuto connection and retry.",
+      "devauto_metrics_invalid": "The snapshot is missing dispatch queue metrics. Contact a deployment administrator.",
+      "devauto_app_inactive": "DevAuto is offline. Refresh the catalog.",
+      "devauto_tenant_not_writable": "The workspace state prevents installing or enabling DevAuto.",
+      "devauto_authorization_required": "Confirm DevAuto access before installing.",
+      "devauto_already_installed": "DevAuto is already installed. Open Installed apps to manage it.",
+      "devauto_not_mounted": "DevAuto is not installed for this workspace. Refresh the status."
     },
     "events": {
       "app_mount_installed": "Installed ToA",
@@ -107,6 +118,59 @@
       "app_mount_disabled": "Paused ToA",
       "app_mount_uninstalled": "Uninstalled ToA",
       "toa_binding_updated": "Updated the ToA institution connection"
+    },
+    "app": "Application",
+    "appDetails": "Details for {{app}}",
+    "categories": {
+      "operations": "Business operations",
+      "automation": "Development automation",
+      "channels": "Channel integration"
+    },
+    "devauto": {
+      "openConfiguration": "View workspace app configuration",
+      "name": "DevAuto",
+      "description": "View queues, tasks, approvals, and monitoring for the workspace’s dispatch instance in the employee portal.",
+      "install": "Install DevAuto",
+      "installIntro": "Select a workspace, confirm access, and verify its bound instance.",
+      "platformPermission": "Platform administrators can install the app and manage workspace access.",
+      "tenantPermission": "Members with tenant-wide access and a portal seat can open the app.",
+      "bindingRequirement": "A deployment administrator must bind a dedicated snapshot instance to the workspace, and the workspace must enable the app library.",
+      "metricsRequirement": "Installation checks both dispatch queues in the bound instance.",
+      "binding": "Instance binding",
+      "tenantUnavailable": "Select an active workspace with a configured DevAuto instance.",
+      "alreadyInstalled": "DevAuto is already installed for this workspace.",
+      "noAudit": "No DevAuto audit records for this workspace.",
+      "authorize": "I authorize DevAuto for {{tenant}} and grant eligible portal members read access to this workspace’s dispatch snapshot.",
+      "configure": "Verify the app library, instance binding, both queue metrics, and installation settings for {{tenant}}.",
+      "checks": {
+        "portal": "The employee portal app library is enabled",
+        "binding": "Snapshot ownership verified",
+        "metrics": "Both dispatch queues verified",
+        "configuration": "Workspace app mount saved"
+      },
+      "confirm": {
+        "disable": "Pause DevAuto for {{tenant}}? Employees will lose access to the dispatch snapshot.",
+        "uninstall": "Uninstall DevAuto for {{tenant}}? The employee entry will close and audit history will be retained."
+      },
+      "success": {
+        "install": "DevAuto is installed and enabled.",
+        "enable": "DevAuto is enabled.",
+        "disable": "DevAuto is paused.",
+        "uninstall": "DevAuto is uninstalled."
+      },
+      "events": {
+        "app_mount_installed": "Installed DevAuto",
+        "app_mount_enabled": "Enabled DevAuto",
+        "app_mount_disabled": "Paused DevAuto",
+        "app_mount_uninstalled": "Uninstalled DevAuto"
+      }
+    },
+    "wechat": {
+      "name": "WeChat Official Account",
+      "description": "An enterprise channel integration for WeChat Official Accounts.",
+      "platformPermission": "Authorization requirements will be published at launch.",
+      "bindingRequirement": "Configuration requirements will be published at launch.",
+      "unavailable": "Coming soon. Installation is unavailable."
     }
   },
   "tenantBilling": {

@@ -69,17 +69,21 @@ class ToABindingStatus(BaseModel):
     row_version: int
 
 
-class MarketplaceApp(BaseModel):
+class MarketplaceCatalogEntry(BaseModel):
+    app_key: str
     name: str
     description: str
     release_version: str | None
-    status: Literal["unregistered", "active", "offline"]
+    status: Literal["unregistered", "active", "offline", "coming_soon"]
+    category: Literal["operations", "automation", "channels"]
+    availability: Literal["installable", "offline", "coming_soon"]
 
 
 class MarketplaceMountStatus(MountStatus):
     installed: bool
     can_enable: bool
     release_version: str | None
+    checks: list[Literal["portal", "binding", "metrics", "configuration"]] = Field(default_factory=list)
 
 
 class MarketplaceMountWrite(BaseModel):

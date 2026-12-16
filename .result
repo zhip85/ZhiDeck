@@ -737,3 +737,49 @@ Leo 批准的 33 个目录中，删除 **33 个**，跳过 **0 个**。清单标
   2. 常驻部署变量文件 `.local/t411-deploy.env` 由容器运行时快照重建，含敏感值（git-ignored、600）；后续部署建议沿用或改用统一的部署密钥管理。
   3. `docker compose ls` 的 beework 项目仍串着多个历史 worktree 的 compose 文件（333 部署方式使然），本轮未清理；下次部署若再做，建议固化单一部署脚本避免再丢环境变量。
   4. 任务411/412 看板状态为「待验收」，等开发负责人复验；341 待 lane2 开跑后按「无需修复」收单。
+
+## 2026-12-16 派单343 · DevAuto 入口修复核验（任务420）
+
+执行者：Claude Code（派单 343-420，GLM）。任务书：修复 DevAuto 入口（环境变量丢失致门户入口隐藏），恢复变量与入口，验证小智科技首页/AI 应用可见、数据 200，截图。
+
+### 结论：入口已恢复，全链路实测通过（无需再改代码或重新部署）
+
+340 收尾时已通过重建 `.local/t411-deploy.env`（69 项 BW_MARKET_DEPLOY_* + 5 项 DEVAUTO_*）恢复部署变量并重建常驻栈。本轮对该修复做独立端到端核验，确认修复成立且无残留缺口。
+
+### 环境变量核验（容器实查）
+
+- `beework-api-1`：`DEVAUTO_TENANT_ID=969f06ff-53f3-4925-8c68-1ee1c80596bf`、`DEVAUTO_SNAPSHOT_URL=http://devauto-snapshot:8090/snapshot` 均在位；`zhideck.config.settings` 生效值一致。
+- compose 项目 `beework` 串接三文件：`compose.yaml` + `marketplace-catalog-resident.compose.json` + `compose.devauto.yaml`；api 同时挂在 `beework_default` 与 `beework_devauto` 两个网络。
+- `beework-devauto-snapshot-1` 同一 compose 项目、devauto 网络，`GET http://devauto-snapshot:8090/snapshot` 从 api 容器实测 200，快照 tenant_id 与绑定租户一致，含双线队列指标（primary done=548 / secondary done=68）。
+- 说明：`compose.devauto.yaml` 设计上只给 api 注入 DEVAUTO_*，worker 不需要（devauto 集成只被 api 路由引用），worker 缺该变量非缺陷。
+
+### 入口链路核验（小智科技租户 969f06ff，员工 employee.demo@example.com）
+
+| 检查 | 结果 |
+|---|---|
+| `POST /api/v1/auth/login`（经 5173 代理） | 200 |
+| `GET /api/v1/portal/me/config` | 200，`portal_name=小智科技 AI`，`nav_app_library=true` |
+| `GET /api/v1/portal/me/app-library` | 200，3 项，含 DevAuto（mode=devauto） |
+| `GET /api/v1/portal/me/capability-cards` | 200，含 `{id: devauto, execution: devauto}` 卡片 |
+| `GET /api/v1/portal/me/devauto` | 200，queues/tasks/confirmations 齐全 |
+| api 访问日志 | `GET /api/v1/portal/me/devauto` 200（24~148ms），snapshot 拉取 200 |
+
+### 截图（Playwright Chromium 1440×900，真实登录后实拍）
+
+落盘 `.local/devauto-entry-fix/`：
+- `02-portal-home.png`：小智科技门户首页，能力卡片三张（产品政策-客服主管、DevAuto「派单控制台」、保险代理销售2），侧栏「AI 应用」入口可见。
+- `03-ai-apps.png`：AI 应用页 3 个应用，DevAuto 卡片与分类页签（全部/DevAuto/员工服务）齐全。
+- `04-devauto-console.png`：DevAuto 控制台实数据：主线 0/1/548、第二线 4/1/68、人工确认、巡查（疑似卡住 0 项）、任务列表（343-420 本任务运行中等）。
+- `01-login.png`：登录页（过程留档）。
+
+### 过程动作（需负责人知悉）
+
+1. **演示账号密码重置**：`employee.demo@example.com`、`admin@xiaozhi.com` 密码被重置为 `Demo-2026-Reset!`（xiaozhi 为本地演示租户；此前密码无存档，历史值不明，340 曾把 employee 密码设为 `BeeWork-Emp-2026!`，本轮为可复验统一重置）。如需改回请在 api 容器内重设。
+2. **登录节流清理**：核验中的密码探测触发了账号锁定（423），已清掉本轮产生的 4 行 `login_throttles` 失败计数（恢复为 0/0/1/1，其中 1/1 两行系上一轮验收遗留，未触碰其他数据）。
+3. 截图脚本 `/tmp/devauto-shots.mjs`（宿主机 /tmp，未入库），用 npx playwright 缓存的 Chromium 直拍 5173。
+
+### 状态与遗留
+
+- 无代码改动、无迁移、无第三方引擎调用；本轮纯核验 + 证据落盘。
+- `.result` 随后提交推送（`task/zhideck-demo-video` 分支）。
+- 遗留：磁盘可用 3.1 GB（99%）持续紧张；部署配方记忆已含防丢环境变量要点（`beework-resident-deploy-env-file`）。

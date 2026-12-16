@@ -96,6 +96,9 @@ class PortalMainTests(test_portal_chat.PortalChatTests):
                 db.get(AppMount, mount_id).enabled = False
             self.assertEqual(self.client.get(path, headers=employee).status_code, 404)
             self.assertNotIn("devauto", [item["id"] for item in self.client.get(URL, headers=employee).json()["items"]])
+            # 任务 412：停用后应用库（app-library）的 DevAuto 入口也必须消失。库内仍保留聊天应用「员工助手」，
+            # 所以按 id 断言不含 devauto，而不是断言全空。
+            self.assertNotIn("devauto", [item["id"] for item in self.client.get(library, headers=employee).json()["items"]])
             with self.session_factory.begin() as db:
                 db.get(AppMount, mount_id).enabled = True
                 member = db.scalar(select(Membership).where(Membership.user_id == self.ids["emp1"]))

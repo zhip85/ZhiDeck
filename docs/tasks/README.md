@@ -423,7 +423,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-204/BC-02-B](./T-204-bc-app-registration.md#子交付物登记) | 命名空间、计量、审计与数据边界 | T-204/BC-02-A | — | 待开发 | | MVP |
 | [T-204/BC-02-C](./T-204-bc-app-registration.md#bc-02-c-第-3-轮一键开通) | 控制台挂载与 ToA 一键开通 | T-204/BC-02-A | — | 已完成 | Codex（GPT-6），验收 Copilot CLI | MVP；首次启用自动注册并挂载到当前租户；派单 272 验收通过（高危 0），见第 4 轮 |
 | [T-204/BC-02-C 绑定修复](./T-204-bc-app-registration.md#toa-启用与绑定修复) | 启用、机构绑定与指标查询闭环 | T-204/BC-02-C | — | 已完成 | Codex（GPT-6） | 派单 300 Copilot 验收通过，高危 0，常驻 xiaozhi 绑定回读和真实 ToA 三项查询通过 |
-| [T-204/321 DevAuto 门户入口](./T-204-devauto-portal.md) | 门户应用库与能力卡片、DevAuto 控制台 | T-204/BC-02-C | — | 待验收 | Codex（GPT-6） | 双线快照与门户入口已完成，通过开发检查 |
+| [T-204/321 DevAuto 门户入口](./T-204-devauto-portal.md) | 门户应用库与能力卡片、DevAuto 控制台 | T-204/BC-02-C | — | 待验收 | Codex（GPT-6） | 代码自审通过，等待验收复核 |
 | [T-204/322](./T-204-app-marketplace.md) | 应用市场目录与详情 | T-204/BC-02-A、BC-02-C | — | 已完成 | Codex（GPT-6） | 首发 ToA |
 | [T-204/323](./T-204-marketplace-install-wizard.md) | ToA 安装向导 | T-204/322 | ToA 机构授权 | 已完成 | Codex（GPT-6） | 沿用已验收的 ToA 挂载和指标接口 |
 | [T-204/324](./T-204-marketplace-installed-apps.md) | ToA 已装管理 | T-204/BC-02-C | — | 已完成 | Codex（GPT-6） | 兼容已有挂载 |

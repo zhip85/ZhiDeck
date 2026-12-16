@@ -208,6 +208,7 @@ def load_tests(loader, tests, pattern):
     return unittest.TestSuite(PortalMainTests(name) for name in (
         "test_fx_wp_card_1",
         "test_cards_only_include_apps_available_to_the_portal_employee",
+        "test_devauto_portal_entries_and_overview_use_the_same_tenant_boundary",
         "test_legacy_project_session_resumes_with_same_id_version_and_attachment",
         "test_legacy_failures_keep_history_and_do_not_switch_agent",
         "test_keyed_portal_stream_enforces_validation_csrf_and_session_scope",

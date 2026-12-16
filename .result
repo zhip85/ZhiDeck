@@ -783,3 +783,11 @@ Leo 批准的 33 个目录中，删除 **33 个**，跳过 **0 个**。清单标
 - 无代码改动、无迁移、无第三方引擎调用；本轮纯核验 + 证据落盘。
 - `.result` 随后提交推送（`task/zhideck-demo-video` 分支）。
 - 遗留：磁盘可用 3.1 GB（99%）持续紧张；部署配方记忆已含防丢环境变量要点（`beework-resident-deploy-env-file`）。
+
+## 2026-12-16 · 5173 平台控制台语法热修复复核
+
+- 根因在 `frontend/src/pages/platform/PlatformConsole.tsx` 的面包屑。应用市场分支后多了 `? t('profile')`，导致条件表达式缺少冒号。已有修复 `d8e51a5` 恢复为 `isMarketplace ? t('marketplace.title') : isTenantPage`。
+- 修复已经合入本地 `main`。端口 5173 的常驻容器 `beework-web-1` 挂载部署工作树 `BeeWork-marketplace-catalog-deploy/frontend`，当前为 `7578e30`，包含修复。本轮使用该部署直接复核，未重启服务或切换常驻版本。
+- 在常驻 Web 容器内重跑 `npx tsc -b`、`npm run lint`、`npm run build`、`npm run i18n:check` 和 `npm run test:renderer`，均通过。Lint 为 0 错误、10 条既有警告，Vite 保留包体积提示。`npm run style:check` 报告 `App.css` 的 5 处既有固定字号（5112、5118、5259、5276、5281）。
+- 本机 `http://127.0.0.1:5173` 的 `/platform`、`/platform/marketplace`、`/platform/settings` 和 `/src/pages/platform/PlatformConsole.tsx` 均返回 HTTP 200。Chromium 1440 × 900 通过真实平台管理员登录验证三页正常渲染，面包屑依次为「平台总览」「应用市场」「平台设置」，无 Vite 错误遮罩或未捕获异常。
+- 部署工作树的后端 Ruff 0.14.0 复跑通过。沿用 T-204 应用市场目录第 5 轮的迁移往返、schema 一致性和 PostgreSQL 全量 2431/2431 结果，本轮未重跑后端全量，仅更新本记录。无接口、迁移或第三方引擎变更。

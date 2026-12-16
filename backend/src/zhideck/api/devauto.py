@@ -44,17 +44,21 @@ def visible_mount(db: Session, member: Membership, user: User) -> AppMount | Non
     return _active_mount(db, member)
 
 
-@router.get("/portal/me/devauto", response_model=DevAutoOverview)
-def overview(
-    response: Response,
+def _require_active_mount(
     member: Annotated[Membership, Depends(get_isolated_tenant_membership)],
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
-) -> DevAutoOverview:
+) -> None:
     _authorized(db, member, user)
     if _active_mount(db, member) is None:
         raise ApiError(404, "devauto.not_mounted", "当前企业未启用或绑定 DevAuto")
-    require_portal_seat(member, db)
+
+
+@router.get("/portal/me/devauto", response_model=DevAutoOverview, dependencies=[Depends(_require_active_mount)])
+def overview(
+    response: Response,
+    member: Annotated[Membership, Depends(require_portal_seat)],
+) -> DevAutoOverview:
     response.headers["Cache-Control"] = "private, no-store"
     try:
         return devauto.read_overview(member.tenant_id)

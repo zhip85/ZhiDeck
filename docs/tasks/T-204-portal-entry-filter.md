@@ -26,7 +26,8 @@
 ## 验证（2026-12-16）
 
 - 定向：`tests.test_portal_main.PortalMainTests.test_devauto_portal_entries_and_overview_use_the_same_tenant_boundary` 通过；整模块 6/6 通过（独立库 `beework_t412`）。
-- 全量：`./scripts/test-postgres.sh` 迁移升降级 + alembic check + 全量通过（结果见第 2 轮记录回填）。
+- 全量：`./scripts/test-postgres.sh` 迁移升降级 + alembic check + 全量 **2413 项通过、10 跳过（基线）、0 失败**（日志 `/tmp/beework-t412-pg.log`，Ran 2413 tests in 768.475s / OK，`No new upgrade operations detected`）。
+- 合并部署：分支 `task/T-204-portal-entry-filter`（`f4f612d` 断言 + `d2bc89d` 文档）经 `integration/T-204-marketplace-catalog`（`833bb31`）fast-forward 合入 main 并推送；常驻栈已用同一部署管线重建，api/web/worker 健康启用，部署后实测 xiaozhi 员工 app-library 三项含 DevAuto（与停用前一致）。
 - 常驻实测（xiaozhi `969f06ff-53f3-4925-8c68-1ee1c80596bf`，员工 `employee.demo@example.com`）：
   - 启用（row_version 1）：app-library 返回 3 项含 DevAuto（mode=devauto），能力卡片含 `devauto`，`/portal/me/devauto` 200。
   - 平台管理员 `PUT /app-management/devauto {"enabled":false,"row_version":1}` → 200（row_version 2）：app-library 只剩 2 个聊天应用、能力卡片无 `devauto`、`/portal/me/devauto` 404。

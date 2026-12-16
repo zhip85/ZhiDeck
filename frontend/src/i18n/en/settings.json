@@ -10,7 +10,8 @@
     "enable": "Enable DevAuto application",
     "disable": "Disable DevAuto application",
     "saving": "Saving…",
-    "disableConfirm": "This will turn off DevAuto for this workspace."
+    "disableConfirm": "This will turn off DevAuto for this workspace.",
+    "console": "Open dispatch console"
   },
   "toa": {
     "metrics": {

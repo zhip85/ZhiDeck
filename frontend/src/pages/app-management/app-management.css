@@ -115,3 +115,52 @@
   outline: 2px solid var(--forest);
   outline-offset: 2px;
 }
+
+.app-management-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.app-management-panel h2 {
+  margin: 0;
+}
+
+.app-management-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-management-row {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--muted);
+}
+
+.app-management-row:last-child {
+  border-block-end: none;
+  padding-block-end: 0;
+}
+
+.app-management-row h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.app-management-row p {
+  margin: 0;
+}
+
+.app-management-entries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

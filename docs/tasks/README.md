@@ -297,7 +297,7 @@ Code Review / 验收 findings 格式：
 | [T-100](./T-100-tenant-provisioning-detail.md) | 创建租户完整版、编辑租户与租户详情 | T-008、T-010、T-043、T-051、T-053 | — | 已完成 | Codex | 本地 main 合入；整合全量 1920 项及迁移 / 前端检查通过；2026-11-25 本地浏览器开通 / Mailpit 邀请 / 接受并登录验收通过，见完成记录 |
 | [T-214](./T-214-tenant-ui.md) | 平台租户页界面优化 | T-100 | — | 已完成 | Codex / GPT-6，返修 Claude Code，复验 Copilot CLI | 派单 268 验收 4 条中危已修复（子域名文案、复核区 i18n、刷新失败耦合、统计降级），见第 4 轮；派单 277 复验通过（高危 0），见第 5 轮 |
 | [T-215](./T-215-tenant-subscription-usage.md) | 租户详情订阅与用量页签优化 | T-214 | — | 已完成 | Codex / GPT-6 | 派单 299 Copilot 复验通过，高危 0，见完成情况 |
-| [T-216](./T-216-platform-settings.md) | 平台设置管理 | T-001、T-009 | — | 待验收 | Codex / GPT-6 | 推广卡、帮助卡和帮助中心 |
+| [T-216](./T-216-platform-settings.md) | 平台设置管理 | T-001、T-009 | — | 已完成 | Codex / GPT-6 | 第 3 轮验收通过（派单 338），随 `20dd24e` 合入 main 并常驻部署 |
 | [T-101](./T-101-support-tickets.md) | 运维与工单 | T-008、T-087 | — | 待开发 | | |
 | [T-102](./T-102-billing.md) | 配额调整、加购与月度账单 | T-010、T-011 | — | 待开发 | | 点数单价待确认 |
 | [T-103](./T-103-platform-overview-metrics.md) | 平台总览真实指标与区域健康 | T-011、T-102、T-123 | — | 暂缓 | | 2026-11-15 先跑通核心链路，上线后按需恢复 |
@@ -428,7 +428,7 @@ V1.0 追加：T-095 → T-146；T-148（等 T-121）
 | [T-204/322](./T-204-app-marketplace.md) | 应用市场目录与详情 | T-204/BC-02-A、BC-02-C | — | 已完成 | Codex（GPT-6） | 首发 ToA |
 | [T-204/323](./T-204-marketplace-install-wizard.md) | ToA 安装向导 | T-204/322 | ToA 机构授权 | 已完成 | Codex（GPT-6） | 沿用已验收的 ToA 挂载和指标接口 |
 | [T-204/324](./T-204-marketplace-installed-apps.md) | ToA 已装管理 | T-204/BC-02-C | — | 已完成 | Codex（GPT-6） | 兼容已有挂载 |
-| [T-204/目录补全](./T-204-marketplace-catalog.md) | 平台应用市场目录与四件套 | T-204/321、322、323、324 | DevAuto 租户快照、ToA 机构授权 | 待部署 | Codex（GPT-6） | ToA、DevAuto、企微公众号 |
+| [T-204/目录补全](./T-204-marketplace-catalog.md) | 平台应用市场目录与四件套 | T-204/321、322、323、324 | DevAuto 租户快照、ToA 机构授权 | 已完成 | Codex（GPT-6） | 第 5 轮常驻部署验收通过，2026-12-16 合入 main（`d8e51a5`）并部署 |
 | [T-204/REL-02](./T-204-bc-app-registration.md#子交付物登记) | 控制台注册侧上线 | T-204/BC-02-A、T-204/BC-02-B、T-204/BC-02-C | 发布与回退负责人待产品确认 | 待开发 | | MVP |
 | [T-204/JA-05](./T-204-bc-app-registration.md#子交付物登记) | ZhiDeck × 合作应用 接入联验 | T-204/REL-02、T-208/BC-06-D（AC-BC06-4）、T-205（用例 4）、T-207（试点切片） | TA-BE-04-A/S、TA-BE-11、TA-BE-06-A、REL-05（先签收） | 待开发 | | MVP |
 | [T-204/REL-03](./T-204-bc-app-registration.md#子交付物登记) | 两仓上线顺序 | T-204/REL-02、T-204/JA-05 | TA-BE-04-A/S、REL-05、REL-04；发布与回退负责人待产品确认 | 待开发 | | MVP |

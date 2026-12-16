@@ -127,3 +127,9 @@
 - 实现提交 `875c473` 已推送至 `origin/task/T-216-platform-settings`。本机常驻 `beework` Compose 的 API 与 Web 使用部署提交 `197ac86`，保留现有 ToA 修复、服务环境和数据卷。数据库已升级到 `0107_platform_settings`。
 - 常驻环境通过 Web/API 就绪、深链、平台管理员登录、设置接口和当前用户回读验证，Chrome 已打开实际入口并核对数据库默认值。修改、权限、并发及审计验证在独立环境完成。
 - PostgreSQL 迁移往返和全量 2,420/2,420 通过，前端 29/29、TypeScript、Lint、Build、i18n、组件渲染、门户路由及 Ruff 0.14.0 通过。样式检查仍报告既有 `App.css` 五处固定字号。
+## T-204 应用市场目录（2026-12-16，已部署）
+
+- 目录补全（ToA、DevAuto 可安装，企微公众号「即将上线」）与 T-216 平台设置一并经整合合并入 main：`20dd24e`（合并）+ `d8e51a5`（修复 `PlatformConsole.tsx` 面包屑三元表达式解析错误，该错误在合并 amend 时漏带修复文件所致）。
+- 门禁：Ruff 0.14.0 通过；容器外 TypeScript、Lint、Build 通过；独立 PostgreSQL 迁移升级、schema 一致性、降级、再升级及全量 2431/2431 通过，0 失败。
+- 常驻 `beework` Compose 重建 API、Worker、Web（部署提交 `d8e51a5`，保留数据卷与既有环境）。管理员登录后市场目录接口返回两款应用可安装与企微公众号即将上线，平台设置接口 200，Web 首页 200。
+- 中英文常驻截图 8 张（目录、ToA/DevAuto 详情、安装向导）存于 `.local/marketplace-catalog/resident-01` 至 `resident-08`。

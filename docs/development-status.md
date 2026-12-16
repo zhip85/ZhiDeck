@@ -1221,3 +1221,9 @@
 - PostgreSQL 迁移往返、结构一致性和全量 2420/2420 通过。任务待验收。
 - 验证与部署详情见 [T-216 完成记录](./tasks/T-216-platform-settings.md#完成记录)。
 - 本机常驻 Compose 的 API、Web 已更新至部署提交 `197ac86`。管理员可从 http://127.0.0.1:5173/platform/settings 进入，常驻环境的管理员读取与浏览器入口验证通过。
+
+### 派单 333/338 收尾与常驻部署（2026-12-16）
+
+- 应用市场目录（T-204/目录补全）与平台设置（T-216）一并合入 main（`20dd24e`，随后 `d8e51a5` 修复面包屑解析错误）。Ruff、容器外 TypeScript/Lint/Build 与独立 PostgreSQL 全量 2431/2431（含迁移往返与 schema 一致性）通过。
+- 常驻 Compose 重建 API、Worker、Web（部署提交 `d8e51a5`），市场目录接口返回 ToA、DevAuto 可安装与企微公众号即将上线，平台设置接口 200。部署中发现并修复合并遗漏的 `PlatformConsole.tsx` 面包屑语法错误（详见任务第 5 轮）。
+- 常驻中英文目录、详情、安装向导截图 8 张存于 `.local/marketplace-catalog/`，记录见 [.result](../.result)。

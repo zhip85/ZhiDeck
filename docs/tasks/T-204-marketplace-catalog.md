@@ -54,3 +54,13 @@
 - 结论：通过。状态维持待部署。
 - 记录：收尾重跑全量 PostgreSQL 门禁，发现第 3 轮被中断的全量日志未覆盖 `tests/test_tenant_auth.py` 的 BC-01-C 平台读扫描：T-204 新增三条平台市场路由含 `{app_key}` 占位，扫描 `path_values` 未提供取值，`format_map` 抛 `KeyError: 'app_key'`（全量 2428 项报 3 个 error）。修复为在 `path_values` 中取 `"app_key": "toa"`，使目录详情、租户挂载状态与挂载审计三条新路由均以 200 参与租户内容泄漏检查（提交 `1c70c47`）。修复后 `tests.test_tenant_auth` 单模块 44 项通过，全量复跑 2428 项通过（883.408 秒，0 失败，0 跳过）。
 - 迁移：并入常驻部署分支的 `0107_platform_settings`（T-216 平台设置表）与 `0109_marketplace_resident`（合并 revision，无操作）。常驻数据库已应用至 0109，而 main 迁移链此前停在 0108，直接部署 main 会使 api 因找不到 `0109_marketplace_resident` 无法启动（收尾验证时已复现）。两个迁移文件原样并入（提交 `789ad2b`），使 main 迁移链与常驻数据库一致。
+
+### 第 5 轮
+
+- 阶段：常驻部署与收尾（派单 333/338）。
+- 执行者：Today（GLM-5.3）。
+- 日期：2026-12-16。
+- 结论：通过。已合入 main 并更新常驻部署。
+- 记录：整合树（main + 本任务 + T-216 平台设置）经三方合并（`20dd24e`）合入 main；Ruff 0.14.0 通过，容器外 TypeScript、Lint、Build 通过，独立 PostgreSQL 门禁迁移升级、schema 一致性检查、降级、再升级与全量 2431/2431 通过（含 T-216 平台设置套件）。常驻 Compose 重建 API、Worker、Web（部署提交 `d8e51a5`），登录后 `GET /api/v1/platform/marketplace` 返回 ToA、DevAuto 可安装与企微公众号即将上线，`GET /api/v1/platform/settings` 200，Web 首页 200。
+- 回归：部署后页面空白，定位为 `PlatformConsole.tsx` 面包屑三元表达式解析错误（合并 amend 漏带修复文件，tsc 只验了修复后的工作树而未验提交树，属验证缺口）；提交 `d8e51a5` 修复并在提交树上复跑 tsc（exit 0）、Lint（既有基线警告）、Build（exit 0）后重新验证，tsx 模块 200、页面渲染与 DOM 文本核对通过。
+- 截图：常驻中英文目录、ToA/DevAuto 详情、安装向导共 8 张存于 `.local/marketplace-catalog/resident-01` 至 `resident-08`。

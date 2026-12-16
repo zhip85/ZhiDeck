@@ -409,7 +409,7 @@ class TenantAuthTests(unittest.TestCase):
             ])
             path_values = {
                 "tenant_id": self.tenant_id, "app_id": str(registered.id), "glossary_id": str(glossary.id),
-                "provision_id": str(provisioning.id), "scope": self.tenant_id,
+                "provision_id": str(provisioning.id), "scope": self.tenant_id, "app_key": "toa",
             }
             tenant_paths = [
                 f"/conversations/{conversation.id}", f"/device-tasks/{task.id}", "/audit/events",
